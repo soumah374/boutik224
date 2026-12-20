@@ -2,9 +2,12 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.core.metrics import metrics_view
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", include("apps.core.api.health_urls")),
+    path("metrics", metrics_view, name="metrics"),  # convention Prometheus : sans slash final
     path("api/v1/", include("apps.core.api.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),

@@ -65,7 +65,7 @@ warn_unused_ignores = true
 exclude = ["\\.venv/", "migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "environ.*", "django_redis.*"]
+module = ["celery.*", "environ.*", "django_redis.*", "django_prometheus.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]
