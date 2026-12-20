@@ -159,3 +159,19 @@ def test_real_logging_of_phone_in_request_is_masked(api_client, settings):
     out = stream.getvalue()
     assert out, "la vue n'a rien logué"
     assert "621234567" not in out
+
+
+@pytest.mark.parametrize(
+    "url, secret",
+    [
+        ("postgres://boutik:s3cretpw@db:5432/boutik224", "s3cretpw"),
+        ("amqp://guest:brokerpw@mq:5672//", "brokerpw"),
+        ("redis://:redispw@redis:6379/0", "redispw"),
+    ],
+)
+def test_credentials_in_connection_urls_are_masked(capture, url, secret):
+    logger, stream = capture
+    logger.error("connexion impossible : %s", url)
+    out = stream.getvalue()
+    assert secret not in out
+    assert "@" in out  # l'hôte reste lisible pour le diagnostic

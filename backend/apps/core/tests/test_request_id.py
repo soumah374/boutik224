@@ -101,3 +101,27 @@ def test_celery_task_runs_with_the_publisher_request_id(capture):
     first, second = json_lines(stream)
     assert first["request_id"] == "trace-task"
     assert second["request_id"] == "-"
+
+
+def test_access_log_records_method_path_status_and_duration(api_client):
+    logger, stream = console_capture("boutik224.access")
+    try:
+        api_client.get("/api/v1/health/", HTTP_X_REQUEST_ID="trace-acc1")
+    finally:
+        logger.handlers = []
+    (line,) = json_lines(stream)
+    assert line["method"] == "GET"
+    assert line["path"] == "/api/v1/health/"
+    assert line["status"] in (200, 503)
+    assert line["duration_ms"] >= 0
+    assert line["request_id"] == "trace-acc1"
+
+
+def test_access_log_skips_probes_and_metrics(api_client):
+    logger, stream = console_capture("boutik224.access")
+    try:
+        api_client.get("/health/live/")
+        api_client.get("/metrics")
+    finally:
+        logger.handlers = []
+    assert stream.getvalue() == ""
