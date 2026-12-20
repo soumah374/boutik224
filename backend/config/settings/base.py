@@ -137,6 +137,9 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    # Fixe le préfixe : sans cela, la présence des sondes racine (/health/, /metrics) change
+    # le préfixe commun calculé automatiquement et donc les tags (et le client généré).
+    "SCHEMA_PATH_PREFIX": "/api/",
 }
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
