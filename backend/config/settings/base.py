@@ -42,6 +42,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "apps.core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -128,9 +129,37 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = "UTC"
 
+# Logs JSON sur stdout (12-factor), avec identifiant de requête et masquage des données
+# sensibles (téléphones, jetons) sur CHAQUE handler : tout nouveau handler doit déclarer
+# `"filters": ["request_id", "redact"]` et `"formatter": "json"` (vérifié par un test).
+LOG_LEVEL = env("LOG_LEVEL", default="INFO")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "filters": {
+        "request_id": {"()": "apps.core.request_context.RequestIdFilter"},
+        "redact": {"()": "apps.core.log_filters.RedactionFilter"},
+    },
+    "formatters": {
+        "json": {
+            "()": "apps.core.log_filters.RedactingJsonFormatter",
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s %(request_id)s",
+            "rename_fields": {"asctime": "timestamp", "levelname": "level"},
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["request_id", "redact"],
+        },
+    },
+    "loggers": {
+        # Remplace le handler texte de runserver, qui logue les URL (et leurs paramètres) en clair.
+        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
 }
+
+# Celery ne doit pas remplacer la configuration de logs ci-dessus dans les workers.
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False

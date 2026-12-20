@@ -94,9 +94,9 @@ def test_celery_publish_without_request_adds_no_header():
 def test_celery_task_runs_with_the_publisher_request_id(capture):
     logger, stream = capture
     task = SimpleNamespace(request=SimpleNamespace(get=lambda key, default=None: "trace-task"))
-    task_prerun.send(sender=task, task_id="1", task=task, args=(), kwargs={})
+    task_prerun.send(sender="demo", task_id="1", task=task, args=(), kwargs={})
     logger.info("dans la tâche")
-    task_postrun.send(sender=task, task_id="1", task=task, args=(), kwargs={}, retval=None)
+    task_postrun.send(sender="demo", task_id="1", task=task, args=(), kwargs={}, retval=None)
     logger.info("après la tâche")
     first, second = json_lines(stream)
     assert first["request_id"] == "trace-task"
