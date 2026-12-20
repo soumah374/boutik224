@@ -18,7 +18,12 @@ class HealthView(APIView):
     @extend_schema(
         operation_id="health",
         summary="État du service",
-        description="Vérifie la base de données et Redis. 503 si une dépendance est indisponible.",
+        description=(
+            "Vérifie la base de données et Redis. 503 si une dépendance est indisponible. "
+            "Obsolète : conservé à l'identique pour compatibilité ; les sondes d'infrastructure "
+            "utilisent `/health/live/` et `/health/ready/` (hors contrat public)."
+        ),
+        deprecated=True,
         responses={200: HealthSerializer, 503: HealthSerializer},
         examples=[
             OpenApiExample(
@@ -41,4 +46,34 @@ class HealthView(APIView):
         return Response(
             {"status": "ok" if healthy else "degraded", "checks": checks},
             status=status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+
+class LiveView(APIView):
+    """Liveness : le processus répond. Aucune dépendance externe n'est interrogée."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    pagination_class = None
+
+    @extend_schema(exclude=True)
+    def get(self, request: Request) -> Response:
+        return Response({"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+
+class ReadyView(APIView):
+    """Readiness : base de données, Redis et bus de messages joignables."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    pagination_class = None
+
+    @extend_schema(exclude=True)
+    def get(self, request: Request) -> Response:
+        checks = services.check_readiness()
+        healthy = all(v == "ok" for v in checks.values())
+        return Response(
+            {"status": "ok" if healthy else "degraded", "checks": checks},
+            status=status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={"Cache-Control": "no-store"},
         )

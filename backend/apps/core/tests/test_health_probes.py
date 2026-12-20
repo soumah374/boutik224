@@ -88,13 +88,19 @@ def test_ready_reports_unreachable_real_broker_as_error(api_client, db, settings
 def test_ready_check_times_out_instead_of_hanging(api_client, db, memory_broker, settings):
     settings.HEALTH_CHECK_TIMEOUT = 0.2
     slow = mock.MagicMock()
-    slow.cursor.side_effect = lambda *a, **k: time.sleep(1.5)
+
+    def hang(*args, **kwargs):
+        time.sleep(0.6)
+        raise RuntimeError("trop tard")
+
+    slow.cursor.side_effect = hang
     start = time.monotonic()
     with mock.patch("apps.core.services.connection", slow):
         response = api_client.get(READY_URL)
-    assert time.monotonic() - start < 1.0
+    assert time.monotonic() - start < 0.5
     assert response.status_code == 503
     assert response.json()["checks"]["database"] == "error"
+    time.sleep(0.6)  # laisse le thread du faux contrôle se terminer avant la fin du test
 
 
 def test_ready_is_not_cacheable(api_client, db, memory_broker):
