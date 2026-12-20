@@ -84,3 +84,12 @@ def test_category_rejects_grandchildren(loaded):
     grandchild = category(code="petit-fils", name="Petit-fils", parent=child)
     with pytest.raises(ValidationError):
         grandchild.full_clean()
+
+
+def test_str_and_missing_centroid_are_handled(db):
+    from apps.referentials.api.serializers import QuartierSerializer
+
+    commune = _model("Commune").objects.create(code="test", name="Test", position=1)
+    assert str(commune) == "Test"
+    quartier = _model("Quartier").objects.create(code="test-q", name="Q", commune=commune)
+    assert QuartierSerializer(quartier).data["centroid"] is None

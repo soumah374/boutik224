@@ -20,9 +20,7 @@ def test_first_call_hits_db_second_is_served_from_cache(
     assert first.json() == second.json()
 
 
-def test_etag_request_on_warm_cache_makes_no_query(
-    api_client, loaded, django_assert_num_queries
-):
+def test_etag_request_on_warm_cache_makes_no_query(api_client, loaded, django_assert_num_queries):
     etag = api_client.get(TRADES_URL)["ETag"]
     with django_assert_num_queries(0):
         assert api_client.get(TRADES_URL, HTTP_IF_NONE_MATCH=etag).status_code == 304
@@ -40,10 +38,10 @@ def test_modifying_a_trade_invalidates_the_trades_list(api_client, loaded):
     # save() seul : le contenu ne change pas mais le cache doit être reconstruit
     # (visible par le nombre de requêtes) ; puis un vrai changement est reflété.
     trade = apps.get_model("referentials", "Trade").objects.get(code="couture")
-    trade.name = "Couture et stylisme"
+    trade.name = "Couture (modifié)"
     trade.save()
     names = {t["code"]: t["name"] for t in api_client.get(TRADES_URL).json()}
-    assert names["couture"] == "Couture et stylisme"
+    assert names["couture"] == "Couture (modifié)"
 
 
 def test_save_triggers_a_rebuild_on_next_call(api_client, loaded, django_assert_num_queries):
@@ -84,7 +82,7 @@ def test_modifying_a_category_invalidates_categories(api_client, loaded):
 def test_etag_changes_when_content_changes(api_client, loaded):
     before = api_client.get(TRADES_URL)["ETag"]
     trade = apps.get_model("referentials", "Trade").objects.get(code="couture")
-    trade.name = "Couture et stylisme"
+    trade.name = "Couture (modifié)"
     trade.save()
     assert api_client.get(TRADES_URL)["ETag"] != before
 
