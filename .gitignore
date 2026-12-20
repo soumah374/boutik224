@@ -1,0 +1,13 @@
+.DS_Store
+qa_scratch/
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+.qodo/
