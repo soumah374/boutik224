@@ -119,7 +119,18 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    # Tags stables, indépendants des routes de docs : /api/v1/health/ -> tag « health ».
+    "SCHEMA_PATH_PREFIX": r"/api/v[0-9]+",
+    # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
+    # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "apps.core.api.schema_hooks.add_error_responses",
+    ],
 }
+
+# Swagger UI, Redoc et schéma brut : activés uniquement par les settings de dev.
+API_DOCS_ENABLED = False
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_RESULT_BACKEND = None
