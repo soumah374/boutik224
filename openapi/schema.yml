@@ -1,0 +1,73 @@
+openapi: 3.0.3
+info:
+  title: Boutik224 API
+  version: 1.0.0
+  description: API de la plateforme Boutik224 (annonces, métiers, fidélisation).
+paths:
+  /api/v1/health/:
+    get:
+      operationId: health
+      description: Vérifie la base de données et Redis. 503 si une dépendance est
+        indisponible.
+      summary: État du service
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                ToutFonctionne:
+                  value:
+                    status: ok
+                    checks:
+                      database: ok
+                      redis: ok
+                  summary: Tout fonctionne
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                RedisIndisponible:
+                  value:
+                    status: degraded
+                    checks:
+                      database: ok
+                      redis: error
+                  summary: Redis indisponible
+          description: ''
+components:
+  schemas:
+    Health:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        checks:
+          type: object
+          additionalProperties:
+            enum:
+            - ok
+            - error
+            type: string
+            description: |-
+              * `ok` - ok
+              * `error` - error
+      required:
+      - checks
+      - status
+    StatusEnum:
+      enum:
+      - ok
+      - degraded
+      type: string
+      description: |-
+        * `ok` - ok
+        * `degraded` - degraded
