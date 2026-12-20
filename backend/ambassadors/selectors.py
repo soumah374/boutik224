@@ -1,1 +1,0 @@
-"""ambassadors.selectors."""

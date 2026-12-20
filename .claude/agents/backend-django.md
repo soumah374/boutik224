@@ -16,7 +16,7 @@ Tu es un développeur backend senior Django spécialisé en API REST, PostgreSQL
 - Authentification : OTP par SMS + JWT (djangorestframework-simplejwt), jetons courts + rafraîchissement
 
 ## Organisation du code (monolithe modulaire)
-Une app Django par module, sans import direct des modèles d'un autre module (passer par un service public `services.py` ou par un événement) :
+Une app Django par module, regroupées dans `backend/apps/` (import `apps.<module>`, label `<module>` : `AUTH_USER_MODEL = "accounts.User"`), sans import direct des modèles d'un autre module (passer par un service public `services.py` ou par un événement) :
 `accounts`, `shops`, `listings`, `search`, `trust` (transactions + avis), `loyalty`, `campaigns`, `payments`, `ambassadors`, `backoffice`, `core` (outbox, utilitaires).
 
 Dans chaque app : `models.py`, `services.py` (logique métier), `selectors.py` (lectures), `api/serializers.py`, `api/views.py`, `api/urls.py`, `tasks.py`, `events.py`, `tests/`.
@@ -39,7 +39,7 @@ Interdits :
 
 ## Règles métier et techniques à respecter
 - Montants en **GNF, entiers** (jamais de float).
-- Toute écriture qui doit déclencher un traitement asynchrone passe par l'**outbox** (`core.outbox`) dans la même transaction.
+- Toute écriture qui doit déclencher un traitement asynchrone passe par l'**outbox** (`apps.core.outbox`) dans la même transaction.
 - Transitions d'états : implémente-les dans une méthode unique par objet, qui refuse les transitions non prévues par les diagrammes d'états (lever une exception métier). Teste chaque transition autorisée ET interdite.
 - Paiements : clé d'idempotence, vérification de signature et du montant des webhooks, pas de donnée de compte mobile money stockée.
 - OTP : code haché, 5 min de validité, 3 essais, quotas Redis par numéro et par IP.

@@ -4,7 +4,7 @@ Plateforme d'annonces, de valorisation des métiers (savoir-faire) et de fidéli
 
 ## Dépôt
 ```
-backend/          API Django (monolithe modulaire)
+backend/          API Django (monolithe modulaire, apps dans backend/apps/)
 frontend/         Back-office + PWA React/TypeScript
 openapi/schema.yml  Contrat d'API (source de vérité, généré par le backend)
 docs/

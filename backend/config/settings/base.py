@@ -15,17 +15,17 @@ DEBUG = False
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
 LOCAL_APPS = [
-    "accounts",
-    "shops",
-    "listings",
-    "search",
-    "trust",
-    "loyalty",
-    "campaigns",
-    "payments",
-    "ambassadors",
-    "backoffice",
-    "core",
+    "apps.accounts",
+    "apps.shops",
+    "apps.listings",
+    "apps.search",
+    "apps.trust",
+    "apps.loyalty",
+    "apps.campaigns",
+    "apps.payments",
+    "apps.ambassadors",
+    "apps.backoffice",
+    "apps.core",
 ]
 
 INSTALLED_APPS = [
@@ -100,9 +100,9 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    "DEFAULT_PAGINATION_CLASS": "core.pagination.DefaultCursorPagination",
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.DefaultCursorPagination",
     "PAGE_SIZE": 20,
-    "EXCEPTION_HANDLER": "core.exceptions.api_exception_handler",
+    "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }

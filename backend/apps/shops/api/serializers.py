@@ -1,0 +1,1 @@
+"""apps.shops.api.serializers."""
