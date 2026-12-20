@@ -36,5 +36,6 @@ La commande `/feature <ID> <description>` enchaîne ces étapes.
 Tests écrits d'abord et verts, lint et typage sans erreur, contrat OpenAPI à jour, handoff rempli, verdict QA APPROUVÉ.
 
 ## Commandes utiles
+Makefile à la racine (`make help`) : exécute les commandes backend dans le conteneur `api` (`LOCAL=1` pour uv en local). `make check` lance tout ce qu'exige la définition de « terminé » ; `make test-fresh` après un changement de branche.
 Backend : `cd backend && pytest`, `ruff check .`, `mypy .`, `python manage.py spectacular --file ../openapi/schema.yml`
 Frontend : `cd frontend && npm test`, `npm run api:generate`, `npm run lint`, `npm run typecheck`, `npx playwright test`
