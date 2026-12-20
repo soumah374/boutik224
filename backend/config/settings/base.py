@@ -26,6 +26,7 @@ LOCAL_APPS = [
     "apps.ambassadors",
     "apps.backoffice",
     "apps.core",
+    "apps.referentials",
 ]
 
 INSTALLED_APPS = [
@@ -86,6 +87,9 @@ CACHES = {
         "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
     }
 }
+
+# Durée de cache (secondes) des listes de référence publiques.
+REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
 LANGUAGE_CODE = "fr"
 TIME_ZONE = "UTC"  # Conakry = UTC+0
