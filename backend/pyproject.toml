@@ -16,6 +16,8 @@ dependencies = [
     "gunicorn>=22.0",
     "django-prometheus>=2.3",
     "python-json-logger>=3.2",
+    "phonenumbers>=8.13",
+    "cryptography>=43",
 ]
 
 [dependency-groups]
