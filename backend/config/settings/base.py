@@ -146,6 +146,9 @@ SPECTACULAR_SETTINGS = {
     "SCHEMA_PATH_PREFIX": "/api/",
 }
 
+# Swagger UI, Redoc et schéma brut : activés uniquement par les settings de dev.
+API_DOCS_ENABLED = False
+
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
