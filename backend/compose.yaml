@@ -40,8 +40,8 @@ services:
     ports:
       - "${API_PORT:-8001}:8000"
     depends_on:
-      db: {condition: service_healthy}
-      redis: {condition: service_healthy}
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
 
   worker:
     build: .
@@ -50,8 +50,8 @@ services:
     volumes:
       - .:/app
     depends_on:
-      db: {condition: service_healthy}
-      redis: {condition: service_healthy}
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
 
 volumes:
   pgdata:

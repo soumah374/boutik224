@@ -14,6 +14,15 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
+# /metrics (Prometheus) : accès limité à ces réseaux (adresse TCP du pair, jamais X-Forwarded-For).
+METRICS_ENABLED = env.bool("METRICS_ENABLED", default=True)
+METRICS_ALLOWED_NETWORKS: list[str] = env.list(
+    "METRICS_ALLOWED_NETWORKS", default=["127.0.0.1/32", "::1/128"]
+)
+
+# Délai maximal (secondes) de chaque contrôle de /health/ready/.
+HEALTH_CHECK_TIMEOUT = env.float("HEALTH_CHECK_TIMEOUT", default=2.0)
+
 LOCAL_APPS = [
     "apps.accounts",
     "apps.shops",
@@ -26,6 +35,7 @@ LOCAL_APPS = [
     "apps.ambassadors",
     "apps.backoffice",
     "apps.core",
+    "apps.referentials",
 ]
 
 INSTALLED_APPS = [
@@ -36,12 +46,15 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+    "django_prometheus",
     "rest_framework",
     "drf_spectacular",
     *LOCAL_APPS,
 ]
 
 MIDDLEWARE = [
+    "django_prometheus.middleware.PrometheusBeforeMiddleware",
+    "apps.core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -49,6 +62,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -71,8 +85,9 @@ TEMPLATES = [
 
 DATABASES = {
     "default": {
-        **env.db_url("DATABASE_URL", engine="django.contrib.gis.db.backends.postgis"),
+        **env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis"),
         "ATOMIC_REQUESTS": False,
+        "OPTIONS": {"connect_timeout": env.int("DATABASE_CONNECT_TIMEOUT", default=5)},
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -83,9 +98,16 @@ CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": env("REDIS_URL", default="redis://localhost:6379/0"),
-        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "SOCKET_CONNECT_TIMEOUT": 2,
+            "SOCKET_TIMEOUT": 2,
+        },
     }
 }
+
+# Durée de cache (secondes) des listes de référence publiques.
+REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
 LANGUAGE_CODE = "fr"
 TIME_ZONE = "UTC"  # Conakry = UTC+0
@@ -119,6 +141,9 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    # Fixe le préfixe : sans cela, la présence des sondes racine (/health/, /metrics) change
+    # le préfixe commun calculé automatiquement et donc les tags (et le client généré).
+    "SCHEMA_PATH_PREFIX": "/api/",
 }
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
@@ -140,9 +165,37 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+# Logs JSON sur stdout (12-factor), avec identifiant de requête et masquage des données
+# sensibles (téléphones, jetons) sur CHAQUE handler : tout nouveau handler doit déclarer
+# `"filters": ["request_id", "redact"]` et `"formatter": "json"` (vérifié par un test).
+LOG_LEVEL = env("LOG_LEVEL", default="INFO")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "filters": {
+        "request_id": {"()": "apps.core.request_context.RequestIdFilter"},
+        "redact": {"()": "apps.core.log_filters.RedactionFilter"},
+    },
+    "formatters": {
+        "json": {
+            "()": "apps.core.log_filters.RedactingJsonFormatter",
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s %(request_id)s",
+            "rename_fields": {"asctime": "timestamp", "levelname": "level"},
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["request_id", "redact"],
+        },
+    },
+    "loggers": {
+        # Remplace le handler texte de runserver, qui logue les URL (et leurs paramètres) en clair.
+        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
 }
+
+# Celery ne doit pas remplacer la configuration de logs ci-dessus dans les workers.
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False

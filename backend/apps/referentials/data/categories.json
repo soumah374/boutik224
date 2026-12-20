@@ -1,0 +1,159 @@
+[
+  {
+    "code": "alimentation",
+    "name": "Alimentation",
+    "position": 1,
+    "children": [
+      {
+        "code": "fruits-legumes",
+        "name": "Fruits et légumes",
+        "position": 1
+      },
+      {
+        "code": "boulangerie-patisserie",
+        "name": "Boulangerie et pâtisserie",
+        "position": 2
+      },
+      {
+        "code": "boissons",
+        "name": "Boissons",
+        "position": 3
+      },
+      {
+        "code": "epicerie-condiments",
+        "name": "Épicerie et condiments",
+        "position": 4
+      },
+      {
+        "code": "viandes-poissons",
+        "name": "Viandes et poissons",
+        "position": 5
+      }
+    ]
+  },
+  {
+    "code": "mode-beaute",
+    "name": "Mode et beauté",
+    "position": 2,
+    "children": [
+      {
+        "code": "vetements",
+        "name": "Vêtements",
+        "position": 1
+      },
+      {
+        "code": "chaussures",
+        "name": "Chaussures",
+        "position": 2
+      },
+      {
+        "code": "accessoires-bijoux",
+        "name": "Accessoires et bijoux",
+        "position": 3
+      },
+      {
+        "code": "cosmetiques",
+        "name": "Cosmétiques",
+        "position": 4
+      }
+    ]
+  },
+  {
+    "code": "maison",
+    "name": "Maison et équipement",
+    "position": 3,
+    "children": [
+      {
+        "code": "meubles",
+        "name": "Meubles",
+        "position": 1
+      },
+      {
+        "code": "electromenager",
+        "name": "Électroménager",
+        "position": 2
+      },
+      {
+        "code": "decoration-linge",
+        "name": "Décoration et linge",
+        "position": 3
+      },
+      {
+        "code": "cuisine-ustensiles",
+        "name": "Cuisine et ustensiles",
+        "position": 4
+      }
+    ]
+  },
+  {
+    "code": "electronique",
+    "name": "Électronique",
+    "position": 4,
+    "children": [
+      {
+        "code": "telephones",
+        "name": "Téléphones",
+        "position": 1
+      },
+      {
+        "code": "informatique",
+        "name": "Informatique",
+        "position": 2
+      },
+      {
+        "code": "audio-tv",
+        "name": "Audio et télévision",
+        "position": 3
+      },
+      {
+        "code": "accessoires-electroniques",
+        "name": "Accessoires électroniques",
+        "position": 4
+      }
+    ]
+  },
+  {
+    "code": "materiaux-bricolage",
+    "name": "Matériaux et bricolage",
+    "position": 5,
+    "children": [
+      {
+        "code": "materiaux-construction",
+        "name": "Matériaux de construction",
+        "position": 1
+      },
+      {
+        "code": "quincaillerie",
+        "name": "Quincaillerie, plomberie et électricité",
+        "position": 2
+      },
+      {
+        "code": "peinture-revetements",
+        "name": "Peinture et revêtements",
+        "position": 3
+      }
+    ]
+  },
+  {
+    "code": "auto-moto",
+    "name": "Auto et moto",
+    "position": 6,
+    "children": [
+      {
+        "code": "pieces-detachees",
+        "name": "Pièces détachées",
+        "position": 1
+      },
+      {
+        "code": "pneus-lubrifiants",
+        "name": "Pneus et lubrifiants",
+        "position": 2
+      },
+      {
+        "code": "accessoires-auto-moto",
+        "name": "Accessoires auto et moto",
+        "position": 3
+      }
+    ]
+  }
+]
