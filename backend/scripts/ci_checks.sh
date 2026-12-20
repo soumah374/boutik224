@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Contrôles de la CI backend (BE-008) : source unique, appelée par
+# .github/workflows/backend.yml et par scripts/ci_selftest.sh.
+# Usage (depuis n'importe où) : scripts/ci_checks.sh <lint|typecheck|tests|bandit|audit|migrations|schema|all>
+# Prérequis : dépendances installées (uv sync --frozen), PostGIS et Redis joignables
+# (DATABASE_URL, REDIS_URL), bibliothèques GDAL/GEOS. Aucun secret réel, aucun appel externe
+# (sauf `audit`, qui interroge la base de vulnérabilités PyPI).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+export DJANGO_SETTINGS_MODULE=config.settings.test
+export DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-ci-only-secret-key-not-for-production}"
+
+COVERAGE_MIN="${COVERAGE_MIN:-90}"
+PIP_AUDIT_VERSION="2.10.1"
+PIP_AUDIT_IGNORE_FILE="ci/pip-audit-ignore.txt"
+
+step_lint() {
+  ruff check .
+  ruff format --check .
+}
+
+step_typecheck() {
+  mypy .
+}
+
+step_tests() {
+  pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under="$COVERAGE_MIN"
+}
+
+step_bandit() {
+  # Code applicatif uniquement : les tests utilisent assert légitimement.
+  bandit -r apps config -x "*/tests/*" -q
+}
+
+step_audit() {
+  local reqs ignore_args=() id rc=0
+  reqs="$(mktemp)"
+  uv export --frozen --no-hashes --no-emit-project --output-file "$reqs" >/dev/null
+  # Exceptions documentées (voir ci/pip-audit-ignore.txt) : une par ligne, « ID  # justification ».
+  while read -r id _; do
+    case "$id" in "" | \#*) continue ;; esac
+    ignore_args+=(--ignore-vuln "$id")
+  done <"$PIP_AUDIT_IGNORE_FILE"
+  uv tool run "pip-audit==$PIP_AUDIT_VERSION" -r "$reqs" --no-deps --disable-pip \
+    --progress-spinner off ${ignore_args[@]+"${ignore_args[@]}"} || rc=$?
+  rm -f "$reqs"
+  return "$rc"
+}
+
+step_migrations() {
+  python manage.py makemigrations --check --dry-run
+}
+
+step_schema() {
+  scripts/check_openapi_schema.sh
+}
+
+run_step() {
+  echo "::group::$1"
+  "step_$1"
+  echo "::endgroup::"
+}
+
+case "${1:-}" in
+  lint | typecheck | tests | bandit | audit | migrations | schema) run_step "$1" ;;
+  all)
+    for s in lint typecheck tests bandit audit migrations schema; do run_step "$s"; done
+    ;;
+  *)
+    echo "Usage : $0 <lint|typecheck|tests|bandit|audit|migrations|schema|all>" >&2
+    exit 2
+    ;;
+esac

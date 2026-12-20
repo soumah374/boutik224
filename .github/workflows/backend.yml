@@ -1,0 +1,172 @@
+name: Backend CI
+
+# Un seul contrôle est à déclarer comme « requis » dans la protection de la branche main :
+# « backend-ci-ok » (voir docs/handoffs/BE-008.md). Les commandes vivent dans
+# backend/scripts/ci_checks.sh (source unique, partagée avec le self-test local).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "openapi/**"
+      - ".github/workflows/backend.yml"
+      - ".github/actions/setup-backend/**"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "openapi/**"
+      - ".github/workflows/backend.yml"
+      - ".github/actions/setup-backend/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: backend
+
+env:
+  DJANGO_SETTINGS_MODULE: config.settings.test
+  DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+        with:
+          geo-libs: "false"
+      - run: scripts/ci_checks.sh lint
+
+  typecheck:
+    name: Typage (mypy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: scripts/ci_checks.sh typecheck
+
+  tests:
+    name: Tests et couverture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: boutik
+          POSTGRES_PASSWORD: boutik
+          POSTGRES_DB: boutik224
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U boutik -d boutik224"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      COVERAGE_MIN: "90"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: scripts/ci_checks.sh tests
+
+  bandit:
+    name: Sécurité du code (bandit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+        with:
+          geo-libs: "false"
+      - run: scripts/ci_checks.sh bandit
+
+  audit:
+    name: Audit des dépendances (pip-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+        with:
+          geo-libs: "false"
+      - run: scripts/ci_checks.sh audit
+
+  migrations:
+    name: Migrations à jour
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: scripts/ci_checks.sh migrations
+
+  openapi:
+    name: Schéma OpenAPI à jour
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: scripts/check_openapi_schema.sh
+
+  backend-ci-ok:
+    name: backend-ci-ok
+    # always() : sans lui, un job amont en échec ferait « sauter » ce job (statut ignoré,
+    # donc non bloquant pour la protection de branche) au lieu de le faire échouer.
+    if: always()
+    needs: [lint, typecheck, tests, bandit, audit, migrations, openapi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Tous les contrôles backend doivent être verts
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
