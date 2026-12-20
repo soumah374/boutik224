@@ -28,7 +28,10 @@ def _get(url: str):
 def test_default_pagination_class_is_cursor_based():
     from django.conf import settings
 
-    assert settings.REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"] == "core.pagination.DefaultCursorPagination"
+    assert (
+        settings.REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"]
+        == "core.pagination.DefaultCursorPagination"
+    )
     assert DefaultCursorPagination.page_size == 20
 
 

@@ -39,9 +39,7 @@ def _validation_details(detail: Any) -> dict[str, Any]:
 
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, DomainError):
-        return Response(
-            error_payload(exc.code, exc.message, exc.details), status=exc.status_code
-        )
+        return Response(error_payload(exc.code, exc.message, exc.details), status=exc.status_code)
 
     # Normalise les exceptions Django avant de déléguer à DRF.
     if isinstance(exc, Http404):
