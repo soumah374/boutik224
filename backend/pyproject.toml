@@ -14,6 +14,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "django-environ>=0.11",
     "gunicorn>=22.0",
+    "django-prometheus>=2.3",
+    "python-json-logger>=3.2",
 ]
 
 [dependency-groups]
@@ -63,7 +65,7 @@ warn_unused_ignores = true
 exclude = ["\\.venv/", "migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "environ.*", "django_redis.*"]
+module = ["celery.*", "environ.*", "django_redis.*", "django_prometheus.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

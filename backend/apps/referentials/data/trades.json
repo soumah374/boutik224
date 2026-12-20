@@ -1,0 +1,102 @@
+[
+  {
+    "code": "couture",
+    "name": "Couture et stylisme",
+    "position": 1
+  },
+  {
+    "code": "coiffure",
+    "name": "Coiffure",
+    "position": 2
+  },
+  {
+    "code": "maconnerie",
+    "name": "Maçonnerie",
+    "position": 3
+  },
+  {
+    "code": "menuiserie",
+    "name": "Menuiserie",
+    "position": 4
+  },
+  {
+    "code": "soudure-ferronnerie",
+    "name": "Soudure et ferronnerie",
+    "position": 5
+  },
+  {
+    "code": "plomberie",
+    "name": "Plomberie",
+    "position": 6
+  },
+  {
+    "code": "electricite-batiment",
+    "name": "Électricité du bâtiment",
+    "position": 7
+  },
+  {
+    "code": "mecanique-auto",
+    "name": "Mécanique automobile",
+    "position": 8
+  },
+  {
+    "code": "mecanique-moto",
+    "name": "Mécanique moto",
+    "position": 9
+  },
+  {
+    "code": "reparation-telephone",
+    "name": "Réparation de téléphones",
+    "position": 10
+  },
+  {
+    "code": "boulangerie-patisserie",
+    "name": "Boulangerie et pâtisserie",
+    "position": 11
+  },
+  {
+    "code": "restauration-traiteur",
+    "name": "Restauration et traiteur",
+    "position": 12
+  },
+  {
+    "code": "teinturerie-blanchisserie",
+    "name": "Teinturerie et blanchisserie",
+    "position": 13
+  },
+  {
+    "code": "photographie",
+    "name": "Photographie",
+    "position": 14
+  },
+  {
+    "code": "cordonnerie",
+    "name": "Cordonnerie",
+    "position": 15
+  },
+  {
+    "code": "peinture-batiment",
+    "name": "Peinture en bâtiment",
+    "position": 16
+  },
+  {
+    "code": "carrelage",
+    "name": "Carrelage",
+    "position": 17
+  },
+  {
+    "code": "tapisserie-ameublement",
+    "name": "Tapisserie et ameublement",
+    "position": 18
+  },
+  {
+    "code": "bijouterie-orfevrerie",
+    "name": "Bijouterie et orfèvrerie",
+    "position": 19
+  },
+  {
+    "code": "esthetique-maquillage",
+    "name": "Esthétique et maquillage",
+    "position": 20
+  }
+]
