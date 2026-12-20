@@ -1,0 +1,73 @@
+[project]
+name = "boutik224-backend"
+version = "0.1.0"
+description = "API Boutik224 (monolithe modulaire Django)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "django>=5.1,<5.3",
+    "djangorestframework>=3.15",
+    "djangorestframework-simplejwt>=5.3",
+    "drf-spectacular>=0.27",
+    "celery>=5.4",
+    "redis>=5.0",
+    "django-redis>=5.4",
+    "psycopg[binary]>=3.2",
+    "django-environ>=0.11",
+    "gunicorn>=22.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2",
+    "pytest-django>=4.8",
+    "pytest-cov>=5.0",
+    "factory-boy>=3.3",
+    "freezegun>=1.5",
+    "responses>=0.25",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "django-stubs[compatible-mypy]>=5.0",
+    "djangorestframework-stubs>=3.15",
+    "bandit>=1.7",
+    "pyyaml>=6.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers --reuse-db --ds=config.settings.test"
+testpaths = ["."]
+
+[tool.coverage.run]
+source = ["."]
+omit = ["*/tests/*", "*/migrations/*", "manage.py", "config/wsgi.py", "config/asgi.py", ".venv/*", "conftest.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "C4", "SIM"]
+ignore = ["DJ001"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106"]
+"conftest.py" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+strict_optional = true
+warn_unused_ignores = true
+exclude = ["\\.venv/", "migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["celery.*", "environ.*", "django_redis.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings.test"
+
+[tool.bandit]
+exclude_dirs = [".venv", "tests"]
