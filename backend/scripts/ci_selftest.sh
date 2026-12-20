@@ -67,7 +67,7 @@ rm -f "$RED_TEST"
 echo "== (b) schema.yml périmé : l'étape schema doit échouer =="
 printf '\n# périmé volontairement (ci_selftest.sh)\n' >>"$SCHEMA"
 sed -i.bak 's/^  title: .*/  title: Titre périmé/' "$SCHEMA" && rm -f "$SCHEMA.bak"
-expect_fail "schéma périmé détecté" schema "spectacular --file"
+expect_fail "schéma périmé détecté" schema "spectacular .*--file"
 cp "$WORK/schema.yml.orig" "$SCHEMA"
 
 echo

@@ -1,0 +1,4 @@
+# Vulnérabilités connues et acceptées temporairement pour pip-audit (voir docs/handoffs/BE-008.md).
+# Une entrée par ligne : <ID de vulnérabilité>  # justification, absence de correctif, échéance de revue.
+# Exemple : GHSA-xxxx-xxxx-xxxx  # pas de version corrigée ; non exploitable (fonction non utilisée) ; revue avant 2027-03-01
+# Toute entrée doit être justifiée en revue de code ; fichier vide = aucune exception.
