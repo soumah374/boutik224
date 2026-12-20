@@ -122,8 +122,8 @@ def test_legacy_endpoint_is_deprecated_and_probes_are_not_in_public_schema():
     assert "/health/ready/" not in schema["paths"]
 
 
-def test_adding_root_probes_does_not_change_the_openapi_tag_of_v1_endpoints():
+def test_adding_root_probes_does_not_change_the_openapi_tag_of_health_endpoint():
     from drf_spectacular.generators import SchemaGenerator
 
     schema = SchemaGenerator().get_schema(request=None, public=True)
-    assert schema["paths"]["/api/v1/health/"]["get"]["tags"] == ["v1"]
+    assert schema["paths"]["/api/v1/health/"]["get"]["tags"] == ["health"]

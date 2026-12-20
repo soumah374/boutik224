@@ -9,6 +9,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31536000
 SECURE_CONTENT_TYPE_NOSNIFF = True
+API_DOCS_ENABLED = False
 # Les sondes et /metrics sont appelées en HTTP clair depuis le réseau interne.
 SECURE_REDIRECT_EXEMPT = [r"^health/", r"^metrics$"]
 

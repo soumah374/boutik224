@@ -13,7 +13,7 @@ paths:
         contrat public).'
       summary: État du service
       tags:
-      - v1
+      - health
       security:
       - {}
       deprecated: true
@@ -267,3 +267,23 @@ components:
       required:
       - code
       - name
+    ErrorResponse:
+      type: object
+      description: Format d'erreur unique de l'API, produit par `apps.core.exceptions.api_exception_handler`.
+      properties:
+        code:
+          type: string
+          description: Code machine stable (ex. `validation_error`, `not_authenticated`).
+          example: validation_error
+        message:
+          type: string
+          description: Message lisible, en français.
+          example: Données invalides.
+        details:
+          type: object
+          additionalProperties: true
+          description: Détails structurés (ex. erreurs par champ). Vide si non applicable.
+      required:
+      - code
+      - message
+      - details
