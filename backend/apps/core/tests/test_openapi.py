@@ -40,7 +40,7 @@ def prod_docs_flag(monkeypatch) -> bool:
     monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "boutik224.example")
     monkeypatch.delitem(sys.modules, "config.settings.prod", raising=False)
     prod = importlib.import_module("config.settings.prod")
-    flag = prod.API_DOCS_ENABLED
+    flag = getattr(prod, "API_DOCS_ENABLED", True)  # absent = docs exposées (échec voulu)
     sys.modules.pop("config.settings.prod", None)
     return flag
 
@@ -107,5 +107,5 @@ def test_dev_settings_enable_docs_and_base_disables_by_default(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgis://u:p@localhost/db")
     from config.settings import base, dev
 
-    assert base.API_DOCS_ENABLED is False
-    assert dev.API_DOCS_ENABLED is True
+    assert getattr(base, "API_DOCS_ENABLED", True) is False
+    assert getattr(dev, "API_DOCS_ENABLED", False) is True
