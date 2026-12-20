@@ -11,6 +11,12 @@ env = environ.Env()
 environ.Env.read_env(BASE_DIR / ".env", overwrite=False)
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+
+# Chiffrement des données personnelles au repos (voir apps/core/crypto.py). Sans valeur par
+# défaut : le démarrage échoue si absentes (ImproperlyConfigured). La première clé chiffre,
+# toutes déchiffrent (rotation). BLIND_INDEX_KEY est distincte et ne tourne pas à chaud.
+FIELD_ENCRYPTION_KEYS = env.list("FIELD_ENCRYPTION_KEYS")
+BLIND_INDEX_KEY = env("BLIND_INDEX_KEY")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 

@@ -31,6 +31,9 @@ services:
     environment: &api-env
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-insecure-key}
+      # Clés de DÉVELOPPEMENT uniquement (insécurisées, jamais en prod/staging).
+      FIELD_ENCRYPTION_KEYS: ${FIELD_ENCRYPTION_KEYS:-7gGZNJuZZpnEMOeFLIeWLi3p6KqoZ7pwkP4aij7aKfw=}
+      BLIND_INDEX_KEY: ${BLIND_INDEX_KEY:-dev-only-insecure-blind-index-key-000}
       DATABASE_URL: postgis://boutik:boutik@db:5432/boutik224
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1

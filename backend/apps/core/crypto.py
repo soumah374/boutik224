@@ -1,27 +1,81 @@
-"""Chiffrement des champs sensibles et empreintes (squelette, comportement à implémenter)."""
+"""Chiffrement authentifié des champs sensibles et empreintes (blind index).
+
+- Chiffrement : Fernet (AES-128-CBC + HMAC-SHA256, nonce aléatoire) via MultiFernet. La
+  PREMIÈRE clé de `settings.FIELD_ENCRYPTION_KEYS` chiffre ; toutes les clés déchiffrent.
+  Rotation : ajouter la nouvelle clé en tête, déployer, relancer `reencrypt` sur les lignes
+  (commande de gestion à prévoir), puis retirer l'ancienne clé.
+- Empreinte : HMAC-SHA256 hexadécimal avec `settings.BLIND_INDEX_KEY`, clé DISTINCTE de celle
+  de chiffrement. Déterministe, donc indexable et unique. Changer cette clé impose de
+  recalculer toutes les empreintes (aucune rotation « douce » possible).
+Les clés viennent de l'environnement ; jamais de valeur dans le dépôt.
+"""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 
-def encrypt(plaintext: str) -> str:
-    return plaintext
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
-
-def decrypt(token: str) -> str:
-    return token
-
-
-def blind_index(value: str) -> str:
-    return value
+MIN_BLIND_INDEX_KEY_LENGTH = 32
 
 
 class DecryptionError(Exception):
-    pass
+    """Jeton illisible : altéré, corrompu ou chiffré avec une clé retirée."""
+
+
+def _keys() -> list[str]:
+    return list(getattr(settings, "FIELD_ENCRYPTION_KEYS", []) or [])
+
+
+def _multifernet() -> MultiFernet:
+    keys = _keys()
+    if not keys:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEYS est vide.")
+    return MultiFernet([Fernet(key.encode()) for key in keys])
+
+
+def encrypt(plaintext: str) -> str:
+    return _multifernet().encrypt(plaintext.encode()).decode()
+
+
+def decrypt(token: str) -> str:
+    try:
+        return _multifernet().decrypt(token.encode()).decode()
+    except InvalidToken:
+        raise DecryptionError("Jeton chiffré illisible.") from None
 
 
 def reencrypt(token: str) -> str:
-    return token
+    """Rechiffre un jeton avec la clé primaire (étape de rotation)."""
+    try:
+        return _multifernet().rotate(token.encode()).decode()
+    except InvalidToken:
+        raise DecryptionError("Jeton chiffré illisible.") from None
+
+
+def blind_index(value: str) -> str:
+    key = str(getattr(settings, "BLIND_INDEX_KEY", ""))
+    return hmac.new(key.encode(), value.encode(), hashlib.sha256).hexdigest()
 
 
 def check_configuration() -> None:
-    return None
+    """Échoue explicitement au démarrage si les clés sont absentes ou invalides."""
+    keys = _keys()
+    if not keys:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEYS doit contenir au moins une clé Fernet.")
+    for key in keys:
+        try:
+            Fernet(key.encode())
+        except (ValueError, TypeError):
+            raise ImproperlyConfigured(
+                "FIELD_ENCRYPTION_KEYS contient une clé Fernet invalide "
+                "(générer avec Fernet.generate_key())."
+            ) from None
+    blind = str(getattr(settings, "BLIND_INDEX_KEY", ""))
+    if len(blind) < MIN_BLIND_INDEX_KEY_LENGTH:
+        raise ImproperlyConfigured(
+            f"BLIND_INDEX_KEY doit contenir au moins {MIN_BLIND_INDEX_KEY_LENGTH} caractères."
+        )
