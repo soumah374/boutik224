@@ -43,8 +43,156 @@ paths:
                       redis: error
                   summary: Redis indisponible
           description: ''
+  /api/v1/ref/categories/:
+    get:
+      operationId: ref_categories_list
+      description: Arbre à deux niveaux des catégories actives (racines et sous-catégories),
+        non paginé, trié par ordre d'affichage. Mis en cache (ETag / Cache-Control).
+      summary: Catégories de produits
+      tags:
+      - Référentiels
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+              examples:
+                Exemple:
+                  value:
+                  - code: alimentation
+                    name: Alimentation
+                    children:
+                    - code: boissons
+                      name: Boissons
+          description: ''
+        '304':
+          description: Contenu inchangé (en-tête If-None-Match valide).
+  /api/v1/ref/communes/:
+    get:
+      operationId: ref_communes_list
+      description: Liste non paginée des communes actives, avec leurs quartiers imbriqués
+        et leurs centroïdes (WGS84). Triée par ordre d'affichage. Mise en cache côté
+        serveur ; `ETag` et `Cache-Control` permettent la revalidation (304). Données
+        géographiques approximatives, en attente de validation par le métier.
+      summary: Communes de Conakry et leurs quartiers
+      tags:
+      - Référentiels
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Commune'
+              examples:
+                Exemple:
+                  value:
+                  - code: kaloum
+                    name: Kaloum
+                    centroid:
+                      lat: 9.509
+                      lng: -13.712
+                    quartiers:
+                    - code: kaloum-almamya
+                      name: Almamya
+                      centroid:
+                        lat: 9.512
+                        lng: -13.708
+          description: ''
+        '304':
+          description: Contenu inchangé (en-tête If-None-Match valide).
+  /api/v1/ref/trades/:
+    get:
+      operationId: ref_trades_list
+      description: Liste non paginée des métiers actifs, triée par ordre d'affichage.
+        Mise en cache.
+      summary: Métiers
+      tags:
+      - Référentiels
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Trade'
+              examples:
+                Exemple:
+                  value:
+                  - code: couture
+                    name: Couture et stylisme
+          description: ''
+        '304':
+          description: Contenu inchangé (en-tête If-None-Match valide).
 components:
   schemas:
+    Category:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 100
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubCategory'
+          readOnly: true
+      required:
+      - children
+      - code
+      - name
+    Centroid:
+      type: object
+      properties:
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+      required:
+      - lat
+      - lng
+    Commune:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 100
+        centroid:
+          allOf:
+          - $ref: '#/components/schemas/Centroid'
+          nullable: true
+          readOnly: true
+        quartiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quartier'
+          readOnly: true
+      required:
+      - centroid
+      - code
+      - name
+      - quartiers
     Health:
       type: object
       properties:
@@ -63,6 +211,25 @@ components:
       required:
       - checks
       - status
+    Quartier:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 100
+        centroid:
+          allOf:
+          - $ref: '#/components/schemas/Centroid'
+          nullable: true
+          readOnly: true
+      required:
+      - centroid
+      - code
+      - name
     StatusEnum:
       enum:
       - ok
@@ -71,3 +238,29 @@ components:
       description: |-
         * `ok` - ok
         * `degraded` - degraded
+    SubCategory:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 100
+      required:
+      - code
+      - name
+    Trade:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 100
+      required:
+      - code
+      - name
