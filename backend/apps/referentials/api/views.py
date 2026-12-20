@@ -57,21 +57,19 @@ class CommuneListView(CachedReferenceView):
         responses={200: serializers.CommuneSerializer(many=True), 304: _NOT_MODIFIED},
         examples=[
             OpenApiExample(
-                "Extrait",
-                value=[
-                    {
-                        "code": "kaloum",
-                        "name": "Kaloum",
-                        "centroid": {"lat": 9.509, "lng": -13.712},
-                        "quartiers": [
-                            {
-                                "code": "kaloum-almamya",
-                                "name": "Almamya",
-                                "centroid": {"lat": 9.512, "lng": -13.708},
-                            }
-                        ],
-                    }
-                ],
+                "Exemple",
+                value={
+                    "code": "kaloum",
+                    "name": "Kaloum",
+                    "centroid": {"lat": 9.509, "lng": -13.712},
+                    "quartiers": [
+                        {
+                            "code": "kaloum-almamya",
+                            "name": "Almamya",
+                            "centroid": {"lat": 9.512, "lng": -13.708},
+                        }
+                    ],
+                },
                 response_only=True,
                 status_codes=["200"],
             )
@@ -95,14 +93,12 @@ class CategoryListView(CachedReferenceView):
         responses={200: serializers.CategorySerializer(many=True), 304: _NOT_MODIFIED},
         examples=[
             OpenApiExample(
-                "Extrait",
-                value=[
-                    {
-                        "code": "alimentation",
-                        "name": "Alimentation",
-                        "children": [{"code": "boissons", "name": "Boissons"}],
-                    }
-                ],
+                "Exemple",
+                value={
+                    "code": "alimentation",
+                    "name": "Alimentation",
+                    "children": [{"code": "boissons", "name": "Boissons"}],
+                },
                 response_only=True,
                 status_codes=["200"],
             )
@@ -125,8 +121,8 @@ class TradeListView(CachedReferenceView):
         responses={200: serializers.TradeSerializer(many=True), 304: _NOT_MODIFIED},
         examples=[
             OpenApiExample(
-                "Extrait",
-                value=[{"code": "couture", "name": "Couture et stylisme"}],
+                "Exemple",
+                value={"code": "couture", "name": "Couture et stylisme"},
                 response_only=True,
                 status_codes=["200"],
             )
