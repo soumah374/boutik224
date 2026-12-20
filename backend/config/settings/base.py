@@ -161,6 +161,18 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = "UTC"
+CELERY_TASK_DEFAULT_QUEUE = "default"
+
+# Outbox : publisher (classe importable) et fréquence du relais (secondes)
+OUTBOX_PUBLISHER = env("OUTBOX_PUBLISHER", default="apps.core.publishers.CeleryEventPublisher")
+OUTBOX_EVENTS_QUEUE = env("OUTBOX_EVENTS_QUEUE", default="events")
+OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
+CELERY_BEAT_SCHEDULE = {
+    "outbox-relay": {
+        "task": "apps.core.tasks.relay_outbox",
+        "schedule": OUTBOX_RELAY_INTERVAL,
+    },
+}
 
 # Logs JSON sur stdout (12-factor), avec identifiant de requête et masquage des données
 # sensibles (téléphones, jetons) sur CHAQUE handler : tout nouveau handler doit déclarer
