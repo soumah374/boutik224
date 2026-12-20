@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Boutik224 API
-  version: 1.0.0
+  version: 1.0.1
   description: API de la plateforme Boutik224 (annonces, métiers, fidélisation).
 paths:
   /api/v1/health/:
