@@ -1,0 +1,313 @@
+[
+  {
+    "code": "kaloum",
+    "name": "Kaloum",
+    "position": 1,
+    "lat": 9.509,
+    "lng": -13.712,
+    "quartiers": [
+      {
+        "code": "kaloum-almamya",
+        "name": "Almamya",
+        "position": 1,
+        "lat": 9.512,
+        "lng": -13.708
+      },
+      {
+        "code": "kaloum-boulbinet",
+        "name": "Boulbinet",
+        "position": 2,
+        "lat": 9.503,
+        "lng": -13.714
+      },
+      {
+        "code": "kaloum-coronthie",
+        "name": "Coronthie",
+        "position": 3,
+        "lat": 9.505,
+        "lng": -13.705
+      },
+      {
+        "code": "kaloum-manquepas",
+        "name": "Manquepas",
+        "position": 4,
+        "lat": 9.515,
+        "lng": -13.712
+      },
+      {
+        "code": "kaloum-sandervalia",
+        "name": "Sandervalia",
+        "position": 5,
+        "lat": 9.52,
+        "lng": -13.7
+      },
+      {
+        "code": "kaloum-temitaye",
+        "name": "Témitaye",
+        "position": 6,
+        "lat": 9.51,
+        "lng": -13.715
+      },
+      {
+        "code": "kaloum-tombo",
+        "name": "Tombo",
+        "position": 7,
+        "lat": 9.507,
+        "lng": -13.72
+      }
+    ]
+  },
+  {
+    "code": "dixinn",
+    "name": "Dixinn",
+    "position": 2,
+    "lat": 9.545,
+    "lng": -13.675,
+    "quartiers": [
+      {
+        "code": "dixinn-centre",
+        "name": "Dixinn Centre",
+        "position": 1,
+        "lat": 9.545,
+        "lng": -13.68
+      },
+      {
+        "code": "dixinn-camayenne",
+        "name": "Camayenne",
+        "position": 2,
+        "lat": 9.54,
+        "lng": -13.69
+      },
+      {
+        "code": "dixinn-belle-vue",
+        "name": "Belle-Vue",
+        "position": 3,
+        "lat": 9.55,
+        "lng": -13.668
+      },
+      {
+        "code": "dixinn-landreah",
+        "name": "Landréah",
+        "position": 4,
+        "lat": 9.545,
+        "lng": -13.662
+      },
+      {
+        "code": "dixinn-hafia",
+        "name": "Hafia",
+        "position": 5,
+        "lat": 9.555,
+        "lng": -13.668
+      },
+      {
+        "code": "dixinn-cameroun",
+        "name": "Cameroun",
+        "position": 6,
+        "lat": 9.535,
+        "lng": -13.688
+      }
+    ]
+  },
+  {
+    "code": "matam",
+    "name": "Matam",
+    "position": 3,
+    "lat": 9.54,
+    "lng": -13.655,
+    "quartiers": [
+      {
+        "code": "matam-centre",
+        "name": "Matam Centre",
+        "position": 1,
+        "lat": 9.535,
+        "lng": -13.655
+      },
+      {
+        "code": "matam-madina",
+        "name": "Madina",
+        "position": 2,
+        "lat": 9.538,
+        "lng": -13.66
+      },
+      {
+        "code": "matam-boussoura",
+        "name": "Boussoura",
+        "position": 3,
+        "lat": 9.53,
+        "lng": -13.672
+      },
+      {
+        "code": "matam-carriere",
+        "name": "Carrière",
+        "position": 4,
+        "lat": 9.545,
+        "lng": -13.65
+      },
+      {
+        "code": "matam-touguiyah",
+        "name": "Touguiyah",
+        "position": 5,
+        "lat": 9.543,
+        "lng": -13.648
+      },
+      {
+        "code": "matam-bonfi",
+        "name": "Bonfi",
+        "position": 6,
+        "lat": 9.545,
+        "lng": -13.64
+      },
+      {
+        "code": "matam-coleah",
+        "name": "Coléah",
+        "position": 7,
+        "lat": 9.535,
+        "lng": -13.642
+      }
+    ]
+  },
+  {
+    "code": "ratoma",
+    "name": "Ratoma",
+    "position": 4,
+    "lat": 9.62,
+    "lng": -13.62,
+    "quartiers": [
+      {
+        "code": "ratoma-hamdallaye",
+        "name": "Hamdallaye",
+        "position": 1,
+        "lat": 9.595,
+        "lng": -13.645
+      },
+      {
+        "code": "ratoma-kipe",
+        "name": "Kipé",
+        "position": 2,
+        "lat": 9.61,
+        "lng": -13.63
+      },
+      {
+        "code": "ratoma-nongo",
+        "name": "Nongo",
+        "position": 3,
+        "lat": 9.64,
+        "lng": -13.6
+      },
+      {
+        "code": "ratoma-taouyah",
+        "name": "Taouyah",
+        "position": 4,
+        "lat": 9.585,
+        "lng": -13.65
+      },
+      {
+        "code": "ratoma-lambanyi",
+        "name": "Lambanyi",
+        "position": 5,
+        "lat": 9.63,
+        "lng": -13.61
+      },
+      {
+        "code": "ratoma-kaporo",
+        "name": "Kaporo",
+        "position": 6,
+        "lat": 9.62,
+        "lng": -13.6
+      },
+      {
+        "code": "ratoma-koloma",
+        "name": "Koloma",
+        "position": 7,
+        "lat": 9.655,
+        "lng": -13.6
+      },
+      {
+        "code": "ratoma-sonfonia",
+        "name": "Sonfonia",
+        "position": 8,
+        "lat": 9.66,
+        "lng": -13.61
+      },
+      {
+        "code": "ratoma-bambeto",
+        "name": "Bambeto",
+        "position": 9,
+        "lat": 9.6,
+        "lng": -13.62
+      }
+    ]
+  },
+  {
+    "code": "matoto",
+    "name": "Matoto",
+    "position": 5,
+    "lat": 9.575,
+    "lng": -13.62,
+    "quartiers": [
+      {
+        "code": "matoto-centre",
+        "name": "Matoto Centre",
+        "position": 1,
+        "lat": 9.575,
+        "lng": -13.62
+      },
+      {
+        "code": "matoto-gbessia",
+        "name": "Gbessia",
+        "position": 2,
+        "lat": 9.575,
+        "lng": -13.6
+      },
+      {
+        "code": "matoto-dabompa",
+        "name": "Dabompa",
+        "position": 3,
+        "lat": 9.585,
+        "lng": -13.605
+      },
+      {
+        "code": "matoto-enta",
+        "name": "Enta",
+        "position": 4,
+        "lat": 9.56,
+        "lng": -13.64
+      },
+      {
+        "code": "matoto-yimbaya",
+        "name": "Yimbaya",
+        "position": 5,
+        "lat": 9.56,
+        "lng": -13.62
+      },
+      {
+        "code": "matoto-sangoyah",
+        "name": "Sangoyah",
+        "position": 6,
+        "lat": 9.57,
+        "lng": -13.63
+      },
+      {
+        "code": "matoto-tombolia",
+        "name": "Tombolia",
+        "position": 7,
+        "lat": 9.54,
+        "lng": -13.61
+      },
+      {
+        "code": "matoto-kissosso",
+        "name": "Kissosso",
+        "position": 8,
+        "lat": 9.56,
+        "lng": -13.61
+      },
+      {
+        "code": "matoto-dabondy",
+        "name": "Dabondy",
+        "position": 9,
+        "lat": 9.555,
+        "lng": -13.625
+      }
+    ]
+  }
+]
