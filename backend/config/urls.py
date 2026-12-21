@@ -11,6 +11,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("metrics", metrics_view, name="metrics"),  # convention Prometheus : sans slash final
     path("api/v1/", include("apps.core.api.urls")),
     path("api/v1/auth/", include("apps.accounts.api.urls")),
+    path("api/v1/me/", include("apps.accounts.api.me_urls")),
     path("api/v1/ref/", include("apps.referentials.api.urls")),
 ]
 

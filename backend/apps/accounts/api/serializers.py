@@ -1,9 +1,11 @@
 import uuid
+from typing import Any
 
 from django.core.validators import RegexValidator
 from rest_framework import serializers
 
-from ..models import Device
+from ..models import Device, User
+from ..phone import mask_phone
 
 
 class StrictCharField(serializers.CharField):
@@ -13,6 +15,15 @@ class StrictCharField(serializers.CharField):
         if not isinstance(data, str):
             self.fail("invalid")
         return super().to_internal_value(data)
+
+
+class StrictBooleanField(serializers.BooleanField):
+    """Booléen JSON strict : refuse `1`, `"yes"`, `null` (un consentement est explicite)."""
+
+    def to_internal_value(self, data: object) -> bool:
+        if not isinstance(data, bool):
+            self.fail("invalid", input=data)
+        return data
 
 
 class OtpPhoneSerializer(serializers.Serializer):
@@ -105,3 +116,66 @@ class DeviceSerializer(serializers.Serializer):
 
     def get_is_current(self, obj: Device) -> bool:
         return obj.pk == self.context.get("current_device_pk")
+
+
+# ------------------------------------------------------------------ profil (BE-015)
+class ProfileSerializer(serializers.Serializer):
+    """Lecture du profil. Le numéro n'est jamais renvoyé en clair (masqué)."""
+
+    id = serializers.IntegerField()
+    full_name = serializers.CharField(help_text="Nom affiché ; vide tant que non renseigné.")
+    language = serializers.CharField(help_text="Code de langue (`fr`).")
+    role = serializers.CharField(help_text="`client`, `pro`, `ambassador`, `moderator`, `admin`.")
+    phone_masked = serializers.SerializerMethodField(
+        help_text="Numéro masqué, ex. `+224 ******56` (le numéro n'est pas modifiable ici)."
+    )
+    marketing_consent = serializers.BooleanField(
+        read_only=True,
+        help_text="Consentement marketing (lecture seule ici : `PATCH /me/consents/`).",
+    )
+    marketing_consent_at = serializers.DateTimeField(allow_null=True)
+
+    def get_phone_masked(self, obj: User) -> str:
+        return mask_phone(obj.phone)
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    """PATCH partiel : seuls `full_name` et `language`. Tout autre champ est REFUSÉ (400)."""
+
+    full_name = StrictCharField(
+        max_length=100,
+        allow_blank=True,
+        required=False,
+        help_text="Nom affiché (100 caractères max, vide pour l'effacer).",
+    )
+    language = serializers.ChoiceField(
+        choices=User.Language.choices, required=False, help_text="Code de langue (`fr`)."
+    )
+
+    def to_internal_value(self, data: Any) -> Any:
+        if isinstance(data, dict):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                message = "Champ non modifiable ou inconnu."
+                raise serializers.ValidationError({name: [message] for name in sorted(unknown)})
+        return super().to_internal_value(data)
+
+
+class ConsentsSerializer(serializers.Serializer):
+    marketing = serializers.BooleanField(help_text="Consentement aux communications marketing.")
+    marketing_updated_at = serializers.DateTimeField(
+        allow_null=True, help_text="Dernier changement (octroi ou retrait), `null` si jamais."
+    )
+
+
+class ConsentsUpdateSerializer(serializers.Serializer):
+    marketing = StrictBooleanField(help_text="`true` pour consentir, `false` pour retirer.")
+
+    def to_internal_value(self, data: Any) -> Any:
+        if isinstance(data, dict):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {name: ["Champ inconnu."] for name in sorted(unknown)}
+                )
+        return super().to_internal_value(data)

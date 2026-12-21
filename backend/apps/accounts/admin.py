@@ -64,10 +64,24 @@ class UserAdmin(BaseUserAdmin):
     # Placeholder : la recherche réelle passe par l'empreinte (get_search_results).
     search_fields = ("phone_hash",)
     search_help_text = "Numéro de téléphone complet (recherche exacte)."
-    readonly_fields = ("phone_verified_at", "last_login", "date_joined")
+    readonly_fields = (
+        "phone_verified_at",
+        "last_login",
+        "date_joined",
+        "marketing_consent",
+        "marketing_consent_at",
+        "anonymized_at",
+    )
     fieldsets = (
         (None, {"fields": ("phone", "password")}),
-        ("Profil", {"fields": ("role", "language", "phone_verified_at")}),
+        (
+            "Profil",
+            {"fields": ("full_name", "role", "language", "phone_verified_at")},
+        ),
+        (
+            "Consentement et suppression",
+            {"fields": ("marketing_consent", "marketing_consent_at", "anonymized_at")},
+        ),
         (
             "Permissions",
             {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
@@ -83,6 +97,13 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     )
+
+    def get_readonly_fields(self, request: HttpRequest, obj: User | None = None) -> tuple[str, ...]:
+        fields = tuple(super().get_readonly_fields(request, obj))
+        # Compte anonymisé : plus de numéro, et on ne le réactive pas depuis l'admin.
+        if obj is not None and obj.is_anonymized:
+            return (*fields, "phone", "is_active")
+        return fields
 
     @admin.display(description="Téléphone")
     def masked_phone(self, obj: User) -> str:

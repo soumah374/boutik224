@@ -389,3 +389,145 @@ class DeviceRevokeView(APIView):
     def delete(self, request: Request, device_id: str) -> Response:
         services.revoke_user_device(_user(request), device_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ------------------------------------------------------------------ profil (BE-015)
+class MeView(APIView):
+    """`/me` : toujours l'utilisateur authentifié, jamais un identifiant fourni par le client."""
+
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+    throttle_classes: list = []
+
+    @extend_schema(
+        operation_id="me_retrieve",
+        tags=["Profil"],
+        summary="Lire mon profil",
+        description="Profil de l'utilisateur connecté. Le numéro est masqué.",
+        responses={200: serializers.ProfileSerializer, 401: _error("Session invalide.")},
+        examples=[
+            OpenApiExample(
+                "Profil",
+                value={
+                    "id": 42,
+                    "full_name": "Mariama Diallo",
+                    "language": "fr",
+                    "role": "client",
+                    "phone_masked": "+224 ******56",
+                    "marketing_consent": False,
+                    "marketing_consent_at": None,
+                },
+                response_only=True,
+                status_codes=["200"],
+            )
+        ],
+    )
+    def get(self, request: Request) -> Response:
+        return Response(serializers.ProfileSerializer(_user(request)).data)
+
+    @extend_schema(
+        operation_id="me_partial_update",
+        tags=["Profil"],
+        summary="Modifier mon profil (partiel)",
+        description=(
+            "Modifie `full_name` et/ou `language` ; les champs absents ne changent pas. Tout autre "
+            "champ (`phone`, `role`, `id`, `marketing_consent`...) est refusé : 400 "
+            "`validation_error` et RIEN n'est appliqué. Le consentement marketing se change par "
+            "`PATCH /me/consents/`."
+        ),
+        request=serializers.ProfileUpdateSerializer,
+        responses={
+            200: serializers.ProfileSerializer,
+            400: _error("Valeur ou champ invalide (`validation_error`)."),
+            401: _error("Session invalide."),
+        },
+        examples=[
+            OpenApiExample("Requête", value={"full_name": "Mariama Diallo"}, request_only=True),
+            OpenApiExample(
+                "Champ refusé",
+                value={
+                    "code": "validation_error",
+                    "message": "Données invalides.",
+                    "details": {"phone": ["Champ non modifiable ou inconnu."]},
+                },
+                response_only=True,
+                status_codes=["400"],
+            ),
+        ],
+    )
+    def patch(self, request: Request) -> Response:
+        serializer = serializers.ProfileUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = services.update_profile(_user(request), dict(serializer.validated_data))
+        return Response(serializers.ProfileSerializer(user).data)
+
+    @extend_schema(
+        operation_id="me_delete",
+        tags=["Profil"],
+        summary="Supprimer mon compte (anonymisation)",
+        description=(
+            "Efface les données personnelles (numéro, nom, consentement), désactive le compte et "
+            "révoque TOUTES les sessions : l'access et le refresh en cours cessent de marcher. "
+            "Les données comptables liées (transactions, paiements, fidélité) sont conservées, "
+            "rattachées à un compte anonyme. Irréversible. Le numéro peut ensuite créer un "
+            "nouveau compte vierge. 204 sans corps ; rejouer l'appel donne 401."
+        ),
+        request=None,
+        responses={204: OpenApiResponse(description="Compte anonymisé."), 401: _error("Session.")},
+    )
+    def delete(self, request: Request) -> Response:
+        services.anonymize_account(_user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ConsentsView(APIView):
+    http_method_names = ["get", "patch", "head", "options"]
+    throttle_classes: list = []
+
+    @staticmethod
+    def _data(user: User) -> dict[str, Any]:
+        return {
+            "marketing": user.marketing_consent,
+            "marketing_updated_at": user.marketing_consent_at,
+        }
+
+    @extend_schema(
+        operation_id="me_consents_retrieve",
+        tags=["Profil"],
+        summary="Lire mes consentements",
+        responses={200: serializers.ConsentsSerializer, 401: _error("Session invalide.")},
+        examples=[
+            OpenApiExample(
+                "Par défaut",
+                value={"marketing": False, "marketing_updated_at": None},
+                response_only=True,
+                status_codes=["200"],
+            )
+        ],
+    )
+    def get(self, request: Request) -> Response:
+        return Response(serializers.ConsentsSerializer(self._data(_user(request))).data)
+
+    @extend_schema(
+        operation_id="me_consents_update",
+        tags=["Profil"],
+        summary="Accorder ou retirer le consentement marketing",
+        description=(
+            "Le consentement marketing est faux par défaut et ne change que par cet appel "
+            "explicite (booléen JSON strict). `marketing_updated_at` n'est mis à jour que si la "
+            "valeur change."
+        ),
+        request=serializers.ConsentsUpdateSerializer,
+        responses={
+            200: serializers.ConsentsSerializer,
+            400: _error("Booléen absent ou invalide (`validation_error`)."),
+            401: _error("Session invalide."),
+        },
+        examples=[OpenApiExample("Requête", value={"marketing": True}, request_only=True)],
+    )
+    def patch(self, request: Request) -> Response:
+        serializer = serializers.ConsentsUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = services.set_marketing_consent(
+            _user(request), serializer.validated_data["marketing"]
+        )
+        return Response(serializers.ConsentsSerializer(self._data(user)).data)
