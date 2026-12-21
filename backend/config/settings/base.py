@@ -11,6 +11,12 @@ env = environ.Env()
 environ.Env.read_env(BASE_DIR / ".env", overwrite=False)
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+
+# Chiffrement des données personnelles au repos (voir apps/core/crypto.py). Sans valeur par
+# défaut : le démarrage échoue si absentes (ImproperlyConfigured). La première clé chiffre,
+# toutes déchiffrent (rotation). BLIND_INDEX_KEY est distincte et ne tourne pas à chaud.
+FIELD_ENCRYPTION_KEYS = env.list("FIELD_ENCRYPTION_KEYS")
+BLIND_INDEX_KEY = env("BLIND_INDEX_KEY")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
@@ -93,6 +99,9 @@ DATABASES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
+# User.phone est chiffré (non déterministe) donc non `unique` ; l'unicité est portée par
+# User.phone_hash (UNIQUE en base). Voir apps/accounts/models.py.
+SILENCED_SYSTEM_CHECKS = ["auth.E003", "auth.W004"]
 
 CACHES = {
     "default": {

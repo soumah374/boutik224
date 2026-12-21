@@ -6,6 +6,8 @@ class CoreConfig(AppConfig):
     name = "apps.core"
 
     def ready(self) -> None:
-        from . import celery_signals
+        from . import celery_signals, crypto
+
+        crypto.check_configuration()
 
         celery_signals.connect()
