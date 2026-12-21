@@ -1,1 +1,256 @@
-"""apps.shops.api.views."""
+from typing import Any, cast
+
+from django.http import Http404
+from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.core.api.schema_hooks import ERROR_REF
+
+from .. import selectors, services
+from ..models import Shop
+from . import serializers
+
+TAG = "Vitrines"
+_SHOP_EXAMPLE = {
+    "id": 7,
+    "name": "Atelier Mariama",
+    "status": "phone_verified",
+    "trades": ["couture"],
+    "quartier": {"code": "almamya", "name": "Almamya"},
+    "commune": {"code": "kaloum", "name": "Kaloum"},
+    "location": {"lat": 9.5092, "lng": -13.7122},
+    "opening_hours": {"mon": [["08:00", "18:00"]]},
+    "phone": "+224622123456",
+    "whatsapp_url": "https://wa.me/224622123456",
+    "photos": [{"id": 3, "key": "shops/7/facade.jpg"}],
+}
+
+
+def _error(description: str) -> OpenApiResponse:
+    return OpenApiResponse(description=description, response={"$ref": ERROR_REF})
+
+
+def _user(request: Request) -> User:
+    return cast(User, request.user)
+
+
+def _shop_or_404(shop_id: int) -> Shop:
+    shop = selectors.get_shop(shop_id)
+    if shop is None:
+        raise Http404
+    return shop
+
+
+def _body(request: Request, partial: bool) -> dict[str, Any]:
+    serializer = serializers.ShopWriteSerializer(data=request.data, partial=partial)
+    serializer.is_valid(raise_exception=True)
+    return dict(serializer.validated_data)
+
+
+def _fresh(shop_id: int) -> dict[str, Any]:
+    return dict(serializers.ShopSerializer(_shop_or_404(shop_id)).data)
+
+
+class ShopCreateView(APIView):
+    @extend_schema(
+        operation_id="shops_create",
+        tags=[TAG],
+        summary="Créer ma vitrine",
+        description=(
+            "Réservé aux comptes professionnels (rôle `pro`), une vitrine par compte. La vitrine "
+            "naît `registered`, puis passe à `phone_verified` si le numéro du compte est vérifié "
+            "(toujours le cas après une connexion OTP). `status` et `owner` ne sont pas "
+            "modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`."
+        ),
+        request=serializers.ShopWriteSerializer,
+        responses={
+            201: serializers.ShopSerializer,
+            400: _error("Champ invalide ou inconnu (`validation_error`)."),
+            401: _error("Non authentifié."),
+            403: _error("Compte non professionnel (`not_professional`)."),
+            409: _error("Vitrine déjà existante (`shop_exists`)."),
+        },
+        examples=[
+            OpenApiExample(
+                "Requête",
+                value={
+                    "name": "Atelier Mariama",
+                    "trades": ["couture"],
+                    "quartier": "almamya",
+                    "location": {"lat": 9.5092, "lng": -13.7122},
+                    "opening_hours": {"mon": [["08:00", "18:00"]]},
+                    "phone": "622 12 34 56",
+                    "whatsapp": "+224 622 12 34 56",
+                },
+                request_only=True,
+            ),
+            OpenApiExample(
+                "Vitrine", value=_SHOP_EXAMPLE, response_only=True, status_codes=["201"]
+            ),
+        ],
+    )
+    def post(self, request: Request) -> Response:
+        data = _body(request, partial=False)
+        shop = services.create_shop(_user(request), **data)
+        return Response(_fresh(shop.pk), status=status.HTTP_201_CREATED)
+
+
+class MyShopView(APIView):
+    @extend_schema(
+        operation_id="shops_mine",
+        tags=[TAG],
+        summary="Ma vitrine",
+        responses={
+            200: serializers.ShopSerializer,
+            401: _error("Non authentifié."),
+            404: _error("Aucune vitrine."),
+        },
+    )
+    def get(self, request: Request) -> Response:
+        shop = selectors.get_shop_of(_user(request).pk)
+        if shop is None:
+            raise Http404
+        return Response(serializers.ShopSerializer(shop).data)
+
+
+class ShopDetailView(APIView):
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_permissions(self) -> list[Any]:
+        return [AllowAny()] if self.request.method == "GET" else [IsAuthenticated()]
+
+    @extend_schema(
+        operation_id="shops_retrieve",
+        tags=[TAG],
+        summary="Consulter une vitrine",
+        description=(
+            "Publique pour une vitrine `active` ; sinon visible de son seul propriétaire "
+            "(404 pour les autres, sans révéler son existence)."
+        ),
+        responses={200: serializers.ShopSerializer, 404: _error("Introuvable ou non publique.")},
+    )
+    def get(self, request: Request, shop_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        is_owner = request.user.is_authenticated and shop.owner_id == request.user.pk
+        if shop.status != Shop.Status.ACTIVE and not is_owner:
+            raise Http404
+        return Response(serializers.ShopSerializer(shop).data)
+
+    @extend_schema(
+        operation_id="shops_partial_update",
+        tags=[TAG],
+        summary="Modifier ma vitrine (partiel)",
+        description=(
+            "Propriétaire uniquement. Champs absents inchangés ; `status`, `owner`, `id` refusés "
+            "(400). Une vitrine `active` ne peut pas perdre son nom, ses métiers ou son quartier "
+            "(422). Une vitrine `closed` n'est plus modifiable (409)."
+        ),
+        request=serializers.ShopWriteSerializer,
+        responses={
+            200: serializers.ShopSerializer,
+            400: _error("Champ invalide (`validation_error`)."),
+            401: _error("Non authentifié."),
+            403: _error("Pas le propriétaire (`not_owner`)."),
+            404: _error("Vitrine inconnue."),
+            409: _error("Vitrine fermée (`invalid_transition`)."),
+            422: _error("Vitrine active qui deviendrait incomplète (`shop_incomplete`)."),
+        },
+    )
+    def patch(self, request: Request, shop_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        data = _body(request, partial=True)
+        services.update_shop(_user(request), shop, **data)
+        return Response(_fresh(shop_id))
+
+
+class ShopActivateView(APIView):
+    @extend_schema(
+        operation_id="shops_activate",
+        tags=[TAG],
+        summary="Activer ma vitrine",
+        description=(
+            "`phone_verified` -> `active`, uniquement si la vitrine a un nom, au moins un métier, "
+            "un quartier et au moins une photo. Sinon 422 `shop_incomplete` avec "
+            "`details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`). "
+            "Toute autre origine : 409 `invalid_transition`."
+        ),
+        request=None,
+        responses={
+            200: serializers.ShopSerializer,
+            401: _error("Non authentifié."),
+            403: _error("Pas le propriétaire (`not_owner`)."),
+            404: _error("Vitrine inconnue."),
+            409: _error("Transition interdite (`invalid_transition`)."),
+            422: _error("Vitrine incomplète (`shop_incomplete`)."),
+        },
+        examples=[
+            OpenApiExample(
+                "Incomplète",
+                value={
+                    "code": "shop_incomplete",
+                    "message": "La vitrine est incomplète.",
+                    "details": {"missing": ["photo"]},
+                },
+                response_only=True,
+                status_codes=["422"],
+            )
+        ],
+    )
+    def post(self, request: Request, shop_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        services.activate_shop(_user(request), shop)
+        return Response(_fresh(shop_id))
+
+
+class ShopPhotoCreateView(APIView):
+    @extend_schema(
+        operation_id="shops_photos_create",
+        tags=[TAG],
+        summary="Rattacher une photo à ma vitrine",
+        description=(
+            "Enregistre la référence d'une photo déjà téléversée (`key` = `shops/<id>/<fichier>`). "
+            "Le téléversement du fichier lui-même est hors périmètre de cette tâche. 10 photos "
+            "au plus (400 `photo_limit`)."
+        ),
+        request=serializers.PhotoCreateSerializer,
+        responses={
+            201: serializers.PhotoSerializer,
+            400: _error("Clé invalide ou limite atteinte."),
+            401: _error("Non authentifié."),
+            403: _error("Pas le propriétaire (`not_owner`)."),
+            404: _error("Vitrine inconnue."),
+            409: _error("Vitrine fermée."),
+        },
+    )
+    def post(self, request: Request, shop_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        body = serializers.PhotoCreateSerializer(data=request.data, context={"shop_id": shop_id})
+        body.is_valid(raise_exception=True)
+        photo = services.add_photo(_user(request), shop, body.validated_data["key"])
+        return Response(serializers.PhotoSerializer(photo).data, status=status.HTTP_201_CREATED)
+
+
+class ShopPhotoDeleteView(APIView):
+    @extend_schema(
+        operation_id="shops_photos_delete",
+        tags=[TAG],
+        summary="Retirer une photo de ma vitrine",
+        description="Refuse de retirer la dernière photo d'une vitrine active (422).",
+        responses={
+            204: None,
+            401: _error("Non authentifié."),
+            403: _error("Pas le propriétaire (`not_owner`)."),
+            404: _error("Vitrine ou photo inconnue."),
+            422: _error("Dernière photo d'une vitrine active (`shop_incomplete`)."),
+        },
+    )
+    def delete(self, request: Request, shop_id: int, photo_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        if not services.remove_photo(_user(request), shop, photo_id):
+            raise Http404
+        return Response(status=status.HTTP_204_NO_CONTENT)

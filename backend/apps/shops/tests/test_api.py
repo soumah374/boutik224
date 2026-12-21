@@ -118,9 +118,10 @@ def test_inactive_reference_is_rejected(refs):
 
 
 def test_status_and_owner_cannot_be_set_at_creation(refs):
-    body = err(create(client_for(make_pro()), refs, status="active"), "status")
-    assert body["details"]["status"]
-    err(create(client_for(make_pro()), refs, owner=999), "owner")
+    owner = make_pro()
+    err(create(client_for(owner), refs, status="active"), "status")
+    err(create(client_for(owner), refs, owner=999), "owner")
+    assert Shop.objects.count() == 0
 
 
 def test_whatsapp_link_is_built_server_side(refs):
@@ -153,7 +154,9 @@ def test_active_shop_is_public_without_owner_data(refs):
     owner = make_pro()
     client = client_for(owner)
     shop_id = create(client, refs).json()["id"]
-    client.post(shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json")
+    client.post(
+        shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json"
+    )
     assert client.post(shop_url(shop_id, "activate/")).status_code == 200
     public = client_for(None).get(shop_url(shop_id))
     assert public.status_code == 200
@@ -171,7 +174,7 @@ def test_get_does_not_do_n_plus_one(refs, django_assert_num_queries):
     for i in range(3):
         services.add_photo(owner, shop, f"shops/{shop.pk}/p{i}.jpg")
     client = client_for(owner)
-    with django_assert_num_queries(4):
+    with django_assert_num_queries(3):
         assert client.get(shop_url(shop.pk)).status_code == 200
 
 
@@ -231,11 +234,15 @@ def test_patch_by_another_professional_even_active_is_403(refs):
 
 def test_patch_unauthenticated_is_401(refs):
     shop_id = create(client_for(make_pro()), refs).json()["id"]
-    assert client_for(None).patch(shop_url(shop_id), {"name": "x"}, format="json").status_code == 401
+    assert (
+        client_for(None).patch(shop_url(shop_id), {"name": "x"}, format="json").status_code == 401
+    )
 
 
 def test_patch_unknown_shop_is_404():
-    assert client_for(make_pro()).patch(shop_url(999), {"name": "x"}, format="json").status_code == 404
+    assert (
+        client_for(make_pro()).patch(shop_url(999), {"name": "x"}, format="json").status_code == 404
+    )
 
 
 @pytest.mark.parametrize(
@@ -254,7 +261,9 @@ def test_patch_cannot_blank_name_of_active_shop(refs):
     owner = make_pro()
     client = client_for(owner)
     shop_id = create(client, refs).json()["id"]
-    client.post(shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json")
+    client.post(
+        shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json"
+    )
     client.post(shop_url(shop_id, "activate/"))
     response = client.patch(shop_url(shop_id), {"trades": []}, format="json")
     assert response.status_code == 422
@@ -281,7 +290,9 @@ def test_activate_flow(refs):
 def test_activate_twice_is_a_conflict(refs):
     client = client_for(make_pro())
     shop_id = create(client, refs).json()["id"]
-    client.post(shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json")
+    client.post(
+        shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json"
+    )
     assert client.post(shop_url(shop_id, "activate/")).status_code == 200
     again = client.post(shop_url(shop_id, "activate/"))
     assert again.status_code == 409
@@ -293,7 +304,9 @@ def test_activate_from_registered_is_a_conflict(refs):
     client = client_for(owner)
     shop_id = create(client, refs).json()["id"]
     assert Shop.objects.get(pk=shop_id).status == "registered"
-    client.post(shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json")
+    client.post(
+        shop_url(shop_id, "photos/"), {"key": PHOTO_KEY.format(shop_id=shop_id)}, format="json"
+    )
     response = client.post(shop_url(shop_id, "activate/"))
     assert response.status_code == 409
     assert response.json()["code"] == "invalid_transition"
@@ -356,9 +369,12 @@ def test_photo_limit_returns_400(refs):
     client = client_for(make_pro())
     shop_id = create(client, refs).json()["id"]
     for i in range(services.MAX_PHOTOS):
-        assert client.post(
-            shop_url(shop_id, "photos/"), {"key": f"shops/{shop_id}/p{i}.jpg"}, format="json"
-        ).status_code == 201
+        assert (
+            client.post(
+                shop_url(shop_id, "photos/"), {"key": f"shops/{shop_id}/p{i}.jpg"}, format="json"
+            ).status_code
+            == 201
+        )
     response = client.post(
         shop_url(shop_id, "photos/"), {"key": f"shops/{shop_id}/z.jpg"}, format="json"
     )

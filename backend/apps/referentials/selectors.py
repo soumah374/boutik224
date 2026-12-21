@@ -25,3 +25,7 @@ def active_categories() -> list[Category]:
 
 def active_trades() -> QuerySet[Trade]:
     return Trade.objects.filter(is_active=True)
+
+
+def active_quartiers() -> QuerySet[Quartier]:
+    return Quartier.objects.filter(is_active=True, commune__is_active=True)

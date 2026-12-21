@@ -1,1 +1,119 @@
-"""apps.shops.models."""
+"""Vitrine professionnelle (F-20).
+
+Machine d'états de la vitrine (`Shop.Status`), UNE seule méthode de transition
+(`Shop.transition_to`) :
+
+    inscrite -> numéro vérifié -> active <-> suspendue
+    (inscrite | numéro vérifié | active | suspendue) -> fermée (état final)
+
+`phone_verified` suppose le téléphone du propriétaire vérifié par OTP ; `active` suppose la
+vitrine complète (nom, métier, quartier, au moins une photo). La suspension est une décision de
+modération (service `suspend_shop`, pas d'endpoint propriétaire).
+"""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from django.conf import settings
+from django.contrib.gis.db import models as gis_models
+from django.db import models
+from django.utils import timezone
+
+from .errors import InvalidShopTransitionError, ShopIncompleteError
+
+
+class Shop(models.Model):
+    class Status(models.TextChoices):
+        REGISTERED = "registered", "Inscrite"
+        PHONE_VERIFIED = "phone_verified", "Numéro vérifié"
+        ACTIVE = "active", "Active"
+        SUSPENDED = "suspended", "Suspendue"
+        CLOSED = "closed", "Fermée"
+
+    TRANSITIONS: ClassVar[dict[str, frozenset[str]]] = {
+        Status.REGISTERED: frozenset({Status.PHONE_VERIFIED, Status.CLOSED}),
+        Status.PHONE_VERIFIED: frozenset({Status.ACTIVE, Status.CLOSED}),
+        Status.ACTIVE: frozenset({Status.SUSPENDED, Status.CLOSED}),
+        Status.SUSPENDED: frozenset({Status.ACTIVE, Status.CLOSED}),
+        Status.CLOSED: frozenset(),
+    }
+
+    # PROTECT : une vitrine (et son historique) ne disparaît jamais avec le compte (anonymisé).
+    owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="shop"
+    )
+    name = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.REGISTERED)
+    trades = models.ManyToManyField("referentials.Trade", blank=True, related_name="shops")
+    quartier = models.ForeignKey(
+        "referentials.Quartier",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="shops",
+    )
+    location = gis_models.PointField(geography=False, srid=4326, null=True, blank=True)
+    opening_hours = models.JSONField(default=dict, blank=True)
+    # Coordonnées PUBLIQUES de l'établissement (distinctes du numéro de connexion), E.164.
+    phone = models.CharField(max_length=16, blank=True)
+    whatsapp_phone = models.CharField(max_length=16, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+    activated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "quartier"], name="shop_status_quartier_idx")]
+
+    def __str__(self) -> str:
+        return f"Vitrine {self.pk}"
+
+    def missing_for_activation(self) -> list[str]:
+        """Éléments requis pour être active : nom, métier, quartier, au moins une photo."""
+        missing = []
+        if not self.name.strip():
+            missing.append("name")
+        if not self.trades.exists():
+            missing.append("trades")
+        if self.quartier_id is None:
+            missing.append("quartier")
+        if not self.photos.exists():
+            missing.append("photo")
+        return missing
+
+    def transition_to(self, target: str) -> None:
+        """Unique point de changement d'état : refuse tout ce que le diagramme n'autorise pas."""
+        if target not in self.TRANSITIONS.get(self.status, frozenset()):
+            raise InvalidShopTransitionError(
+                details={"from": self.status, "to": str(target)},
+            )
+        if target == self.Status.PHONE_VERIFIED and not self.owner.is_phone_verified:
+            raise InvalidShopTransitionError(
+                "Le numéro du propriétaire n'est pas vérifié.",
+                details={"from": self.status, "to": str(target)},
+            )
+        if target == self.Status.ACTIVE:
+            missing = self.missing_for_activation()
+            if missing:
+                raise ShopIncompleteError(missing)
+            self.activated_at = self.activated_at or timezone.now()
+        self.status = target
+        self.save(update_fields=["status", "activated_at", "updated_at"])
+
+
+class ShopPhoto(models.Model):
+    """Photo d'une vitrine : référence (clé d'objet) vers le stockage média, jamais le fichier."""
+
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="photos")
+    storage_key = models.CharField(max_length=200)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["shop", "storage_key"], name="uniq_photo_key_per_shop"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Photo {self.pk}"
