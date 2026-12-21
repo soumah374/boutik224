@@ -744,6 +744,412 @@ paths:
           description: ''
         '304':
           description: Contenu inchangé (en-tête If-None-Match valide).
+  /api/v1/shops/:
+    post:
+      operationId: shops_create
+      description: 'Réservé aux comptes professionnels (rôle `pro`), une vitrine par
+        compte. La vitrine naît `registered`, puis passe à `phone_verified` si le
+        numéro du compte est vérifié (toujours le cas après une connexion OTP). `status`
+        et `owner` ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.'
+      summary: Créer ma vitrine
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShopWriteRequest'
+            examples:
+              Requête:
+                value:
+                  name: Atelier Mariama
+                  trades:
+                  - couture
+                  quartier: almamya
+                  location:
+                    lat: 9.5092
+                    lng: -13.7122
+                  opening_hours:
+                    mon:
+                    - - 08:00
+                      - '18:00'
+                  phone: 622 12 34 56
+                  whatsapp: +224 622 12 34 56
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShopWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShopWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+              examples:
+                Vitrine:
+                  value:
+                    id: 7
+                    name: Atelier Mariama
+                    status: phone_verified
+                    trades:
+                    - couture
+                    quartier:
+                      code: almamya
+                      name: Almamya
+                    commune:
+                      code: kaloum
+                      name: Kaloum
+                    location:
+                      lat: 9.5092
+                      lng: -13.7122
+                    opening_hours:
+                      mon:
+                      - - 08:00
+                        - '18:00'
+                    phone: '+224622123456'
+                    whatsapp_url: https://wa.me/224622123456
+                    photos:
+                    - id: 3
+                      key: shops/7/facade.jpg
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Champ invalide ou inconnu (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine déjà existante (`shop_exists`).
+  /api/v1/shops/{shop_id}/:
+    get:
+      operationId: shops_retrieve
+      description: Publique pour une vitrine `active` ; sinon visible de son seul
+        propriétaire (404 pour les autres, sans révéler son existence).
+      summary: Consulter une vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Introuvable ou non publique.
+    patch:
+      operationId: shops_partial_update
+      description: Propriétaire uniquement. Champs absents inchangés ; `status`, `owner`,
+        `id` refusés (400). Une vitrine `active` ne peut pas perdre son nom, ses métiers
+        ou son quartier (422). Une vitrine `closed` n'est plus modifiable (409).
+      summary: Modifier ma vitrine (partiel)
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedShopWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedShopWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedShopWriteRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Champ invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine active qui deviendrait incomplète (`shop_incomplete`).
+  /api/v1/shops/{shop_id}/activate/:
+    post:
+      operationId: shops_activate
+      description: '`phone_verified` -> `active`, uniquement si la vitrine a un nom,
+        au moins un métier, un quartier et au moins une photo. Sinon 422 `shop_incomplete`
+        avec `details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`).
+        Toute autre origine : 409 `invalid_transition`.'
+      summary: Activer ma vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Transition interdite (`invalid_transition`).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                Incomplète:
+                  value:
+                    code: shop_incomplete
+                    message: La vitrine est incomplète.
+                    details:
+                      missing:
+                      - photo
+          description: Vitrine incomplète (`shop_incomplete`).
+  /api/v1/shops/{shop_id}/photos/:
+    post:
+      operationId: shops_photos_create
+      description: Enregistre la référence d'une photo déjà téléversée (`key` = `shops/<id>/<fichier>`).
+        Le téléversement du fichier lui-même est hors périmètre de cette tâche. 10
+        photos au plus (400 `photo_limit`).
+      summary: Rattacher une photo à ma vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhotoCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Clé invalide ou limite atteinte.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée.
+  /api/v1/shops/{shop_id}/photos/{photo_id}/:
+    delete:
+      operationId: shops_photos_delete
+      description: Refuse de retirer la dernière photo d'une vitrine active (422).
+      summary: Retirer une photo de ma vitrine
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine ou photo inconnue.
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Dernière photo d'une vitrine active (`shop_incomplete`).
+  /api/v1/shops/mine/:
+    get:
+      operationId: shops_mine
+      summary: Ma vitrine
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Aucune vitrine.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
     Category:
@@ -852,7 +1258,7 @@ components:
       type: object
       properties:
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          $ref: '#/components/schemas/HealthStatusEnum'
         checks:
           type: object
           additionalProperties:
@@ -866,6 +1272,14 @@ components:
       required:
       - checks
       - status
+    HealthStatusEnum:
+      enum:
+      - ok
+      - degraded
+      type: string
+      description: |-
+        * `ok` - ok
+        * `degraded` - degraded
     LanguageEnum:
       enum:
       - fr
@@ -959,6 +1373,156 @@ components:
             Code de langue (`fr`).
 
             * `fr` - Français
+    PatchedShopWriteRequest:
+      type: object
+      description: 'Création et PATCH. Seuls ces champs sont acceptés : tout autre
+        (status, owner...) -> 400.'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Nom de la vitrine (100 car. max).
+          maxLength: 100
+        trades:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: Codes de métiers (`GET /api/v1/ref/trades/`), 5 au plus.
+          maxItems: 5
+        quartier:
+          type: string
+          nullable: true
+          minLength: 1
+          description: Code du quartier (`GET /api/v1/ref/communes/`) ; la commune
+            en découle.
+          maxLength: 60
+        location:
+          type: object
+          required:
+          - lat
+          - lng
+          properties:
+            lat:
+              type: number
+              minimum: 7.0
+              maximum: 12.8
+            lng:
+              type: number
+              minimum: -15.2
+              maximum: -7.5
+          additionalProperties: false
+          nullable: true
+          description: Position `{"lat", "lng"}` (WGS84), à l'intérieur de la Guinée.
+        opening_hours:
+          type: object
+          properties:
+            mon:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            tue:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            wed:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            thu:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            fri:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            sat:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            sun:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+          additionalProperties: false
+          description: 'Horaires par jour (`mon`..`sun`) : `{"mon": [["08:00", "12:00"],
+            ["14:00", "18:00"]]}`. Jour absent ou `[]` = fermé.'
+        phone:
+          type: string
+          nullable: true
+          description: Téléphone de l'établissement (mobile guinéen).
+          maxLength: 32
+        whatsapp:
+          type: string
+          nullable: true
+          description: Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit
+            par le serveur.
+          maxLength: 32
+    Photo:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        key:
+          type: string
+      required:
+      - id
+      - key
+    PhotoCreateRequest:
+      type: object
+      properties:
+        key:
+          type: string
+          minLength: 1
+          description: 'Clé d''objet de la photo déjà téléversée : `shops/<id_vitrine>/<fichier>.jpg`.'
+          maxLength: 200
+      required:
+      - key
     Profile:
       type: object
       description: Lecture du profil. Le numéro n'est jamais renvoyé en clair (masqué).
@@ -1046,14 +1610,215 @@ components:
       - access_expires_in
       - refresh
       - refresh_expires_in
-    StatusEnum:
+    Shop:
+      type: object
+      description: Lecture compacte ; aucune donnée sur le propriétaire.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        status:
+          $ref: '#/components/schemas/ShopStatusEnum'
+        trades:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        quartier:
+          allOf:
+          - $ref: '#/components/schemas/_Ref'
+          nullable: true
+        commune:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
+          readOnly: true
+        location:
+          type: object
+          required:
+          - lat
+          - lng
+          properties:
+            lat:
+              type: number
+              minimum: 7.0
+              maximum: 12.8
+            lng:
+              type: number
+              minimum: -15.2
+              maximum: -7.5
+          additionalProperties: false
+          readOnly: true
+          nullable: true
+        opening_hours: {}
+        phone:
+          type: string
+          maxLength: 16
+        whatsapp_url:
+          type: string
+          nullable: true
+          readOnly: true
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+      required:
+      - commune
+      - id
+      - location
+      - photos
+      - quartier
+      - trades
+      - whatsapp_url
+    ShopStatusEnum:
       enum:
-      - ok
-      - degraded
+      - registered
+      - phone_verified
+      - active
+      - suspended
+      - closed
       type: string
       description: |-
-        * `ok` - ok
-        * `degraded` - degraded
+        * `registered` - Inscrite
+        * `phone_verified` - Numéro vérifié
+        * `active` - Active
+        * `suspended` - Suspendue
+        * `closed` - Fermée
+    ShopWriteRequest:
+      type: object
+      description: 'Création et PATCH. Seuls ces champs sont acceptés : tout autre
+        (status, owner...) -> 400.'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Nom de la vitrine (100 car. max).
+          maxLength: 100
+        trades:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: Codes de métiers (`GET /api/v1/ref/trades/`), 5 au plus.
+          maxItems: 5
+        quartier:
+          type: string
+          nullable: true
+          minLength: 1
+          description: Code du quartier (`GET /api/v1/ref/communes/`) ; la commune
+            en découle.
+          maxLength: 60
+        location:
+          type: object
+          required:
+          - lat
+          - lng
+          properties:
+            lat:
+              type: number
+              minimum: 7.0
+              maximum: 12.8
+            lng:
+              type: number
+              minimum: -15.2
+              maximum: -7.5
+          additionalProperties: false
+          nullable: true
+          description: Position `{"lat", "lng"}` (WGS84), à l'intérieur de la Guinée.
+        opening_hours:
+          type: object
+          properties:
+            mon:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            tue:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            wed:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            thu:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            fri:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            sat:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+            sun:
+              type: array
+              items:
+                type: array
+                items:
+                  type: string
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                minItems: 2
+                maxItems: 2
+              maxItems: 3
+          additionalProperties: false
+          description: 'Horaires par jour (`mon`..`sun`) : `{"mon": [["08:00", "12:00"],
+            ["14:00", "18:00"]]}`. Jour absent ou `[]` = fermé.'
+        phone:
+          type: string
+          nullable: true
+          description: Téléphone de l'établissement (mobile guinéen).
+          maxLength: 32
+        whatsapp:
+          type: string
+          nullable: true
+          description: Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit
+            par le serveur.
+          maxLength: 32
+      required:
+      - name
     SubCategory:
       type: object
       properties:
@@ -1101,6 +1866,16 @@ components:
         name:
           type: string
           maxLength: 100
+      required:
+      - code
+      - name
+    _Ref:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
       required:
       - code
       - name
