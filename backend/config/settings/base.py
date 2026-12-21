@@ -99,6 +99,9 @@ DATABASES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
+# User.phone est chiffré (non déterministe) donc non `unique` ; l'unicité est portée par
+# User.phone_hash (UNIQUE en base). Voir apps/accounts/models.py.
+SILENCED_SYSTEM_CHECKS = ["auth.E003", "auth.W004"]
 
 CACHES = {
     "default": {

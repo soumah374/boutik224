@@ -1,54 +1,160 @@
-"""Modèle utilisateur minimal.
+"""Modèle utilisateur Boutik224.
 
-Les champs téléphone, OTP et consentements arriveront avec leurs tâches F-xx
-(migration dédiée) ; `username` sert ici d'identifiant (comptes back-office).
+Identité : le téléphone mobile guinéen (E.164, +224). Le numéro est chiffré au repos
+(`phone`) ; `phone_hash` (HMAC-SHA256, clé distincte) sert à la recherche et garantit en base
+qu'un numéro ne crée qu'un compte. Voir `apps/core/crypto.py` pour la gestion des clés.
+
+Rôles : un seul rôle principal par compte (`role`). Cohérence avec les drapeaux Django :
+- `moderator` et `admin` accèdent au back-office => `is_staff` doit être vrai ;
+- `is_superuser` n'est permis qu'au rôle `admin` (créé par `create_superuser`).
+Les autres rôles (client, pro, ambassador) ne sont jamais staff par défaut.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+
+from apps.core.crypto import blind_index
+
+from .fields import EncryptedPhoneField
+from .phone import PhoneNumberError, mask_phone, normalize_phone
+
+PHONE_TAKEN_MESSAGE = "Un compte existe déjà avec ce numéro de téléphone."
+
+
+def phone_taken_error() -> ValidationError:
+    return ValidationError(PHONE_TAKEN_MESSAGE, code="phone_taken")
 
 
 class UserManager(BaseUserManager["User"]):
     use_in_migrations = True
 
-    def _create(self, username: str, password: str | None, **extra: Any) -> User:
-        if not username:
-            raise ValueError("Le champ username est obligatoire.")
-        user = self.model(username=username, **extra)
+    def get_by_natural_key(self, phone: str | None) -> User:
+        """Recherche par empreinte ; un numéro invalide équivaut à un compte inconnu."""
+        try:
+            normalized = normalize_phone(phone)
+        except PhoneNumberError:
+            raise self.model.DoesNotExist("Aucun compte pour ce numéro.") from None
+        return self.get(phone_hash=blind_index(normalized))
+
+    def _create(self, phone: str | None, password: str | None, **extra: Any) -> User:
+        normalized = normalize_phone(phone)
+        if self.filter(phone_hash=blind_index(normalized)).exists():
+            raise phone_taken_error()
+        user = self.model(phone=normalized, **extra)
         user.set_password(password)  # mot de passe None => inutilisable
+        user.full_clean(exclude=["password", "phone_hash"], validate_unique=False)
         user.save(using=self._db)
         return user
 
-    def create_user(self, username: str, password: str | None = None, **extra: Any) -> User:
-        extra.setdefault("is_staff", False)
+    def create_user(self, phone: str | None, password: str | None = None, **extra: Any) -> User:
+        extra.setdefault("is_staff", extra.get("role") in User.STAFF_ROLES)
         extra.setdefault("is_superuser", False)
-        return self._create(username, password, **extra)
+        return self._create(phone, password, **extra)
 
-    def create_superuser(self, username: str, password: str | None = None, **extra: Any) -> User:
+    def create_superuser(
+        self, phone: str | None, password: str | None = None, **extra: Any
+    ) -> User:
         extra.setdefault("is_staff", True)
         extra.setdefault("is_superuser", True)
+        extra.setdefault("role", User.Role.ADMIN)
         if extra["is_staff"] is not True:
             raise ValueError("Un superutilisateur doit avoir is_staff=True.")
         if extra["is_superuser"] is not True:
             raise ValueError("Un superutilisateur doit avoir is_superuser=True.")
-        return self._create(username, password, **extra)
+        if extra["role"] != User.Role.ADMIN:
+            raise ValueError("Un superutilisateur doit avoir le role admin.")
+        return self._create(phone, password, **extra)
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    username = models.CharField(max_length=150, unique=True)
+    class Role(models.TextChoices):
+        CLIENT = "client", "Client"
+        PRO = "pro", "Professionnel"
+        AMBASSADOR = "ambassador", "Ambassadeur"
+        MODERATOR = "moderator", "Modérateur"
+        ADMIN = "admin", "Administrateur"
+
+    class Language(models.TextChoices):
+        # Langues locales (soussou, pular, malinké) : point ouvert, à ajouter avec leurs contenus.
+        FR = "fr", "Français"
+
+    STAFF_ROLES = (Role.MODERATOR, Role.ADMIN)
+
+    phone = EncryptedPhoneField("téléphone")
+    phone_hash = models.CharField(max_length=64, unique=True, editable=False)
+    phone_verified_at = models.DateTimeField(null=True, blank=True)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.CLIENT)
+    language = models.CharField(max_length=5, choices=Language.choices, default=Language.FR)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)
 
     objects = UserManager()
 
-    USERNAME_FIELD = "username"
+    # Le champ n'est pas `unique` (chiffré, non déterministe) : l'unicité est portée par
+    # `phone_hash` ; auth.E003/W004 sont donc neutralisés dans les réglages.
+    USERNAME_FIELD = "phone"
+    REQUIRED_FIELDS: ClassVar[list[str]] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._persisted_phone_hash = self.__dict__.get("phone_hash") or ""
 
     def __str__(self) -> str:
-        return self.username
+        return mask_phone(self.phone)
+
+    @property
+    def is_phone_verified(self) -> bool:
+        return self.phone_verified_at is not None
+
+    def mark_phone_verified(self) -> None:
+        self.phone_verified_at = timezone.now()
+        self.save(update_fields=["phone_verified_at"])
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, ValidationError] = {}
+        try:
+            phone_hash = blind_index(normalize_phone(self.phone))
+        except PhoneNumberError:
+            pass  # déjà signalé par clean_fields
+        else:
+            if type(self).objects.filter(phone_hash=phone_hash).exclude(pk=self.pk).exists():
+                errors["phone"] = phone_taken_error()
+        if self.role in self.STAFF_ROLES and not self.is_staff:
+            errors["role"] = ValidationError(
+                "Ce rôle donne accès au back-office : is_staff doit être activé.", code="staff_role"
+            )
+        elif self.is_superuser and self.role != self.Role.ADMIN:
+            errors["role"] = ValidationError(
+                "Un superutilisateur doit avoir le rôle administrateur.", code="superuser_role"
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or "phone" in update_fields:
+            self._sync_phone()
+            if update_fields is not None:
+                kwargs["update_fields"] = {*update_fields, "phone_hash", "phone_verified_at"}
+        super().save(*args, **kwargs)
+        self._persisted_phone_hash = self.phone_hash
+
+    def refresh_from_db(self, *args: Any, **kwargs: Any) -> None:
+        super().refresh_from_db(*args, **kwargs)
+        self._persisted_phone_hash = self.__dict__.get("phone_hash") or ""
+
+    def _sync_phone(self) -> None:
+        """Normalise le numéro, recalcule l'empreinte ; un numéro modifié n'est plus vérifié."""
+        self.phone = normalize_phone(self.phone)
+        self.phone_hash = blind_index(self.phone)
+        if self._persisted_phone_hash and self._persisted_phone_hash != self.phone_hash:
+            self.phone_verified_at = None

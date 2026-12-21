@@ -21,8 +21,9 @@ def migrate(targets):
 def at_before_state():
     apps = migrate(BEFORE)
     yield apps
-    apps_final = migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
-    apps_final.get_model("accounts", "User").objects.all().delete()
+    # Nettoyage avant de remonter au dernier état (sinon 0003 refuserait les jeux d'essai).
+    migrate(BEFORE).get_model("accounts", "User").objects.all().delete()
+    migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 
 
 @pytest.mark.django_db(transaction=True)
@@ -33,11 +34,15 @@ def test_usernames_that_are_phone_numbers_become_encrypted_phones(at_before_stat
 
     new = migrate(AFTER).get_model("accounts", "User")
 
-    phones = {decrypt(row.phone) for row in new.objects.all()}
-    assert phones == {"+224622123456", "+224655000001"}
-    for row in new.objects.all():
-        assert row.phone_hash == blind_index(decrypt(row.phone))
-        assert "622123456" not in row.phone and "655000001" not in row.phone
+    assert {row.phone for row in new.objects.all()} == {"+224622123456", "+224655000001"}
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT phone, phone_hash FROM accounts_user")
+        rows = cursor.fetchall()
+    assert len(rows) == 2
+    for ciphertext, fingerprint in rows:
+        phone = decrypt(ciphertext)
+        assert fingerprint == blind_index(phone)
+        assert phone[4:] not in ciphertext and phone[4:] not in fingerprint
 
 
 @pytest.mark.django_db(transaction=True)
