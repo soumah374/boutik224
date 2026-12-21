@@ -220,8 +220,8 @@ def record_lost_delivery(
 
     Celery remet sans limite en file le message d'un processus perdu. Sans ce compteur, un
     handler qui tue son processus à chaque fois (mémoire) tournerait sans fin et bloquerait les
-    autres. Retourne False si l'événement est déjà traité ou si les essais sont épuisés
-    (échec définitif, rejouable).
+    autres. Retourne False si l'événement est déjà traité ou en échec définitif (essais épuisés,
+    rejouable).
     """
     parsed_id = uuid.UUID(event_id)
     if ProcessedEvent.objects.filter(event_id=parsed_id, consumer=consumer).exists():
@@ -234,6 +234,8 @@ def record_lost_delivery(
             defaults={"event_type": event_type, "payload": payload},
         )
         failed = FailedEvent.objects.select_for_update().get(event_id=parsed_id, consumer=consumer)
+        if failed.status == FailedEvent.Status.FAILED:
+            return False  # définitif : seul un rejeu explicite le relance
         failed.lost_deliveries += 1
         exhausted = failed.lost_deliveries >= settings.EVENT_HANDLER_MAX_ATTEMPTS
         failed.attempts += 1
