@@ -59,6 +59,10 @@ services:
       DATABASE_URL: postgis://boutik:boutik@db:5432/boutik224
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-boutik}:${RABBITMQ_DEFAULT_PASS:-boutik}@rabbitmq:5672//
+      # Reprise des handlers d'événements en échec (voir .env.example).
+      EVENT_HANDLER_MAX_ATTEMPTS: ${EVENT_HANDLER_MAX_ATTEMPTS:-5}
+      EVENT_HANDLER_BACKOFF_BASE: ${EVENT_HANDLER_BACKOFF_BASE:-5}
+      EVENT_HANDLER_BACKOFF_MAX: ${EVENT_HANDLER_BACKOFF_MAX:-300}
     volumes:
       - .:/app
       - ../openapi:/openapi

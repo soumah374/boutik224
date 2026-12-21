@@ -246,7 +246,7 @@ OUTBOX_EVENTS_QUEUE = env("OUTBOX_EVENTS_QUEUE", default="events")
 OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
 # Files déclarées côté broker : `default` (tâches courantes) et `events` (dispatch des événements).
 # Le worker doit les consommer toutes les deux (`-Q default,events`, voir compose.yaml).
-# Exchange et clé de routage propres à chaque file (sinon `events` serait liée à l'exchange `default`).
+# Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
 CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name) for name in ("default", OUTBOX_EVENTS_QUEUE)
 )
