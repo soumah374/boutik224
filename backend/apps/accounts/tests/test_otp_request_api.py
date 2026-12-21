@@ -326,3 +326,16 @@ def test_response_body_is_json(api_client):
     response = request_otp(api_client)
     assert response["Content-Type"].startswith("application/json")
     json.loads(response.content)
+
+
+def test_failure_to_discard_code_after_sms_failure_still_returns_503(api_client, monkeypatch):
+    class Failing:
+        def send(self, to, message):
+            raise SmsDeliveryError("x")
+
+    def broken_discard(phone_hash):
+        raise redis.ConnectionError("down")
+
+    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Failing())
+    monkeypatch.setattr("apps.accounts.services.otp.discard_code", broken_discard)
+    assert request_otp(api_client).status_code == 503

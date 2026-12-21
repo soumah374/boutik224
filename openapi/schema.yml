@@ -21,17 +21,17 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OtpRequestRequest'
+              $ref: '#/components/schemas/OtpPhoneRequest'
             examples:
               Requête:
                 value:
                   phone: 622 12 34 56
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/OtpRequestRequest'
+              $ref: '#/components/schemas/OtpPhoneRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/OtpRequestRequest'
+              $ref: '#/components/schemas/OtpPhoneRequest'
         required: true
       security:
       - {}
@@ -40,7 +40,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OtpRequestAccepted'
+                $ref: '#/components/schemas/OtpExpiry'
               examples:
                 CodeEnvoyé:
                   value:
@@ -297,7 +297,7 @@ components:
       required:
       - checks
       - status
-    OtpRequestAccepted:
+    OtpExpiry:
       type: object
       properties:
         expires_in:
@@ -305,7 +305,7 @@ components:
           description: Validité du code, en secondes.
       required:
       - expires_in
-    OtpRequestRequest:
+    OtpPhoneRequest:
       type: object
       properties:
         phone:

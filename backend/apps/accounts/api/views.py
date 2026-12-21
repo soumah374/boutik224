@@ -36,7 +36,7 @@ class OtpRequestView(APIView):
             "`Retry-After`). 202 : le SMS est remis au fournisseur, sa réception n'est pas "
             "garantie."
         ),
-        request=serializers.OtpRequestSerializer,
+        request=serializers.OtpPhoneSerializer,
         parameters=[
             OpenApiParameter(
                 name="Retry-After",
@@ -47,7 +47,7 @@ class OtpRequestView(APIView):
             )
         ],
         responses={
-            202: serializers.OtpRequestAcceptedSerializer,
+            202: serializers.OtpExpirySerializer,
             400: _error("Numéro invalide ou corps mal formé (`validation_error`, `parse_error`)."),
             429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
             503: _error("Envoi impossible pour le moment (`otp_unavailable`), réessayer."),
@@ -80,7 +80,7 @@ class OtpRequestView(APIView):
         ],
     )
     def post(self, request: Request) -> Response:
-        serializer = serializers.OtpRequestSerializer(data=request.data)
+        serializer = serializers.OtpPhoneSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         services.request_otp(serializer.validated_data["phone"], get_client_ip(request))
         return Response(

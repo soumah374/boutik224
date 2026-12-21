@@ -66,3 +66,7 @@ def test_ipv6_bucket_is_the_slash_64_prefix():
     assert ip_bucket("2001:db8:1:2:aaaa:bbbb:cccc:dddd") == "2001:db8:1:2::/64"
     assert ip_bucket("2001:db8:1:2::1") == ip_bucket("2001:db8:1:2:ffff::2")
     assert ip_bucket("2001:db8:1:3::1") != ip_bucket("2001:db8:1:2::1")
+
+
+def test_unparseable_address_is_used_as_is_for_bucket():
+    assert ip_bucket("inconnue") == "inconnue"

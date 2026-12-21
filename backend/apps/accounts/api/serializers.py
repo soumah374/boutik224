@@ -10,7 +10,7 @@ class StrictCharField(serializers.CharField):
         return super().to_internal_value(data)
 
 
-class OtpRequestSerializer(serializers.Serializer):
+class OtpPhoneSerializer(serializers.Serializer):
     phone = StrictCharField(
         max_length=32,
         help_text=(
@@ -20,5 +20,5 @@ class OtpRequestSerializer(serializers.Serializer):
     )
 
 
-class OtpRequestAcceptedSerializer(serializers.Serializer):
+class OtpExpirySerializer(serializers.Serializer):
     expires_in = serializers.IntegerField(help_text="Validité du code, en secondes.")
