@@ -15,13 +15,13 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-003-a | Correctif : limitation de débit par défaut, erreurs 404/500 au format JSON commun, tests de pagination et de préfixe renforcés | À faire | — | — | Suite de `docs/qa/BE-003-backend.md` ; à lancer après BE-001-a |
 | BE-004 | Contrat OpenAPI | Terminé | APPROUVÉ (0 bloquant, 1 majeur, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-004.md` ; `docs/qa/BE-004-backend.md` |
 | BE-005 | Outbox, bus d'événements et Celery | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-005.md` ; `docs/qa/BE-005-backend.md` |
-| BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | En revue QA | — | — | `docs/handoffs/BE-005-a.md` (branche `fix/BE-005-a-bus-evenements`) ; suite de `docs/qa/BE-005-backend.md` (M1, M2) |
+| BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | Rejeté QA | REJETÉ (2 BLOQUANT · 3 MAJEUR · 5 MINEUR) | 2026-12-21 | `docs/handoffs/BE-005-a.md` · `docs/qa/BE-005-a-backend.md` (branche `fix/BE-005-a-bus-evenements`) |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
-| BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | En revue QA | — | — | `docs/handoffs/BE-006-a.md` (branche `fix/BE-006-a-referentiels-inactifs`) ; suite de `docs/qa/BE-006-backend.md` (MAJEUR 1) |
+| BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 1 MINEUR) | 2026-12-21 | `docs/handoffs/BE-006-a.md` · `docs/qa/BE-006-a-backend.md` (branche `fix/BE-006-a-referentiels-inactifs`) |
 | BE-007 | Observabilité | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-007.md` ; `docs/qa/BE-007-backend.md` |
 | BE-007-a | Correctif : masquage des numéros encodés dans les URL et des logs `get_task_logger` de Celery | À faire | — | — | Suite de `docs/qa/BE-007-backend.md` (M1, M2) ; à lancer après BE-002-a |
 | BE-008 | Pipeline CI GitLab (partie backend) | Terminé | APPROUVÉ (0 bloquant, 5 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-008.md` ; `docs/qa/BE-008-backend.md` ; protection de `main` à activer |
-| BE-008-a | Correctif : `backend-ci-ok` sur toutes les PR, même sans changement backend ; auto-test lancé par la CI ; pip-audit dans `make check` et chaque semaine | En revue QA | — | — | `docs/handoffs/BE-008-a.md` (branche `fix/BE-008-a-ci-toutes-pr`) ; suite de `docs/qa/BE-008-backend.md` (M2 à M5) ; préalable à la protection de `main` |
+| BE-008-a | Correctif : `backend-ci-ok` sur toutes les PR, même sans changement backend ; auto-test lancé par la CI ; pip-audit dans `make check` et chaque semaine | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 4 MINEUR) | 2026-12-21 | `docs/handoffs/BE-008-a.md` · `docs/qa/BE-008-a-backend.md` (branche `fix/BE-008-a-ci-toutes-pr`) ; à fusionner avant de protéger `main` |
 
 ## S1 – Comptes et authentification
 
