@@ -1,5 +1,6 @@
 """Réglages communs. Toute valeur sensible vient de l'environnement."""
 
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 
@@ -132,6 +133,11 @@ OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 # Fournisseur SMS (classe importable, port `apps.core.sms.SmsSender`). Le défaut (fichier local)
 # n'est valable qu'en développement ; prod.py exige une valeur explicite.
 SMS_SENDER = env("SMS_SENDER", default="apps.core.sms_providers.DevFileSmsSender")
+
+# Boîte d'envoi du fournisseur de développement (JSON lines, DEBUG uniquement), hors dépôt.
+SMS_DEV_OUTBOX_FILE = env(
+    "SMS_DEV_OUTBOX_FILE", default=str(Path(tempfile.gettempdir()) / "boutik224-dev-sms.jsonl")
+)
 
 # Nombre de reverse-proxies de confiance devant l'application : 0 = X-Forwarded-For ignoré
 # (REMOTE_ADDR), N = l'adresse client est la N-ième en partant de la droite de X-Forwarded-For.

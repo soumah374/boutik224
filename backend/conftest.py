@@ -26,3 +26,12 @@ def sms_outbox():
     from apps.core.sms_providers import InMemorySmsSender
 
     return InMemorySmsSender.sent
+
+
+@pytest.fixture(autouse=True)
+def _production_sms_sender_env(monkeypatch):
+    """Les tests qui importent config.settings.prod doivent trouver un SMS_SENDER explicite.
+
+    Valeur factice (jamais instanciée : seuls les réglages sont lus).
+    """
+    monkeypatch.setenv("SMS_SENDER", "apps.core.sms_providers.ExampleProductionSender")

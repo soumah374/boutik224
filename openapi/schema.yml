@@ -4,6 +4,89 @@ info:
   version: 1.0.0
   description: API de la plateforme Boutik224 (annonces, métiers, fidélisation).
 paths:
+  /api/v1/auth/otp/:
+    post:
+      operationId: auth_otp_request
+      description: 'Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à
+        la connexion comme à l''inscription : la réponse est STRICTEMENT identique
+        que le numéro corresponde à un compte ou non (aucune énumération de comptes).
+        Le code est valable `expires_in` secondes ; une nouvelle demande remplace
+        le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure
+        par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : le SMS est
+        remis au fournisseur, sa réception n''est pas garantie.'
+      summary: Demander un code OTP par SMS
+      tags:
+      - Authentification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequestRequest'
+            examples:
+              Requête:
+                value:
+                  phone: 622 12 34 56
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtpRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtpRequestRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestAccepted'
+              examples:
+                CodeEnvoyé:
+                  value:
+                    expires_in: 300
+                  summary: Code envoyé
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                NuméroInvalide:
+                  value:
+                    code: validation_error
+                    message: Données invalides.
+                    details:
+                      phone:
+                      - 'Numéro de téléphone invalide : ...'
+                  summary: Numéro invalide
+          description: Numéro invalide ou corps mal formé (`validation_error`, `parse_error`).
+        '429':
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Secondes à attendre avant de réessayer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                QuotaDépassé:
+                  value:
+                    code: rate_limited
+                    message: Trop de demandes. Réessayez plus tard.
+                    details:
+                      retry_after: 600
+                  summary: Quota dépassé
+          description: Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Envoi impossible pour le moment (`otp_unavailable`), réessayer.
   /api/v1/health/:
     get:
       operationId: health
@@ -214,6 +297,25 @@ components:
       required:
       - checks
       - status
+    OtpRequestAccepted:
+      type: object
+      properties:
+        expires_in:
+          type: integer
+          description: Validité du code, en secondes.
+      required:
+      - expires_in
+    OtpRequestRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 1
+          description: Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`,
+            `+224622123456`). Normalisé au format E.164.
+          maxLength: 32
+      required:
+      - phone
     Quartier:
       type: object
       properties:

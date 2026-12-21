@@ -32,12 +32,13 @@ def expected_hash(phone: str, code: str, key: str | None = None) -> str:
 def all_redis_content() -> str:
     """Toutes les clés et valeurs Redis, à plat (pour y chercher des fuites)."""
     redis_client = get_redis()
-    parts = []
-    for key in redis_client.keys("*"):
+    parts: list[str] = []
+    for raw_key in redis_client.keys("*"):
+        key = str(raw_key)
         parts.append(key)
         kind = redis_client.type(key)
         if kind == "hash":
-            parts.extend(f"{k}={v}" for k, v in redis_client.hgetall(key).items())
+            parts.extend(f"{k!s}={v!s}" for k, v in redis_client.hgetall(key).items())
         elif kind == "string":
-            parts.append(redis_client.get(key))
+            parts.append(str(redis_client.get(key)))
     return "\n".join(parts)

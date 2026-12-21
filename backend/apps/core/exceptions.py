@@ -20,6 +20,7 @@ class DomainError(Exception):
     code: str = "domain_error"
     message: str = "Opération refusée."
     status_code: int = 400
+    headers: dict[str, str] = {}  # noqa: RUF012 - jamais modifié, remplacé par instance si besoin
 
     def __init__(self, message: str | None = None, *, details: dict[str, Any] | None = None):
         self.message = message or type(self).message
@@ -39,7 +40,11 @@ def _validation_details(detail: Any) -> dict[str, Any]:
 
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, DomainError):
-        return Response(error_payload(exc.code, exc.message, exc.details), status=exc.status_code)
+        return Response(
+            error_payload(exc.code, exc.message, exc.details),
+            status=exc.status_code,
+            headers=exc.headers or None,
+        )
 
     # Normalise les exceptions Django avant de déléguer à DRF.
     if isinstance(exc, Http404):
@@ -64,12 +69,13 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
 
 
 class RateLimitedError(DomainError):
-    """Quota dépassé (squelette BE-011 : sans en-tête Retry-After)."""
+    """Quota dépassé : 429, code `rate_limited`, en-tête `Retry-After` (secondes)."""
 
     code = "rate_limited"
     message = "Trop de demandes. Réessayez plus tard."
     status_code = 429
 
-    def __init__(self, retry_after: int = 0):
+    def __init__(self, retry_after: int):
         super().__init__(details={"retry_after": retry_after})
         self.retry_after = retry_after
+        self.headers = {"Retry-After": str(retry_after)}
