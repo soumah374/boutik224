@@ -21,7 +21,7 @@ from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
 from apps.core.rate_limit import hit
-from apps.core.sms import get_sms_sender
+from apps.core.sms_service import send_sms
 
 from . import otp, tokens
 from .errors import (
@@ -90,7 +90,7 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
         raise OtpUnavailableError() from None
 
     try:
-        get_sms_sender().send(phone, otp_sms_text(code))
+        send_sms(phone, otp_sms_text(code), purpose="otp")
     except (
         Exception
     ) as exc:  # fournisseur imprévisible : jamais de message ni de trace (texte du SMS)

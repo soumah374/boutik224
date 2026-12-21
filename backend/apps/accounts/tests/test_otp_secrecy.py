@@ -48,10 +48,10 @@ def test_nothing_logged_for_quota_invalid_and_failure_paths(
     codes = [code_in(m.message) for m in sms_outbox]
 
     class Failing:
-        def send(self, to, message):
+        def send(self, to, message, *, purpose):
             raise SmsDeliveryError(f"échec pour {to}")
 
-    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Failing())
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     request_otp(api_client, "+224622000001")
     logged = _everything_logged(caplog)
     for code in codes:
@@ -65,10 +65,10 @@ def test_sender_exception_with_code_is_not_journalized(api_client, caplog, monke
     caplog.set_level(logging.DEBUG)
 
     class Leaky:
-        def send(self, to, message):
+        def send(self, to, message, *, purpose):
             raise SmsDeliveryError(f"refus de {to}: {message}")
 
-    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Leaky())
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Leaky())
     request_otp(api_client)
     logged = _everything_logged(caplog)
     assert "Boutik224" not in logged
@@ -80,10 +80,10 @@ def test_failure_is_logged_without_traceback_details(api_client, caplog, monkeyp
     caplog.set_level(logging.DEBUG)
 
     class Failing:
-        def send(self, to, message):
+        def send(self, to, message, *, purpose):
             raise SmsDeliveryError("x")
 
-    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Failing())
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     request_otp(api_client)
     errors = [r for r in caplog.records if r.name == "apps.accounts.services"]
     assert errors

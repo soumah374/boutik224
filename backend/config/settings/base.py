@@ -138,9 +138,30 @@ VERIFY_IP_WINDOW_SECONDS = env.int("VERIFY_IP_WINDOW_SECONDS", default=900)
 REFRESH_IP_LIMIT = env.int("REFRESH_IP_LIMIT", default=60)
 REFRESH_IP_WINDOW_SECONDS = env.int("REFRESH_IP_WINDOW_SECONDS", default=900)
 
-# Fournisseur SMS (classe importable, port `apps.core.sms.SmsSender`). Le défaut (fichier local)
-# n'est valable qu'en développement ; prod.py exige une valeur explicite.
-SMS_SENDER = env("SMS_SENDER", default="apps.core.sms_providers.DevFileSmsSender")
+# Fournisseurs SMS (BE-014) : alias, dans l'ordre de priorité (le premier est le principal ; en cas
+# d'erreur temporaire, l'envoi passe au suivant). Alias : aggregator, operator (réels), dev_file
+# (fichier local, DEBUG uniquement), memory (tests). prod.py exige au moins un fournisseur réel.
+SMS_PROVIDERS = env.list("SMS_PROVIDERS", default=["dev_file"])
+# Budget de temps cumulé d'un envoi avec bascule : on ne démarre plus de tentative au-delà.
+SMS_FAILOVER_BUDGET_SECONDS = env.float("SMS_FAILOVER_BUDGET_SECONDS", default=15.0)
+# Coupe-circuit (Redis) : après N erreurs temporaires dans la fenêtre, le fournisseur est écarté
+# pendant la durée de repos. 0 désactive le coupe-circuit.
+SMS_CIRCUIT_THRESHOLD = env.int("SMS_CIRCUIT_THRESHOLD", default=5)
+SMS_CIRCUIT_WINDOW_SECONDS = env.int("SMS_CIRCUIT_WINDOW_SECONDS", default=60)
+SMS_CIRCUIT_COOLDOWN_SECONDS = env.int("SMS_CIRCUIT_COOLDOWN_SECONDS", default=60)
+
+# Adaptateurs HTTP (contrats HYPOTHÉTIQUES, à caler sur le fournisseur retenu, voir BE-014.md).
+# Aucune valeur par défaut pour l'URL, la clé et l'expéditeur : requis dès que l'alias est utilisé.
+SMS_AGGREGATOR_BASE_URL = env("SMS_AGGREGATOR_BASE_URL", default="")
+SMS_AGGREGATOR_API_KEY = env("SMS_AGGREGATOR_API_KEY", default="")
+SMS_AGGREGATOR_SENDER_ID = env("SMS_AGGREGATOR_SENDER_ID", default="")
+SMS_AGGREGATOR_CONNECT_TIMEOUT = env.float("SMS_AGGREGATOR_CONNECT_TIMEOUT", default=2.0)
+SMS_AGGREGATOR_READ_TIMEOUT = env.float("SMS_AGGREGATOR_READ_TIMEOUT", default=4.0)
+SMS_OPERATOR_BASE_URL = env("SMS_OPERATOR_BASE_URL", default="")
+SMS_OPERATOR_API_KEY = env("SMS_OPERATOR_API_KEY", default="")
+SMS_OPERATOR_SENDER_ID = env("SMS_OPERATOR_SENDER_ID", default="")
+SMS_OPERATOR_CONNECT_TIMEOUT = env.float("SMS_OPERATOR_CONNECT_TIMEOUT", default=2.0)
+SMS_OPERATOR_READ_TIMEOUT = env.float("SMS_OPERATOR_READ_TIMEOUT", default=4.0)
 
 # Boîte d'envoi du fournisseur de développement (JSON lines, DEBUG uniquement), hors dépôt.
 SMS_DEV_OUTBOX_FILE = env(

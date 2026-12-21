@@ -21,3 +21,8 @@ def dispatch_event(event_id: str, event_type: str, payload: dict[str, Any]) -> N
     for handler in handlers_for(event_type):
         consumer = f"{handler.__module__}.{handler.__qualname__}"
         consume_event(event_id, consumer, handler, payload)
+
+
+@shared_task(name="apps.core.tasks.refresh_sms_statuses")
+def refresh_sms_statuses() -> int:
+    return 0

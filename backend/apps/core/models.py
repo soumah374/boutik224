@@ -43,3 +43,36 @@ class ProcessedEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.consumer}:{self.event_id}"
+
+
+class SmsLog(models.Model):
+    """Journal des envois de SMS : jamais le texte, le code OTP ni le numéro en clair."""
+
+    STATUS_CHOICES = [
+        ("queued", "En file"),
+        ("sent", "Envoyé"),
+        ("delivered", "Remis"),
+        ("failed", "Échec"),
+        ("unknown", "Inconnu"),
+    ]
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    purpose = models.CharField(max_length=32)
+    provider = models.CharField(max_length=50, blank=True, default="")  # fournisseur ayant accepté
+    provider_message_id = models.CharField(max_length=128, blank=True, default="")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES)
+    recipient_hash = models.CharField(max_length=64, db_index=True)  # blind_index du numéro E.164
+    recipient_hint = models.CharField(max_length=8, blank=True, default="")  # « **56 »
+    attempts = models.JSONField(
+        default=list
+    )  # [{provider, outcome, http_status, duration_ms, error_type}]
+    error_type = models.CharField(max_length=64, blank=True, default="")
+    status_checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["status", "created_at"], name="smslog_status_created_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.purpose} {self.status} #{self.pk}"
