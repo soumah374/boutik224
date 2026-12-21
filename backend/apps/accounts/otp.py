@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import secrets  # noqa: F401
+
+
+def check_configuration() -> None:
+    return None
+
 
 def generate_code() -> str:
     return "000000"

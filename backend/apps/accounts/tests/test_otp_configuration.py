@@ -1,4 +1,4 @@
-"""Configuration : clé de hash obligatoire en prod, fournisseur SMS explicite, code non prédictible."""
+"""Configuration : clé de hash obligatoire, fournisseur SMS explicite, code non prédictible."""
 
 import importlib
 import sys
