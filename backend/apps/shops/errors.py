@@ -50,3 +50,11 @@ class InvalidQrTokenError(DomainError):
     code = "invalid_qr_token"
     message = "Ce QR code n'est pas valide."
     status_code = 400
+
+
+class ShortCodeUnavailableError(DomainError):
+    """Aucun code court libre après plusieurs tirages (collisions répétées, quasi impossible)."""
+
+    code = "short_code_unavailable"
+    message = "Création momentanément impossible, réessayez."
+    status_code = 503

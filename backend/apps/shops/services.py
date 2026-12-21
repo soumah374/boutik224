@@ -31,12 +31,14 @@ from .errors import (
     PhotoLimitError,
     ShopAlreadyExistsError,
     ShopIncompleteError,
+    ShortCodeUnavailableError,
 )
 from .models import Shop, ShopPhoto
 
 logger = logging.getLogger(__name__)
 
 MAX_PHOTOS = 10
+MAX_SHORT_CODE_ATTEMPTS = 5
 _UNSET: Any = object()  # distingue « non fourni » de « effacer » (None)
 
 
@@ -59,6 +61,19 @@ def _change_status(shop: Shop, target: str) -> None:
     publish_event("shop.status_changed", {"shop_id": shop.pk, "from": previous, "to": str(target)})
 
 
+def _insert_shop(owner: User, **fields: Any) -> Shop:
+    """Insère la vitrine. Une collision de code court (UNIQUE) est retentée avec un nouveau tirage ;
+    seule une vitrine déjà existante pour ce propriétaire est signalée comme telle."""
+    for _ in range(MAX_SHORT_CODE_ATTEMPTS):
+        try:
+            with transaction.atomic():
+                return Shop.objects.create(owner=owner, **fields)
+        except IntegrityError:
+            if Shop.objects.filter(owner=owner).exists():
+                raise ShopAlreadyExistsError() from None
+    raise ShortCodeUnavailableError()
+
+
 @transaction.atomic
 def create_shop(
     owner: User,
@@ -74,19 +89,15 @@ def create_shop(
     """Crée la vitrine du professionnel ; elle passe à « numéro vérifié » si son numéro l'est."""
     if owner.role != User.Role.PRO:
         raise NotProfessionalError()
-    try:
-        with transaction.atomic():
-            shop = Shop.objects.create(
-                owner=owner,
-                name=name,
-                quartier=quartier,
-                location=_point(location),
-                opening_hours=opening_hours or {},
-                phone=phone,
-                whatsapp_phone=whatsapp_phone,
-            )
-    except IntegrityError:
-        raise ShopAlreadyExistsError() from None
+    shop = _insert_shop(
+        owner,
+        name=name,
+        quartier=quartier,
+        location=_point(location),
+        opening_hours=opening_hours or {},
+        phone=phone,
+        whatsapp_phone=whatsapp_phone,
+    )
     shop.trades.set(trades)
     publish_event("shop.created", {"shop_id": shop.pk})
     if owner.is_phone_verified:
@@ -265,7 +276,10 @@ def verify_qr_token(token: str) -> Shop:
 
 def resolve_short_code(code: str) -> Shop | None:
     """Vitrine ACTIVE de ce lien court (insensible à la casse), sinon None (rien n'est révélé)."""
-    return Shop.objects.filter(short_code=code.lower(), status=Shop.Status.ACTIVE).first()
+    normalized = qr.normalize_short_code(code)
+    if normalized is None:
+        return None
+    return Shop.objects.filter(short_code=normalized, status=Shop.Status.ACTIVE).first()
 
 
 def enforce_public_link_quota(client_ip: str) -> None:

@@ -21,6 +21,7 @@ import hmac
 import io
 import re
 import secrets
+from urllib.parse import urlsplit
 
 import segno
 from django.conf import settings
@@ -30,28 +31,68 @@ SHORT_CODE_LENGTH = 8
 # Sans 0/o, 1/l/i : lisible à voix haute et sur un support imprimé.
 SHORT_CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
 MIN_KEY_LENGTH = 32
+MIN_KEY_DISTINCT_CHARS = 10
 QR_ERROR_LEVEL = "m"
 QR_SCALE = 8
 QR_BORDER = 4
 
 _SIGNATURE_BYTES = 16
-_TOKEN_PATTERN = re.compile(r"(\d{1,18})\.(\d{1,9})\.([A-Za-z0-9_-]{22})")
+# Forme canonique unique : chiffres ASCII sans zéro en tête (ni `\d`, qui accepte l'Unicode),
+# signature de 22 caractères base64url ; `fullmatch` refuse aussi un saut de ligne final.
+_TOKEN_PATTERN = re.compile(r"([1-9][0-9]{0,17})\.([1-9][0-9]{0,8})\.([A-Za-z0-9_-]{22})")
+_SHORT_CODE_PATTERN = re.compile(f"[{SHORT_CODE_ALPHABET}]{{{SHORT_CODE_LENGTH}}}")
 IMAGE_CONTENT_TYPES = {"png": "image/png", "svg": "image/svg+xml"}
 
 
+def validate_public_base_url(value: str, *, require_https: bool = False) -> None:
+    """Schéma http(s) et hôte présents ; ni identifiants, ni query, ni fragment ; port valide."""
+    problem = _public_base_url_problem(str(value), require_https)
+    if problem:
+        raise ImproperlyConfigured(f"PUBLIC_BASE_URL invalide : {problem}.")
+
+
+def _public_base_url_problem(value: str, require_https: bool) -> str:
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 - lève ValueError si le port est invalide
+    except ValueError:
+        return "URL illisible ou port invalide"
+    allowed = ("https",) if require_https else ("http", "https")
+    if value != value.strip() or parts.scheme not in allowed:
+        return "schéma " + " ou ".join(allowed) + " requis, sans espace"
+    if not parts.hostname:
+        return "hôte manquant"
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        return "identifiants interdits"
+    if parts.query or parts.fragment or "?" in value or "#" in value:
+        return "query et fragment interdits"
+    return ""
+
+
 def check_configuration() -> None:
-    """Échoue explicitement au démarrage si la clé de signature est faible ou réutilisée."""
+    """Échoue explicitement au démarrage si la clé ou l'URL publique sont inadaptées."""
     key = str(getattr(settings, "SHOP_QR_SIGNING_KEY", ""))
-    if len(key) < MIN_KEY_LENGTH:
+    if len(key) < MIN_KEY_LENGTH or len(set(key)) < MIN_KEY_DISTINCT_CHARS:
         raise ImproperlyConfigured(
-            f"SHOP_QR_SIGNING_KEY doit contenir au moins {MIN_KEY_LENGTH} caractères."
+            f"SHOP_QR_SIGNING_KEY doit contenir au moins {MIN_KEY_LENGTH} caractères "
+            f"aléatoires (au moins {MIN_KEY_DISTINCT_CHARS} caractères différents)."
         )
-    others = ("SECRET_KEY", "OTP_HASH_KEY", "BLIND_INDEX_KEY", "JWT_SIGNING_KEY")
-    if any(key == str(getattr(settings, name, "")) for name in others):
+    others = ["SECRET_KEY", "OTP_HASH_KEY", "BLIND_INDEX_KEY", "JWT_SIGNING_KEY"]
+    reused = [str(getattr(settings, name, "")) for name in others]
+    reused += [str(k) for k in getattr(settings, "FIELD_ENCRYPTION_KEYS", [])]
+    if key in reused:
         raise ImproperlyConfigured(
             "SHOP_QR_SIGNING_KEY doit être distincte des autres clés (SECRET_KEY, OTP_HASH_KEY, "
-            "BLIND_INDEX_KEY, JWT_SIGNING_KEY)."
+            "BLIND_INDEX_KEY, JWT_SIGNING_KEY, FIELD_ENCRYPTION_KEYS)."
         )
+    validate_public_base_url(str(getattr(settings, "PUBLIC_BASE_URL", "")))
+
+
+def normalize_short_code(raw: str) -> str | None:
+    """Code court canonique (minuscules, alphabet et longueur exacts) ou None : à appliquer
+    avant toute requête SQL (un octet NUL provoquerait une erreur de base)."""
+    code = raw.lower()
+    return code if _SHORT_CODE_PATTERN.fullmatch(code) else None
 
 
 def generate_short_code() -> str:

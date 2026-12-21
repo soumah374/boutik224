@@ -102,10 +102,9 @@ def test_only_one_string_is_valid_for_a_shop_and_version(refs):
     shop = make_active_shop(refs)
     canonical = token_of(qr_data(shop))
     assert services.verify_qr_token(canonical).pk == shop.pk
-    for name, variant in non_canonical_variants(shop).items():
+    for variant in non_canonical_variants(shop).values():
         with pytest.raises(InvalidQrTokenError):
             services.verify_qr_token(variant)
-        assert public_get(f"/q/{variant.strip()}/").status_code in (404,), name
 
 
 def test_non_canonical_url_variants_are_refused_over_http(refs):
