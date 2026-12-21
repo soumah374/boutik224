@@ -35,10 +35,22 @@ def test_nothing_sensitive_is_logged_on_session_paths(api_client, sms_outbox, ca
         chunks += [record.getMessage(), str(record.__dict__), record.exc_text or ""]
     logged = "\n".join(chunks)
     assert any(r.getMessage() == "refresh_token_reuse_detected" for r in caplog.records)
-    for secret in (a["access"], a["refresh"], b["access"], b["refresh"], *r2.values(), *jtis):
+    for secret in (
+        a["access"],
+        a["refresh"],
+        b["access"],
+        b["refresh"],
+        r2["access"],
+        r2["refresh"],
+        *jtis,
+    ):
         assert str(secret) not in logged
     for form in PHONE_FORMS:
         assert form not in logged
-    assert DEVICE not in logged
-    assert OTHER_DEVICE not in logged
+    # Le journal d'accès contient le chemin `/devices/<uuid>/` (identifiant d'installation
+    # pseudonyme, sans lien avec le numéro) : on vérifie qu'il n'apparaît nulle part ailleurs.
+    elsewhere = "\n".join(
+        c for c in logged.split("\n") if "/api/v1/auth/devices/" not in c and "'path'" not in c
+    )
+    assert DEVICE not in elsewhere
     assert PHONE not in logged

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import uuid
 from dataclasses import dataclass
@@ -10,7 +11,11 @@ import redis
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 from django.utils import timezone
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
@@ -21,8 +26,10 @@ from apps.core.sms import get_sms_sender
 from . import otp, tokens
 from .errors import (
     AccountDisabledError,
+    DeviceNotFoundError,
     InvalidOtpError,
     InvalidPhoneError,
+    InvalidTokenError,
     OtpUnavailableError,
     VerificationUnavailableError,
 )
@@ -178,3 +185,110 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
     device.revoked_at = None
     device.save(update_fields=["name", "last_seen_at", "revoked_at"])
     return device
+
+
+# ------------------------------------------------------- rafraîchissement (BE-013)
+def enforce_refresh_quota(client_ip: str) -> None:
+    """Quota par IP de POST /auth/refresh/ (compte aussi les requêtes invalides).
+
+    Échec OUVERT si Redis est indisponible : le quota n'est qu'un frein (la signature et la
+    rotation protègent déjà les jetons), et une panne Redis ne doit pas déconnecter tout le monde.
+    """
+    try:
+        _enforce_quota(
+            f"auth:refresh:quota:ip:{blind_index(ip_bucket(client_ip))}",
+            limit=int(settings.REFRESH_IP_LIMIT),
+            window_seconds=int(settings.REFRESH_IP_WINDOW_SECONDS),
+        )
+    except redis.RedisError:
+        logger.error("refresh_quota_unavailable")
+
+
+def _int_claim(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return None
+
+
+def _decode_refresh(raw: str) -> tuple[int, int, str]:
+    """Valide signature, expiration et type ; renvoie (utilisateur, appareil, jti) du jeton."""
+    try:
+        token = RefreshToken(raw)  # type: ignore[arg-type]
+    except TokenError:
+        raise InvalidTokenError() from None
+    user_pk = _int_claim(token.get(api_settings.USER_ID_CLAIM))
+    device_pk = _int_claim(token.get(tokens.DEVICE_CLAIM))
+    jti = token.get("jti")
+    if user_pk is None or device_pk is None or not isinstance(jti, str) or not jti:
+        raise InvalidTokenError()
+    return user_pk, device_pk, jti
+
+
+def refresh_session(raw_refresh: str) -> tokens.IssuedTokens:
+    """Rotation du jeton de rafraîchissement avec détection de réutilisation.
+
+    Famille = l'appareil (`Device`) : il porte le SEUL `jti` valide. Un jeton signé par nous dont
+    le `jti` n'est pas le courant a donc forcément été émis puis remplacé : c'est une réutilisation
+    et l'appareil est révoqué (le jeton légitime obtenu par rotation meurt aussi). Un jeton forgé,
+    expiré ou mal typé échoue AVANT d'atteindre la base : il ne peut révoquer personne.
+    La ligne de l'appareil est verrouillée (`SELECT ... FOR UPDATE`) : de deux rafraîchissements
+    simultanés du même jeton, le second voit le `jti` déjà remplacé (réutilisation).
+    Toute cause d'échec lève la même `InvalidTokenError`.
+    """
+    user_pk, device_pk, jti = _decode_refresh(raw_refresh)
+    reuse = False
+    with transaction.atomic():
+        device = (
+            Device.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=device_pk, user_id=user_pk)
+            .first()
+        )
+        if device is None or device.is_revoked:
+            raise InvalidTokenError()
+        if not hmac.compare_digest(jti, device.refresh_jti):
+            device.revoke()
+            reuse = True
+        elif not device.user.is_active:
+            raise InvalidTokenError()
+        else:
+            issued = tokens.issue_tokens(device.user, device)
+            device.refresh_jti = issued.refresh_jti
+            device.last_seen_at = timezone.now()
+            device.save(update_fields=["refresh_jti", "last_seen_at"])
+    if reuse:  # hors du bloc atomique : la révocation est validée avant la réponse 401
+        logger.warning(
+            "refresh_token_reuse_detected",
+            extra={"device_pk": device.pk, "user_pk": device.user_id},
+        )
+        raise InvalidTokenError()
+    return issued
+
+
+# --------------------------------------------------- déconnexion et appareils (BE-013)
+def revoke_session(user: User, device_pk: int) -> None:
+    """Déconnexion : révoque l'appareil de la session courante. Idempotent."""
+    _revoke(Device.objects.filter(user=user, pk=device_pk))
+
+
+def revoke_user_device(user: User, public_id: str) -> None:
+    """Révoque un appareil de l'utilisateur (identifié par son `device_id`). Idempotent.
+
+    Inexistant et appartenant à un autre utilisateur donnent la même `DeviceNotFoundError`.
+    """
+    try:
+        device_id = uuid.UUID(public_id)
+    except ValueError:
+        raise DeviceNotFoundError() from None
+    _revoke(Device.objects.filter(user=user, device_id=device_id))
+
+
+def _revoke(queryset: QuerySet[Device]) -> None:
+    with transaction.atomic():
+        device = queryset.select_for_update().first()
+        if device is None:
+            raise DeviceNotFoundError()
+        device.revoke()

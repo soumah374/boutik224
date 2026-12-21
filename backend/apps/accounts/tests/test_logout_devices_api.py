@@ -41,7 +41,7 @@ def test_logout_makes_the_access_token_unusable_at_once(api_client, sms_outbox):
     logout(api_client, tokens["access"])
     response = list_devices(api_client, tokens["access"])
     assert response.status_code == 401
-    assert response.json()["code"] == "authentication_failed"
+    assert response.json()["code"] == "token_not_valid"
 
 
 def test_logout_is_idempotent_on_the_device(api_client, sms_outbox):
@@ -64,7 +64,7 @@ def test_logout_keeps_the_other_devices(api_client, sms_outbox):
 def test_logout_requires_authentication(api_client, header):
     response = api_client.post(LOGOUT_URL, **header)
     assert response.status_code == 401
-    assert response.json()["code"] in {"not_authenticated", "authentication_failed"}
+    assert response.json()["code"] in {"not_authenticated", "token_not_valid"}
 
 
 def test_logout_refuses_a_refresh_token_as_credential(api_client, sms_outbox):

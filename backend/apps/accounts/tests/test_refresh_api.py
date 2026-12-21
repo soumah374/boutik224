@@ -158,6 +158,7 @@ def test_reusing_an_already_revoked_session_is_a_plain_refusal(api_client, sms_o
     refresh(api_client, r1)
     refresh(api_client, r1)  # révoque
     caplog.set_level(logging.DEBUG)
+    caplog.clear()
     assert refresh(api_client, r1).status_code == 401
     assert not [r for r in caplog.records if r.getMessage() == "refresh_token_reuse_detected"]
 

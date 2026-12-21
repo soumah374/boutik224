@@ -48,3 +48,23 @@ class AccountDisabledError(DomainError):
     code = "account_disabled"
     message = "Ce compte est désactivé. Contactez le support."
     status_code = 403
+
+
+class InvalidTokenError(DomainError):
+    """Jeton de rafraîchissement refusé : TOUJOURS la même réponse, quelle que soit la cause.
+
+    Forgé, expiré, mal typé, appareil inconnu ou révoqué, compte inactif, jeton déjà consommé
+    (réutilisation) : aucune indication ne doit aider un attaquant à distinguer ces cas.
+    """
+
+    code = "invalid_token"
+    message = "Session invalide ou expirée. Reconnectez-vous."
+    status_code = 401
+
+
+class DeviceNotFoundError(DomainError):
+    """Appareil inexistant OU appartenant à un autre utilisateur : même réponse (pas de fuite)."""
+
+    code = "not_found"
+    message = "Appareil introuvable."
+    status_code = 404
