@@ -21,17 +21,43 @@ def _isolated_redis_and_sms():
 
 
 @pytest.fixture
-def sms_outbox():
-    """Messages « envoyés » par le faux fournisseur pendant le test."""
+def sms_outbox(db):
+    """Messages « envoyés » par le faux fournisseur pendant le test.
+
+    Dépend de `db` : tout envoi de SMS écrit un `SmsLog` (BE-014).
+    """
     from apps.core.sms_providers import InMemorySmsSender
 
     return InMemorySmsSender.sent
 
 
 @pytest.fixture(autouse=True)
-def _production_sms_sender_env(monkeypatch):
-    """Les tests qui importent config.settings.prod doivent trouver un SMS_SENDER explicite.
+def _production_sms_providers_env(monkeypatch):
+    """Les tests qui importent config.settings.prod doivent trouver des fournisseurs SMS réels.
 
-    Valeur factice (jamais instanciée : seuls les réglages sont lus).
+    Valeurs factices (aucun appel : seuls les réglages sont lus).
     """
-    monkeypatch.setenv("SMS_SENDER", "apps.core.sms_providers.ExampleProductionSender")
+    monkeypatch.setenv("SMS_PROVIDERS", "aggregator")
+    monkeypatch.setenv("SMS_AGGREGATOR_BASE_URL", "https://agg.example.test/api")
+    monkeypatch.setenv("SMS_AGGREGATOR_API_KEY", "agg-prod-key-not-a-real-secret")
+    monkeypatch.setenv("SMS_AGGREGATOR_SENDER_ID", "Boutik224")
+
+
+@pytest.fixture
+def sms_http(settings):
+    """Deux fournisseurs HTTP (agrégateur puis opérateur) avec des valeurs de TEST factices."""
+    from apps.core.tests import sms_helpers as h
+
+    settings.SMS_PROVIDERS = ["aggregator", "operator"]
+    settings.SMS_AGGREGATOR_BASE_URL = h.AGG_BASE
+    settings.SMS_AGGREGATOR_API_KEY = h.AGG_KEY
+    settings.SMS_AGGREGATOR_SENDER_ID = h.SENDER
+    settings.SMS_OPERATOR_BASE_URL = h.OP_BASE
+    settings.SMS_OPERATOR_API_KEY = h.OP_KEY
+    settings.SMS_OPERATOR_SENDER_ID = h.SENDER
+    settings.SMS_AGGREGATOR_CONNECT_TIMEOUT = 1.5
+    settings.SMS_AGGREGATOR_READ_TIMEOUT = 2.5
+    settings.SMS_OPERATOR_CONNECT_TIMEOUT = 1.0
+    settings.SMS_OPERATOR_READ_TIMEOUT = 3.0
+    settings.SMS_CIRCUIT_THRESHOLD = 0  # coupe-circuit testé à part
+    return settings

@@ -13,10 +13,13 @@ def _import_prod(monkeypatch, **env):
     base = {
         "DJANGO_ALLOWED_HOSTS": "boutik224.example",
         "OTP_HASH_KEY": "prod-otp-key-0123456789abcdef0123456789",
-        "SMS_SENDER": "apps.core.sms_providers.InMemorySmsSender",
+        "SMS_PROVIDERS": "aggregator",
+        "SMS_AGGREGATOR_BASE_URL": "https://agg.example.test/api",
+        "SMS_AGGREGATOR_API_KEY": "agg-prod-key-not-a-real-secret",
+        "SMS_AGGREGATOR_SENDER_ID": "Boutik224",
     }
     base.update(env)
-    for name in ("OTP_HASH_KEY", "SMS_SENDER"):
+    for name in base:
         monkeypatch.delenv(name, raising=False)
     for name, value in base.items():
         if value is not None:
@@ -35,23 +38,20 @@ def test_prod_requires_otp_hash_key(monkeypatch):
         _import_prod(monkeypatch, OTP_HASH_KEY=None)
 
 
-def test_prod_requires_explicit_sms_sender(monkeypatch):
+def test_prod_requires_explicit_sms_providers(monkeypatch):
     with pytest.raises(ImproperlyConfigured):
-        _import_prod(monkeypatch, SMS_SENDER=None)
+        _import_prod(monkeypatch, SMS_PROVIDERS=None)
 
 
-@pytest.mark.parametrize(
-    "sender",
-    ["apps.core.sms_providers.DevFileSmsSender", "apps.core.sms_providers.InMemorySmsSender"],
-)
-def test_prod_refuses_non_production_sms_senders(monkeypatch, sender):
+@pytest.mark.parametrize("providers", ["dev_file", "memory"])
+def test_prod_refuses_non_production_sms_providers(monkeypatch, providers):
     with pytest.raises(ImproperlyConfigured):
-        _import_prod(monkeypatch, SMS_SENDER=sender)
+        _import_prod(monkeypatch, SMS_PROVIDERS=providers)
 
 
-def test_prod_accepts_a_real_sender_path(monkeypatch):
-    prod = _import_prod(monkeypatch, SMS_SENDER="apps.sms_provider.Real")
-    assert prod.SMS_SENDER == "apps.sms_provider.Real"
+def test_prod_accepts_a_real_provider(monkeypatch):
+    prod = _import_prod(monkeypatch)
+    assert prod.SMS_PROVIDERS == ["aggregator"]
 
 
 def test_short_hash_key_is_refused_at_startup(settings):

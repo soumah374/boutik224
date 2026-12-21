@@ -2,12 +2,16 @@
 
 import re
 
+import pytest
 from django.conf import settings as django_settings
 
 from apps.core.crypto import blind_index
 from apps.core.redis_client import get_redis
 
 from .otp_helpers import OTHER_PHONE, PHONE, all_redis_content, code_in, expected_hash, request_otp
+
+# Tout envoi de SMS écrit un SmsLog (BE-014) : accès base requis pour tout le module.
+pytestmark = pytest.mark.django_db
 
 KEY_PATTERN = re.compile(r"^otp:code:[0-9a-f]{64}$")
 

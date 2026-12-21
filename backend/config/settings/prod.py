@@ -23,11 +23,24 @@ METRICS_ALLOWED_NETWORKS = [
     for network in env.list("METRICS_ALLOWED_NETWORKS", default=["127.0.0.1/32", "::1/128"])
 ]
 
-# Fournisseur SMS : valeur explicite obligatoire (pas de défaut), et jamais un fournisseur
-# non réel (fichier local, mémoire) : un OTP qui ne part pas en SMS bloquerait tous les comptes.
-SMS_SENDER = env("SMS_SENDER")
-if SMS_SENDER in {
-    "apps.core.sms_providers.DevFileSmsSender",
-    "apps.core.sms_providers.InMemorySmsSender",
-}:
-    raise ImproperlyConfigured("SMS_SENDER ne peut pas être un fournisseur de développement.")
+# Fournisseurs SMS (BE-014) : liste explicite obligatoire, uniquement des fournisseurs réels
+# (jamais dev_file ni memory : un OTP qui ne part pas bloquerait tous les comptes), avec la
+# configuration complète de chacun (URL https, clé d'API, expéditeur). Les valeurs elles-mêmes
+# sont lues par base.py ; ici on ne fait que les exiger (les messages ne citent que le NOM).
+_REAL_SMS_PROVIDERS = {"aggregator", "operator"}
+SMS_PROVIDERS = [name.strip() for name in env.list("SMS_PROVIDERS") if name.strip()]
+if not SMS_PROVIDERS:
+    raise ImproperlyConfigured("SMS_PROVIDERS doit lister au moins un fournisseur SMS réel.")
+_unsupported = [name for name in SMS_PROVIDERS if name not in _REAL_SMS_PROVIDERS]
+if _unsupported:
+    raise ImproperlyConfigured(
+        f"SMS_PROVIDERS : fournisseur non réel ou inconnu ({', '.join(_unsupported)}) ; "
+        f"valeurs acceptées en production : {', '.join(sorted(_REAL_SMS_PROVIDERS))}."
+    )
+for _name in SMS_PROVIDERS:
+    _prefix = f"SMS_{_name.upper()}"
+    _base_url = env(f"{_prefix}_BASE_URL")
+    env(f"{_prefix}_API_KEY")
+    env(f"{_prefix}_SENDER_ID")
+    if not _base_url.startswith("https://"):
+        raise ImproperlyConfigured(f"{_prefix}_BASE_URL doit commencer par https://.")

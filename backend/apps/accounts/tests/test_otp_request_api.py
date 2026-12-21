@@ -16,6 +16,9 @@ from apps.core.sms_providers import InMemorySmsSender
 
 from .otp_helpers import OTHER_PHONE, PHONE, PHONE_VARIANTS, URL, code_in, request_otp
 
+# Tout envoi de SMS écrit un SmsLog (BE-014) : accès base requis pour tout le module.
+pytestmark = pytest.mark.django_db
+
 # ---------------------------------------------------------------- envoi
 
 
@@ -264,9 +267,12 @@ def test_response_is_identical_whether_account_exists_or_not(api_client, sms_out
     assert {k: v for k, v in known.headers.items() if k not in ignored} == {
         k: v for k, v in unknown.headers.items() if k not in ignored
     }
-    # Même travail : un SMS dans les deux cas, et aucune requête SQL (pas de recherche de compte).
+    # Même travail : un SMS dans les deux cas, les mêmes requêtes SQL (une seule écriture du
+    # journal SmsLog, BE-014) et aucune lecture de la table des comptes.
     assert [m.to for m in sms_outbox] == [PHONE, OTHER_PHONE]
-    assert len(with_account) == len(without_account) == 0
+    assert len(with_account) == len(without_account)
+    assert not [q for q in with_account.captured_queries if "accounts_user" in q["sql"]]
+    assert not [q for q in without_account.captured_queries if "accounts_user" in q["sql"]]
     assert sms_outbox[0].message.replace(code_in(sms_outbox[0].message), "") == sms_outbox[
         1
     ].message.replace(code_in(sms_outbox[1].message), "")
@@ -283,10 +289,10 @@ def test_request_does_not_create_or_modify_accounts(api_client):
 
 def test_sms_provider_failure_is_503_and_discards_code(api_client, monkeypatch):
     class Failing:
-        def send(self, to, message):
+        def send(self, to, message, *, purpose):
             raise SmsDeliveryError("fournisseur indisponible")
 
-    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Failing())
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     response = request_otp(api_client)
     assert response.status_code == 503
     assert response.json()["code"] == "otp_unavailable"
@@ -298,10 +304,10 @@ def test_sms_provider_failure_is_503_and_discards_code(api_client, monkeypatch):
 
 def test_failed_send_still_consumes_quota(api_client, monkeypatch):
     class Failing:
-        def send(self, to, message):
+        def send(self, to, message, *, purpose):
             raise SmsDeliveryError("x")
 
-    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Failing())
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     for _ in range(3):
         assert request_otp(api_client).status_code == 503
     assert request_otp(api_client).status_code == 429
@@ -318,7 +324,7 @@ def test_redis_down_fails_closed_with_503(api_client, sms_outbox):
 
 
 def test_in_memory_sender_is_the_configured_sender(settings):
-    assert settings.SMS_SENDER.endswith("InMemorySmsSender")
+    assert settings.SMS_PROVIDERS == ["memory"]
     assert InMemorySmsSender.sent == []
 
 
@@ -330,12 +336,12 @@ def test_response_body_is_json(api_client):
 
 def test_failure_to_discard_code_after_sms_failure_still_returns_503(api_client, monkeypatch):
     class Failing:
-        def send(self, to, message):
+        def send(self, to, message, *, purpose):
             raise SmsDeliveryError("x")
 
     def broken_discard(phone_hash):
         raise redis.ConnectionError("down")
 
-    monkeypatch.setattr("apps.accounts.services.get_sms_sender", lambda: Failing())
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     monkeypatch.setattr("apps.accounts.services.otp.discard_code", broken_discard)
     assert request_otp(api_client).status_code == 503
