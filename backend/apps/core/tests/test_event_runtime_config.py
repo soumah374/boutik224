@@ -106,3 +106,23 @@ def test_worker_signal_imports_the_handlers_of_installed_apps(monkeypatch):
     )
     celery_module._import_handlers_in_worker()
     assert "apps.core" in seen
+
+
+def test_each_queue_has_its_own_exchange_and_routing_key():
+    # Sans exchange explicite, la file `events` serait liée à l'exchange `default` avec la clé
+    # `default` : chaque message de `default` serait aussi copié dans `events`.
+    for queue in settings.CELERY_TASK_QUEUES:
+        assert queue.exchange.name == queue.name
+        assert queue.routing_key == queue.name
+
+
+def test_worker_signal_ignores_third_party_packages(monkeypatch):
+    import config.celery as celery_module
+
+    seen = []
+    monkeypatch.setattr(
+        celery_module, "import_event_handlers", lambda names: seen.extend(names) or []
+    )
+    celery_module._import_handlers_in_worker()
+    assert seen
+    assert all(name.startswith("apps.") for name in seen)
