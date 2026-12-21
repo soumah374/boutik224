@@ -20,6 +20,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
+from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.sms_service import send_sms
 
@@ -292,3 +293,52 @@ def _revoke(queryset: QuerySet[Device]) -> None:
         if device is None:
             raise DeviceNotFoundError()
         device.revoke()
+
+
+# ------------------------------------------------- profil, consentement, suppression (BE-015)
+def update_profile(user: User, changes: dict[str, str]) -> User:
+    """Applique les champs modifiables du profil (`full_name`, `language`) ; PATCH partiel."""
+    if changes:
+        for field, value in changes.items():
+            setattr(user, field, value)
+        user.save(update_fields=list(changes))
+    return user
+
+
+def set_marketing_consent(user: User, granted: bool) -> User:
+    """Enregistre le consentement marketing ; l'horodatage ne bouge que si la valeur change."""
+    if user.marketing_consent != granted:
+        user.marketing_consent = granted
+        user.marketing_consent_at = timezone.now()
+        user.save(update_fields=["marketing_consent", "marketing_consent_at"])
+    return user
+
+
+def anonymize_account(user: User) -> None:
+    """Supprime le compte : efface les données personnelles et révoque toutes les sessions.
+
+    La ligne `User` est CONSERVÉE (même `id`) pour que les données comptables liées (transactions,
+    paiements, écritures de fidélité, avis) gardent leur intégrité référentielle ; seules les
+    données qui identifient la personne disparaissent. Idempotent. Un événement
+    `account.anonymized` (identifiant seul) est publié dans l'outbox, dans la même transaction,
+    pour que les autres modules effacent leurs propres données personnelles.
+    """
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        if locked.is_anonymized:
+            return
+        old_phone_hash = locked.phone_hash
+        now = timezone.now()
+        locked.phone = None
+        locked.full_name = ""
+        locked.is_active = False
+        locked.phone_verified_at = None
+        locked.marketing_consent = False
+        locked.marketing_consent_at = now
+        locked.anonymized_at = now
+        locked.set_unusable_password()
+        locked.save()  # recalcule l'empreinte anonyme (`_sync_phone`)
+        Device.objects.filter(user=locked).update(revoked_at=now, refresh_jti="", name="")
+        publish_event("account.anonymized", {"user_id": locked.pk})
+    _discard_quietly(old_phone_hash)
+    user.refresh_from_db()

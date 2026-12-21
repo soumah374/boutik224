@@ -76,3 +76,14 @@ def test_change_form_renders_and_saves(staff_client):
     assert response.status_code == 302
     user.refresh_from_db()
     assert user.role == "pro"
+
+
+@pytest.mark.django_db
+def test_admin_change_page_of_an_anonymized_user_renders(staff_client):
+    from apps.accounts import services
+
+    user = User.objects.create_user("+224622123456", full_name="Mariama")
+    services.anonymize_account(user)
+    response = staff_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+    assert response.status_code == 200
+    assert "Mariama" not in response.content.decode()

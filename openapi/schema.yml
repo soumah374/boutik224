@@ -443,6 +443,215 @@ paths:
                       redis: error
                   summary: Redis indisponible
           description: ''
+  /api/v1/me/:
+    get:
+      operationId: me_retrieve
+      description: Profil de l'utilisateur connecté. Le numéro est masqué.
+      summary: Lire mon profil
+      tags:
+      - Profil
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              examples:
+                Profil:
+                  value:
+                    id: 42
+                    full_name: Mariama Diallo
+                    language: fr
+                    role: client
+                    phone_masked: +224 ******56
+                    marketing_consent: false
+                    marketing_consent_at: null
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Session invalide.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      operationId: me_partial_update
+      description: 'Modifie `full_name` et/ou `language` ; les champs absents ne changent
+        pas. Tout autre champ (`phone`, `role`, `id`, `marketing_consent`...) est
+        refusé : 400 `validation_error` et RIEN n''est appliqué. Le consentement marketing
+        se change par `PATCH /me/consents/`.'
+      summary: Modifier mon profil (partiel)
+      tags:
+      - Profil
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+            examples:
+              Requête:
+                value:
+                  full_name: Mariama Diallo
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ChampRefusé:
+                  value:
+                    code: validation_error
+                    message: Données invalides.
+                    details:
+                      phone:
+                      - Champ non modifiable ou inconnu.
+                  summary: Champ refusé
+          description: Valeur ou champ invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Session invalide.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: me_delete
+      description: 'Efface les données personnelles (numéro, nom, consentement), désactive
+        le compte et révoque TOUTES les sessions : l''access et le refresh en cours
+        cessent de marcher. Les données comptables liées (transactions, paiements,
+        fidélité) sont conservées, rattachées à un compte anonyme. Irréversible. Le
+        numéro peut ensuite créer un nouveau compte vierge. 204 sans corps ; rejouer
+        l''appel donne 401.'
+      summary: Supprimer mon compte (anonymisation)
+      tags:
+      - Profil
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Compte anonymisé.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Session.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/consents/:
+    get:
+      operationId: me_consents_retrieve
+      summary: Lire mes consentements
+      tags:
+      - Profil
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consents'
+              examples:
+                ParDéfaut:
+                  value:
+                    marketing: false
+                    marketing_updated_at: null
+                  summary: Par défaut
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Session invalide.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      operationId: me_consents_update
+      description: Le consentement marketing est faux par défaut et ne change que
+        par cet appel explicite (booléen JSON strict). `marketing_updated_at` n'est
+        mis à jour que si la valeur change.
+      summary: Accorder ou retirer le consentement marketing
+      tags:
+      - Profil
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedConsentsUpdateRequest'
+            examples:
+              Requête:
+                value:
+                  marketing: true
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedConsentsUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedConsentsUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consents'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Booléen absent ou invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Session invalide.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list
@@ -593,6 +802,20 @@ components:
       - code
       - name
       - quartiers
+    Consents:
+      type: object
+      properties:
+        marketing:
+          type: boolean
+          description: Consentement aux communications marketing.
+        marketing_updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Dernier changement (octroi ou retrait), `null` si jamais.
+      required:
+      - marketing
+      - marketing_updated_at
     Device:
       type: object
       properties:
@@ -643,6 +866,11 @@ components:
       required:
       - checks
       - status
+    LanguageEnum:
+      enum:
+      - fr
+      type: string
+      description: '* `fr` - Français'
     OtpExpiry:
       type: object
       properties:
@@ -709,6 +937,64 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Device'
+    PatchedConsentsUpdateRequest:
+      type: object
+      properties:
+        marketing:
+          type: boolean
+          description: '`true` pour consentir, `false` pour retirer.'
+    PatchedProfileUpdateRequest:
+      type: object
+      description: 'PATCH partiel : seuls `full_name` et `language`. Tout autre champ
+        est REFUSÉ (400).'
+      properties:
+        full_name:
+          type: string
+          description: Nom affiché (100 caractères max, vide pour l'effacer).
+          maxLength: 100
+        language:
+          allOf:
+          - $ref: '#/components/schemas/LanguageEnum'
+          description: |-
+            Code de langue (`fr`).
+
+            * `fr` - Français
+    Profile:
+      type: object
+      description: Lecture du profil. Le numéro n'est jamais renvoyé en clair (masqué).
+      properties:
+        id:
+          type: integer
+        full_name:
+          type: string
+          description: Nom affiché ; vide tant que non renseigné.
+        language:
+          type: string
+          description: Code de langue (`fr`).
+        role:
+          type: string
+          description: '`client`, `pro`, `ambassador`, `moderator`, `admin`.'
+        phone_masked:
+          type: string
+          readOnly: true
+          description: Numéro masqué, ex. `+224 ******56` (le numéro n'est pas modifiable
+            ici).
+        marketing_consent:
+          type: boolean
+          readOnly: true
+          description: 'Consentement marketing (lecture seule ici : `PATCH /me/consents/`).'
+        marketing_consent_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - full_name
+      - id
+      - language
+      - marketing_consent
+      - marketing_consent_at
+      - phone_masked
+      - role
     Quartier:
       type: object
       properties:

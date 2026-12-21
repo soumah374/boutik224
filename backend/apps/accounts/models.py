@@ -88,11 +88,19 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     STAFF_ROLES = (Role.MODERATOR, Role.ADMIN)
 
-    phone = EncryptedPhoneField("téléphone")
+    # `phone` est NULL uniquement pour un compte anonymisé (`services.anonymize_account`).
+    phone = EncryptedPhoneField("téléphone", null=True)
     phone_hash = models.CharField(max_length=64, unique=True, editable=False)
     phone_verified_at = models.DateTimeField(null=True, blank=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.CLIENT)
     language = models.CharField(max_length=5, choices=Language.choices, default=Language.FR)
+    full_name = models.CharField("nom", max_length=100, blank=True)
+    # Consentement marketing : distinct de l'acceptation des conditions, FAUX par défaut,
+    # horodaté à chaque changement (preuve du consentement ou de son retrait).
+    marketing_consent = models.BooleanField(default=False)
+    marketing_consent_at = models.DateTimeField(null=True, blank=True)
+    # Renseigné à la suppression du compte : données personnelles effacées, ligne conservée.
+    anonymized_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)
@@ -153,8 +161,20 @@ class User(AbstractBaseUser, PermissionsMixin):
         super().refresh_from_db(*args, **kwargs)
         self._persisted_phone_hash = self.__dict__.get("phone_hash") or ""
 
+    @property
+    def is_anonymized(self) -> bool:
+        return self.anonymized_at is not None
+
     def _sync_phone(self) -> None:
-        """Normalise le numéro, recalcule l'empreinte ; un numéro modifié n'est plus vérifié."""
+        """Normalise le numéro, recalcule l'empreinte ; un numéro modifié n'est plus vérifié.
+
+        Compte anonymisé : pas de numéro ; l'empreinte devient un HMAC de l'identifiant interne
+        (unique, non réversible vers un numéro) et libère le numéro d'origine.
+        """
+        if self.phone is None and self.is_anonymized and self.pk is not None:
+            self.phone_hash = blind_index(f"anonymized:{self.pk}")
+            self.phone_verified_at = None
+            return
         self.phone = normalize_phone(self.phone)
         self.phone_hash = blind_index(self.phone)
         if self._persisted_phone_hash and self._persisted_phone_hash != self.phone_hash:

@@ -208,25 +208,25 @@ def test_get_consents_defaults_to_false(api_client, sms_outbox):
 def test_grant_then_withdraw_marketing_consent_is_timestamped(api_client, sms_outbox):
     from freezegun import freeze_time
 
-    tokens = login(api_client, sms_outbox)
     with freeze_time("2026-12-21T10:00:00Z"):
+        tokens = login(api_client, sms_outbox)
         response = patch_consents(api_client, tokens["access"], {"marketing": True})
     assert response.status_code == 200
     assert response.json() == {"marketing": True, "marketing_updated_at": "2026-12-21T10:00:00Z"}
     assert User.objects.get().marketing_consent is True
-    with freeze_time("2026-12-22T08:30:00Z"):
+    with freeze_time("2026-12-21T10:05:00Z"):
         response = patch_consents(api_client, tokens["access"], {"marketing": False})
-    assert response.json() == {"marketing": False, "marketing_updated_at": "2026-12-22T08:30:00Z"}
+    assert response.json() == {"marketing": False, "marketing_updated_at": "2026-12-21T10:05:00Z"}
     assert User.objects.get().marketing_consent is False
 
 
 def test_consent_patch_without_change_keeps_the_timestamp(api_client, sms_outbox):
     from freezegun import freeze_time
 
-    tokens = login(api_client, sms_outbox)
     with freeze_time("2026-12-21T10:00:00Z"):
+        tokens = login(api_client, sms_outbox)
         patch_consents(api_client, tokens["access"], {"marketing": True})
-    with freeze_time("2026-12-25T10:00:00Z"):
+    with freeze_time("2026-12-21T10:05:00Z"):
         response = patch_consents(api_client, tokens["access"], {"marketing": True})
     assert response.json()["marketing_updated_at"] == "2026-12-21T10:00:00Z"
 
