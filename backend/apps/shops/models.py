@@ -21,6 +21,7 @@ from django.db import models
 from django.utils import timezone
 
 from .errors import InvalidShopTransitionError, ShopIncompleteError
+from .qr import SHORT_CODE_LENGTH, unique_short_code
 
 
 class Shop(models.Model):
@@ -61,6 +62,12 @@ class Shop(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
     activated_at = models.DateTimeField(null=True, blank=True)
+    # Lien court public (stable) et version du jeton du QR (la rotation l'incrémente) : voir qr.py.
+    short_code = models.CharField(
+        max_length=SHORT_CODE_LENGTH, unique=True, default=unique_short_code, editable=False
+    )
+    qr_version = models.PositiveIntegerField(default=1)
+    qr_rotated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["status", "quartier"], name="shop_status_quartier_idx")]

@@ -187,7 +187,10 @@ def test_qr_token_redirects_to_the_shop_page(refs):
     assert response["Cache-Control"] == "no-store"
 
 
-def test_redirect_target_never_comes_from_the_host_header(refs):
+def test_redirect_target_never_comes_from_the_host_header(refs, settings):
+    settings.ALLOWED_HOSTS = [
+        "*"
+    ]  # le Host forgé atteint la vue : la cible ne doit pas en dépendre
     shop = make_active_shop(refs)
     token = token_of(qr_data(shop))
     response = client_for(None).get(f"/q/{token}/", HTTP_HOST="evil.example")
@@ -288,7 +291,7 @@ def test_concurrent_rotations_are_serialized(refs):
     def rotate():
         try:
             barrier.wait()
-            results.append(services.rotate_qr(shop.owner, shop).qr_version)
+            results.append(services.rotate_qr(shop.owner, shop).version)
         except Exception as exc:  # noqa: BLE001 - remonté dans l'assertion
             errors.append(exc)
         finally:
@@ -447,3 +450,64 @@ def test_migration_backfills_existing_shops_and_is_reversible():
     finally:
         migrate([("shops", "0001_initial")]).get_model("shops", "Shop").objects.all().delete()
         migrate(leaf)
+
+
+def test_link_quota_fails_open_when_redis_is_down(refs, monkeypatch):
+    import redis
+
+    shop = make_active_shop(refs)
+
+    def broken(*args, **kwargs):
+        raise redis.RedisError("down")
+
+    monkeypatch.setattr(services, "hit", broken)
+    assert resolve_short(shop.short_code).status_code == 302
+
+
+def test_token_is_masked_by_the_real_console_handler(refs):
+    from apps.core.tests.log_helpers import console_capture
+
+    shop = make_active_shop(refs)
+    token = token_of(qr_data(shop))
+    logger, stream = console_capture("django.server")
+    logger.info('"GET /q/%s/ HTTP/1.1" 302 0', token)
+    assert token not in stream.getvalue()
+    assert "/q/[REDACTED]/" in stream.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("overrides", "fails"),
+    [
+        ({"PUBLIC_BASE_URL": "http://boutik224.example"}, True),
+        ({"PUBLIC_BASE_URL": "https://boutik224.example"}, False),
+        ({"PUBLIC_BASE_URL": None}, True),
+        ({"SHOP_QR_SIGNING_KEY": None}, True),
+    ],
+)
+def test_production_requires_public_url_in_https_and_a_signing_key(monkeypatch, overrides, fails):
+    import importlib
+    import sys
+
+    env = {"DJANGO_ALLOWED_HOSTS": "boutik224.example", "PUBLIC_BASE_URL": "https://x.example"}
+    env.update(overrides)
+    for name in ("PUBLIC_BASE_URL", "SHOP_QR_SIGNING_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SHOP_QR_SIGNING_KEY", "prod-shop-qr-signing-key-0123456789abcdef")
+    for name, value in env.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    for module in ("config.settings.prod", "config.settings.base"):
+        monkeypatch.delitem(sys.modules, module, raising=False)
+    try:
+        if fails:
+            with pytest.raises(ImproperlyConfigured):
+                importlib.import_module("config.settings.prod")
+        else:
+            assert importlib.import_module("config.settings.prod").PUBLIC_BASE_URL.startswith(
+                "https://"
+            )
+    finally:
+        for module in ("config.settings.prod", "config.settings.base"):
+            sys.modules.pop(module, None)

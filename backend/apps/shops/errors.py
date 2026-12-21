@@ -42,3 +42,11 @@ class PhotoLimitError(DomainError):
     code = "photo_limit"
     message = "Nombre maximal de photos atteint."
     status_code = 400
+
+
+class InvalidQrTokenError(DomainError):
+    """Jeton de QR falsifié, révoqué ou de vitrine non active (même réponse dans tous les cas)."""
+
+    code = "invalid_qr_token"
+    message = "Ce QR code n'est pas valide."
+    status_code = 400

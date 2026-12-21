@@ -38,6 +38,8 @@ services:
       # Dev : SMS écrits dans un fichier local (jamais envoyés). Les adaptateurs HTTP (aggregator,
       # operator) ne sont utilisables qu'avec les variables SMS_*_BASE_URL/API_KEY/SENDER_ID.
       SMS_PROVIDERS: ${SMS_PROVIDERS:-dev_file}
+      SHOP_QR_SIGNING_KEY: ${SHOP_QR_SIGNING_KEY:-dev-only-insecure-shop-qr-signing-key-00}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${API_PORT:-8001}}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-dev-only-insecure-jwt-signing-key-0000000}
       DATABASE_URL: postgis://boutik:boutik@db:5432/boutik224
       REDIS_URL: redis://redis:6379/0

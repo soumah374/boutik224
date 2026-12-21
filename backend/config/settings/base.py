@@ -27,6 +27,15 @@ METRICS_ALLOWED_NETWORKS: list[str] = env.list(
     "METRICS_ALLOWED_NETWORKS", default=["127.0.0.1/32", "::1/128"]
 )
 
+# QR code et lien court des vitrines (BE-023). SHOP_QR_SIGNING_KEY : clé HMAC dédiée (>= 32
+# caractères, distincte des autres clés), OBLIGATOIRE, sans valeur par défaut. PUBLIC_BASE_URL :
+# URL publique (schéma + hôte, sans slash final) qui sert /s/<code>/ et /q/<jeton>/ ; OBLIGATOIRE,
+# jamais déduite de l'en-tête Host. Quota par IP des liens publics (fail-open si Redis tombe).
+SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
+SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
+SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
+
 # Délai maximal (secondes) de chaque contrôle de /health/ready/.
 HEALTH_CHECK_TIMEOUT = env.float("HEALTH_CHECK_TIMEOUT", default=2.0)
 

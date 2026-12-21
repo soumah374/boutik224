@@ -1117,6 +1117,208 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Dernière photo d'une vitrine active (`shop_incomplete`).
+  /api/v1/shops/{shop_id}/qr/:
+    get:
+      operationId: shops_qr_retrieve
+      description: 'Propriétaire uniquement, quel que soit l''état de la vitrine sauf
+        `closed` (409). `short_url` est le lien de partage, STABLE (il survit à la
+        rotation). `qr_url` est l''URL encodée dans le QR, avec un jeton signé : confidentiel,
+        valable jusqu''à la prochaine rotation. Les liens ne mènent à la vitrine que
+        lorsqu''elle est `active`. Réponse `Cache-Control: no-store`.'
+      summary: Lien court et QR code de ma vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QrLinks'
+              examples:
+                Liens:
+                  value:
+                    short_code: k7m2xq9d
+                    short_url: https://boutik224.example/s/k7m2xq9d/
+                    qr_url: https://boutik224.example/q/7.1.Zm9vYmFyYmF6cXV4MTIzNA/
+                    version: 1
+                    rotated_at: null
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
+  /api/v1/shops/{shop_id}/qr/image.png:
+    get:
+      operationId: shops_qr_image_png
+      description: 'Image du QR courant (propriétaire seul), générée localement. `Cache-Control:
+        no-store` : le QR change à la rotation. L''en-tête `Accept` est ignoré.'
+      summary: Image du QR code (PNG)
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
+  /api/v1/shops/{shop_id}/qr/image.svg:
+    get:
+      operationId: shops_qr_image_svg
+      description: 'Image du QR courant (propriétaire seul), générée localement. `Cache-Control:
+        no-store` : le QR change à la rotation. L''en-tête `Accept` est ignoré.'
+      summary: Image du QR code (SVG)
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
+  /api/v1/shops/{shop_id}/qr/rotate/:
+    post:
+      operationId: shops_qr_rotate
+      description: Révoque immédiatement le jeton courant (les anciens QR imprimés
+        sont refusés) et en émet un nouveau. Le lien court `short_url` ne change pas.
+        Propriétaire seul ; rotations concurrentes sérialisées.
+      summary: Renouveler le QR code de ma vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QrLinks'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
   /api/v1/shops/mine/:
     get:
       operationId: shops_mine
@@ -1144,6 +1346,94 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Aucune vitrine.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /q/{token}/:
+    get:
+      operationId: shops_qr_link
+      description: Servi à la racine du site public (`/q/<jeton>/`, hors `/api/v1`).
+        Redirige (302) vers la vitrine si le jeton est authentique, courant (non révoqué)
+        et la vitrine `active` ; sinon 404, sans distinguer les causes. Le jeton est
+        masqué dans les journaux. L'application de confirmation d'une prestation utilise
+        le même jeton (BE-032).
+      summary: Cible d'un QR code de vitrine
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - Vitrines
+      responses:
+        '302':
+          description: Redirection vers la page publique de la vitrine.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Lien inconnu, falsifié, révoqué ou vitrine non active (indiscernables).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de requêtes depuis cette adresse (`rate_limited`, en-tête
+            `Retry-After`).
+        '401':
+          description: Authentification requise ou jeton invalide/expiré.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /s/{code}/:
+    get:
+      operationId: shops_short_link
+      description: Servi à la racine du site public (`/s/<code>/`, hors `/api/v1`).
+        Redirige (302) vers la vitrine si elle est `active` ; sinon 404 identique
+        à un code inconnu.
+      summary: Lien court de partage d'une vitrine
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - Vitrines
+      responses:
+        '302':
+          description: Redirection vers la page publique de la vitrine.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Lien inconnu, falsifié, révoqué ou vitrine non active (indiscernables).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de requêtes depuis cette adresse (`rate_limited`, en-tête
+            `Retry-After`).
+        '401':
+          description: Authentification requise ou jeton invalide/expiré.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -1559,6 +1849,29 @@ components:
       - marketing_consent_at
       - phone_masked
       - role
+    QrLinks:
+      type: object
+      properties:
+        short_code:
+          type: string
+        short_url:
+          type: string
+          format: uri
+        qr_url:
+          type: string
+          format: uri
+        version:
+          type: integer
+        rotated_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - qr_url
+      - rotated_at
+      - short_code
+      - short_url
+      - version
     Quartier:
       type: object
       properties:

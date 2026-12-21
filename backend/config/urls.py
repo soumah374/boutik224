@@ -9,6 +9,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("admin/", admin.site.urls),
     path("health/", include("apps.core.api.health_urls")),
     path("metrics", metrics_view, name="metrics"),  # convention Prometheus : sans slash final
+    path("", include("apps.shops.api.public_urls")),
     path("api/v1/", include("apps.core.api.urls")),
     path("api/v1/auth/", include("apps.accounts.api.urls")),
     path("api/v1/me/", include("apps.accounts.api.me_urls")),
