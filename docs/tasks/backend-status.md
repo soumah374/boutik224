@@ -34,7 +34,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-020 | Vitrine professionnelle | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-020.md` · `docs/qa/BE-020-backend.md` |
 | BE-021 | Médias : envoi direct et miniatures | À faire | — | — | — |
 | BE-022 | Galerie de réalisations | À faire | — | — | — |
-| BE-023 | QR code et lien court de la vitrine | En cours | — | — | — |
+| BE-023 | QR code et lien court de la vitrine | En revue QA | — | — | `docs/handoffs/BE-023.md` |
 | BE-024 | Annonces et cycle de vie | À faire | — | — | — |
 | BE-025 | Expiration et archivage automatiques | À faire | — | — | — |
 
