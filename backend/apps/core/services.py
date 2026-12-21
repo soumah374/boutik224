@@ -15,7 +15,8 @@ from django.utils import timezone
 from kombu import Connection
 
 from .events import EventHandler
-from .models import ProcessedEvent
+from .log_filters import redact_text
+from .models import FailedEvent, ProcessedEvent
 from .publishers import EventPublisher
 from .selectors import pending_events
 
@@ -163,3 +164,77 @@ def consume_event(
             return False
         handler(event_id, payload)
     return True
+
+
+# --- Reprise des handlers en échec -------------------------------------------------------------
+
+
+def consumer_name(handler: EventHandler) -> str:
+    return f"{handler.__module__}.{handler.__qualname__}"
+
+
+def retry_delay(attempt: int) -> float:
+    """Attente avant l'essai suivant, après l'échec numéro `attempt` (exponentielle, plafonnée)."""
+    delay = settings.EVENT_HANDLER_BACKOFF_BASE * 2 ** (attempt - 1)
+    return float(min(delay, settings.EVENT_HANDLER_BACKOFF_MAX))
+
+
+def has_attempts_left(attempt: int) -> bool:
+    return attempt < settings.EVENT_HANDLER_MAX_ATTEMPTS
+
+
+def _safe_error(exc: Exception) -> str:
+    """Type + message masqués (le message d'un handler peut contenir un numéro ou un jeton)."""
+    return redact_text(f"{type(exc).__name__}: {exc}")[:MAX_ERROR_LENGTH]
+
+
+def record_handler_failure(
+    event_id: str,
+    event_type: str,
+    consumer: str,
+    payload: dict[str, Any],
+    exc: Exception,
+    *,
+    final: bool,
+) -> FailedEvent:
+    """Conserve l'échec : en reprise (`retrying`) ou définitif (`failed`, rejouable)."""
+    status = FailedEvent.Status.FAILED if final else FailedEvent.Status.RETRYING
+    failed, _ = FailedEvent.objects.get_or_create(
+        event_id=uuid.UUID(event_id),
+        consumer=consumer,
+        defaults={"event_type": event_type, "payload": payload},
+    )
+    failed.attempts += 1
+    failed.status = status
+    failed.last_error = _safe_error(exc)
+    failed.save(update_fields=["attempts", "status", "last_error", "updated_at"])
+    return failed
+
+
+def mark_failure_final(event_id: str, consumer: str) -> None:
+    """Un essai n'a pu être planifié : l'échec devient définitif plutôt que perdu."""
+    FailedEvent.objects.filter(event_id=uuid.UUID(event_id), consumer=consumer).update(
+        status=FailedEvent.Status.FAILED
+    )
+
+
+def resolve_failure(event_id: str, consumer: str) -> None:
+    FailedEvent.objects.filter(
+        event_id=uuid.UUID(event_id),
+        consumer=consumer,
+        status__in=[FailedEvent.Status.RETRYING, FailedEvent.Status.FAILED],
+    ).update(status=FailedEvent.Status.RESOLVED, last_error="")
+
+
+def replay_failed_event(failed: FailedEvent) -> None:
+    """Rejoue un événement en échec définitif (nouvelle série d'essais, même idempotence)."""
+    from .tasks import run_event_handler
+
+    if failed.status != FailedEvent.Status.FAILED:
+        raise ValueError(f"Seul un événement en échec définitif est rejouable ({failed.status}).")
+    failed.status = FailedEvent.Status.RETRYING
+    failed.save(update_fields=["status", "updated_at"])
+    run_event_handler.apply_async(
+        args=[str(failed.event_id), failed.event_type, failed.consumer, failed.payload, 1],
+        queue=settings.OUTBOX_EVENTS_QUEUE,
+    )

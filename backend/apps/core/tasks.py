@@ -1,13 +1,26 @@
 """Tâches Celery transverses : relais de l'outbox et dispatch des événements."""
 
+import logging
 from typing import Any
 
 from celery import shared_task
+from django.conf import settings
 
-from .events import handlers_for
+from .events import EventHandler, handlers_for
 from .publishers import get_publisher
-from .services import consume_event, relay_pending_events
+from .services import (
+    consume_event,
+    consumer_name,
+    has_attempts_left,
+    mark_failure_final,
+    record_handler_failure,
+    relay_pending_events,
+    resolve_failure,
+    retry_delay,
+)
 from .sms_service import refresh_pending_statuses
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task(name="apps.core.tasks.relay_outbox")
@@ -16,12 +29,73 @@ def relay_outbox() -> int:
     return relay_pending_events(get_publisher())
 
 
+def _deliver(
+    event_id: str,
+    event_type: str,
+    consumer: str,
+    handler: EventHandler | None,
+    payload: dict[str, Any],
+    attempt: int,
+) -> None:
+    """Un essai d'un handler : succès, ou échec conservé puis nouvel essai planifié."""
+    try:
+        if handler is None:
+            raise LookupError(f"handler introuvable : {consumer}")
+        consume_event(event_id, consumer, handler, payload)
+    except Exception as exc:
+        retry = has_attempts_left(attempt)
+        record_handler_failure(event_id, event_type, consumer, payload, exc, final=not retry)
+        # Ni message d'exception ni payload dans le journal : seul le type, avec l'identifiant.
+        logger.warning(
+            "Événement : échec du handler (event=%s, consumer=%s, essai=%s, erreur=%s, %s)",
+            event_id,
+            consumer,
+            attempt,
+            type(exc).__name__,
+            "nouvel essai planifié" if retry else "échec définitif conservé",
+        )
+        if retry:
+            _schedule_next_attempt(event_id, event_type, consumer, payload, attempt)
+        return
+    resolve_failure(event_id, consumer)
+
+
+def _schedule_next_attempt(
+    event_id: str, event_type: str, consumer: str, payload: dict[str, Any], attempt: int
+) -> None:
+    try:
+        run_event_handler.apply_async(
+            args=[event_id, event_type, consumer, payload, attempt + 1],
+            countdown=retry_delay(attempt),
+            queue=settings.OUTBOX_EVENTS_QUEUE,
+        )
+    except Exception as exc:
+        mark_failure_final(event_id, consumer)
+        logger.error(
+            "Événement : essai suivant non planifié, échec définitif conservé (event=%s, %s)",
+            event_id,
+            type(exc).__name__,
+        )
+
+
 @shared_task(name="apps.core.tasks.dispatch_event")
 def dispatch_event(event_id: str, event_type: str, payload: dict[str, Any]) -> None:
-    """Reçoit un événement (au moins une fois) et l'exécute une seule fois par handler."""
+    """Reçoit un événement (au moins une fois) et l'exécute une seule fois par handler.
+
+    Chaque handler est isolé : l'échec de l'un n'empêche pas les autres ; il est repris à part
+    par `run_event_handler` avec un délai croissant.
+    """
     for handler in handlers_for(event_type):
-        consumer = f"{handler.__module__}.{handler.__qualname__}"
-        consume_event(event_id, consumer, handler, payload)
+        _deliver(event_id, event_type, consumer_name(handler), handler, payload, 1)
+
+
+@shared_task(name="apps.core.tasks.run_event_handler")
+def run_event_handler(
+    event_id: str, event_type: str, consumer: str, payload: dict[str, Any], attempt: int = 1
+) -> None:
+    """Nouvel essai (ou rejeu manuel) d'un seul handler d'un événement."""
+    handler = next((h for h in handlers_for(event_type) if consumer_name(h) == consumer), None)
+    _deliver(event_id, event_type, consumer, handler, payload, attempt)
 
 
 @shared_task(name="apps.core.tasks.refresh_sms_statuses")

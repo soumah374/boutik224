@@ -45,6 +45,41 @@ class ProcessedEvent(models.Model):
         return f"{self.consumer}:{self.event_id}"
 
 
+class FailedEvent(models.Model):
+    """Suivi des handlers en échec : reprise en cours, échec définitif (rejouable) ou résolu.
+
+    Une ligne par (événement, consommateur). Le payload est conservé pour pouvoir rejouer
+    sans dépendre de l'outbox (qui sera purgée) ; il ne contient jamais de donnée personnelle.
+    """
+
+    class Status(models.TextChoices):
+        RETRYING = "retrying", "Reprise en cours"
+        FAILED = "failed", "Échec définitif"
+        RESOLVED = "resolved", "Résolu"
+
+    event_id = models.UUIDField()
+    event_type = models.CharField(max_length=100)
+    consumer = models.CharField(max_length=150)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.RETRYING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_error = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event_id", "consumer"], name="failed_event_unique_per_consumer"
+            )
+        ]
+        indexes = [models.Index(fields=["status", "updated_at"], name="failedevent_status_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.consumer}:{self.event_id} ({self.status})"
+
+
 class SmsLog(models.Model):
     """Journal des envois de SMS : jamais le texte, le code OTP ni le numéro en clair."""
 

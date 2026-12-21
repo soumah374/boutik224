@@ -25,6 +25,23 @@ services:
       timeout: 3s
       retries: 20
 
+  rabbitmq:
+    # Broker Celery. Identifiants de DÉVELOPPEMENT uniquement (boutik/boutik : NON SÛRS, jamais
+    # en prod/staging où le broker est géré à part avec ses propres secrets).
+    image: rabbitmq:3.13.7-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-boutik}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-boutik}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+
   api:
     build: .
     command: python manage.py runserver 0.0.0.0:8000
@@ -41,7 +58,7 @@ services:
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-dev-only-insecure-jwt-signing-key-0000000}
       DATABASE_URL: postgis://boutik:boutik@db:5432/boutik224
       REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-boutik}:${RABBITMQ_DEFAULT_PASS:-boutik}@rabbitmq:5672//
     volumes:
       - .:/app
       - ../openapi:/openapi
@@ -50,16 +67,31 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   worker:
     build: .
-    command: celery -A config worker -l info
+    # Deux files : `default` (tâches courantes) et `events` (dispatch des événements de l'outbox).
+    command: celery -A config worker -l info -Q default,events
     environment: *api-env
     volumes:
       - .:/app
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  beat:
+    # Planificateur : relais de l'outbox, rafraîchissement des statuts SMS. UNE seule instance.
+    build: .
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    environment: *api-env
+    volumes:
+      - .:/app
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
 volumes:
   pgdata:

@@ -95,3 +95,14 @@ def test_handler_import_does_not_hide_a_broken_handler_module(tmp_path, monkeypa
     monkeypatch.syspath_prepend(str(tmp_path))
     with pytest.raises(ModuleNotFoundError):
         import_event_handlers(["brokenapp_be005a"])
+
+
+def test_worker_signal_imports_the_handlers_of_installed_apps(monkeypatch):
+    import config.celery as celery_module
+
+    seen = []
+    monkeypatch.setattr(
+        celery_module, "import_event_handlers", lambda names: seen.extend(names) or []
+    )
+    celery_module._import_handlers_in_worker()
+    assert "apps.core" in seen

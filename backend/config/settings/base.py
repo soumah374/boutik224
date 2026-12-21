@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from kombu import Queue
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -243,6 +244,14 @@ CELERY_TASK_DEFAULT_QUEUE = "default"
 OUTBOX_PUBLISHER = env("OUTBOX_PUBLISHER", default="apps.core.publishers.CeleryEventPublisher")
 OUTBOX_EVENTS_QUEUE = env("OUTBOX_EVENTS_QUEUE", default="events")
 OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
+# Files déclarées côté broker : `default` (tâches courantes) et `events` (dispatch des événements).
+# Le worker doit les consommer toutes les deux (`-Q default,events`, voir compose.yaml).
+CELERY_TASK_QUEUES = (Queue("default"), Queue(OUTBOX_EVENTS_QUEUE))
+# Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
+# `base * 2^(essai-1)` plafonnée à `max` (secondes).
+EVENT_HANDLER_MAX_ATTEMPTS = env.int("EVENT_HANDLER_MAX_ATTEMPTS", default=5)
+EVENT_HANDLER_BACKOFF_BASE = env.float("EVENT_HANDLER_BACKOFF_BASE", default=5.0)
+EVENT_HANDLER_BACKOFF_MAX = env.float("EVENT_HANDLER_BACKOFF_MAX", default=300.0)
 CELERY_BEAT_SCHEDULE = {
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",

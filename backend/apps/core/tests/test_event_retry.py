@@ -89,9 +89,9 @@ def test_retries_are_scheduled_with_an_increasing_capped_delay():
         assert kwargs["countdown"] == 10.0
         assert kwargs["queue"] == "events"
         assert kwargs["args"][-1] == 2  # numéro de la prochaine tentative
-    assert services.retry_delay(1) == 10.0
-    assert services.retry_delay(2) == 20.0
-    assert services.retry_delay(3) == 25.0  # plafonné
+        assert services.retry_delay(1) == 10.0
+        assert services.retry_delay(2) == 20.0
+        assert services.retry_delay(3) == 25.0  # plafonné
 
 
 @pytest.mark.django_db
@@ -330,3 +330,42 @@ def test_simultaneous_deliveries_run_the_handler_once():
     assert sorted(results) == [False, True]
     assert len(calls) == 1
     assert ProcessedEvent.objects.filter(event_id=event_id).count() == 1
+
+
+@pytest.mark.django_db
+@override_settings(EVENT_HANDLER_MAX_ATTEMPTS=1)
+def test_admin_lists_failures_read_only_and_replays_them(client):
+    from django.urls import reverse
+
+    from apps.accounts.models import User
+
+    state = {"fail": True}
+
+    @register_handler("shop.created")
+    def flaky(event_id, payload):
+        if state["fail"]:
+            raise ValueError("panne")
+
+    event_id = str(uuid.uuid4())
+    tasks.dispatch_event(event_id, "shop.created", {})
+    failed = models.FailedEvent.objects.get(event_id=event_id)
+    assert str(failed).endswith("(failed)")
+
+    client.force_login(User.objects.create_superuser("+224622000009", password="x-test-password-1"))
+    url = reverse("admin:core_failedevent_changelist")
+    assert client.get(url).status_code == 200
+    assert client.get(reverse("admin:core_failedevent_add")).status_code == 403
+    state["fail"] = False
+    response = client.post(url, {"action": "replay", "_selected_action": [failed.pk]}, follow=True)
+    assert response.status_code == 200
+    failed.refresh_from_db()
+    assert failed.status == models.FailedEvent.Status.RESOLVED
+
+
+@pytest.mark.django_db
+def test_admin_forbids_deleting_failures():
+    from django.contrib import admin
+    from django.test import RequestFactory
+
+    request = RequestFactory().get("/")
+    assert not admin.site._registry[models.FailedEvent].has_delete_permission(request)
