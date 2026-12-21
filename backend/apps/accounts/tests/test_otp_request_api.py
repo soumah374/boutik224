@@ -16,6 +16,9 @@ from apps.core.sms_providers import InMemorySmsSender
 
 from .otp_helpers import OTHER_PHONE, PHONE, PHONE_VARIANTS, URL, code_in, request_otp
 
+# Tout envoi de SMS écrit un SmsLog (BE-014) : accès base requis pour tout le module.
+pytestmark = pytest.mark.django_db
+
 # ---------------------------------------------------------------- envoi
 
 

@@ -202,3 +202,8 @@ def test_threshold_zero_disables_the_circuit(settings):
         send(primary, Fake("b"))
     assert primary.calls == 10
     assert get_redis().keys("sms:cb:*") == []
+
+
+def test_composite_has_no_status_of_its_own():
+    with pytest.raises(NotImplementedError):
+        FailoverSmsProvider([Fake("a")]).status("x")

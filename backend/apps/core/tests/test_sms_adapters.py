@@ -254,7 +254,7 @@ def test_plain_http_url_is_refused_outside_debug(settings):
         AggregatorSmsProvider()
 
 
-@pytest.mark.parametrize("value", [0, -1])
+@pytest.mark.parametrize("value", [0, -1, "abc", None])
 def test_timeouts_must_be_positive(settings, value):
     settings.SMS_AGGREGATOR_READ_TIMEOUT = value
     with pytest.raises(ImproperlyConfigured, match="SMS_AGGREGATOR_READ_TIMEOUT"):
@@ -266,3 +266,29 @@ def test_configuration_error_never_contains_the_api_key(settings):
     with pytest.raises(ImproperlyConfigured) as excinfo:
         AggregatorSmsProvider()
     assert AGG_KEY not in str(excinfo.value)
+
+
+def test_unexpected_http_code_is_temporary():
+    from apps.core.sms_adapters import HttpSmsProvider
+
+    with pytest.raises(SmsTemporaryError) as excinfo:
+        HttpSmsProvider._raise_for_status(199)
+    assert excinfo.value.error_type == "http_unexpected"
+
+
+def test_base_class_mapping_must_be_provided_by_each_adapter(settings):
+    from apps.core.sms_adapters import HttpSmsProvider
+
+    class Bare(HttpSmsProvider):
+        name = "bare"
+        setting_prefix = "SMS_AGGREGATOR"
+
+    bare = Bare()
+    for call in (
+        lambda: bare._send_request(TO, TEXT),
+        lambda: bare._parse_send({}),
+        lambda: bare._status_request("x"),
+        lambda: bare._parse_status({}),
+    ):
+        with pytest.raises(NotImplementedError):
+            call()

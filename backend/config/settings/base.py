@@ -248,6 +248,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.core.tasks.relay_outbox",
         "schedule": OUTBOX_RELAY_INTERVAL,
     },
+    "sms-status-refresh": {
+        "task": "apps.core.tasks.refresh_sms_statuses",
+        "schedule": env.float("SMS_STATUS_REFRESH_INTERVAL", default=300.0),
+    },
 }
 
 # Logs JSON sur stdout (12-factor), avec identifiant de requête et masquage des données

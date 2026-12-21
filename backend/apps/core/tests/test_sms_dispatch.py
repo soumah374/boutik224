@@ -261,3 +261,18 @@ def test_celery_task_and_beat_entry(settings):
     assert refresh_sms_statuses() == 1
     entry = settings.CELERY_BEAT_SCHEDULE["sms-status-refresh"]
     assert entry["task"] == "apps.core.tasks.refresh_sms_statuses"
+
+
+def test_unexpected_provider_exception_is_logged_as_failed_and_reraised(monkeypatch):
+    class Broken:
+        name = "broken"
+
+        def send(self, to, text, *, purpose):
+            raise RuntimeError(f"bug {TEXT} {TO}")
+
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Broken())
+    with pytest.raises(RuntimeError):
+        send_sms(TO, TEXT, purpose="otp")
+    log = SmsLog.objects.get()
+    assert (log.status, log.error_type, log.attempts) == ("failed", "RuntimeError", [])
+    assert_no_secret(everything_in(log))

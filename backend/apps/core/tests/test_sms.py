@@ -86,3 +86,10 @@ def test_dev_sender_reports_unwritable_file_without_leaking_content(settings, tm
         DevFileSmsSender().send("+224622123456", "code 481516", purpose="otp")
     assert "481516" not in str(excinfo.value)
     assert "622123456" not in str(excinfo.value)
+
+
+def test_dev_sender_status_is_sent_and_result_is_typed(dev_outbox):
+    sender = DevFileSmsSender()
+    result = sender.send("+224622123456", "code 123456", purpose="otp")
+    assert (result.provider, result.status) == ("dev_file", SmsStatus.SENT)
+    assert sender.status(result.provider_message_id) == SmsStatus.SENT

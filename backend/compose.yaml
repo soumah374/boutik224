@@ -35,6 +35,9 @@ services:
       FIELD_ENCRYPTION_KEYS: ${FIELD_ENCRYPTION_KEYS:-7gGZNJuZZpnEMOeFLIeWLi3p6KqoZ7pwkP4aij7aKfw=}
       BLIND_INDEX_KEY: ${BLIND_INDEX_KEY:-dev-only-insecure-blind-index-key-000}
       OTP_HASH_KEY: ${OTP_HASH_KEY:-dev-only-insecure-otp-hash-key-00000000}
+      # Dev : SMS écrits dans un fichier local (jamais envoyés). Les adaptateurs HTTP (aggregator,
+      # operator) ne sont utilisables qu'avec les variables SMS_*_BASE_URL/API_KEY/SENDER_ID.
+      SMS_PROVIDERS: ${SMS_PROVIDERS:-dev_file}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-dev-only-insecure-jwt-signing-key-0000000}
       DATABASE_URL: postgis://boutik:boutik@db:5432/boutik224
       REDIS_URL: redis://redis:6379/0
