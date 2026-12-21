@@ -139,5 +139,12 @@ check "aucun argument" ko "$(agg)"
 msg="$("$AGG" success lint:false:skipped 2>&1)"
 check "message du saut volontaire" "yes" "$(grep -q 'sauté volontairement' <<<"$msg" && echo yes || echo no)"
 
+echo "== pip-audit hors ligne =="
+CHECKS="$HERE/../ci_checks.sh"
+out="$(PIP_AUDIT_PROBE_URL=http://127.0.0.1:9 PIP_AUDIT_PROBE_TIMEOUT=2 "$CHECKS" audit 2>&1)"; rc=$?
+check "réseau indisponible : code non nul (jamais un succès)" "1" "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+check "réseau indisponible : message explicite" "yes" \
+  "$(grep -q 'audit NON effectué' <<<"$out" && echo yes || echo no)"
+
 echo
 if [ "$fails" -eq 0 ]; then echo "CI SCRIPTS OK ($total cas)"; else echo "CI SCRIPTS KO : $fails/$total en échec"; exit 1; fi
