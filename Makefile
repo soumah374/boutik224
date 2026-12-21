@@ -20,7 +20,7 @@ ARGS ?=
 .DEFAULT_GOAL := help
 .PHONY: help up down restart build logs ps shell dbshell \
 	migrate makemigrations migrations-check superuser load-referentials \
-	test test-fresh cov lint format format-check typecheck security schema check
+	test test-fresh cov lint format format-check typecheck security audit ci-scripts-test schema check
 
 help: ## Liste les cibles disponibles
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -59,8 +59,8 @@ migrate: ## Applique les migrations
 makemigrations: ## Crée les migrations
 	$(RUN) python manage.py makemigrations
 
-migrations-check: ## Échoue s'il manque une migration
-	$(RUN) python manage.py makemigrations --check --dry-run
+migrations-check: ## Échoue s'il manque une migration (scripts/ci_checks.sh)
+	$(RUN) scripts/ci_checks.sh migrations
 
 superuser: ## Crée un super-utilisateur
 	$(COMPOSE) exec $(SERVICE) python manage.py createsuperuser
@@ -79,8 +79,8 @@ test-fresh: ## Lance pytest en recréant la base de test (après un changement d
 cov: ## Lance pytest avec la couverture
 	$(RUN) pytest --cov --cov-report=term-missing $(ARGS)
 
-lint: ## ruff check
-	$(RUN) ruff check .
+lint: ## ruff check + format --check (scripts/ci_checks.sh, identique à la CI)
+	$(RUN) scripts/ci_checks.sh lint
 
 format: ## Formate le code avec ruff
 	$(RUN) ruff format .
@@ -89,13 +89,19 @@ format: ## Formate le code avec ruff
 format-check: ## Vérifie le formatage sans modifier
 	$(RUN) ruff format --check .
 
-typecheck: ## mypy
-	$(RUN) mypy .
+typecheck: ## mypy (scripts/ci_checks.sh)
+	$(RUN) scripts/ci_checks.sh typecheck
 
-security: ## bandit (hors tests)
-	$(RUN) bandit -q -r apps config -x "*/tests/*"
+security: ## bandit (hors tests) (scripts/ci_checks.sh)
+	$(RUN) scripts/ci_checks.sh bandit
+
+audit: ## pip-audit sur uv.lock (réseau requis ; échoue explicitement hors ligne)
+	$(RUN) scripts/ci_checks.sh audit
+
+ci-scripts-test: ## Teste les scripts de la CI (détection, agrégateur) ; sur la machine (bash + git)
+	backend/scripts/tests/test_ci_scripts.sh
 
 schema: ## Régénère openapi/schema.yml (validé, échoue sur avertissement)
 	$(RUN) python manage.py spectacular --validate --fail-on-warn --file ../openapi/schema.yml
 
-check: lint format-check typecheck security migrations-check schema test ## Tout ce qu'exige la définition de « terminé »
+check: lint typecheck security audit migrations-check schema test ci-scripts-test ## Tout ce qu'exige la définition de « terminé »
