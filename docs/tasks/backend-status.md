@@ -8,13 +8,17 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-001 | Initialiser le projet Django | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
+| BE-001-a | Correctif : démarrage sûr en production (validation des clés et du proxy, test `DEBUG`, `.env.example` complet) | À faire | — | — | Issu des revues BE-001, BE-010, BE-011 et BE-012 ; à lancer après BE-008-a |
 | BE-002 | Outillage qualité et tests | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-003 | Format d'erreur, pagination et conventions d'API | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-004 | Contrat OpenAPI | En revue QA | — | — | `docs/handoffs/BE-004.md` (fusionné, pas de rapport QA) |
 | BE-005 | Outbox, bus d'événements et Celery | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-005.md` ; `docs/qa/BE-005-backend.md` |
+| BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | À faire | — | — | Suite de `docs/qa/BE-005-backend.md` (M1, M2) ; à lancer après BE-023 |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
+| BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | À faire | — | — | Suite de `docs/qa/BE-006-backend.md` (MAJEUR 1) ; à lancer après BE-005-a |
 | BE-007 | Observabilité | En revue QA | — | — | `docs/handoffs/BE-007.md` (fusionné, pas de rapport QA) |
 | BE-008 | Pipeline CI GitLab (partie backend) | En revue QA | — | — | `docs/handoffs/BE-008.md` (fusionné, pas de rapport QA) |
+| BE-008-a | Correctif : `backend-ci-ok` s'exécute sur toutes les PR, même sans changement backend | À faire | — | — | Préalable à la protection de `main` (réglage GitHub) ; à lancer après BE-006-a |
 
 ## S1 – Comptes et authentification
 
