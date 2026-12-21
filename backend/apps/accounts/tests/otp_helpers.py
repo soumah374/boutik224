@@ -42,3 +42,33 @@ def all_redis_content() -> str:
         elif kind == "string":
             parts.append(str(redis_client.get(key)))
     return "\n".join(parts)
+
+
+# --------------------------------------------------------- vérification (BE-012)
+VERIFY_URL = "/api/v1/auth/verify/"
+DEVICE = "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11"
+OTHER_DEVICE = "7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b"
+
+
+def verify_otp(client, code, phone=PHONE, device_id=DEVICE, ip="10.2.2.2", **extra):
+    body = {"phone": phone, "code": code, "device_id": device_id}
+    body.update(extra.pop("body", {}))
+    return client.post(VERIFY_URL, body, format="json", REMOTE_ADDR=ip, **extra)
+
+
+def issue_code(client, sms_outbox, phone=PHONE, ip="10.1.1.1") -> str:
+    """Demande un code (faux fournisseur SMS) et le renvoie : le client le lit dans le SMS."""
+    assert request_otp(client, phone, ip=ip).status_code == 202
+    return code_in(sms_outbox[-1].message)
+
+
+def wrong_code(code: str) -> str:
+    return "000000" if code != "000000" else "111111"
+
+
+def stored_entry(phone=PHONE) -> dict:
+    return get_redis().hgetall(f"otp:code:{blind_index(phone)}")
+
+
+def comparable_headers(response) -> dict:
+    return {k: v for k, v in response.headers.items() if k.lower() != "x-request-id"}

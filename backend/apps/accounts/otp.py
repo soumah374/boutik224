@@ -29,6 +29,7 @@ from apps.core.redis_client import get_redis
 CODE_DIGITS = 6
 CODE_SPACE = 10**CODE_DIGITS
 MIN_HASH_KEY_LENGTH = 32
+MAX_WATCH_RETRIES = 10
 
 
 def check_configuration() -> None:
@@ -75,3 +76,8 @@ def store_code(phone_hash: str, code: str) -> None:
 
 def discard_code(phone_hash: str) -> None:
     get_redis().delete(code_key(phone_hash))
+
+
+def consume_attempt(phone_hash: str, code: str) -> bool:
+    """Vérifie un code en une opération atomique (squelette : implémenté au passage au vert)."""
+    return False

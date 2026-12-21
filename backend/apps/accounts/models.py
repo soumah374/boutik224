@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
@@ -158,3 +159,36 @@ class User(AbstractBaseUser, PermissionsMixin):
         self.phone_hash = blind_index(self.phone)
         if self._persisted_phone_hash and self._persisted_phone_hash != self.phone_hash:
             self.phone_verified_at = None
+
+
+class Device(models.Model):
+    """Appareil d'un utilisateur auquel est lié son jeton de rafraîchissement.
+
+    `refresh_jti` est le `jti` du SEUL jeton de rafraîchissement valide de l'appareil : une
+    reconnexion le remplace (l'ancien jeton cesse d'être reconnu), `revoke()` l'efface.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices"
+    )
+    device_id = models.UUIDField()
+    name = models.CharField(max_length=100, blank=True)
+    refresh_jti = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "device_id"], name="uniq_device_per_user"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Appareil {self.pk}"  # jamais le numéro de l'utilisateur
+
+    @property
+    def is_revoked(self) -> bool:
+        return self.revoked_at is not None
+
+    def revoke(self) -> None:
+        """Révoque l'appareil (squelette : implémenté au passage au vert)."""
