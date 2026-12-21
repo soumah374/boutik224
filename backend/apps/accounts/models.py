@@ -191,4 +191,8 @@ class Device(models.Model):
         return self.revoked_at is not None
 
     def revoke(self) -> None:
-        """Révoque l'appareil (squelette : implémenté au passage au vert)."""
+        """Révoque l'appareil : son jeton de rafraîchissement n'est plus reconnu. Idempotent."""
+        if self.revoked_at is None:
+            self.revoked_at = timezone.now()
+        self.refresh_jti = ""
+        self.save(update_fields=["revoked_at", "refresh_jti"])

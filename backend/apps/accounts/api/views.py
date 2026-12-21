@@ -86,3 +86,101 @@ class OtpRequestView(APIView):
         return Response(
             {"expires_in": int(settings.OTP_TTL_SECONDS)}, status=status.HTTP_202_ACCEPTED
         )
+
+
+class OtpVerifyView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes: list = []
+
+    @extend_schema(
+        operation_id="auth_otp_verify",
+        tags=["Authentification"],
+        summary="Vérifier le code OTP et obtenir les jetons",
+        description=(
+            "Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : "
+            "le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage "
+            "unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). "
+            "Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même "
+            "réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de "
+            "rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil "
+            "remplace l'ancien. Quota : 20 requêtes / 15 min par IP (429 `rate_limited`)."
+        ),
+        request=serializers.OtpVerifySerializer,
+        parameters=[
+            OpenApiParameter(
+                name="Retry-After",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.HEADER,
+                response=[429],
+                description="Secondes à attendre avant de réessayer.",
+            )
+        ],
+        responses={
+            200: serializers.TokenPairSerializer,
+            400: _error("Corps invalide : numéro, code ou appareil (`validation_error`)."),
+            401: _error("Code invalide, expiré ou invalidé (`invalid_otp`)."),
+            403: _error("Compte désactivé (`account_disabled`), code prouvé."),
+            429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
+            503: _error("Vérification impossible pour le moment (`otp_unavailable`), réessayer."),
+        },
+        examples=[
+            OpenApiExample(
+                "Requête",
+                value={
+                    "phone": "622 12 34 56",
+                    "code": "048213",
+                    "device_id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11",
+                    "device_name": "Tecno Spark",
+                },
+                request_only=True,
+            ),
+            OpenApiExample(
+                "Jetons émis",
+                value={
+                    "access": "eyJhbGciOiJIUzI1NiIs...",
+                    "refresh": "eyJhbGciOiJIUzI1NiIs...",
+                    "access_expires_in": 900,
+                    "refresh_expires_in": 2592000,
+                    "is_new_user": True,
+                },
+                response_only=True,
+                status_codes=["200"],
+            ),
+            OpenApiExample(
+                "Code invalide",
+                value={"code": "invalid_otp", "message": "Code invalide ou expiré.", "details": {}},
+                response_only=True,
+                status_codes=["401"],
+            ),
+            OpenApiExample(
+                "Compte désactivé",
+                value={
+                    "code": "account_disabled",
+                    "message": "Ce compte est désactivé. Contactez le support.",
+                    "details": {},
+                },
+                response_only=True,
+                status_codes=["403"],
+            ),
+        ],
+    )
+    def post(self, request: Request) -> Response:
+        services.enforce_verify_quota(get_client_ip(request))
+        serializer = serializers.OtpVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        result = services.verify_otp(
+            data["phone"], data["code"], data["device_id"], data.get("device_name", "")
+        )
+        issued = result.tokens
+        return Response(
+            {
+                "access": issued.access,
+                "refresh": issued.refresh,
+                "access_expires_in": issued.access_expires_in,
+                "refresh_expires_in": issued.refresh_expires_in,
+                "is_new_user": result.is_new_user,
+            },
+            headers={"Cache-Control": "no-store"},
+        )

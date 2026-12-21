@@ -87,6 +87,107 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Envoi impossible pour le moment (`otp_unavailable`), réessayer.
+  /api/v1/auth/verify/:
+    post:
+      operationId: auth_otp_verify
+      description: 'Vérifie le code reçu par SMS. Connexion et inscription partagent
+        ce point d''entrée : le compte est créé au premier passage réussi (`is_new_user`).
+        Le code est à usage unique et n''autorise que 3 essais ; au 3e échec il est
+        invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé
+        ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre
+        d''essais restants). Le jeton de rafraîchissement est lié à `device_id` :
+        une reconnexion sur le même appareil remplace l''ancien. Quota : 20 requêtes
+        / 15 min par IP (429 `rate_limited`).'
+      summary: Vérifier le code OTP et obtenir les jetons
+      tags:
+      - Authentification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+            examples:
+              Requête:
+                value:
+                  phone: 622 12 34 56
+                  code: 048213
+                  device_id: 0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11
+                  device_name: Tecno Spark
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+              examples:
+                JetonsÉmis:
+                  value:
+                    access: eyJhbGciOiJIUzI1NiIs...
+                    refresh: eyJhbGciOiJIUzI1NiIs...
+                    access_expires_in: 900
+                    refresh_expires_in: 2592000
+                    is_new_user: true
+                  summary: Jetons émis
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: 'Corps invalide : numéro, code ou appareil (`validation_error`).'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                CodeInvalide:
+                  value:
+                    code: invalid_otp
+                    message: Code invalide ou expiré.
+                    details: {}
+                  summary: Code invalide
+          description: Code invalide, expiré ou invalidé (`invalid_otp`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                CompteDésactivé:
+                  value:
+                    code: account_disabled
+                    message: Ce compte est désactivé. Contactez le support.
+                    details: {}
+                  summary: Compte désactivé
+          description: Compte désactivé (`account_disabled`), code prouvé.
+        '429':
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Secondes à attendre avant de réessayer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vérification impossible pour le moment (`otp_unavailable`),
+            réessayer.
   /api/v1/health/:
     get:
       operationId: health
@@ -316,6 +417,34 @@ components:
           maxLength: 32
       required:
       - phone
+    OtpVerifyRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 1
+          description: Numéro auquel le code a été envoyé (tout format accepté).
+          maxLength: 32
+        code:
+          type: string
+          minLength: 1
+          description: Code à 6 chiffres reçu par SMS.
+          pattern: ^[0-9]{6}$
+          maxLength: 6
+        device_id:
+          type: string
+          format: uuid
+          description: 'Identifiant d''installation de l''appareil : UUID v4 généré
+            une fois par l''application (ex. `crypto.randomUUID()`) et conservé localement.'
+        device_name:
+          type: string
+          description: Nom d'appareil facultatif, affiché à l'utilisateur (ex. « Tecno
+            Spark »).
+          maxLength: 100
+      required:
+      - code
+      - device_id
+      - phone
     Quartier:
       type: object
       properties:
@@ -356,6 +485,30 @@ components:
       required:
       - code
       - name
+    TokenPair:
+      type: object
+      properties:
+        access:
+          type: string
+          description: 'JWT d''accès, à envoyer en `Authorization: Bearer`.'
+        refresh:
+          type: string
+          description: Jeton de rafraîchissement, lié à l'appareil.
+        access_expires_in:
+          type: integer
+          description: Durée de l'accès, en secondes.
+        refresh_expires_in:
+          type: integer
+          description: Durée du rafraîchissement (secondes).
+        is_new_user:
+          type: boolean
+          description: 'Vrai si le compte vient d''être créé (premier passage) : onboarding.'
+      required:
+      - access
+      - access_expires_in
+      - is_new_user
+      - refresh
+      - refresh_expires_in
     Trade:
       type: object
       properties:

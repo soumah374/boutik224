@@ -18,7 +18,7 @@ GOOD_KEY = "prod-jwt-signing-key-0123456789abcdef0123"
 def _import_prod(monkeypatch, **env):
     base = {
         "DJANGO_ALLOWED_HOSTS": "boutik224.example",
-        "SMS_SENDER": "apps.core.sms_providers.InMemorySmsSender",
+        "SMS_SENDER": "apps.sms_provider.Real",
         "JWT_SIGNING_KEY": GOOD_KEY,
     }
     base.update(env)
@@ -28,7 +28,6 @@ def _import_prod(monkeypatch, **env):
         "JWT_REFRESH_LIFETIME_SECONDS",
     ):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("SMS_SENDER", "apps.sms_provider.Real")
     for name, value in base.items():
         if value is not None:
             monkeypatch.setenv(name, value)

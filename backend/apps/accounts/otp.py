@@ -21,6 +21,7 @@ import hmac
 import secrets
 import time
 
+import redis
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
@@ -79,5 +80,50 @@ def discard_code(phone_hash: str) -> None:
 
 
 def consume_attempt(phone_hash: str, code: str) -> bool:
-    """Vérifie un code en une opération atomique (squelette : implémenté au passage au vert)."""
-    return False
+    """Vérifie le code du numéro, en une opération atomique (WATCH / MULTI / EXEC).
+
+    Renvoie vrai UNIQUEMENT si le code est correct et encore valide ; l'entrée est alors supprimée
+    (usage unique : parmi plusieurs requêtes simultanées, une seule réussit). Un code faux
+    incrémente `attempts` ; à `OTP_MAX_ATTEMPTS` échecs l'entrée est supprimée (le bon code est
+    ensuite refusé). Entrée absente, expirée ou corrompue : faux, sans rien créer.
+
+    Lecture et écriture sont liées par WATCH : si l'entrée change entre les deux (autre requête,
+    nouvelle demande de code), l'EXEC échoue et on relit : aucun essai n'est perdu ni compté deux
+    fois. Après `MAX_WATCH_RETRIES` conflits, `redis.WatchError` (une `RedisError`) est propagée.
+    La comparaison se fait en temps constant sur le hash HMAC.
+    """
+    key = code_key(phone_hash)
+    candidate = code_hash(phone_hash, code)
+    max_attempts = int(settings.OTP_MAX_ATTEMPTS)
+    with get_redis().pipeline() as pipe:
+        for _ in range(MAX_WATCH_RETRIES):
+            try:
+                pipe.watch(key)
+                stored = pipe.hgetall(key)
+                if not stored:
+                    pipe.unwatch()
+                    return False
+                attempts = _to_int(stored.get("attempts"))
+                expected = stored.get("hash")
+                matches = (
+                    bool(expected)
+                    and attempts < max_attempts
+                    and hmac.compare_digest(str(expected), candidate)
+                )
+                pipe.multi()
+                if matches or not expected or attempts + 1 >= max_attempts:
+                    pipe.delete(key)
+                else:
+                    pipe.hincrby(key, "attempts", 1)
+                pipe.execute()
+                return matches
+            except redis.WatchError:
+                continue
+    raise redis.WatchError("Conflits répétés sur le code OTP.")
+
+
+def _to_int(value: object) -> int:
+    try:
+        return int(str(value or 0))
+    except ValueError:
+        return 0

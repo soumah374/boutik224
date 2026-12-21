@@ -295,21 +295,33 @@ def test_inactive_account_is_refused_with_403_after_proving_the_code(api_client,
     assert stored_entry() == {}  # le code est consommé
 
 
-def test_user_creation_race_is_resolved_by_the_unique_constraint(api_client, sms_outbox):
-    """Un autre processus crée le compte entre la recherche et la création : pas d'erreur 500."""
+@pytest.mark.parametrize("failure", ["phone_taken", "integrity"])
+def test_user_creation_race_is_resolved_by_the_unique_constraint(api_client, sms_outbox, failure):
+    """Le compte est créé par un autre processus entre la recherche et la création : pas de 500."""
+    from django.db import IntegrityError
+
     from apps.accounts import services
 
-    real_create = User.objects.create_user
+    existing = User.objects.create_user(PHONE)
+    real_get = User.objects.get
+    calls = {"n": 0}
 
-    def racing_create(phone, *args, **kwargs):
-        real_create(phone)  # le « concurrent » gagne
-        return real_create(phone, *args, **kwargs)  # notre création échoue (numéro pris)
+    def stale_get(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise User.DoesNotExist  # la première recherche ne le voit pas encore
+        return real_get(*args, **kwargs)
 
-    with mock.patch.object(services.User.objects, "create_user", side_effect=racing_create):
-        response = verify_otp(api_client, issue_code(api_client, sms_outbox))
+    create = None if failure == "phone_taken" else mock.Mock(side_effect=IntegrityError("unique"))
+    with mock.patch.object(services.User.objects, "get", side_effect=stale_get):
+        if create:
+            with mock.patch.object(services.User.objects, "create_user", create):
+                response = verify_otp(api_client, issue_code(api_client, sms_outbox))
+        else:
+            response = verify_otp(api_client, issue_code(api_client, sms_outbox))
     assert response.status_code == 200
     assert response.json()["is_new_user"] is False
-    assert User.objects.count() == 1
+    assert User.objects.get().pk == existing.pk
 
 
 # ---------------------------------------------------------------- appareils

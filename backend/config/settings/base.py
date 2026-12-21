@@ -124,11 +124,16 @@ CACHES = {
 # Clé HMAC (>= 32 caractères) du hash des codes : OBLIGATOIRE, distincte des autres clés.
 OTP_HASH_KEY = env("OTP_HASH_KEY")
 OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
-OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=3)  # consommé par la vérification (BE-012)
+OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=3)  # essais par code (vérification)
 OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=3)
 OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
 OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
 OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
+
+# Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
+# restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.
+VERIFY_IP_LIMIT = env.int("VERIFY_IP_LIMIT", default=20)
+VERIFY_IP_WINDOW_SECONDS = env.int("VERIFY_IP_WINDOW_SECONDS", default=900)
 
 # Fournisseur SMS (classe importable, port `apps.core.sms.SmsSender`). Le défaut (fichier local)
 # n'est valable qu'en développement ; prod.py exige une valeur explicite.
@@ -166,10 +171,20 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 
+# Jetons JWT. Clé de signature DÉDIÉE (>= 32 caractères, distincte de DJANGO_SECRET_KEY et des
+# autres clés) : OBLIGATOIRE, le démarrage échoue sans elle. Algorithme explicite (HMAC).
+JWT_SIGNING_KEY = env("JWT_SIGNING_KEY")
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
+    "ALGORITHM": "HS256",
+    "SIGNING_KEY": JWT_SIGNING_KEY,
+    "VERIFYING_KEY": "",
+    "ACCESS_TOKEN_LIFETIME": timedelta(seconds=env.int("JWT_ACCESS_LIFETIME_SECONDS", default=900)),
+    "REFRESH_TOKEN_LIFETIME": timedelta(
+        seconds=env.int("JWT_REFRESH_LIFETIME_SECONDS", default=30 * 86400)
+    ),
     "ROTATE_REFRESH_TOKENS": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "UPDATE_LAST_LOGIN": False,
 }
 
 SPECTACULAR_SETTINGS = {

@@ -6,6 +6,7 @@ class AccountsConfig(AppConfig):
     name = "apps.accounts"
 
     def ready(self) -> None:
-        from . import otp
+        from . import otp, tokens
 
         otp.check_configuration()
+        tokens.check_configuration()

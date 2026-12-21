@@ -13,6 +13,8 @@ os.environ.setdefault("BLIND_INDEX_KEY", "test-only-blind-index-key-0123456789ab
 
 os.environ.setdefault("OTP_HASH_KEY", "test-only-otp-hash-key-0123456789abcdef-xyz")
 
+os.environ.setdefault("JWT_SIGNING_KEY", "test-only-jwt-signing-key-0123456789abcdef-jwt")
+
 from .base import *  # noqa: E402, F403
 
 ALLOWED_HOSTS = ["testserver", "localhost"]

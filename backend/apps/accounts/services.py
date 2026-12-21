@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import logging
+import uuid
+from dataclasses import dataclass
 
 import redis
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
@@ -13,8 +18,15 @@ from apps.core.exceptions import RateLimitedError
 from apps.core.rate_limit import hit
 from apps.core.sms import get_sms_sender
 
-from . import otp
-from .errors import InvalidPhoneError, OtpUnavailableError
+from . import otp, tokens
+from .errors import (
+    AccountDisabledError,
+    InvalidOtpError,
+    InvalidPhoneError,
+    OtpUnavailableError,
+    VerificationUnavailableError,
+)
+from .models import Device, User
 from .phone import PhoneNumberError, normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -85,3 +97,84 @@ def _discard_quietly(phone_hash: str) -> None:
         otp.discard_code(phone_hash)
     except redis.RedisError:
         logger.error("otp_discard_failed")
+
+
+@dataclass(frozen=True)
+class LoginResult:
+    tokens: tokens.IssuedTokens
+    is_new_user: bool
+
+
+def enforce_verify_quota(client_ip: str) -> None:
+    """Quota anti-force-brute par IP de POST /auth/verify/ (compte aussi les requêtes invalides)."""
+    try:
+        _enforce_quota(
+            f"otp:verify:quota:ip:{blind_index(ip_bucket(client_ip))}",
+            limit=int(settings.VERIFY_IP_LIMIT),
+            window_seconds=int(settings.VERIFY_IP_WINDOW_SECONDS),
+        )
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise VerificationUnavailableError() from None
+
+
+def verify_otp(
+    raw_phone: str, code: str, device_id: uuid.UUID, device_name: str = ""
+) -> LoginResult:
+    """Vérifie le code OTP, crée ou retrouve l'utilisateur et émet les jetons de l'appareil.
+
+    Toute cause d'échec du code (faux, expiré, invalidé, jamais demandé, numéro inconnu) lève la
+    même `InvalidOtpError` : la base n'est lue qu'après la preuve du code. Le code est à usage
+    unique et les essais sont comptés de façon atomique dans Redis (`otp.consume_attempt`).
+    """
+    try:
+        phone = normalize_phone(raw_phone)
+    except PhoneNumberError:
+        raise InvalidPhoneError() from None
+    try:
+        proven = otp.consume_attempt(blind_index(phone), code)
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise VerificationUnavailableError() from None
+    if not proven:
+        raise InvalidOtpError()
+    with transaction.atomic():
+        user, created = _get_or_create_user(phone)
+        if not user.is_active:
+            raise AccountDisabledError()
+        if user.phone_verified_at is None:
+            user.mark_phone_verified()
+        device = _register_device(user, device_id, device_name)
+        issued = tokens.issue_tokens(user, device)
+        device.refresh_jti = issued.refresh_jti  # remplace (révoque) l'ancien refresh de l'appareil
+        device.save(update_fields=["refresh_jti"])
+    return LoginResult(tokens=issued, is_new_user=created)
+
+
+def _get_or_create_user(phone: str) -> tuple[User, bool]:
+    phone_hash = blind_index(phone)
+    try:
+        return User.objects.get(phone_hash=phone_hash), False
+    except User.DoesNotExist:
+        pass
+    try:
+        with transaction.atomic():
+            return User.objects.create_user(phone), True
+    except IntegrityError:  # créé entre-temps par une requête concurrente : contrainte unique
+        return User.objects.get(phone_hash=phone_hash), False
+    except ValidationError as exc:
+        if getattr(exc, "code", None) != "phone_taken":
+            raise
+        return User.objects.get(phone_hash=phone_hash), False
+
+
+def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
+    device, _ = Device.objects.select_for_update().get_or_create(
+        user=user, device_id=device_id, defaults={"name": name}
+    )
+    if name:
+        device.name = name
+    device.last_seen_at = timezone.now()
+    device.revoked_at = None
+    device.save(update_fields=["name", "last_seen_at", "revoked_at"])
+    return device
