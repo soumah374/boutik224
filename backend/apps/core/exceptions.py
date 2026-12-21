@@ -61,3 +61,15 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
         payload = error_payload("error", "Erreur.")
     response.data = payload
     return response
+
+
+class RateLimitedError(DomainError):
+    """Quota dépassé (squelette BE-011 : sans en-tête Retry-After)."""
+
+    code = "rate_limited"
+    message = "Trop de demandes. Réessayez plus tard."
+    status_code = 429
+
+    def __init__(self, retry_after: int = 0):
+        super().__init__(details={"retry_after": retry_after})
+        self.retry_after = retry_after

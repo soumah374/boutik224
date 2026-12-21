@@ -74,3 +74,21 @@ def test_standard_errors_are_normalised(exc, status, code):
     assert response.data["code"] == code
     assert set(response.data) == {"code", "message", "details"}
     assert isinstance(response.data["message"], str)
+
+
+def test_rate_limited_error_sets_retry_after_header_and_unique_format():
+    from apps.core.exceptions import RateLimitedError
+
+    response = _call(RateLimitedError(retry_after=42))
+    assert response.status_code == 429
+    assert response.headers.get("Retry-After") == "42"
+    assert response.data["code"] == "rate_limited"
+    assert response.data["details"] == {"retry_after": 42}
+    assert set(response.data) == {"code", "message", "details"}
+
+
+def test_domain_error_headers_are_forwarded():
+    class WithHeader(FakeRuleError):
+        headers = {"X-Test": "1"}
+
+    assert _call(WithHeader()).headers.get("X-Test") == "1"
