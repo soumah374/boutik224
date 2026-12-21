@@ -1,0 +1,102 @@
+# Suivi des tâches backend
+
+Statuts : À faire · En cours · En revue QA · Rejeté QA · Bloqué · Terminé (uniquement après un verdict QA APPROUVÉ).
+Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches : `.claude/skills/boutik224-backend-tasks/references/taches-backend.md`.
+
+## S0 – Socle technique
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-001 | Initialiser le projet Django | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
+| BE-002 | Outillage qualité et tests | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
+| BE-003 | Format d'erreur, pagination et conventions d'API | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
+| BE-004 | Contrat OpenAPI | En revue QA | — | — | `docs/handoffs/BE-004.md` (fusionné, pas de rapport QA) |
+| BE-005 | Outbox, bus d'événements et Celery | En revue QA | — | — | `docs/handoffs/BE-005.md` (fusionné, pas de rapport QA) |
+| BE-006 | Référentiels : communes, quartiers, catégories, métiers | En revue QA | — | — | `docs/handoffs/BE-006.md` (fusionné, pas de rapport QA) |
+| BE-007 | Observabilité | En revue QA | — | — | `docs/handoffs/BE-007.md` (fusionné, pas de rapport QA) |
+| BE-008 | Pipeline CI GitLab (partie backend) | En revue QA | — | — | `docs/handoffs/BE-008.md` (fusionné, pas de rapport QA) |
+
+## S1 – Comptes et authentification
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-010 | Modèle utilisateur | En revue QA | — | — | `docs/handoffs/BE-010.md` (fusionné, pas de rapport QA) |
+| BE-011 | Demande de code OTP | En revue QA | — | — | `docs/handoffs/BE-011.md` (fusionné, pas de rapport QA) |
+| BE-012 | Vérification OTP et émission des jetons | En revue QA | — | — | `docs/handoffs/BE-012.md` (fusionné, pas de rapport QA) |
+| BE-013 | Rafraîchissement, déconnexion et appareils | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-013.md` · `docs/qa/BE-013-backend.md` |
+| BE-014 | Interface fournisseur SMS | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-014.md` · `docs/qa/BE-014-backend.md` |
+| BE-015 | Profil, consentements et suppression du compte | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-015.md` · `docs/qa/BE-015-backend.md` |
+
+## S2 – Vitrines, médias et annonces
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-020 | Vitrine professionnelle | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-020.md` · `docs/qa/BE-020-backend.md` |
+| BE-021 | Médias : envoi direct et miniatures | À faire | — | — | — |
+| BE-022 | Galerie de réalisations | À faire | — | — | — |
+| BE-023 | QR code et lien court de la vitrine | À faire | — | — | — |
+| BE-024 | Annonces et cycle de vie | À faire | — | — | — |
+| BE-025 | Expiration et archivage automatiques | À faire | — | — | — |
+
+## S3 – Recherche, transactions et avis
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-030 | Recherche géographique | À faire | — | — | — |
+| BE-031 | Vitrine publique et compteurs | À faire | — | — | — |
+| BE-032 | Transaction confirmée par scan du QR | À faire | — | — | — |
+| BE-033 | Transaction confirmée par code SMS | À faire | — | — | — |
+| BE-034 | Avis vérifiés | À faire | — | — | — |
+| BE-035 | Signalements et modération des avis | À faire | — | — | — |
+
+## S4 – Fidélité et paiements
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-040 | Programme de fidélité | À faire | — | — | — |
+| BE-041 | Crédit automatique et récompenses | À faire | — | — | — |
+| BE-042 | Utilisation et expiration des récompenses | À faire | — | — | — |
+| BE-043 | Solde de fidélité par SMS | À faire | — | — | — |
+| BE-044 | Fichier clients du professionnel | À faire | — | — | — |
+| BE-045 | Commandes de paiement | À faire | — | — | — |
+| BE-046 | Adaptateur Orange Money | À faire | — | — | — |
+| BE-047 | Adaptateur MTN MoMo | À faire | — | — | — |
+| BE-048 | Activation et expiration du boost | À faire | — | — | — |
+| BE-049 | Interrogation de secours et rapprochement | À faire | — | — | — |
+
+## S5 – Tableaux de bord et back-office
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-060 | Tableau de bord du professionnel | À faire | — | — | — |
+| BE-061 | Notifications push et repli SMS | À faire | — | — | — |
+| BE-062 | API back-office : référentiels | À faire | — | — | — |
+| BE-063 | Modération | À faire | — | — | — |
+| BE-064 | Ambassadeurs et inscription assistée | À faire | — | — | — |
+| BE-065 | Paramétrage des tarifs et durées | À faire | — | — | — |
+| BE-066 | Tableaux de bord administrateur | À faire | — | — | — |
+| BE-067 | Comptes internes, suspension et audit | À faire | — | — | — |
+
+## S6 – Durcissement avant pilote
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-070 | Tests de charge | À faire | — | — | — |
+| BE-071 | Revue de sécurité | À faire | — | — | — |
+| BE-072 | Données de démonstration et documentation | À faire | — | — | — |
+
+## V1 – Après le pilote
+
+| ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
+|----|-------|--------|------------|------|-------------------|
+| BE-080 | Badges et abonnement Pro | À faire | — | — | — |
+| BE-081 | Crédits SMS et campagnes de relance | À faire | — | — | — |
+| BE-082 | Recherche et publication par SMS | À faire | — | — | — |
+| BE-083 | Anti-fraude des avis et des OTP | À faire | — | — | — |
+| BE-084 | Demandes de devis et rendez-vous | À faire | — | — | — |
+| BE-085 | Messagerie interne | À faire | — | — | — |
+| BE-086 | Promotions, favoris et alertes | À faire | — | — | — |
+| BE-087 | Résumé hebdomadaire par SMS | À faire | — | — | — |
+| BE-088 | Parrainage client | À faire | — | — | — |
+| BE-089 | Moteur Meilisearch | À faire | — | — | — |
+| BE-090 | Notifications WhatsApp Business | À faire | — | — | — |
