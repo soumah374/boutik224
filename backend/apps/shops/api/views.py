@@ -74,6 +74,9 @@ class ShopCreateView(APIView):
             401: _error("Non authentifié."),
             403: _error("Compte non professionnel (`not_professional`)."),
             409: _error("Vitrine déjà existante (`shop_exists`)."),
+            503: _error(
+                "Aucun code court libre après plusieurs tirages (`short_code_unavailable`)."
+            ),
         },
         examples=[
             OpenApiExample(

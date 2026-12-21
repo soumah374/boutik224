@@ -841,6 +841,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine déjà existante (`shop_exists`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Aucun code court libre après plusieurs tirages (`short_code_unavailable`).
   /api/v1/shops/{shop_id}/:
     get:
       operationId: shops_retrieve
