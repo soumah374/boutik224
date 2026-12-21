@@ -1,3 +1,5 @@
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403
 from .base import env
 
@@ -20,3 +22,12 @@ METRICS_ALLOWED_NETWORKS = [
     network.strip()
     for network in env.list("METRICS_ALLOWED_NETWORKS", default=["127.0.0.1/32", "::1/128"])
 ]
+
+# Fournisseur SMS : valeur explicite obligatoire (pas de défaut), et jamais un fournisseur
+# non réel (fichier local, mémoire) : un OTP qui ne part pas en SMS bloquerait tous les comptes.
+SMS_SENDER = env("SMS_SENDER")
+if SMS_SENDER in {
+    "apps.core.sms_providers.DevFileSmsSender",
+    "apps.core.sms_providers.InMemorySmsSender",
+}:
+    raise ImproperlyConfigured("SMS_SENDER ne peut pas être un fournisseur de développement.")

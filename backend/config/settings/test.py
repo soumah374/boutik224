@@ -11,9 +11,17 @@ os.environ.setdefault(
 )
 os.environ.setdefault("BLIND_INDEX_KEY", "test-only-blind-index-key-0123456789abcdef")
 
+os.environ.setdefault("OTP_HASH_KEY", "test-only-otp-hash-key-0123456789abcdef-xyz")
+
+os.environ.setdefault("JWT_SIGNING_KEY", "test-only-jwt-signing-key-0123456789abcdef-jwt")
+
 from .base import *  # noqa: E402, F403
 
 ALLOWED_HOSTS = ["testserver", "localhost"]
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 CELERY_TASK_ALWAYS_EAGER = True
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Aucun Redis ni SMS réel en test : faux Redis en mémoire et faux fournisseur SMS.
+REDIS_CLIENT_FACTORY = "apps.core.tests.fake_redis.factory"
+SMS_SENDER = "apps.core.sms_providers.InMemorySmsSender"
