@@ -18,7 +18,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | À faire | — | — | Suite de `docs/qa/BE-005-backend.md` (M1, M2) ; à lancer après BE-023 |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
 | BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | À faire | — | — | Suite de `docs/qa/BE-006-backend.md` (MAJEUR 1) ; à lancer après BE-005-a |
-| BE-007 | Observabilité | En revue QA | — | — | `docs/handoffs/BE-007.md` (fusionné, pas de rapport QA) |
+| BE-007 | Observabilité | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-007.md` ; `docs/qa/BE-007-backend.md` |
 | BE-008 | Pipeline CI GitLab (partie backend) | En revue QA | — | — | `docs/handoffs/BE-008.md` (fusionné, pas de rapport QA) |
 | BE-008-a | Correctif : `backend-ci-ok` s'exécute sur toutes les PR, même sans changement backend | À faire | — | — | Préalable à la protection de `main` (réglage GitHub) ; à lancer après BE-006-a |
 
