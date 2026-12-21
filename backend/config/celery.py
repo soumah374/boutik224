@@ -37,5 +37,7 @@ def import_event_handlers(app_names: Iterable[str]) -> list[str]:
 def _import_handlers_in_worker(**kwargs: Any) -> None:
     from django.apps import apps
 
-    imported = import_event_handlers(config.name for config in apps.get_app_configs())
+    imported = import_event_handlers(
+        config.name for config in apps.get_app_configs() if config.name.startswith("apps.")
+    )
     logger.info("Handlers d'événements importés : %s", ", ".join(imported) or "aucun")
