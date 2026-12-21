@@ -26,7 +26,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
-| BE-010 | Modèle utilisateur | En revue QA | — | — | `docs/handoffs/BE-010.md` (fusionné, pas de rapport QA) |
+| BE-010 | Modèle utilisateur | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 8 mineurs) | 2026-12-21 | `docs/handoffs/BE-010.md` ; `docs/qa/BE-010-backend.md` |
 | BE-011 | Demande de code OTP | En revue QA | — | — | `docs/handoffs/BE-011.md` (fusionné, pas de rapport QA) |
 | BE-012 | Vérification OTP et émission des jetons | En revue QA | — | — | `docs/handoffs/BE-012.md` (fusionné, pas de rapport QA) |
 | BE-013 | Rafraîchissement, déconnexion et appareils | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-013.md` · `docs/qa/BE-013-backend.md` |
