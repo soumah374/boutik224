@@ -13,7 +13,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-002-a | Correctif : hooks pre-commit, factories de test, seuil de couverture de 90 % dans `make check`, blocage des appels réseau dans les tests | À faire | — | — | Issu de la revue BE-002 (à confirmer en phase 2) ; à lancer après BE-003-a |
 | BE-003 | Format d'erreur, pagination et conventions d'API | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-003-a | Correctif : limitation de débit par défaut, erreurs 404/500 au format JSON commun, tests de pagination et de préfixe renforcés | À faire | — | — | Issu de la revue BE-003 ; à lancer après BE-001-a |
-| BE-004 | Contrat OpenAPI | En revue QA | — | — | `docs/handoffs/BE-004.md` (fusionné, pas de rapport QA) |
+| BE-004 | Contrat OpenAPI | Terminé | APPROUVÉ (0 bloquant, 1 majeur, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-004.md` ; `docs/qa/BE-004-backend.md` |
 | BE-005 | Outbox, bus d'événements et Celery | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-005.md` ; `docs/qa/BE-005-backend.md` |
 | BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | À faire | — | — | Suite de `docs/qa/BE-005-backend.md` (M1, M2) ; à lancer après BE-023 |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
