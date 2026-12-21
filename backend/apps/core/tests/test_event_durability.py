@@ -151,6 +151,23 @@ def test_redelivered_retry_is_bounded_and_replay_resets_the_count():
     assert failed.lost_deliveries == 0
 
 
+@pytest.mark.django_db
+def test_redelivery_leaves_a_final_failure_untouched():
+    calls = []
+
+    @register_handler("shop.created")
+    def handler(event_id, payload):
+        calls.append(1)
+
+    failed = _failed(consumer=services.consumer_name(handler), attempts=5, last_error="ValueError")
+    with _redelivered(tasks.dispatch_event) as run:
+        run(str(failed.event_id), "shop.created", {})
+
+    failed.refresh_from_db()
+    assert calls == []  # seul un rejeu explicite relance un échec définitif
+    assert (failed.status, failed.attempts, failed.last_error) == ("failed", 5, "ValueError")
+
+
 # --- B2 : panne d'infrastructure ----------------------------------------------------------------
 
 
