@@ -19,16 +19,20 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
 | BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | À faire | — | — | Suite de `docs/qa/BE-006-backend.md` (MAJEUR 1) ; à lancer après BE-005-a |
 | BE-007 | Observabilité | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-007.md` ; `docs/qa/BE-007-backend.md` |
+| BE-007-a | Correctif : masquage des numéros encodés dans les URL et des logs `get_task_logger` de Celery | À faire | — | — | Suite de `docs/qa/BE-007-backend.md` (M1, M2) ; à lancer après BE-002-a |
 | BE-008 | Pipeline CI GitLab (partie backend) | Terminé | APPROUVÉ (0 bloquant, 5 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-008.md` ; `docs/qa/BE-008-backend.md` ; protection de `main` à activer |
-| BE-008-a | Correctif : `backend-ci-ok` s'exécute sur toutes les PR, même sans changement backend | À faire | — | — | Préalable à la protection de `main` (réglage GitHub) ; à lancer après BE-006-a |
+| BE-008-a | Correctif : `backend-ci-ok` sur toutes les PR, même sans changement backend ; auto-test lancé par la CI ; pip-audit dans `make check` et chaque semaine | À faire | — | — | Suite de `docs/qa/BE-008-backend.md` (M2 à M5) ; préalable à la protection de `main` ; à lancer après BE-006-a |
 
 ## S1 – Comptes et authentification
 
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-010 | Modèle utilisateur | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 8 mineurs) | 2026-12-21 | `docs/handoffs/BE-010.md` ; `docs/qa/BE-010-backend.md` |
+| BE-010-a | Correctif : commandes de rotation des clés (rechiffrement, recalcul des empreintes) et remise à zéro fiable de `phone_verified_at` | À faire | — | — | Suite de `docs/qa/BE-010-backend.md` (MAJEUR 2, MINEUR 3) ; à lancer après BE-007-a |
 | BE-011 | Demande de code OTP | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-011.md` ; `docs/qa/BE-011-backend.md` |
+| BE-011-a | Correctif : envoi des SMS en arrière-plan, nombre de workers de l'API, alerte sur les quotas atteints | À faire | — | — | Suite de `docs/qa/BE-011-backend.md` (M2, M3) ; dépend de BE-005-a ; à lancer après BE-010-a |
 | BE-012 | Vérification OTP et émission des jetons | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-012.md` ; `docs/qa/BE-012-backend.md` |
+| BE-012-a | Correctif : compteur d'essais OTP et quota de vérification (ne compter que les échecs) | À faire | — | — | Suite de `docs/qa/BE-012-backend.md` (MAJEUR 1, 2) ; à lancer après BE-011-a |
 | BE-013 | Rafraîchissement, déconnexion et appareils | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-013.md` · `docs/qa/BE-013-backend.md` |
 | BE-014 | Interface fournisseur SMS | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-014.md` · `docs/qa/BE-014-backend.md` |
 | BE-015 | Profil, consentements et suppression du compte | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-015.md` · `docs/qa/BE-015-backend.md` |
