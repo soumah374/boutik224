@@ -126,3 +126,11 @@ def test_worker_signal_ignores_third_party_packages(monkeypatch):
     celery_module._import_handlers_in_worker()
     assert seen
     assert all(name.startswith("apps.") for name in seen)
+
+
+def test_rabbitmq_messages_survive_a_container_recreation(compose):
+    # RabbitMQ range ses données sous le nom d'hôte : volume ET nom d'hôte fixe sont nécessaires.
+    rabbit = compose["services"]["rabbitmq"]
+    assert rabbit["hostname"]
+    volume = next(v for v in rabbit["volumes"] if v.endswith(":/var/lib/rabbitmq"))
+    assert volume.split(":")[0] in compose["volumes"]
