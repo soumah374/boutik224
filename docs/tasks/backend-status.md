@@ -10,6 +10,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-001 | Initialiser le projet Django | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-001-a | Correctif : démarrage sûr en production (validation des clés et du proxy, test `DEBUG`, `.env.example` complet) | À faire | — | — | Issu des revues BE-001, BE-010, BE-011 et BE-012 ; à lancer après BE-008-a |
 | BE-002 | Outillage qualité et tests | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
+| BE-002-a | Correctif : hooks pre-commit, factories de test, seuil de couverture de 90 % dans `make check`, blocage des appels réseau dans les tests | À faire | — | — | Issu de la revue BE-002 (à confirmer en phase 2) ; à lancer après BE-003-a |
 | BE-003 | Format d'erreur, pagination et conventions d'API | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-003-a | Correctif : limitation de débit par défaut, erreurs 404/500 au format JSON commun, tests de pagination et de préfixe renforcés | À faire | — | — | Issu de la revue BE-003 ; à lancer après BE-001-a |
 | BE-004 | Contrat OpenAPI | En revue QA | — | — | `docs/handoffs/BE-004.md` (fusionné, pas de rapport QA) |
