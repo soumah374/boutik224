@@ -21,7 +21,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-007 | Observabilité | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-007.md` ; `docs/qa/BE-007-backend.md` |
 | BE-007-a | Correctif : masquage des numéros encodés dans les URL et des logs `get_task_logger` de Celery | À faire | — | — | Suite de `docs/qa/BE-007-backend.md` (M1, M2) ; à lancer après BE-002-a |
 | BE-008 | Pipeline CI GitLab (partie backend) | Terminé | APPROUVÉ (0 bloquant, 5 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-008.md` ; `docs/qa/BE-008-backend.md` ; protection de `main` à activer |
-| BE-008-a | Correctif : `backend-ci-ok` sur toutes les PR, même sans changement backend ; auto-test lancé par la CI ; pip-audit dans `make check` et chaque semaine | En cours | — | — | Suite de `docs/qa/BE-008-backend.md` (M2 à M5) ; préalable à la protection de `main` |
+| BE-008-a | Correctif : `backend-ci-ok` sur toutes les PR, même sans changement backend ; auto-test lancé par la CI ; pip-audit dans `make check` et chaque semaine | En revue QA | — | — | `docs/handoffs/BE-008-a.md` (branche `fix/BE-008-a-ci-toutes-pr`) ; suite de `docs/qa/BE-008-backend.md` (M2 à M5) ; préalable à la protection de `main` |
 
 ## S1 – Comptes et authentification
 
