@@ -15,7 +15,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-003-a | Correctif : limitation de débit par défaut, erreurs 404/500 au format JSON commun, tests de pagination et de préfixe renforcés | À faire | — | — | Suite de `docs/qa/BE-003-backend.md` ; à lancer après BE-001-a |
 | BE-004 | Contrat OpenAPI | Terminé | APPROUVÉ (0 bloquant, 1 majeur, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-004.md` ; `docs/qa/BE-004-backend.md` |
 | BE-005 | Outbox, bus d'événements et Celery | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-005.md` ; `docs/qa/BE-005-backend.md` |
-| BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | En cours | — | — | Suite de `docs/qa/BE-005-backend.md` (M1, M2) |
+| BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | En revue QA | — | — | `docs/handoffs/BE-005-a.md` (branche `fix/BE-005-a-bus-evenements`) ; suite de `docs/qa/BE-005-backend.md` (M1, M2) |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
 | BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | À faire | — | — | Suite de `docs/qa/BE-006-backend.md` (MAJEUR 1) ; à lancer après BE-005-a |
 | BE-007 | Observabilité | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-007.md` ; `docs/qa/BE-007-backend.md` |
