@@ -4,6 +4,140 @@ info:
   version: 1.0.0
   description: API de la plateforme Boutik224 (annonces, métiers, fidélisation).
 paths:
+  /api/v1/auth/devices/:
+    get:
+      operationId: auth_devices_list
+      description: Appareils de l'utilisateur (révoqués compris), du plus récent au
+        plus ancien, paginés par curseur. `id` est l'identifiant d'installation envoyé
+        à la connexion. Aucun jeton ni identifiant de jeton n'est jamais exposé.
+      summary: Lister mes appareils connectés
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - Authentification
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceList'
+              examples:
+                DeuxAppareils:
+                  value:
+                    next: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+                    previous: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+                    results:
+                    - next: null
+                      previous: null
+                      results:
+                      - id: 0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11
+                        name: Tecno Spark
+                        created_at: '2026-12-01T09:00:00Z'
+                        last_seen_at: '2026-12-20T18:30:00Z'
+                        revoked: false
+                        is_current: true
+                      - id: 7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b
+                        name: ''
+                        created_at: '2026-11-02T09:00:00Z'
+                        last_seen_at: '2026-11-20T08:00:00Z'
+                        revoked: true
+                        is_current: false
+                  summary: Deux appareils
+          description: ''
+        '401':
+          description: Authentification requise ou jeton invalide/expiré.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/devices/{device_id}/:
+    delete:
+      operationId: auth_devices_revoke
+      description: 'Révoque l''appareil `device_id` de l''utilisateur (depuis un autre
+        appareil, ou l''appareil courant, ce qui équivaut à une déconnexion). Idempotent
+        : 204 même si déjà révoqué. Un identifiant inconnu ou appartenant à un autre
+        utilisateur donne le MÊME 404 `not_found` (aucune fuite d''existence).'
+      summary: Déconnecter un de mes appareils
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: string
+          format: uuid
+        description: '`id` de l''appareil, tel que renvoyé par la liste.'
+        required: true
+      tags:
+      - Authentification
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Appareil révoqué.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Appareil introuvable (`not_found`).
+        '401':
+          description: Authentification requise ou jeton invalide/expiré.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/logout/:
+    post:
+      operationId: auth_logout
+      description: 'Révoque l''appareil de la session courante : son refresh ne marche
+        plus et son access est refusé immédiatement. Les autres appareils ne sont
+        pas touchés. 204 sans corps. Répéter l''appel avec le même access donne 401
+        (la session est déjà morte) : le client traite ce 401 comme « déjà déconnecté
+        ».'
+      summary: Se déconnecter (révoque l'appareil courant)
+      tags:
+      - Authentification
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Appareil révoqué.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Access absent, invalide, expiré ou appareil déjà révoqué.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/auth/otp/:
     post:
       operationId: auth_otp_request
@@ -87,6 +221,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Envoi impossible pour le moment (`otp_unavailable`), réessayer.
+  /api/v1/auth/refresh/:
+    post:
+      operationId: auth_refresh
+      description: 'Échange un jeton de rafraîchissement contre un NOUVEAU couple
+        access + refresh. L''ancien refresh cesse d''être valable : le client doit
+        enregistrer le nouveau avant de l''utiliser. Présenter un refresh déjà remplacé
+        est une RÉUTILISATION (vol possible) : 401 `invalid_token` ET révocation de
+        toute la session de l''appareil (le refresh obtenu par rotation ne marche
+        plus non plus) ; l''utilisateur doit se reconnecter par OTP. Attention aux
+        nouvelles tentatives après un délai dépassé : si la première requête a abouti
+        côté serveur, la seconde est une réutilisation. Jeton forgé, expiré, appareil
+        révoqué, compte désactivé : MÊME 401 `invalid_token` (sans révocation pour
+        un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par IP.'
+      summary: Renouveler les jetons (rotation du jeton de rafraîchissement)
+      tags:
+      - Authentification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequestRequest'
+            examples:
+              Requête:
+                value:
+                  refresh: eyJhbGciOiJIUzI1NiIs...
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefreshRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefreshRequestRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshedTokens'
+              examples:
+                NouveauxJetons:
+                  value:
+                    access: eyJhbGciOiJIUzI1NiIs...
+                    refresh: eyJhbGciOiJIUzI1NiIs...
+                    access_expires_in: 900
+                    refresh_expires_in: 2592000
+                  summary: Nouveaux jetons
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Corps invalide (`validation_error`, `parse_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                JetonRefusé:
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+                  summary: Jeton refusé
+          description: Jeton refusé, quelle qu'en soit la cause (`invalid_token`).
+        '429':
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Secondes à attendre avant de réessayer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`.
   /api/v1/auth/verify/:
     post:
       operationId: auth_otp_verify
@@ -380,6 +593,38 @@ components:
       - code
       - name
       - quartiers
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant d'installation (celui envoyé à la connexion).
+        name:
+          type: string
+          description: Nom d'appareil, vide si non fourni.
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+          description: Dernière connexion ou rafraîchissement.
+        revoked:
+          type: boolean
+          readOnly: true
+          description: Vrai si l'appareil est déconnecté.
+        is_current:
+          type: boolean
+          readOnly: true
+          description: Vrai pour l'appareil qui fait la requête.
+      required:
+      - created_at
+      - id
+      - is_current
+      - last_seen_at
+      - name
+      - revoked
     Health:
       type: object
       properties:
@@ -445,6 +690,25 @@ components:
       - code
       - device_id
       - phone
+    PaginatedDeviceList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
     Quartier:
       type: object
       properties:
@@ -464,6 +728,38 @@ components:
       - centroid
       - code
       - name
+    RefreshRequestRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+          description: Jeton de rafraîchissement reçu à la connexion ou au dernier
+            tour.
+          maxLength: 2048
+      required:
+      - refresh
+    RefreshedTokens:
+      type: object
+      properties:
+        access:
+          type: string
+          description: 'Nouveau JWT d''accès (`Authorization: Bearer`).'
+        refresh:
+          type: string
+          description: 'Nouveau jeton de rafraîchissement : REMPLACE l''ancien, qui
+            n''est plus valable.'
+        access_expires_in:
+          type: integer
+          description: Durée de l'accès, en secondes.
+        refresh_expires_in:
+          type: integer
+          description: Durée du rafraîchissement (secondes).
+      required:
+      - access
+      - access_expires_in
+      - refresh
+      - refresh_expires_in
     StatusEnum:
       enum:
       - ok
@@ -542,3 +838,10 @@ components:
       - code
       - message
       - details
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT d''accès obtenu par `POST /auth/verify/` ou `/auth/refresh/`
+        : `Authorization: Bearer <access>`. Refusé dès que l''appareil est révoqué.'

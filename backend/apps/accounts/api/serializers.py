@@ -3,6 +3,8 @@ import uuid
 from django.core.validators import RegexValidator
 from rest_framework import serializers
 
+from ..models import Device
+
 
 class StrictCharField(serializers.CharField):
     """Refuse les non-chaînes (DRF convertit sinon 622123456 en « 622123456 »)."""
@@ -68,3 +70,38 @@ class TokenPairSerializer(serializers.Serializer):
     is_new_user = serializers.BooleanField(
         help_text="Vrai si le compte vient d'être créé (premier passage) : onboarding."
     )
+
+
+class RefreshRequestSerializer(serializers.Serializer):
+    refresh = StrictCharField(
+        max_length=2048,
+        help_text="Jeton de rafraîchissement reçu à la connexion ou au dernier tour.",
+    )
+
+
+class RefreshedTokensSerializer(serializers.Serializer):
+    access = serializers.CharField(help_text="Nouveau JWT d'accès (`Authorization: Bearer`).")
+    refresh = serializers.CharField(
+        help_text="Nouveau jeton de rafraîchissement : REMPLACE l'ancien, qui n'est plus valable."
+    )
+    access_expires_in = serializers.IntegerField(help_text="Durée de l'accès, en secondes.")
+    refresh_expires_in = serializers.IntegerField(help_text="Durée du rafraîchissement (secondes).")
+
+
+class DeviceSerializer(serializers.Serializer):
+    id = serializers.UUIDField(
+        source="device_id", help_text="Identifiant d'installation (celui envoyé à la connexion)."
+    )
+    name = serializers.CharField(help_text="Nom d'appareil, vide si non fourni.")
+    created_at = serializers.DateTimeField()
+    last_seen_at = serializers.DateTimeField(help_text="Dernière connexion ou rafraîchissement.")
+    revoked = serializers.SerializerMethodField(help_text="Vrai si l'appareil est déconnecté.")
+    is_current = serializers.SerializerMethodField(
+        help_text="Vrai pour l'appareil qui fait la requête."
+    )
+
+    def get_revoked(self, obj: Device) -> bool:
+        return obj.is_revoked
+
+    def get_is_current(self, obj: Device) -> bool:
+        return obj.pk == self.context.get("current_device_pk")

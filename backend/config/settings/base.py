@@ -134,6 +134,9 @@ OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 # restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.
 VERIFY_IP_LIMIT = env.int("VERIFY_IP_LIMIT", default=20)
 VERIFY_IP_WINDOW_SECONDS = env.int("VERIFY_IP_WINDOW_SECONDS", default=900)
+# Quota de rafraîchissement par IP (un appareil rafraîchit au plus toutes les 15 min).
+REFRESH_IP_LIMIT = env.int("REFRESH_IP_LIMIT", default=60)
+REFRESH_IP_WINDOW_SECONDS = env.int("REFRESH_IP_WINDOW_SECONDS", default=900)
 
 # Fournisseur SMS (classe importable, port `apps.core.sms.SmsSender`). Le défaut (fichier local)
 # n'est valable qu'en développement ; prod.py exige une valeur explicite.
@@ -161,7 +164,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.accounts.authentication.DeviceJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.DefaultCursorPagination",
