@@ -29,6 +29,9 @@ services:
     # Broker Celery. Identifiants de DÉVELOPPEMENT uniquement (boutik/boutik : NON SÛRS, jamais
     # en prod/staging où le broker est géré à part avec ses propres secrets).
     image: rabbitmq:3.13.7-management-alpine
+    hostname: rabbitmq  # fixe : les données sont rangées sous le nom du nœud
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-boutik}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-boutik}
@@ -63,6 +66,7 @@ services:
       EVENT_HANDLER_MAX_ATTEMPTS: ${EVENT_HANDLER_MAX_ATTEMPTS:-5}
       EVENT_HANDLER_BACKOFF_BASE: ${EVENT_HANDLER_BACKOFF_BASE:-5}
       EVENT_HANDLER_BACKOFF_MAX: ${EVENT_HANDLER_BACKOFF_MAX:-300}
+      EVENT_RETRYING_STALE_AFTER: ${EVENT_RETRYING_STALE_AFTER:-3600}
     volumes:
       - .:/app
       - ../openapi:/openapi
@@ -99,3 +103,4 @@ services:
 
 volumes:
   pgdata:
+  rabbitmqdata:

@@ -5,7 +5,7 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from apps.core.models import FailedEvent
-from apps.core.services import replay_failed_event
+from apps.core.services import replay_failed_events
 
 
 class Command(BaseCommand):
@@ -21,8 +21,7 @@ class Command(BaseCommand):
         failures = FailedEvent.objects.filter(status=FailedEvent.Status.FAILED)
         if options["event_id"]:
             failures = failures.filter(event_id=options["event_id"])
-        count = 0
-        for failed in failures:
-            replay_failed_event(failed)
-            count += 1
-        self.stdout.write(f"{count} événement(s) rejoué(s).")
+        replayed, unscheduled = replay_failed_events(failures)
+        self.stdout.write(f"{replayed} événement(s) rejoué(s).")
+        if unscheduled:
+            raise CommandError(f"{unscheduled} rejeu(x) non planifié(s) : broker indisponible.")

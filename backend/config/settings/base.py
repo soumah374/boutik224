@@ -235,6 +235,10 @@ API_DOCS_ENABLED = False
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
+# Processus du worker perdu (mémoire, SIGKILL) : message remis en file, pas acquitté. Toute tâche
+# doit donc être idempotente ; les événements bornent en plus leurs redélivraisons
+# (apps.core.tasks).
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = "UTC"
@@ -255,7 +259,14 @@ CELERY_TASK_QUEUES = tuple(
 EVENT_HANDLER_MAX_ATTEMPTS = env.int("EVENT_HANDLER_MAX_ATTEMPTS", default=5)
 EVENT_HANDLER_BACKOFF_BASE = env.float("EVENT_HANDLER_BACKOFF_BASE", default=5.0)
 EVENT_HANDLER_BACKOFF_MAX = env.float("EVENT_HANDLER_BACKOFF_MAX", default=300.0)
+# Une reprise sans activité depuis ce délai (secondes) redevient un échec rejouable ; à garder
+# nettement supérieur à EVENT_HANDLER_BACKOFF_MAX.
+EVENT_RETRYING_STALE_AFTER = env.float("EVENT_RETRYING_STALE_AFTER", default=3600.0)
 CELERY_BEAT_SCHEDULE = {
+    "events-release-stale-retries": {
+        "task": "apps.core.tasks.release_stale_retries",
+        "schedule": 600.0,
+    },
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",
         "schedule": OUTBOX_RELAY_INTERVAL,

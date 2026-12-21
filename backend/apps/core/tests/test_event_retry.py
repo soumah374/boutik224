@@ -228,7 +228,7 @@ def test_replay_command_all_ignores_resolved_events(capsys):
         consumer="c",
         status=models.FailedEvent.Status.RESOLVED,
     )
-    with mock.patch("apps.core.management.commands.replay_failed_events.replay_failed_event") as r:
+    with mock.patch("apps.core.services.replay_failed_event") as r:
         call_command("replay_failed_events", all=True)
     assert r.call_count == 1
 

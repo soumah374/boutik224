@@ -63,6 +63,8 @@ class FailedEvent(models.Model):
     payload = models.JSONField(default=dict)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RETRYING)
     attempts = models.PositiveSmallIntegerField(default=0)
+    # Livraisons interrompues par la perte du processus (série d'essais en cours).
+    lost_deliveries = models.PositiveSmallIntegerField(default=0)
     last_error = models.CharField(max_length=500, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

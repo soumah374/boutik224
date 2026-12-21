@@ -7,7 +7,7 @@ from django.db.models import QuerySet
 from django.http import HttpRequest
 
 from .models import FailedEvent, SmsLog
-from .services import replay_failed_event
+from .services import replay_failed_events
 
 
 @admin.register(SmsLog)
@@ -52,10 +52,15 @@ class FailedEventAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
 
-    @admin.action(description="Rejouer les échecs définitifs sélectionnés")
+    @admin.action(description="Rejouer les échecs définitifs sélectionnés", permissions=["change"])
     def replay(self, request: HttpRequest, queryset: QuerySet[FailedEvent]) -> None:
-        count = 0
-        for failed in queryset.filter(status=FailedEvent.Status.FAILED):
-            replay_failed_event(failed)
-            count += 1
-        self.message_user(request, f"{count} événement(s) rejoué(s).", messages.SUCCESS)
+        replayed, unscheduled = replay_failed_events(
+            queryset.filter(status=FailedEvent.Status.FAILED)
+        )
+        self.message_user(request, f"{replayed} événement(s) rejoué(s).", messages.SUCCESS)
+        if unscheduled:
+            self.message_user(
+                request,
+                f"{unscheduled} rejeu(x) non planifié(s) : broker indisponible, à relancer.",
+                messages.ERROR,
+            )
