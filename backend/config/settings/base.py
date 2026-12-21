@@ -1,5 +1,6 @@
 """Réglages communs. Toute valeur sensible vient de l'environnement."""
 
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 
@@ -103,10 +104,14 @@ AUTH_USER_MODEL = "accounts.User"
 # User.phone_hash (UNIQUE en base). Voir apps/accounts/models.py.
 SILENCED_SYSTEM_CHECKS = ["auth.E003", "auth.W004"]
 
+REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
+# Fabrique du client Redis des quotas et des codes OTP (callable sans argument).
+REDIS_CLIENT_FACTORY = env("REDIS_CLIENT_FACTORY", default="apps.core.redis_client.default_factory")
+
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": env("REDIS_URL", default="redis://localhost:6379/0"),
+        "LOCATION": REDIS_URL,
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
             "SOCKET_CONNECT_TIMEOUT": 2,
@@ -114,6 +119,29 @@ CACHES = {
         },
     }
 }
+
+# --- Codes OTP (POST /api/v1/auth/otp/) ---
+# Clé HMAC (>= 32 caractères) du hash des codes : OBLIGATOIRE, distincte des autres clés.
+OTP_HASH_KEY = env("OTP_HASH_KEY")
+OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
+OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=3)  # consommé par la vérification (BE-012)
+OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=3)
+OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
+OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
+OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
+
+# Fournisseur SMS (classe importable, port `apps.core.sms.SmsSender`). Le défaut (fichier local)
+# n'est valable qu'en développement ; prod.py exige une valeur explicite.
+SMS_SENDER = env("SMS_SENDER", default="apps.core.sms_providers.DevFileSmsSender")
+
+# Boîte d'envoi du fournisseur de développement (JSON lines, DEBUG uniquement), hors dépôt.
+SMS_DEV_OUTBOX_FILE = env(
+    "SMS_DEV_OUTBOX_FILE", default=str(Path(tempfile.gettempdir()) / "boutik224-dev-sms.jsonl")
+)
+
+# Nombre de reverse-proxies de confiance devant l'application : 0 = X-Forwarded-For ignoré
+# (REMOTE_ADDR), N = l'adresse client est la N-ième en partant de la droite de X-Forwarded-For.
+TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=0)
 
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
