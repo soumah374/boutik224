@@ -24,7 +24,7 @@ from .errors import (
     NotProfessionalError,
     UploadMissingError,
 )
-from .models import VARIANT_WIDTHS, Media, variant_key
+from .models import VARIANT_WIDTHS, Media, master_key, variant_key
 from .storage import ObjectNotFoundError, ObjectTooLargeError, PresignedPost, get_storage
 
 logger = logging.getLogger(__name__)
@@ -189,6 +189,8 @@ def process_media(media_id: uuid.UUID) -> None:
     except imaging.ImageRejectedError as error:
         _fail(media, error.reason)
         return
+    # La copie maîtresse d'abord : un média « prêt » en a toujours une (régénération possible).
+    store.put(master_key(media.pk), result.master, content_type="image/webp")
     for width in VARIANT_WIDTHS:
         store.put(variant_key(media.pk, width), result.variants[width], content_type="image/webp")
     with transaction.atomic():
@@ -208,6 +210,7 @@ def process_media(media_id: uuid.UUID) -> None:
 def _delete_objects(media: Media) -> None:
     store = get_storage()
     store.delete(media.original_key)
+    store.delete(master_key(media.pk))
     for width in VARIANT_WIDTHS:
         store.delete(variant_key(media.pk, width))
 
@@ -234,6 +237,38 @@ def variant_urls(media: Media) -> dict[str, str]:
     return {str(w): store.public_url(variant_key(media.pk, w)) for w in VARIANT_WIDTHS}
 
 
+def _check_widths(widths: Sequence[int]) -> None:
+    for width in widths:
+        if not imaging.MIN_WIDTH <= width <= imaging.MAX_WIDTH:
+            raise ValueError(
+                f"width hors limites ({imaging.MIN_WIDTH}-{imaging.MAX_WIDTH}) : {width}"
+            )
+
+
 def regenerate_variants(media_id: uuid.UUID | str, widths: Sequence[int] = VARIANT_WIDTHS) -> bool:
-    """Squelette (phase rouge) : sera implémenté dans le commit feat."""
-    return False
+    """Régénère des miniatures depuis la copie maîtresse privée (jamais depuis l'original).
+
+    Idempotent : mêmes entrées, mêmes objets. Retourne False (sans erreur) si le média est
+    inconnu, pas « prêt » ou sans copie maîtresse. Permet de produire de nouvelles tailles sans
+    redemander les fichiers aux professionnels.
+    """
+    _check_widths(widths)
+    media = Media.objects.filter(pk=media_id, status=Media.Status.READY).first()
+    if media is None:
+        return False
+    store = get_storage()
+    try:
+        master = store.get(master_key(media.pk), max_bytes=int(settings.MEDIA_MAX_BYTES))
+    except ObjectNotFoundError:
+        logger.warning("media_master_missing", extra={"media_id": str(media.pk)})
+        return False
+    variants = imaging.variants_from_master(master, widths)
+    for width in widths:
+        store.put(variant_key(media.pk, width), variants[width], content_type="image/webp")
+    if not Media.objects.filter(pk=media.pk, status=Media.Status.READY).exists():
+        # Média supprimé (RGPD) pendant la régénération : on ne laisse aucun objet orphelin.
+        _delete_objects(media)
+        for width in widths:
+            store.delete(variant_key(media.pk, width))
+        return False
+    return True

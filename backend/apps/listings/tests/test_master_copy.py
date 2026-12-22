@@ -5,7 +5,7 @@ import io
 from unittest import mock
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from PIL import Image
 
 from apps.accounts.models import User
@@ -272,3 +272,8 @@ def test_the_management_command_accepts_widths_and_a_single_media(capsys):
     call_command("regenerate_media_variants", "--media-id", str(target.pk), "--width", "400")
     assert exists(variant_key(target, 400))
     assert not exists(variant_key(other, 400))
+
+
+def test_the_command_refuses_a_malformed_media_id():
+    with pytest.raises(CommandError, match="UUID"):
+        call_command("regenerate_media_variants", "--media-id", "nope")

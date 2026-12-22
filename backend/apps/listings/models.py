@@ -28,6 +28,11 @@ def variant_key(media_id: uuid.UUID | str, width: int) -> str:
     return f"media/{media_id}/{width}.webp"
 
 
+def master_key(media_id: uuid.UUID | str) -> str:
+    """Copie maîtresse privée : hors du préfixe `media/` (seul lisible anonymement)."""
+    return f"masters/{media_id}.webp"
+
+
 class Media(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "En attente d'envoi"
