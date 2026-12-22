@@ -48,7 +48,13 @@ testpaths = ["."]
 
 [tool.coverage.run]
 source = ["."]
+branch = true
 omit = ["*/tests/*", "*/migrations/*", "manage.py", "config/wsgi.py", "config/asgi.py", ".venv/*", "conftest.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 100
