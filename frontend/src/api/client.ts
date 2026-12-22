@@ -1,6 +1,7 @@
 /**
  * Client HTTP typé (openapi-fetch) au-dessus du schéma généré.
  * - jeton d'accès Bearer, rafraîchissement unique et partagé sur 401 de session ;
+ * - un refresh token parti n'est jamais renvoyé, sauf refus certain avant sa consommation ;
  * - toute réponse non 2xx devient une `ApiError` (voir errors.ts) ;
  * - délai maximal par requête ; nouvelles tentatives pour les seules requêtes idempotentes,
  *   jamais pour le rafraîchissement (un refresh rejoué est une réutilisation côté serveur).
@@ -33,6 +34,12 @@ const NULL_BODY_STATUS = new Set([204, 205, 304]);
 /** 401 qui signifient « accès absent ou expiré » (le refresh invalide, lui, répond invalid_token). */
 const SESSION_401_CODES = new Set(['token_not_valid', 'not_authenticated']);
 const PUBLIC_AUTH_PATHS = ['/api/v1/auth/otp/', '/api/v1/auth/verify/', '/api/v1/auth/refresh/'];
+
+/** Refus prononcés avant toute rotation (corps invalide, quota) : le jeton reste valable. */
+const REFRESH_REFUSED_UNUSED = new Set([400, 429]);
+
+const sessionGone = () =>
+  new ApiError({ status: 401, code: 'invalid_token', message: 'Session absente.' });
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -119,35 +126,54 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   /** Rafraîchissement en cours, rattaché au jeton qu'il a envoyé. */
   let inflight: { refresh: string; done: Promise<void> } | null = null;
 
+  function endSession() {
+    tokens.clear();
+    onSessionExpired();
+  }
+
+  /** Envoie le refresh et applique la réponse, si la session n'a pas changé entre-temps. */
+  async function rotate(refresh: string): Promise<void> {
+    // Noté avant l'envoi : quoi qu'il arrive ensuite, le serveur a pu consommer ce jeton.
+    tokens.setRefreshSent(true);
+    try {
+      const { data } = await refreshClient.POST('/api/v1/auth/refresh/', { body: { refresh } });
+      if (data && tokens.getRefresh() === refresh) {
+        tokens.rotate({ access: data.access, refresh: data.refresh });
+      }
+    } catch (error) {
+      if (tokens.getRefresh() === refresh && error instanceof ApiError) {
+        if (error.status === 401) endSession();
+        else if (REFRESH_REFUSED_UNUSED.has(error.status)) tokens.setRefreshSent(false);
+      }
+      throw error;
+    }
+  }
+
   /**
    * Un seul rafraîchissement par jeton. Sa réponse est ignorée si la session a changé pendant
    * qu'il était en vol (déconnexion, nouvelle connexion) : elle ne doit ni la ressusciter,
    * ni l'écraser, ni la fermer.
+   *
+   * Sort inconnu (coupure, délai, corps tronqué, 5xx) : la session est conservée le temps
+   * d'afficher l'erreur, puis fermée à la demande suivante, sans renvoyer le jeton. Le rejouer
+   * serait traité comme un vol par le serveur (`/auth/refresh/`, schema.yml).
    */
   function refreshOnce(): Promise<void> {
     const refresh = tokens.getRefresh();
-    if (!refresh) {
+    if (!refresh) return Promise.reject(sessionGone());
+    if (inflight?.refresh === refresh) return inflight.done;
+    // Hors ligne avéré : rien ne part, le jeton reste utilisable au retour du réseau.
+    if (globalThis.navigator?.onLine === false) {
       return Promise.reject(
-        new ApiError({ status: 401, code: 'invalid_token', message: 'Session absente.' }),
+        new ApiError({ status: 0, code: CLIENT_ERROR_CODES.network, message: 'Hors ligne.' }),
       );
     }
-    if (inflight?.refresh === refresh) return inflight.done;
+    if (tokens.isRefreshSent()) {
+      endSession();
+      return Promise.reject(sessionGone());
+    }
 
-    const done = (async () => {
-      try {
-        const { data } = await refreshClient.POST('/api/v1/auth/refresh/', { body: { refresh } });
-        if (data && tokens.getRefresh() === refresh) {
-          tokens.set({ access: data.access, refresh: data.refresh });
-        }
-      } catch (error) {
-        const current = tokens.getRefresh() === refresh;
-        if (current && error instanceof ApiError && error.status === 401) {
-          tokens.clear();
-          onSessionExpired();
-        }
-        throw error;
-      }
-    })().finally(() => {
+    const done: Promise<void> = rotate(refresh).finally(() => {
       if (inflight?.done === done) inflight = null;
     });
     inflight = { refresh, done };
@@ -172,19 +198,21 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return response;
     }
 
+    const session = tokens.sessionId();
+    const sameSession = () => tokens.sessionId() === session;
     // Rechargement de page : refresh persisté mais accès perdu → on renouvelle d'abord.
-    if (!tokens.getAccess() && tokens.getRefresh()) {
-      await refreshOnce().catch(() => undefined);
-    }
-    const usedToken = tokens.getAccess();
+    // Un échec remonte tel quel : la requête ne part pas sans jeton.
+    if (!tokens.getAccess() && tokens.getRefresh()) await refreshOnce();
+    const usedToken = sameSession() ? tokens.getAccess() : null;
     let response = await send(request, usedToken);
 
-    if (response.status === 401 && tokens.getRefresh()) {
+    // Jamais de rejeu au nom d'une autre session que celle qui a émis la requête.
+    if (response.status === 401 && tokens.getRefresh() && sameSession()) {
       const code = await sessionErrorCode(response);
       if (code && SESSION_401_CODES.has(code)) {
         // Un autre appel a peut-être déjà renouvelé le jeton pendant qu'on attendait.
         if (tokens.getAccess() === usedToken) await refreshOnce();
-        response = await send(request, tokens.getAccess());
+        if (sameSession()) response = await send(request, tokens.getAccess());
       }
     }
 
