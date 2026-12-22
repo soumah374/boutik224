@@ -1,0 +1,228 @@
+"""Garde-fou du masquage : écritures citées en revue, chacune dans plusieurs contextes (BE-014-d).
+
+Numéros fictifs.
+"""
+
+import time
+
+import pytest
+
+from apps.core.log_filters import PHONE_MASK, mask_free_text, redact_text, redact_value
+
+# Masquées dans les logs et dans le motif.
+TRIPLETS = [
+    "622 123 456",
+    "622-123-456",
+    "622.123.456",
+    "622  123  456",
+    "+224 622 123 456",
+]
+OTHER_LOG_LAYOUTS = [
+    "621234567",
+    "622123456",
+    "622 12 34 56",
+    "(622) 12 34 56",
+    "6 22 12 34 56",
+    "622  12  34  56",
+    "62 21 23 456",
+    "00224 6 22 12 34 56",
+    "(+224) 622  12  34  56",
+    "+224622123456",
+    "00224622123456",
+    "224 622 12 34 56",
+    "+224_622123456",
+    "+224/622123456",
+    "%2B224622123456",
+    "%2B224%20622%2012%2034%2056",
+    "%252B224622123456",
+    "622%2012%2034%2056",
+]
+# Détectées seulement dans le motif (limite déclarée des logs).
+FREE_TEXT_LAYOUTS = [
+    "6221 23 456",
+    "62 212 34 56",
+    "6 2 2 1 2 3 4 5 6",
+    "(62)(21)(23)456",
+    "622,12,34,56",
+    "622, 123, 456",
+    "622\u201312\u201334\u201356",
+    "622\u2014123\u2014456",
+    "622\u00b712\u00b734\u00b756",
+    "622*12*34*56",
+    "622 ; 12 ; 34 ; 56",
+]
+
+# (avant, après) : le numéro est placé entre les deux.
+CONTEXTS = {
+    "seul": ("", ""),
+    "dans une phrase": ("Rappelé au ", " ce matin"),
+    "après une abréviation": ("Tél.", ""),
+    "collé à un mot": ("au", ""),
+    "après un souligné": ("A_", ""),
+    "suivi de 200": ("", " 200"),
+    "suivi de 503": ("", " 503"),
+    "suivi de 000": ("", " 000"),
+    "suivi de 100": ("", " 100"),
+    "suivi d'un code HTTP": ("", " 200 OK"),
+    "suivi de deux nombres": ("", " 200 300"),
+    "suivi d'un point": ("", "."),
+    "suivi d'une virgule": ("", ", puis"),
+    "suivi d'un point-virgule": ("", ";"),
+    "suivi de deux-points": ("", ": absent"),
+    "entre parenthèses": ("(", ")"),
+    "entre guillemets": ('"', '"'),
+}
+CURRENCIES = [" GNF", " FG", " francs"]
+
+
+def _digits(text: str) -> str:
+    return "".join(c for c in text.replace("00224", "").replace("224", "") if c.isdigit())
+
+
+def _assert_hidden(mask, layout: str, before: str, after: str) -> None:
+    masked = mask(f"{before}{layout}{after}")
+
+    assert PHONE_MASK in masked, masked
+    assert _digits(masked) == _digits(before + after), masked
+    assert mask(masked) == masked
+
+
+@pytest.mark.parametrize("context", CONTEXTS)
+@pytest.mark.parametrize("layout", TRIPLETS + OTHER_LOG_LAYOUTS)
+def test_logs_mask_every_reviewed_layout_in_context(layout, context):
+    _assert_hidden(redact_text, layout, *CONTEXTS[context])
+
+
+@pytest.mark.parametrize("context", CONTEXTS)
+@pytest.mark.parametrize("layout", TRIPLETS + OTHER_LOG_LAYOUTS + FREE_TEXT_LAYOUTS)
+def test_free_text_masks_every_reviewed_layout_in_context(layout, context):
+    _assert_hidden(mask_free_text, layout, *CONTEXTS[context])
+
+
+@pytest.mark.parametrize("currency", CURRENCIES)
+@pytest.mark.parametrize("layout", ["622 12 34 56", "622123456", "6 22 12 34 56", "62 21 23 456"])
+def test_only_three_digit_groups_followed_by_a_currency_are_an_amount(layout, currency):
+    _assert_hidden(redact_text, layout, "", currency)
+    _assert_hidden(mask_free_text, layout, "", currency)
+
+
+@pytest.mark.parametrize("currency", CURRENCIES)
+@pytest.mark.parametrize("layout", ["6221 23 456", "622,12,34,56", "62 212 34 56"])
+def test_free_text_masks_an_unusual_layout_followed_by_a_currency(layout, currency):
+    _assert_hidden(mask_free_text, layout, "Rappelé au ", currency)
+
+
+@pytest.mark.parametrize("currency", CURRENCIES)
+@pytest.mark.parametrize("amount", ["650 000 000", "650.000.000", "622 123 456"])
+def test_an_amount_with_its_currency_stays_readable(amount, currency):
+    text = f"total {amount}{currency}"
+
+    assert redact_text(text) == text
+    assert mask_free_text(text) == text
+
+
+# Chiffres décimaux non ASCII, acceptés par `normalize_phone`.
+_ZEROS = {"arabes": "\u0660", "persans": "\u06f0", "n'ko": "\u07c0", "pleine chasse": "\uff10"}
+
+
+def _written_with(zero: str, text: str) -> str:
+    return "".join(chr(ord(zero) + int(c)) if c in "0123456789" else c for c in text)
+
+
+@pytest.mark.parametrize("script", _ZEROS)
+@pytest.mark.parametrize(
+    "layout",
+    ["622123456", "622 12 34 56", "622 123 456", "+224 622 12 34 56", "00224622123456"],
+)
+@pytest.mark.parametrize("mask", [redact_text, mask_free_text], ids=["logs", "motif"])
+def test_non_ascii_digits_are_masked_and_the_rest_is_untouched(mask, layout, script):
+    other = _written_with(_ZEROS[script], "12")
+    written = _written_with(_ZEROS[script], layout)
+
+    masked = mask(f"Étage {other}, rappelé au {written} — merci")
+
+    assert masked == f"Étage {other}, rappelé au {PHONE_MASK} — merci"
+
+
+def test_numbers_placed_before_a_phone_do_not_leave_part_of_it():
+    # « 62 622 12 34 » forme aussi neuf chiffres : le numéro qui suit doit être masqué en entier.
+    masked = mask_free_text("lot 62 622,12,34,56 fin")
+
+    assert masked == f"lot {PHONE_MASK} fin"
+
+
+@pytest.mark.parametrize("length", [32, 40, 64])
+def test_a_number_inside_a_hash_of_a_usual_size_stays_readable(length):
+    text = "sha " + "a" * (length - 10) + "f621234567"
+
+    assert redact_text(text) == text
+
+
+@pytest.mark.parametrize("glued", ["622123456abcdefabcd", "abcdefabcd622123456"])
+def test_a_number_glued_to_hexadecimal_letters_of_another_size_is_not_taken_for_a_hash(glued):
+    # Ni UUID ni taille d'empreinte : le numéro n'est pas protégé par l'exception technique.
+    masked = redact_text(f"ref {glued}")
+
+    assert "622123456" not in masked, masked
+
+
+# Coût : une entrée 8 fois plus longue prend environ 8 fois plus de temps (64 si quadratique).
+def _cost(run, text: str) -> float:
+    timings = []
+    for _ in range(3):
+        started = time.process_time()
+        run(text)
+        timings.append(time.process_time() - started)
+    return min(timings)
+
+
+def _repeated(unit: str, length: int) -> str:
+    return (unit * (length // len(unit) + 1))[:length]
+
+
+@pytest.mark.parametrize(
+    ("unit", "length"),
+    [
+        ("token-", 500),
+        ("a-", 2_000),
+        ("a_", 2_000),
+        ("otp_", 2_000),
+        ("eyJ-", 4_000),
+        ("a.", 4_000),
+    ],
+)
+def test_cost_stays_linear_on_long_chains(unit, length):
+    small = _cost(redact_text, _repeated(unit, length))
+    large = _cost(redact_text, _repeated(unit, length * 8))
+
+    assert large < max(small, 0.002) * 24
+
+
+def test_cost_stays_linear_on_a_long_field_name():
+    def run(key: str) -> None:
+        redact_value({key: 1})
+
+    small = _cost(run, _repeated("otp_", 2_000) + "!")
+    large = _cost(run, _repeated("otp_", 16_000) + "!")
+
+    assert large < max(small, 0.002) * 24
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x-token=s3cr3t",
+        "a--api_key: s3cr3t",
+        "api-key=s3cr3t",
+        "a=token=s3cr3t",
+        "HTTP_AUTHORIZATION=Bearer s3cr3t",
+        "?otp_code=s3cr3t&page=2",
+    ],
+)
+def test_secrets_are_still_masked_whatever_precedes_the_key(text):
+    assert "s3cr3t" not in redact_text(text)
+
+
+@pytest.mark.parametrize("text", ["mytoken=abc", "tokens=3", "secretariat: ouvert"])
+def test_a_word_that_only_contains_a_keyword_is_left_alone(text):
+    assert redact_text(text) == text

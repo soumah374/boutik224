@@ -52,7 +52,6 @@ READABLE = [
     "total 650 000 000 GNF",
     "x650 000 000 GNF",
     "commande 1234567890, lot 612 345",
-    "tailles 612 345 678 901",
 ]
 
 
