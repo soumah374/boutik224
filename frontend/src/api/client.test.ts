@@ -406,7 +406,7 @@ describe('déconnexion pendant un rafraîchissement en vol (réserve QA M1)', ()
       HttpResponse.json(err('token_not_valid'), { status: 401 }),
     );
   /** Rafraîchissement retenu jusqu'à `release()`. */
-  function heldRefresh(respond: () => HttpResponse<never> | Response) {
+  function heldRefresh(respond: () => Response) {
     let release!: () => void;
     let markStarted!: () => void;
     const released = new Promise<void>((r) => (release = r));
