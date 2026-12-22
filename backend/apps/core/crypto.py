@@ -2,11 +2,12 @@
 
 - Chiffrement : Fernet (AES-128-CBC + HMAC-SHA256, nonce aléatoire) via MultiFernet. La
   PREMIÈRE clé de `settings.FIELD_ENCRYPTION_KEYS` chiffre ; toutes les clés déchiffrent.
-  Rotation : ajouter la nouvelle clé en tête, déployer, relancer `reencrypt` sur les lignes
-  (commande de gestion à prévoir), puis retirer l'ancienne clé.
+  Rotation : ajouter la nouvelle clé en tête, déployer, lancer `manage.py rotate_encryption_keys`
+  (rechiffre par lots), puis retirer l'ancienne clé.
 - Empreinte : HMAC-SHA256 hexadécimal avec `settings.BLIND_INDEX_KEY`, clé DISTINCTE de celle
   de chiffrement. Déterministe, donc indexable et unique. Changer cette clé impose de
-  recalculer toutes les empreintes (aucune rotation « douce » possible).
+  recalculer toutes les empreintes avec `manage.py rebuild_phone_hashes` (aucune rotation
+  « douce » possible).
 Les clés viennent de l'environnement ; jamais de valeur dans le dépôt.
 """
 
@@ -54,6 +55,18 @@ def reencrypt(token: str) -> str:
         return _multifernet().rotate(token.encode()).decode()
     except InvalidToken:
         raise DecryptionError("Jeton chiffré illisible.") from None
+
+
+def is_encrypted_with_primary_key(token: str) -> bool:
+    """Vrai si le jeton se déchiffre avec la seule clé principale (rotation déjà faite)."""
+    keys = _keys()
+    if not keys:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEYS est vide.")
+    try:
+        Fernet(keys[0].encode()).decrypt(token.encode())
+    except InvalidToken:
+        return False
+    return True
 
 
 def blind_index(value: str) -> str:

@@ -20,6 +20,8 @@ from .phone import normalize_phone
 
 class EncryptedPhoneField(models.TextField):
     description = "Numéro de téléphone guinéen chiffré au repos"
+    # Repère pour la commande `rotate_encryption_keys` (parcourt les champs chiffrés).
+    encrypted_at_rest = True
 
     def from_db_value(self, value: str | None, expression: Any, connection: Any) -> str | None:
         return None if value is None else decrypt(value)
