@@ -71,5 +71,25 @@
       "processing_timeout": "Le traitement de la photo prend trop de temps. Réessayez.",
       "api": "Une erreur est survenue. Réessayez."
     }
+  },
+  "photos": {
+    "title": "Photos de ma vitrine",
+    "loading": "Chargement des photos",
+    "noShop": "Vous n'avez pas encore de vitrine.",
+    "count_one": "{{count}} photo sur {{max}}",
+    "count_other": "{{count}} photos sur {{max}}",
+    "item": "Photo {{n}}",
+    "remove": "Retirer la photo {{n}}",
+    "removeShort": "Retirer",
+    "confirm": "Retirer cette photo ?",
+    "confirmYes": "Oui, retirer",
+    "confirmNo": "Non",
+    "limitReached": "Limite de {{max}} photos atteinte. Retirez une photo pour en ajouter.",
+    "attachUnavailable": "Photo envoyée. Son ajout à la vitrine n'est pas encore disponible : il sera activé dans une prochaine mise à jour.",
+    "errors": {
+      "lastPhoto": "Impossible de retirer la dernière photo d'une vitrine active.",
+      "limit": "Vous avez atteint la limite de 10 photos.",
+      "notOwner": "Cette vitrine n'est pas la vôtre."
+    }
   }
 }
