@@ -1,6 +1,7 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
 import { API, apiError, server } from '../../test/server';
@@ -35,12 +36,26 @@ describe('Référentiels', () => {
         return HttpResponse.json(exampleTrades);
       }),
     );
-    const wrapper = setup();
-    const first = renderHook(() => useTrades(), { wrapper });
-    await waitFor(() => expect(first.result.current.data).toBeDefined());
-    first.unmount();
-    const second = renderHook(() => useTrades(), { wrapper });
-    expect(second.result.current.data).toEqual(exampleTrades);
+    const Probe = () => <p>{useTrades().data?.length ?? 'chargement'}</p>;
+    const Toggle = () => {
+      const [on, setOn] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOn(!on)}>basculer</button>
+          {on && <Probe />}
+        </>
+      );
+    };
+    const services = createServices({ baseUrl: API, storage: undefined, timeoutMs: 2000 });
+    render(
+      <AppProviders services={services}>
+        <Toggle />
+      </AppProviders>,
+    );
+    expect(await screen.findByText('6')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button'));
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('6')).toBeInTheDocument();
     expect(calls).toBe(1);
   });
 
