@@ -112,16 +112,56 @@ def test_response_is_prometheus_text_and_still_protected(api_client, api_dir, se
     assert api_client.get(URL).status_code == 404
 
 
+def gauge_lines_without_mode(source: str) -> list[int]:
+    """Lignes où une `Gauge` est créée sans `multiprocess_mode`, quelle que soit l'écriture.
+
+    Couvre `Gauge(...)`, `prometheus_client.Gauge(...)` et un alias d'import (`Gauge as G`,
+    `import prometheus_client as prom`).
+    """
+    tree = ast.parse(source)
+    aliases = {"Gauge"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and "prometheus_client" in node.module:
+            aliases |= {a.asname for a in node.names if a.name == "Gauge" and a.asname}
+    lines = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+        if name in aliases and "multiprocess_mode" not in {kw.arg for kw in node.keywords}:
+            lines.append(node.lineno)
+    return lines
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from prometheus_client import Gauge\nGauge('a', 'b')",
+        "import prometheus_client\nprometheus_client.Gauge('a', 'b')",
+        "import prometheus_client as prom\nprom.Gauge('a', 'b')",
+        "from prometheus_client import Gauge as G\nG('a', 'b')",
+    ],
+)
+def test_gauge_detector_sees_every_way_of_writing_a_gauge(source):
+    assert gauge_lines_without_mode(source) == [2]
+
+
+def test_gauge_detector_accepts_an_explicit_mode():
+    source = "import prometheus_client\nprometheus_client.Gauge('a', 'b', multiprocess_mode='max')"
+    assert gauge_lines_without_mode(source) == []
+
+
 def test_every_gauge_declares_its_multiprocess_mode():
     """Sans `multiprocess_mode`, une jauge est étiquetée par PID (« all ») : choix explicite."""
     offenders = []
     for path in (BACKEND / "apps").rglob("*.py"):
         if "tests" in path.parts:
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
-            is_gauge = isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Gauge"
-            if is_gauge and "multiprocess_mode" not in {kw.arg for kw in node.keywords}:
-                offenders.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
+        offenders += [
+            f"{path.relative_to(BACKEND)}:{line}"
+            for line in gauge_lines_without_mode(path.read_text())
+        ]
     assert offenders == []
 
 
