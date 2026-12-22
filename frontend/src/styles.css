@@ -48,6 +48,26 @@ button:disabled {
   color: var(--danger);
   font-weight: 600;
 }
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+/* Pictogramme dessiné en CSS : l'erreur ne repose pas sur la seule couleur. */
+.field-error::before {
+  content: '!';
+  content: '!' / '';
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--danger);
+  border-radius: 50%;
+  line-height: 1.25rem;
+  text-align: center;
+}
 .skeleton {
   height: 1.5rem;
   margin: 0.75rem 0;
