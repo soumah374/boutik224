@@ -92,3 +92,24 @@ def test_a_distinct_public_endpoint_is_used_for_signing(settings):
         "uploads/1/x", content_type="image/png", max_bytes=MAX, expires_in=600
     )
     assert post.url == "http://localhost:9000/boutik224-test"
+
+
+def test_delete_prefix_removes_only_the_matching_objects():
+    store = storage.get_storage()
+    for key in ("media/a/200.webp", "media/a/400.webp", "media/ab/200.webp", "masters/a.webp"):
+        store.put(key, b"x", content_type="image/webp")
+    store.delete_prefix("media/a/")
+    assert store.head("media/a/200.webp") is None
+    assert store.head("media/a/400.webp") is None
+    assert store.head("media/ab/200.webp") is not None  # préfixe voisin intact
+    assert store.head("masters/a.webp") is not None
+    store.delete_prefix("media/a/")  # rejouable, préfixe vide
+
+
+def test_delete_prefix_handles_more_than_one_page_of_objects(settings):
+    store = storage.get_storage()
+    for index in range(1005):
+        store.put(f"many/{index}", b"x", content_type="image/webp")
+    store.delete_prefix("many/")
+    assert store.head("many/0") is None
+    assert store.head("many/1004") is None

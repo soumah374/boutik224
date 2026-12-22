@@ -211,8 +211,7 @@ def _delete_objects(media: Media) -> None:
     store = get_storage()
     store.delete(media.original_key)
     store.delete(master_key(media.pk))
-    for width in VARIANT_WIDTHS:
-        store.delete(variant_key(media.pk, width))
+    store.delete_prefix(f"media/{media.pk}/")  # toutes les tailles, y compris ajoutées après coup
 
 
 def purge_user_media(user_id: int) -> None:
@@ -268,7 +267,5 @@ def regenerate_variants(media_id: uuid.UUID | str, widths: Sequence[int] = VARIA
     if not Media.objects.filter(pk=media.pk, status=Media.Status.READY).exists():
         # Média supprimé (RGPD) pendant la régénération : on ne laisse aucun objet orphelin.
         _delete_objects(media)
-        for width in widths:
-            store.delete(variant_key(media.pk, width))
         return False
     return True
