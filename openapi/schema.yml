@@ -1814,12 +1814,14 @@ components:
       - uploaded
       - ready
       - failed
+      - deleted
       type: string
       description: |-
         * `pending` - En attente d'envoi
         * `uploaded` - Envoyé
         * `ready` - Prêt
         * `failed` - Échec
+        * `deleted` - Supprimé
     OtpExpiry:
       type: object
       properties:

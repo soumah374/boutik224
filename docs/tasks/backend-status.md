@@ -42,7 +42,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-020 | Vitrine professionnelle | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-020.md` · `docs/qa/BE-020-backend.md` |
-| BE-021 | Médias : envoi direct et miniatures | Rejeté QA | REJETÉ (1 BLOQUANT · 4 MAJEUR · 7 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021.md` · `docs/qa/BE-021-backend.md` (branche `feat/BE-021-medias-miniatures`) ; correctif BE-021-a |
+| BE-021 | Médias : envoi direct et miniatures | En revue QA | 1re revue REJETÉ (1 BLOQUANT · 4 MAJEUR · 7 MINEUR), corrigé, seconde revue à faire | 2026-12-22 | `docs/handoffs/BE-021.md` (section « Corrections après le rejet QA ») · `docs/qa/BE-021-backend.md` (branche `feat/BE-021-medias-miniatures`) |
 | BE-022 | Galerie de réalisations | À faire | — | — | — |
 | BE-023 | QR code et lien court de la vitrine | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR ; 1re revue REJETÉ) | 2026-12-21 | `docs/handoffs/BE-023.md` · `docs/qa/BE-023-backend.md` |
 | BE-024 | Annonces et cycle de vie | À faire | — | — | — |
