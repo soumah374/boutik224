@@ -20,7 +20,7 @@ def import_prod(monkeypatch, **overrides):
     values = {**PROD_ENV, **overrides}
     for name in PROD_ENV:
         monkeypatch.delenv(name, raising=False)
-    for name in ("S3_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL"):
+    for name in ("S3_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL", "S3_ADDRESSING_STYLE"):
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         if value is not None:
@@ -58,3 +58,15 @@ def test_prod_requires_https_endpoints(monkeypatch):
 def test_prod_refuses_development_credentials(monkeypatch):
     with pytest.raises(ImproperlyConfigured, match="S3_ACCESS_KEY_ID"):
         import_prod(monkeypatch, S3_ACCESS_KEY_ID="dev-only-insecure-minio")
+
+
+def test_prod_refuses_the_development_secret_key(monkeypatch):
+    with pytest.raises(ImproperlyConfigured, match="S3_SECRET_ACCESS_KEY"):
+        import_prod(monkeypatch, S3_SECRET_ACCESS_KEY="dev-only-insecure-minio-secret")
+
+
+def test_prod_refuses_an_unknown_addressing_style(monkeypatch):
+    with pytest.raises(ImproperlyConfigured, match="S3_ADDRESSING_STYLE"):
+        import_prod(monkeypatch, S3_ADDRESSING_STYLE="bogus")
+    prod = import_prod(monkeypatch, S3_ADDRESSING_STYLE="virtual")
+    assert prod.S3_ADDRESSING_STYLE == "virtual"

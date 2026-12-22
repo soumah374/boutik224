@@ -1,5 +1,7 @@
 """POST /api/v1/media/{id}/complete/ et GET /api/v1/media/{id}/."""
 
+from unittest import mock
+
 import pytest
 
 from apps.core.models import OutboxEvent
@@ -134,3 +136,16 @@ def test_get_shows_public_urls_when_ready(settings):
         "1200": f"https://cdn.example.test/media/{media.pk}/1200.webp",
     }
     assert (data["width"], data["height"]) == (1200, 900)
+
+
+def test_concurrent_completions_publish_a_single_event():
+    """Deux requêtes lisent « pending » avant la première transition (double clic)."""
+    from apps.listings import selectors, services
+
+    user = make_user()
+    media = pending_media(user, body=make_image_bytes())
+    stale = [selectors.get_media_of(user.pk, media.pk) for _ in range(2)]
+    with mock.patch.object(selectors, "get_media_of", side_effect=stale):
+        services.complete_upload(user, media.pk)
+        services.complete_upload(user, media.pk)
+    assert OutboxEvent.objects.filter(event_type="media.uploaded").count() == 1

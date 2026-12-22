@@ -11,7 +11,12 @@ from apps.listings.tests.helpers import make_user
 pytestmark = pytest.mark.django_db
 
 S = Media.Status
+DELETED = "deleted"  # compte anonymisé : objets supprimés (état final, atteignable de partout)
 ALLOWED = {
+    (S.PENDING, DELETED),
+    (S.UPLOADED, DELETED),
+    (S.READY, DELETED),
+    (S.FAILED, DELETED),
     (S.PENDING, S.UPLOADED),
     (S.PENDING, S.FAILED),
     (S.UPLOADED, S.READY),
@@ -35,7 +40,7 @@ def test_allowed_transitions(source, target):
 
 @pytest.mark.parametrize(
     ("source", "target"),
-    [pair for pair in itertools.product(S.values, repeat=2) if pair not in ALLOWED],
+    [pair for pair in itertools.product([*S.values, DELETED], repeat=2) if pair not in ALLOWED],
 )
 def test_forbidden_transitions(source, target):
     media = make_media(source)

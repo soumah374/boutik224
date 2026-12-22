@@ -201,8 +201,10 @@ MEDIA_PUBLIC_BASE_URL = env("MEDIA_PUBLIC_BASE_URL", default="")
 MEDIA_UPLOAD_URL_TTL_SECONDS = env.int("MEDIA_UPLOAD_URL_TTL_SECONDS", default=600)
 MEDIA_MAX_BYTES = env.int("MEDIA_MAX_BYTES", default=5 * 1024 * 1024)
 # Garde-fou contre les images « bombes » (décompression) : au-delà, le média est refusé.
-MEDIA_MAX_PIXELS = env.int("MEDIA_MAX_PIXELS", default=40_000_000)
+MEDIA_MAX_PIXELS = env.int("MEDIA_MAX_PIXELS", default=25_000_000)
 # Quota de demandes d'URL d'envoi par utilisateur (fenêtre fixe).
+# Réessais du worker sur erreur transitoire du stockage (attente exponentielle, 5 s à 300 s).
+MEDIA_PROCESS_MAX_RETRIES = env.int("MEDIA_PROCESS_MAX_RETRIES", default=5)
 MEDIA_UPLOAD_LIMIT = env.int("MEDIA_UPLOAD_LIMIT", default=60)
 MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=3600)
 

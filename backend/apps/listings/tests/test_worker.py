@@ -230,3 +230,46 @@ def test_mismatching_declared_type_is_refused_at_completion():
     Media.objects.filter(pk=media.pk).update(status=Media.Status.PENDING)
     response = client_for(media.owner).post(media_url(media.pk, "complete/"))
     assert response.status_code == 422
+
+
+def test_a_ready_media_is_never_downgraded_by_a_concurrent_worker():
+    """Redélivrance concurrente : le worker B lit l'original pendant que A termine."""
+    media = uploaded(make_image_bytes())
+    store = storage.get_storage()
+    real_get = type(store).get
+    state = {"first": True}
+
+    def get_after_other_worker_finished(self, key, *, max_bytes):
+        if state["first"]:
+            state["first"] = False
+            process_media(str(media.pk))  # le worker A termine : READY, original supprimé
+            raise storage.ObjectNotFoundError(key)  # le worker B ne retrouve plus l'original
+        return real_get(self, key, max_bytes=max_bytes)
+
+    with mock.patch.object(type(store), "get", get_after_other_worker_finished):
+        process_media(str(media.pk))  # worker B
+    media.refresh_from_db()
+    assert media.status == Media.Status.READY
+    assert media.failure_reason == ""
+    assert storage.get_storage().head(f"media/{media.pk}/200.webp") is not None
+
+
+def test_a_final_state_is_never_overwritten_by_a_stale_failure():
+    media = uploaded(b"not an image")
+    stale = Media.objects.get(pk=media.pk)  # copie périmée (« uploaded ») d'un autre worker
+    process_media(str(media.pk))
+    Media.objects.filter(pk=media.pk).update(status=Media.Status.READY, failure_reason="")
+    services._fail(stale, "invalid_image")
+    media.refresh_from_db()
+    assert (media.status, media.failure_reason) == (Media.Status.READY, "")
+
+
+def test_default_pixel_ceiling_bounds_worker_memory(settings):
+    assert settings.MEDIA_MAX_PIXELS <= 25_000_000
+
+
+def test_images_above_the_default_ceiling_are_refused_before_decoding():
+    media = uploaded(make_image_bytes("PNG", (5001, 5001), mode="L"), content_type="image/png")
+    process_media(str(media.pk))
+    media.refresh_from_db()
+    assert (media.status, media.failure_reason) == (Media.Status.FAILED, "image_too_large")
