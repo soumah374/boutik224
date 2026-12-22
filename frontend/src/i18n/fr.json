@@ -14,7 +14,15 @@
       "submit": "Recevoir le code",
       "submitting": "Envoi en cours…",
       "haveCode": "J’ai déjà un code",
-      "haveCodeHint": "Si l’équipe Boutik224 vous a donné un code, touchez « J’ai déjà un code ». Une nouvelle demande l’annulerait."
+      "haveCodeHint": "Si l’équipe Boutik224 vous a donné un code, touchez « J’ai déjà un code ».",
+      "warning": "Demander un SMS annule un code déjà reçu.",
+      "invalid": "Numéro invalide. Exemple : 622 12 34 56."
+    },
+    "late": {
+      "pending": "Une demande de SMS pour le {{phone}} est encore en cours. Elle peut remplacer le code reçu avant.",
+      "accepted": "La demande de SMS pour le {{phone}} a été acceptée. Le code reçu avant a pu être remplacé.",
+      "refused": "La demande de SMS pour le {{phone}} a été refusée. Elle n’a pas remplacé votre code.",
+      "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Elle a pu quand même annuler le code reçu avant."
     },
     "code": {
       "label": "Code reçu par SMS",
@@ -28,7 +36,14 @@
       "submitting": "Connexion…",
       "resend": "Renvoyer le code",
       "resent": "Un nouveau code a été envoyé.",
-      "changePhone": "Changer de numéro"
+      "changePhone": "Changer de numéro",
+      "fixPhone": "Touchez « Changer de numéro ».",
+      "confirm": {
+        "title": "Annuler le code déjà reçu ?",
+        "accept": "Oui, annuler mon code actuel",
+        "send": "Envoyer le nouveau code",
+        "keep": "Garder mon code"
+      }
     }
   },
   "profile": {

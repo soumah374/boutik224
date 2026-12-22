@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
 
-export function useRequestOtp() {
+export function useRequestOtp(onSettled?: (error: unknown) => void) {
   const { api } = useServices();
   return useMutation({
     // Hors ligne, échouer tout de suite : une demande mise en attente partirait au retour du
@@ -13,6 +13,7 @@ export function useRequestOtp() {
       const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
       return data;
     },
+    onSettled: (_data, error) => onSettled?.(error),
   });
 }
 

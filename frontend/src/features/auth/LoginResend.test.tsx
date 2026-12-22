@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
@@ -219,11 +219,8 @@ describe('Messages et contrôles de la saisie', () => {
     countOtp(() => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 }));
     const { user } = await start();
     await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
-    await waitFor(() =>
-      expect(
-        screen.getAllByRole('status').some((n) => n.textContent?.includes('équipe Boutik224')),
-      ).toBe(true),
-    );
+    const hint = await screen.findByText(/Si l’équipe Boutik224/);
+    expect(hint).toHaveAttribute('aria-live', 'polite');
   });
 
   it('empêche de changer de numéro pendant la vérification', async () => {

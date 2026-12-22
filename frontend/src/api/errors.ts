@@ -80,7 +80,7 @@ function waitText(seconds: number | undefined): string {
 }
 
 const MESSAGES: Record<string, string> = {
-  invalid_otp: 'Code incorrect ou expiré. Vérifiez le code ou demandez-en un nouveau.',
+  invalid_otp: 'Code incorrect ou expiré. Vérifiez les 6 chiffres et saisissez-les à nouveau.',
   validation_error: 'Certaines informations sont incorrectes. Vérifiez et réessayez.',
   account_disabled: 'Ce compte est désactivé. Contactez le support.',
   otp_unavailable: "L'envoi du code est momentanément impossible. Réessayez dans un instant.",
@@ -104,6 +104,14 @@ export function messageFor(error: unknown): string {
   if (known) return known;
   if (error.status >= 500) return 'Le service rencontre un problème. Réessayez plus tard.';
   return error.code === CLIENT_ERROR_CODES.http || !error.message ? GENERIC : error.message;
+}
+
+/** Comme `messageFor`, pour la vérification du code : son 503 ne concerne aucun envoi. */
+export function verifyMessageFor(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'otp_unavailable') {
+    return 'La vérification est momentanément impossible. Gardez votre code et réessayez dans un instant.';
+  }
+  return messageFor(error);
 }
 
 /** Messages d'erreur par champ d'un 400 `validation_error` (`details: {champ: [messages]}`). */
