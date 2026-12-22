@@ -8,7 +8,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-001 | Initialiser le projet Django | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
-| BE-001-a | Correctif : démarrage sûr en production (validation des clés et du proxy, test `DEBUG`, `.env.example` complet) | En cours | — | 2026-12-22 | Issu des revues BE-001, BE-010, BE-011 et BE-012 (branche `fix/BE-001-a-demarrage-prod`) |
+| BE-001-a | Correctif : démarrage sûr en production (validation des clés et du proxy, test `DEBUG`, `.env.example` complet) | En revue QA | — | 2026-12-22 | `docs/handoffs/BE-001-a.md` (branche `fix/BE-001-a-demarrage-prod`) ; issu des revues BE-001, BE-010, BE-011 et BE-012 |
 | BE-002 | Outillage qualité et tests | Rejeté QA | REJETÉ (2 bloquants, 3 majeurs, 7 mineurs) | 2026-12-21 | `docs/handoffs/SETUP-01.md` ; `docs/qa/BE-002-backend.md` ; correctif BE-002-a |
 | BE-002-a | Correctif : hooks pre-commit, factories de test, seuil de couverture de 90 % dans `make check`, blocage des appels réseau dans les tests | À faire | — | — | Suite de `docs/qa/BE-002-backend.md` (B1, B2, M1, M2) ; à lancer après BE-003-a |
 | BE-003 | Format d'erreur, pagination et conventions d'API | Rejeté QA | REJETÉ (2 bloquants, 4 majeurs, 6 mineurs) | 2026-12-21 | `docs/handoffs/SETUP-01.md` ; `docs/qa/BE-003-backend.md` ; correctif BE-003-a |
