@@ -741,6 +741,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
         '404':
           content:
             application/json:
@@ -759,20 +765,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Le fichier n'est pas une image valide (`invalid_image`).
-        '403':
-          description: Accès refusé.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/media/upload-url/:
     post:
       operationId: media_upload_url
       description: 'Étape 1 : le client demande un envoi. Étape 2 : il fait un `POST
         multipart/form-data` vers `upload.url` avec TOUS les champs de `upload.fields`
         puis, en dernier, le champ `file`. Étape 3 : `POST /media/{id}/complete/`.
-        Types : JPEG, PNG, WebP ; 5 Mo maximum (imposés aussi par le stockage). L''URL
-        expire après `expires_in` secondes.'
+        Types : JPEG, PNG, WebP ; 5 Mo maximum (imposés aussi par le stockage). Réservé
+        aux comptes professionnels (MVP). L''URL expire après `expires_in` secondes.'
       summary: Obtenir une URL d'envoi direct (présignée, 10 min)
       tags:
       - Médias
@@ -825,18 +825,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Non authentifié.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
         '429':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Trop de demandes (`rate_limited`).
-        '403':
-          description: Accès refusé.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list
