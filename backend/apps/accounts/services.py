@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import calendar
 import dataclasses
 import hmac
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 import redis
 from django.conf import settings
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -303,6 +305,40 @@ def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
         trace(AdminOtpIssue.Outcome.UNAVAILABLE)
         raise OtpUnavailableError() from None
     return AdminIssuedOtp(code=code, phone=phone, ttl_seconds=int(settings.OTP_TTL_SECONDS))
+
+
+# ------------------------------------------------- conservation des traces (BE-014-b)
+PURGE_BATCH_SIZE = 1000
+
+
+def check_admin_otp_configuration() -> None:
+    """Une durée de conservation nulle ou négative effacerait tout le journal : refusée."""
+    if int(settings.ADMIN_OTP_TRACE_RETENTION_MONTHS) < 1:
+        raise ImproperlyConfigured("ADMIN_OTP_TRACE_RETENTION_MONTHS doit valoir au moins 1.")
+
+
+def _months_before(moment: datetime, months: int) -> datetime:
+    """Même jour et même heure `months` mois civils plus tôt (ramené à la fin du mois)."""
+    year, month_index = divmod(moment.year * 12 + moment.month - 1 - months, 12)
+    month = month_index + 1
+    day = min(moment.day, calendar.monthrange(year, month)[1])
+    return moment.replace(year=year, month=month, day=day)
+
+
+def purge_admin_otp_traces(batch_size: int = PURGE_BATCH_SIZE) -> int:
+    """Supprime les traces strictement plus anciennes que la durée de conservation.
+
+    Seule suppression permise (l'admin reste en lecture seule). Par lots, une transaction
+    chacun ; rejouable sans effet. Renvoie et journalise le seul nombre de lignes supprimées.
+    """
+    check_admin_otp_configuration()
+    cutoff = _months_before(timezone.now(), int(settings.ADMIN_OTP_TRACE_RETENTION_MONTHS))
+    expired = AdminOtpIssue.objects.filter(created_at__lt=cutoff).order_by("pk")
+    total = 0
+    while batch := list(expired.values_list("pk", flat=True)[:batch_size]):
+        total += AdminOtpIssue.objects.filter(pk__in=batch).delete()[0]
+    logger.info("admin_otp_traces_purged", extra={"count": total})
+    return total
 
 
 # ------------------------------------------------------- rafraîchissement (BE-013)

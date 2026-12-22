@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 from .prod_checks import validate_trusted_proxy_count
 
@@ -144,6 +145,8 @@ OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
 ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
+# Conservation des traces de ces générations, en mois civils (>= 1) ; purge quotidienne.
+ADMIN_OTP_TRACE_RETENTION_MONTHS = env.int("ADMIN_OTP_TRACE_RETENTION_MONTHS", default=12)
 
 # Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
 # restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.
@@ -296,6 +299,10 @@ CELERY_BEAT_SCHEDULE = {
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",
         "schedule": OUTBOX_RELAY_INTERVAL,
+    },
+    "admin-otp-trace-purge": {
+        "task": "apps.accounts.tasks.purge_admin_otp_traces",
+        "schedule": crontab(hour=3, minute=0),
     },
     "sms-status-refresh": {
         "task": "apps.core.tasks.refresh_sms_statuses",
