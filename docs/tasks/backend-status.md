@@ -36,6 +36,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-012-a | Correctif : compteur d'essais OTP et quota de vérification (ne compter que les échecs) | À faire | — | — | Suite de `docs/qa/BE-012-backend.md` (MAJEUR 1, 2) ; à lancer après BE-011-a |
 | BE-013 | Rafraîchissement, déconnexion et appareils | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-013.md` · `docs/qa/BE-013-backend.md` |
 | BE-014 | Interface fournisseur SMS | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-014.md` · `docs/qa/BE-014-backend.md` |
+| BE-014-b | Code de connexion généré depuis l'admin, alternative au SMS | En revue QA | — | — | `docs/handoffs/BE-014-b.md` (branche `feat/BE-014-b-otp-admin`) ; le parcours écran demande un accès « J'ai déjà un code » côté frontend |
 | BE-015 | Profil, consentements et suppression du compte | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-015.md` · `docs/qa/BE-015-backend.md` |
 
 ## S2 – Vitrines, médias et annonces
