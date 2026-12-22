@@ -68,3 +68,28 @@ class DeviceNotFoundError(DomainError):
     code = "not_found"
     message = "Appareil introuvable."
     status_code = 404
+
+
+class AdminOtpBusyError(DomainError):
+    """Un autre membre vient de générer un code pour ce numéro : on ne l'écrase pas."""
+
+    code = "admin_otp_busy"
+    status_code = 409
+
+    def __init__(self, retry_after: int):
+        super().__init__(
+            "Un autre membre vient de générer un code pour ce numéro. "
+            f"Concertez-vous, ou réessayez dans {retry_after} s."
+        )
+        self.retry_after = retry_after
+
+
+class AdminOtpRefusedError(DomainError):
+    """Génération depuis le back-office refusée (compte du personnel ou désactivé).
+
+    Message unique : il ne dit pas lequel des deux ; la trace, elle, le précise.
+    """
+
+    code = "admin_otp_refused"
+    message = "Génération impossible pour ce numéro : compte du personnel ou compte désactivé."
+    status_code = 403

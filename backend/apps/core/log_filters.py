@@ -4,10 +4,11 @@ Le masquage est appliqué à trois niveaux, tous idempotents :
 - `RedactionFilter` sur chaque handler : message formaté, arguments, champs `extra`, traceback ;
 - `RedactingJsonFormatter` : dernier filet de sécurité sur l'enregistrement JSON complet.
 
-Limites connues (voir docs/handoffs/BE-007.md) : un numéro local de 9 chiffres commençant par 6
-sans séparateur (« 621234567 ») est masqué même si c'est en réalité un identifiant ou un montant ;
-les numéros écrits avec des séparateurs inhabituels (« 6 21 23 45 67 », « 621.234.567 ») ou
-fragmentés dans plusieurs champs ne sont pas détectés. Les formes percent-encodées d'URL
+Limites connues (voir docs/handoffs/BE-007.md et BE-014-b.md) : un numéro local de 9 chiffres
+commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un identifiant
+ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise. Dans les logs, les
+découpages inhabituels (« 6221 23 456 ») ou fragmentés entre plusieurs champs ne sont pas détectés ;
+`mask_free_text` (texte saisi à la main) couvre tout découpage. Les formes percent-encodées d'URL
 (%2B224…, %20, %2E, %2D, double encodage) sont reconnues SANS décoder le texte.
 """
 
@@ -48,6 +49,28 @@ _PHONE_224 = re.compile(
 # Numéro local : 6XX XX XX XX (9 chiffres, commence par 6).
 _PHONE_LOCAL = re.compile(rf"{_START_LOCAL}6\d{{2}}(?:{_SEP}\d{{2}}){{3}}(?!\d)")
 
+# Autres découpages d'un mobile (BE-014-b) : « 622 123 456 », « 6 22 12 34 56 », « 62 21 23 456 »,
+# parenthèses et séparateurs répétés. Découpages explicites : pas de « neuf chiffres quelconques »,
+# qui masquerait des dates et des identifiants.
+_GAP = rf"(?:[\s.\-_/\u200b-\u200d\ufeff)]|{_PCT}(?:20|2[EeDd]))"
+_WIDE = rf"{_GAP}{{0,3}}"
+_SPLIT = rf"{_GAP}{{1,3}}"
+_CURRENCY = r"\s*(?:GNF|FG|francs?)\b"
+_PHONE_SPACED = re.compile(
+    rf"{_START_LOCAL}\(?(?:6\d{{2}}(?:{_WIDE}\d{{2}}){{3}}"
+    rf"|6(?:{_SPLIT}\d{{2}}){{4}}"
+    rf"|6\d(?:{_SPLIT}\d{{2}}){{2}}{_SPLIT}\d{{3}})(?!\d)"
+)
+# « 6XX XXX XXX » est aussi l'écriture d'un montant : pas masqué s'il est suivi d'une devise ou
+# précédé d'un groupe de milliers. Un montant de cette forme écrit sans devise est masqué.
+_PHONE_TRIPLETS = re.compile(
+    rf"(?i){_START_LOCAL}(?<!\d\s)\(?6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY})"
+)
+# Texte libre saisi par une personne : toute suite de groupes formant exactement un mobile.
+_DIGIT_RUN = re.compile(r"(?<![\w.])\+?\(?\d(?:[\s().+\-_/\u200b-\u200d\ufeff]*\d)*")
+_MOBILE_DIGITS = re.compile(r"(?:(?:00)?224)?6\d{8}")
+_MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
+
 _KEY = (
     r"(?:[A-Za-z0-9]+[_-])*"
     r"(?:token|password|passwd|secret|otp|api[_-]?key|apikey|authorization|cookie|"
@@ -86,7 +109,47 @@ def redact_text(text: str) -> str:
     text = _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)
     text = _PHONE_INTL.sub(PHONE_MASK, text)
     text = _PHONE_224.sub(PHONE_MASK, text)
-    return _PHONE_LOCAL.sub(PHONE_MASK, text)
+    text = _PHONE_LOCAL.sub(PHONE_MASK, text)
+    text = _PHONE_SPACED.sub(PHONE_MASK, text)
+    return _PHONE_TRIPLETS.sub(PHONE_MASK, text)
+
+
+def mask_free_text(text: str) -> str:
+    """Comme `redact_text`, pour un texte saisi à la main : aucun découpage de numéro ne passe.
+
+    Plus strict que le masquage des logs : toute suite de groupes de chiffres voisins qui forme
+    exactement un mobile guinéen est masquée (sauf suivie d'une devise).
+    """
+    return _DIGIT_RUN.sub(_mask_run, redact_text(text))
+
+
+def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | None:
+    """Indice du dernier groupe du mobile qui commence au groupe `first`, sinon None."""
+    digits = ""
+    for last in range(first, len(groups)):
+        digits += groups[last].group()
+        if len(digits) > _MAX_MOBILE_DIGITS:
+            break
+        if _MOBILE_DIGITS.fullmatch(digits):
+            return None if re.match(_CURRENCY, text[groups[last].end() :], re.I) else last
+    return None
+
+
+def _mask_run(run: re.Match[str]) -> str:
+    text = run.string
+    groups = list(re.compile(r"\d+").finditer(text, run.start(), run.end()))
+    pieces, kept_from, first = [], run.start(), 0
+    while first < len(groups):
+        last = _mobile_end(text, groups, first)
+        if last is None:
+            first += 1
+            continue
+        start = groups[first].start()
+        while start > kept_from and text[start - 1] in "(+":
+            start -= 1
+        pieces += [text[kept_from:start], PHONE_MASK]
+        kept_from, first = groups[last].end(), last + 1
+    return "".join([*pieces, text[kept_from : run.end()]])
 
 
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:

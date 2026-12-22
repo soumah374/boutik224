@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import calendar
+import dataclasses
 import enum
 import hmac
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 import redis
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -22,14 +27,18 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import RateLimitedError
+from apps.core.log_filters import mask_free_text
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
+from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 
 from . import metrics, otp, tokens
 from .errors import (
     AccountDisabledError,
+    AdminOtpBusyError,
+    AdminOtpRefusedError,
     DeviceNotFoundError,
     InvalidOtpError,
     InvalidPhoneError,
@@ -37,7 +46,7 @@ from .errors import (
     OtpUnavailableError,
     VerificationUnavailableError,
 )
-from .models import Device, User
+from .models import AdminOtpIssue, Device, User
 from .phone import PhoneNumberError, normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -73,6 +82,7 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
 
     Identique que le numéro corresponde à un compte ou non (connexion comme inscription) : aucune
     lecture de la base. Ordre : quota IP (compte aussi les numéros invalides) -> validation ->
+    fournisseur SMS déclaré (sinon `OtpUnavailableError`, sans rien écrire) ->
     quota du numéro -> génération et stockage -> envoi. Lève `RateLimitedError`,
     `InvalidPhoneError` ou `OtpUnavailableError`. Le code et le numéro ne sont jamais journalisés.
     """
@@ -87,6 +97,11 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
             phone = normalize_phone(raw_phone)
         except PhoneNumberError:
             raise InvalidPhoneError() from None
+        if not sms_is_configured():
+            # Avant tout stockage : une demande vouée à l'échec ne doit ni remplacer un code
+            # généré depuis l'admin ni consommer le quota du numéro.
+            logger.warning("otp_sms_not_configured")
+            raise OtpUnavailableError()
         phone_hash = blind_index(phone)
         _enforce_quota(
             f"otp:quota:phone:{phone_hash}",
@@ -106,7 +121,7 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
     except Exception as exc:  # broker injoignable ou message refusé : jamais de détail journalisé
         logger.error("otp_enqueue_failed", extra={"error_type": type(exc).__name__})
         metrics.OTP_ENQUEUE_FAILED.inc()
-        _discard_quietly(phone_hash)
+        _discard_quietly(phone_hash, code)
         raise OtpUnavailableError() from None
 
 
@@ -187,9 +202,9 @@ def abandon_otp_sms(token: str, *, error_type: str) -> None:
         logger.error("otp_discard_failed")
 
 
-def _discard_quietly(phone_hash: str) -> None:
+def _discard_quietly(phone_hash: str, code: str | None = None) -> None:
     try:
-        otp.discard_code(phone_hash)
+        otp.discard_code(phone_hash, code)
     except redis.RedisError:
         logger.error("otp_discard_failed")
 
@@ -221,21 +236,26 @@ def verify_otp(
 
     Toute cause d'échec du code (faux, expiré, invalidé, jamais demandé, numéro inconnu) lève la
     même `InvalidOtpError` : la base n'est lue qu'après la preuve du code. Le code est à usage
-    unique et les essais sont comptés de façon atomique dans Redis (`otp.consume_attempt`).
+    unique et les essais sont comptés de façon atomique dans Redis (`otp.consume`).
+    Un code généré depuis le back-office n'ouvre jamais un compte du personnel, même devenu tel
+    après la génération (même `InvalidOtpError`).
     """
     try:
         phone = normalize_phone(raw_phone)
     except PhoneNumberError:
         raise InvalidPhoneError() from None
     try:
-        proven = otp.consume_attempt(blind_index(phone), code)
+        proof = otp.consume(blind_index(phone), code)
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
         raise VerificationUnavailableError() from None
-    if not proven:
+    if not proof.matched:
         raise InvalidOtpError()
     with transaction.atomic():
         user, created = _get_or_create_user(phone)
+        if proof.admin_issued and _is_staff_account(user):
+            logger.warning("otp_admin_code_refused_staff", extra={"user_pk": user.pk})
+            raise InvalidOtpError()
         if not user.is_active:
             raise AccountDisabledError()
         if user.phone_verified_at is None:
@@ -274,6 +294,187 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
     device.revoked_at = None
     device.save(update_fields=["name", "last_seen_at", "revoked_at"])
     return device
+
+
+# ------------------------------------------- code généré par le personnel (BE-014-b)
+ADMIN_OTP_PERMISSION = "accounts.generate_admin_otp"
+# Deux membres qui traitent la même personne : pendant ce délai, le second ne peut pas écraser le
+# code que le premier est en train de transmettre.
+ADMIN_OTP_RESERVATION_SECONDS = 60
+AdminOtpTrace = Callable[[AdminOtpIssue.Outcome], None]
+
+
+@dataclass(frozen=True)
+class AdminIssuedOtp:
+    """Code à transmettre à la personne : affiché une fois, jamais conservé."""
+
+    code: str = dataclasses.field(repr=False)
+    phone: str = dataclasses.field(repr=False)
+    ttl_seconds: int
+    replaced: bool = False  # un code admin encore en attente vient d'être annulé
+
+    @property
+    def validity(self) -> str:
+        return _validity_label(self.ttl_seconds)
+
+
+ADMIN_FORM_CLAIM_SECONDS = 3600
+
+
+def claim_admin_form(submission_id: uuid.UUID) -> bool:
+    """Vrai à la première soumission d'un formulaire de génération, faux ensuite.
+
+    Empêche qu'un rechargement de la page (renvoi du POST) ou un double clic génère un nouveau
+    code, qui annulerait celui déjà transmis. Redis indisponible : `OtpUnavailableError`.
+    """
+    try:
+        key = f"otp:admin:form:{submission_id}"
+        return hit(key, limit=1, window_seconds=ADMIN_FORM_CLAIM_SECONDS).allowed
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise OtpUnavailableError() from None
+
+
+def can_issue_admin_otp(actor: User) -> bool:
+    return actor.is_active and actor.is_staff and actor.has_perm(ADMIN_OTP_PERMISSION)
+
+
+def _is_staff_account(user: User) -> bool:
+    return user.is_staff or user.is_superuser or user.role in User.STAFF_ROLES
+
+
+def _admin_trace(actor: User, phone: str, account: User | None, reason: str) -> AdminOtpTrace:
+    def trace(outcome: AdminOtpIssue.Outcome) -> None:
+        AdminOtpIssue.objects.create(
+            actor=actor,
+            recipient_hash=blind_index(phone),
+            recipient_hint=f"**{phone[-2:]}",
+            account_id=account.pk if account else None,
+            outcome=outcome,
+            reason=reason,
+        )
+
+    return trace
+
+
+def _enforce_admin_quota(actor: User, trace: AdminOtpTrace) -> None:
+    try:
+        _enforce_quota(
+            f"otp:admin:quota:{actor.pk}",
+            limit=int(settings.ADMIN_OTP_LIMIT),
+            window_seconds=int(settings.ADMIN_OTP_WINDOW_SECONDS),
+            scope="admin_otp",
+        )
+    except RateLimitedError:
+        trace(AdminOtpIssue.Outcome.REFUSED_QUOTA)
+        raise
+
+
+def _refuse_ineligible_account(account: User | None, trace: AdminOtpTrace) -> None:
+    """Comptes du personnel (prise de contrôle) et désactivés ; un numéro sans compte passe."""
+    if account is None:
+        return
+    if _is_staff_account(account):
+        trace(AdminOtpIssue.Outcome.REFUSED_STAFF)
+        raise AdminOtpRefusedError()
+    if not account.is_active:
+        trace(AdminOtpIssue.Outcome.REFUSED_DISABLED)
+        raise AdminOtpRefusedError()
+
+
+def _reserve_number(actor: User, phone_hash: str, trace: AdminOtpTrace) -> None:
+    """Réserve le numéro au membre (`SET NX`, atomique) ; un autre membre est refusé."""
+    client = get_redis()
+    key = f"otp:admin:number:{phone_hash}"
+    owner = str(actor.pk)
+    if client.set(key, owner, nx=True, ex=ADMIN_OTP_RESERVATION_SECONDS):
+        return
+    if client.get(key) == owner:
+        client.expire(key, ADMIN_OTP_RESERVATION_SECONDS)
+        return
+    trace(AdminOtpIssue.Outcome.REFUSED_BUSY)
+    raise AdminOtpBusyError(retry_after=max(int(client.ttl(key)), 1))
+
+
+@sensitive_variables("code")
+def _store_admin_code(phone_hash: str, trace: AdminOtpTrace) -> tuple[str, bool]:
+    """Trace puis stocke un nouveau code ; renvoie (code, un code admin a été remplacé)."""
+    code = otp.generate_code()
+    replaced = otp.has_admin_code(phone_hash)
+    # La trace est validée avant que le code ne soit rendu à l'appelant.
+    with transaction.atomic():
+        trace(AdminOtpIssue.Outcome.GENERATED)
+        otp.store_code(phone_hash, code, admin_issued=True)
+    return code, replaced
+
+
+@sensitive_variables("code")
+def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
+    """Génère un code OTP sans SMS, pour qu'un membre du staff le transmette à la personne.
+
+    Même stockage que le code SMS (`otp.store_code`) : il remplace le précédent et se vérifie par
+    `verify_otp`. Quota propre à chaque membre ; les quotas du numéro ne sont ni lus ni modifiés.
+    Toute tentative sur un numéro valide est tracée (`AdminOtpIssue`), refus compris. Lève
+    `PermissionDenied`, `InvalidPhoneError`, `RateLimitedError`, `AdminOtpRefusedError`,
+    `AdminOtpBusyError` ou `OtpUnavailableError`. `reason` vide : `ValueError`.
+    """
+    if not can_issue_admin_otp(actor):
+        raise PermissionDenied
+    reason = mask_free_text(reason.strip())[: AdminOtpIssue.REASON_MAX_LENGTH]
+    if not reason:
+        raise ValueError("Le motif est obligatoire.")
+    try:
+        phone = normalize_phone(raw_phone)
+    except PhoneNumberError:
+        raise InvalidPhoneError() from None
+    phone_hash = blind_index(phone)
+    account = User.objects.filter(phone_hash=phone_hash).first()
+    trace = _admin_trace(actor, phone, account, reason)
+    try:
+        _enforce_admin_quota(actor, trace)
+        _refuse_ineligible_account(account, trace)
+        _reserve_number(actor, phone_hash, trace)
+        code, replaced = _store_admin_code(phone_hash, trace)
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        trace(AdminOtpIssue.Outcome.UNAVAILABLE)
+        raise OtpUnavailableError() from None
+    ttl = int(settings.OTP_TTL_SECONDS)
+    return AdminIssuedOtp(code=code, phone=phone, ttl_seconds=ttl, replaced=replaced)
+
+
+# ------------------------------------------------- conservation des traces (BE-014-b)
+PURGE_BATCH_SIZE = 1000
+
+
+def check_admin_otp_configuration() -> None:
+    """Une durée de conservation nulle ou négative effacerait tout le journal : refusée."""
+    if int(settings.ADMIN_OTP_TRACE_RETENTION_MONTHS) < 1:
+        raise ImproperlyConfigured("ADMIN_OTP_TRACE_RETENTION_MONTHS doit valoir au moins 1.")
+
+
+def _months_before(moment: datetime, months: int) -> datetime:
+    """Même jour et même heure `months` mois civils plus tôt (ramené à la fin du mois)."""
+    year, month_index = divmod(moment.year * 12 + moment.month - 1 - months, 12)
+    month = month_index + 1
+    day = min(moment.day, calendar.monthrange(year, month)[1])
+    return moment.replace(year=year, month=month, day=day)
+
+
+def purge_admin_otp_traces(batch_size: int = PURGE_BATCH_SIZE) -> int:
+    """Supprime les traces strictement plus anciennes que la durée de conservation.
+
+    Seule suppression permise (l'admin reste en lecture seule). Par lots, une transaction
+    chacun ; rejouable sans effet. Renvoie et journalise le seul nombre de lignes supprimées.
+    """
+    check_admin_otp_configuration()
+    cutoff = _months_before(timezone.now(), int(settings.ADMIN_OTP_TRACE_RETENTION_MONTHS))
+    expired = AdminOtpIssue.objects.filter(created_at__lt=cutoff).order_by("pk")
+    total = 0
+    while batch := list(expired.values_list("pk", flat=True)[:batch_size]):
+        total += AdminOtpIssue.objects.filter(pk__in=batch).delete()[0]
+    logger.info("admin_otp_traces_purged", extra={"count": total})
+    return total
 
 
 # ------------------------------------------------------- rafraîchissement (BE-013)
