@@ -62,7 +62,7 @@ describe('parseErrorResponse', () => {
 describe('messageFor', () => {
   it('donne un message français par code connu', () => {
     expect(messageFor(new ApiError({ status: 401, code: 'invalid_otp', message: 'x' }))).toBe(
-      'Code incorrect ou expiré. Vérifiez les 6 chiffres et saisissez-les à nouveau.',
+      'Code incorrect ou expiré. Vérifiez les 6 chiffres. Après plusieurs erreurs ou quelques minutes, il faut un nouveau code.',
     );
     expect(messageFor(new ApiError({ status: 0, code: 'network_error', message: 'x' }))).toMatch(
       /connexion/i,
