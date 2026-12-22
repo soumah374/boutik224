@@ -260,11 +260,14 @@ def test_stored_error_and_logs_hide_phone_numbers(caplog, event_id):
         tasks.dispatch_event.delay(event_id, "sms.requested", {}).get()
 
     error = models.FailedEvent.objects.get().last_error
-    assert "621" not in error
+    # Assertions sur les numéros complets : l'identifiant d'événement peut contenir « 621 ».
+    leaked_forms = ["621 23 45 67", "621234567", "+224"]
+    for form in leaked_forms:
+        assert form not in error
+        assert form not in caplog.text
     assert "[PHONE]" in error
     assert "ValueError" in error
-    assert "621" not in caplog.text
-    assert "+224" not in caplog.text
+    assert event_id in caplog.text  # l'identifiant reste journalisé : il aide au diagnostic
 
 
 @pytest.mark.django_db

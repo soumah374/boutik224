@@ -46,6 +46,11 @@ _URL_CREDENTIALS = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s:/@]*):([^\s@/]+)@")
 _SENSITIVE_KEY = re.compile(rf"(?i)^{_KEY}$")
 _PHONE_KEY = re.compile(r"(?i)phone|msisdn|telephone|mobile|^tel$|^gsm$")
 
+# Champs des logs Celery (réception, succès, échec, retry) qui portent les arguments et le
+# résultat d'une tâche : données personnelles, jetons, payloads d'événements. Jamais journalisés.
+_CELERY_LOGGERS = ("celery.worker.strategy", "celery.app.trace")
+_CELERY_TASK_FIELDS = ("args", "kwargs", "return_value")
+
 _STANDARD_ATTRIBUTES = frozenset(
     {*logging.makeLogRecord({}).__dict__, "message", "asctime", "taskName", "request_id"}
 )
@@ -83,10 +88,30 @@ def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:
     return redact_text(str(value))
 
 
+def _hide_celery_task_fields(record: logging.LogRecord) -> None:
+    """Remplace arguments et résultat d'une tâche par `[REDACTED]`, dans le message et `data`.
+
+    Celery passe le même dictionnaire en arguments du message et dans `extra={"data": ...}` ;
+    on le copie avant de le modifier pour ne pas toucher à l'objet de Celery.
+    """
+    if not record.name.startswith(_CELERY_LOGGERS):
+        return
+
+    def hidden(fields: Any) -> Any:
+        if not isinstance(fields, dict):
+            return fields
+        return {k: REDACTED if k in _CELERY_TASK_FIELDS else v for k, v in fields.items()}
+
+    record.args = hidden(record.args)
+    if "data" in record.__dict__:
+        record.__dict__["data"] = hidden(record.__dict__["data"])
+
+
 class RedactionFilter(logging.Filter):
     """Masque message, arguments, champs `extra` et traceback d'un enregistrement."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        _hide_celery_task_fields(record)
         try:
             message = record.getMessage()
         except (TypeError, ValueError, KeyError):
