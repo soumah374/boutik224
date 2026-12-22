@@ -55,6 +55,8 @@ class ObjectStorage(Protocol):
 
     def delete(self, key: str) -> None: ...
 
+    def delete_prefix(self, prefix: str) -> None: ...
+
     def public_url(self, key: str) -> str: ...
 
 
@@ -155,6 +157,16 @@ class S3ObjectStorage:
 
     def delete(self, key: str) -> None:
         self._client.delete_object(Bucket=self.bucket, Key=key)
+
+    def delete_prefix(self, prefix: str) -> None:
+        """Supprime tous les objets dont la clé commence par `prefix` (rejouable)."""
+        paginator = self._client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+            if objects:
+                self._client.delete_objects(
+                    Bucket=self.bucket, Delete={"Objects": objects, "Quiet": True}
+                )
 
     def public_url(self, key: str) -> str:
         return f"{str(settings.MEDIA_PUBLIC_BASE_URL).rstrip('/')}/{key}"

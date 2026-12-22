@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from django.conf import settings
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 from .models import VARIANT_WIDTHS
 
 ALLOWED_CONTENT_TYPES = ("image/jpeg", "image/png", "image/webp")
 _FORMAT_TO_TYPE = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 WEBP_QUALITY = 80
+MASTER_QUALITY = 90
+MASTER_MAX_SIDE = 2048  # copie maîtresse : plus grand côté, jamais agrandie
+MIN_WIDTH, MAX_WIDTH = 16, MASTER_MAX_SIDE  # largeurs de miniatures acceptées à la régénération
 
 
 class ImageRejectedError(Exception):
@@ -27,6 +31,7 @@ class ImageRejectedError(Exception):
 class ProcessedImage:
     width: int
     height: int
+    master: bytes
     variants: dict[int, bytes]
 
 
@@ -56,24 +61,75 @@ def _open(data: bytes) -> Image.Image:
     return image
 
 
-def _encode(image: Image.Image, width: int) -> bytes:
-    resized = image.copy()
-    resized.thumbnail((width, 10 * max(image.size)), Image.Resampling.LANCZOS)
-    resized.info = {}  # ni EXIF, ni XMP, ni profil ICC dans le fichier produit
+_SRGB = ImageCms.createProfile("sRGB")
+
+
+def _to_srgb(image: Image.Image, icc_profile: bytes | None) -> Image.Image:
+    """Convertit vers sRGB si l'image porte un profil RGB lisible (Display-P3, Adobe RGB...).
+
+    Sans profil, ou avec un profil illisible ou non RGB, l'image est supposée déjà en sRGB.
+    """
+    if not icc_profile or image.mode not in ("RGB", "RGBA"):
+        return image
+    try:
+        source = ImageCms.ImageCmsProfile(io.BytesIO(icc_profile))
+        if source.profile.xcolor_space != "RGB ":
+            return image
+        converted = ImageCms.profileToProfile(
+            image,
+            source,
+            _SRGB,
+            renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC,
+            outputMode=image.mode,
+        )
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        return image
+    return converted if converted is not None else image
+
+
+def _webp(image: Image.Image, *, quality: int) -> bytes:
+    image.info = {}  # ni EXIF, ni XMP, ni profil ICC dans le fichier produit
     buffer = io.BytesIO()
-    resized.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
+    image.save(buffer, format="WEBP", quality=quality, method=4)
     return buffer.getvalue()
 
 
+def _encode(image: Image.Image, width: int) -> bytes:
+    resized = image.copy()
+    resized.thumbnail((width, 10 * max(image.size)), Image.Resampling.LANCZOS)
+    return _webp(resized, quality=WEBP_QUALITY)
+
+
 def process(data: bytes) -> ProcessedImage:
-    """Décode, applique l'orientation EXIF puis encode les trois tailles sans métadonnées."""
+    """Décode, oriente, produit la copie maîtresse (sRGB, <= 2048 px) puis les miniatures.
+
+    Le profil couleur est converti sur la copie maîtresse déjà réduite (au plus ~4 Mpx) et non
+    sur l'image d'origine (jusqu'à 25 Mpx) : le coût mémoire et temps reste borné. Les miniatures
+    sont dérivées de cette copie ; aucune sortie ne contient de métadonnées.
+    """
     image = _open(data)
-    oriented = ImageOps.exif_transpose(image)
-    if oriented.mode not in ("RGB", "RGBA"):
-        oriented = oriented.convert("RGBA" if "A" in oriented.getbands() else "RGB")
-    oriented.info = {}
+    icc_profile = image.info.get("icc_profile")
+    master = ImageOps.exif_transpose(image)
+    if master.mode not in ("RGB", "RGBA"):
+        master = master.convert("RGBA" if "A" in master.getbands() else "RGB")
+    width, height = master.size
+    master.thumbnail((MASTER_MAX_SIDE, MASTER_MAX_SIDE), Image.Resampling.LANCZOS)
+    master = _to_srgb(master, icc_profile)
     return ProcessedImage(
-        width=oriented.width,
-        height=oriented.height,
-        variants={width: _encode(oriented, width) for width in VARIANT_WIDTHS},
+        width=width,
+        height=height,
+        master=_webp(master.copy(), quality=MASTER_QUALITY),
+        variants={w: _encode(master, w) for w in VARIANT_WIDTHS},
     )
+
+
+def variants_from_master(master: bytes, widths: Sequence[int]) -> dict[int, bytes]:
+    """Miniatures WebP (jamais agrandies) à partir de la copie maîtresse déjà nettoyée."""
+    try:
+        image = Image.open(io.BytesIO(master))
+        if image.format != "WEBP" or max(image.size) > MASTER_MAX_SIDE:
+            raise ImageRejectedError("invalid_image")
+        image.load()
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as error:
+        raise ImageRejectedError("invalid_image") from error
+    return {width: _encode(image, width) for width in widths}

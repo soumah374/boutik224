@@ -6,8 +6,9 @@ Machine d'états de `Media`, UNE seule méthode de transition (`Media.transition
     (en attente | envoyé) -> échec (fichier refusé ou illisible)
     (tout état) -> supprimé (état final : compte anonymisé, objets effacés du stockage)
 
-`prêt` et `échec` n'ont pas d'autre sortie que `supprimé`. Le modèle ne stocke que des clés
-d'objets, jamais les fichiers.
+`prêt` n'a pas d'autre sortie que `supprimé` ; `échec` aussi, sauf la reprise d'un échec
+« storage_error » (panne ou mauvaise configuration du stockage) : échec -> envoyé.
+Le modèle ne stocke que des clés d'objets, jamais les fichiers.
 """
 
 from __future__ import annotations
@@ -28,6 +29,11 @@ def variant_key(media_id: uuid.UUID | str, width: int) -> str:
     return f"media/{media_id}/{width}.webp"
 
 
+def master_key(media_id: uuid.UUID | str) -> str:
+    """Copie maîtresse privée : hors du préfixe `media/` (seul lisible anonymement)."""
+    return f"masters/{media_id}.webp"
+
+
 class Media(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "En attente d'envoi"
@@ -40,7 +46,8 @@ class Media(models.Model):
         Status.PENDING: frozenset({Status.UPLOADED, Status.FAILED, Status.DELETED}),
         Status.UPLOADED: frozenset({Status.READY, Status.FAILED, Status.DELETED}),
         Status.READY: frozenset({Status.DELETED}),
-        Status.FAILED: frozenset({Status.DELETED}),
+        # Échec -> envoyé : reprise d'un échec « storage_error » seulement (vérifié par le service).
+        Status.FAILED: frozenset({Status.UPLOADED, Status.DELETED}),
         Status.DELETED: frozenset(),
     }
 

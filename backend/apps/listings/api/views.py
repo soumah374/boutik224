@@ -35,13 +35,15 @@ class UploadUrlView(APIView):
             "Étape 1 : le client demande un envoi. Étape 2 : il fait un `POST multipart/form-data` "
             "vers `upload.url` avec TOUS les champs de `upload.fields` puis, en dernier, le champ "
             "`file`. Étape 3 : `POST /media/{id}/complete/`. Types : JPEG, PNG, WebP ; 5 Mo "
-            "maximum (imposés aussi par le stockage). L'URL expire après `expires_in` secondes."
+            "maximum (imposés aussi par le stockage). Réservé aux comptes professionnels (MVP). "
+            "L'URL expire après `expires_in` secondes."
         ),
         request=serializers.UploadUrlRequestSerializer,
         responses={
             201: serializers.UploadUrlResponseSerializer,
             400: _error("Type non image ou taille > 5 Mo (`validation_error`)."),
             401: _error("Non authentifié."),
+            403: _error("Compte non professionnel (`not_professional`)."),
             429: _error("Trop de demandes (`rate_limited`)."),
         },
         examples=[
@@ -97,6 +99,7 @@ class MediaCompleteView(APIView):
             200: serializers.MediaSerializer,
             400: _error("Fichier trop gros (`file_too_large`)."),
             401: _error("Non authentifié."),
+            403: _error("Compte non professionnel (`not_professional`)."),
             404: _error("Média inconnu ou d'un autre compte."),
             409: _error("Fichier pas encore déposé (`upload_missing`)."),
             422: _error("Le fichier n'est pas une image valide (`invalid_image`)."),

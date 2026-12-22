@@ -21,6 +21,8 @@ ALLOWED = {
     (S.PENDING, S.FAILED),
     (S.UPLOADED, S.READY),
     (S.UPLOADED, S.FAILED),
+    # BE-021-a (n3) : reprise d'un échec « storage_error » (le service vérifie la raison).
+    (S.FAILED, S.UPLOADED),
 }
 
 

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 import redis
 from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core.exceptions import RateLimitedError
@@ -17,14 +20,21 @@ from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 
 from . import imaging, selectors
-from .errors import FileTooLargeError, InvalidImageError, UploadMissingError
-from .models import VARIANT_WIDTHS, Media, variant_key
+from .errors import (
+    FileTooLargeError,
+    InvalidImageError,
+    NotProfessionalError,
+    UploadMissingError,
+)
+from .models import VARIANT_WIDTHS, Media, master_key, variant_key
 from .storage import ObjectNotFoundError, ObjectTooLargeError, PresignedPost, get_storage
 
 logger = logging.getLogger(__name__)
 
 EVENT_UPLOADED = "media.uploaded"
 SNIFF_BYTES = 16
+STORAGE_ERROR = "storage_error"
+RETRY_BATCH_SIZE = 500
 _THROTTLING_CODES = frozenset(
     {"SlowDown", "Throttling", "ThrottlingException", "RequestLimitExceeded", "RequestTimeout"}
 )
@@ -56,8 +66,15 @@ def _enforce_upload_quota(user: User) -> None:
         raise RateLimitedError(retry_after=result.retry_after)
 
 
+def _require_professional(user: User) -> None:
+    """Critère de la vitrine (BE-020) : rôle `pro`. Contrôlé avant le quota (refus sans coût)."""
+    if user.role != User.Role.PRO:
+        raise NotProfessionalError()
+
+
 def create_upload(user: User, *, content_type: str, size: int) -> UploadTicket:
     """Enregistre un média « en attente » et émet l'URL présignée (type et taille imposés)."""
+    _require_professional(user)
     _enforce_upload_quota(user)
     media_id = uuid.uuid4()
     key = f"uploads/{user.pk}/{media_id}"
@@ -85,7 +102,8 @@ def _fail(media: Media, reason: str) -> bool:
         locked.failure_reason = reason
         locked.save(update_fields=["failure_reason", "updated_at"])
         locked.transition_to(Media.Status.FAILED)
-    _delete_original_quietly(media.original_key)
+    if reason != STORAGE_ERROR:  # sinon l'original sert à la reprise ; le cycle de vie le purge
+        _delete_original_quietly(media.original_key)
     return True
 
 
@@ -104,7 +122,7 @@ def give_up_processing(media_id: uuid.UUID) -> None:
     """Abandon après épuisement des réessais (ou erreur définitive du stockage)."""
     media = Media.objects.filter(pk=media_id).first()
     if media is not None:
-        _fail(media, "storage_error")
+        _fail(media, STORAGE_ERROR)
 
 
 def is_storage_error(error: BaseException) -> bool:
@@ -125,6 +143,7 @@ def complete_upload(user: User, media_id: uuid.UUID) -> Media:
 
     Idempotent : un média déjà enregistré est renvoyé tel quel.
     """
+    _require_professional(user)
     media = selectors.get_media_of(user.pk, media_id)
     if media is None:
         raise MediaNotFoundError
@@ -175,6 +194,8 @@ def process_media(media_id: uuid.UUID) -> None:
     except imaging.ImageRejectedError as error:
         _fail(media, error.reason)
         return
+    # La copie maîtresse d'abord : un média « prêt » en a toujours une (régénération possible).
+    store.put(master_key(media.pk), result.master, content_type="image/webp")
     for width in VARIANT_WIDTHS:
         store.put(variant_key(media.pk, width), result.variants[width], content_type="image/webp")
     with transaction.atomic():
@@ -194,8 +215,8 @@ def process_media(media_id: uuid.UUID) -> None:
 def _delete_objects(media: Media) -> None:
     store = get_storage()
     store.delete(media.original_key)
-    for width in VARIANT_WIDTHS:
-        store.delete(variant_key(media.pk, width))
+    store.delete(master_key(media.pk))
+    store.delete_prefix(f"media/{media.pk}/")  # toutes les tailles, y compris ajoutées après coup
 
 
 def purge_user_media(user_id: int) -> None:
@@ -218,3 +239,67 @@ def variant_urls(media: Media) -> dict[str, str]:
         return {}
     store = get_storage()
     return {str(w): store.public_url(variant_key(media.pk, w)) for w in VARIANT_WIDTHS}
+
+
+def _check_widths(widths: Sequence[int]) -> None:
+    for width in widths:
+        if not imaging.MIN_WIDTH <= width <= imaging.MAX_WIDTH:
+            raise ValueError(
+                f"width hors limites ({imaging.MIN_WIDTH}-{imaging.MAX_WIDTH}) : {width}"
+            )
+
+
+def regenerate_variants(media_id: uuid.UUID | str, widths: Sequence[int] = VARIANT_WIDTHS) -> bool:
+    """Régénère des miniatures depuis la copie maîtresse privée (jamais depuis l'original).
+
+    Idempotent : mêmes entrées, mêmes objets. Retourne False (sans erreur) si le média est
+    inconnu, pas « prêt » ou sans copie maîtresse. Permet de produire de nouvelles tailles sans
+    redemander les fichiers aux professionnels.
+    """
+    _check_widths(widths)
+    media = Media.objects.filter(pk=media_id, status=Media.Status.READY).first()
+    if media is None:
+        return False
+    store = get_storage()
+    try:
+        master = store.get(master_key(media.pk), max_bytes=int(settings.MEDIA_MAX_BYTES))
+    except ObjectNotFoundError:
+        logger.warning("media_master_missing", extra={"media_id": str(media.pk)})
+        return False
+    variants = imaging.variants_from_master(master, widths)
+    for width in widths:
+        store.put(variant_key(media.pk, width), variants[width], content_type="image/webp")
+    if not Media.objects.filter(pk=media.pk, status=Media.Status.READY).exists():
+        # Média supprimé (RGPD) pendant la régénération : on ne laisse aucun objet orphelin.
+        _delete_objects(media)
+        return False
+    return True
+
+
+def retry_storage_failures() -> int:
+    """Remet en traitement les médias en échec pour `storage_error` dont l'original existe encore.
+
+    Une erreur définitive du stockage (droits, bucket absent) est un problème de configuration,
+    pas du fichier : une fois corrigé, ces médias repartent via l'outbox (`media.uploaded`).
+    Idempotent. Fenêtre : `MEDIA_RETRY_WINDOW_HOURS` (inférieure à la règle de cycle de vie).
+    Retourne le nombre de médias relancés ; une panne du stockage remonte (relancer plus tard).
+    """
+    since = timezone.now() - timedelta(hours=int(settings.MEDIA_RETRY_WINDOW_HOURS))
+    candidates = Media.objects.filter(
+        status=Media.Status.FAILED, failure_reason=STORAGE_ERROR, created_at__gte=since
+    ).order_by("created_at")[:RETRY_BATCH_SIZE]
+    store = get_storage()
+    requeued = 0
+    for media in candidates:
+        if store.head(media.original_key) is None:
+            continue
+        with transaction.atomic():
+            locked = Media.objects.select_for_update().get(pk=media.pk)
+            if locked.status != Media.Status.FAILED or locked.failure_reason != STORAGE_ERROR:
+                continue
+            locked.failure_reason = ""
+            locked.save(update_fields=["failure_reason", "updated_at"])
+            locked.transition_to(Media.Status.UPLOADED)
+            publish_event(EVENT_UPLOADED, {"media_id": str(locked.pk)})
+        requeued += 1
+    return requeued
