@@ -28,6 +28,7 @@ from apps.core.client_ip import ip_bucket
 from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_free_text
+from apps.core.otp_dev_log import log_otp_code
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
@@ -186,6 +187,7 @@ def deliver_otp_sms(delivery_id: str, token: str, *, redelivered: bool = False) 
             return OtpSmsOutcome.ABANDONED
     if not otp.is_current_code(phone_hash, code):
         return OtpSmsOutcome.STALE
+    log_otp_code(phone, code)  # développement local uniquement
     send_sms(phone, otp_sms_text(code), purpose="otp")
     client.set(f"otp:sms:done:{delivery_id}", 1, ex=ttl)
     return OtpSmsOutcome.SENT

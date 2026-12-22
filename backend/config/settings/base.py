@@ -346,6 +346,10 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+# Codes OTP envoyés par SMS, lisibles en DÉVELOPPEMENT local (apps.core.otp_dev_log).
+# Vide = désactivé. Volontairement NON lu depuis l'environnement ici : seul dev.py l'active.
+OTP_DEV_LOG_FILE = ""
+
 # Logs JSON sur stdout (12-factor), avec identifiant de requête et masquage des données
 # sensibles (téléphones, jetons) sur CHAQUE handler : tout nouveau handler doit déclarer
 # `"filters": ["request_id", "redact"]` et `"formatter": "json"` (vérifié par un test).
@@ -370,8 +374,16 @@ LOGGING = {
             "formatter": "json",
             "filters": ["request_id", "redact"],
         },
+        # Inerte tant que OTP_DEV_LOG_FILE est vide ou DEBUG faux.
+        "otp_dev_file": {
+            "()": "apps.core.otp_dev_log.OtpDevFileHandler",
+            "formatter": "json",
+            "filters": ["request_id", "redact"],
+        },
     },
     "loggers": {
+        # Codes OTP : uniquement vers le fichier dédié, jamais vers la console.
+        "boutik224.otp_dev": {"handlers": ["otp_dev_file"], "level": "INFO", "propagate": False},
         # Remplace le handler texte de runserver, qui logue les URL (et leurs paramètres) en clair.
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
