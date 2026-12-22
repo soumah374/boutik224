@@ -118,3 +118,10 @@ describe('polices hébergées', () => {
     }
   });
 });
+
+describe('messages d’erreur de champ', () => {
+  it('ont la couleur d’erreur et un pictogramme, pas la seule couleur du texte', () => {
+    expect(rulesFor('.field-error')).toContain('color: var(--danger)');
+    expect(rulesFor('.field-error::before')).toContain("content: '!'");
+  });
+});

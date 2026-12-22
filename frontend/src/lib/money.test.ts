@@ -18,3 +18,13 @@ describe('montants en GNF', () => {
     expect(formatGnf(1999.6)).toBe('2\u00a0000\u00a0GNF');
   });
 });
+
+describe('montants invalides', () => {
+  it.each([NaN, Infinity, -Infinity])('%d : un tiret, jamais « NaN » ni « ∞ »', (amount) => {
+    expect(formatGnf(amount)).toBe('—');
+  });
+
+  it.each([-0, -0.4])('%d ne s’écrit pas « -0 »', (amount) => {
+    expect(formatGnf(amount)).toBe('0\u00a0GNF');
+  });
+});
