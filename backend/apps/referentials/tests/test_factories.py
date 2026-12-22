@@ -32,4 +32,5 @@ def test_category_tree_has_two_levels():
 
 
 def test_trade_factory():
-    assert Trade.objects.get() == TradeFactory()
+    trade = TradeFactory()
+    assert Trade.objects.get() == trade
