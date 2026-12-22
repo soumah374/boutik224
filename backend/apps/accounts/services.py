@@ -20,7 +20,7 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.core.client_ip import ip_bucket
-from apps.core.crypto import DecryptionError, blind_index, decrypt, encrypt
+from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import RateLimitedError
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
@@ -152,8 +152,10 @@ def deliver_otp_sms(delivery_id: str, token: str, *, redelivered: bool = False) 
     """
     try:
         uuid.UUID(delivery_id)
-        data = json.loads(decrypt(token))
+        data = json.loads(decrypt(token, ttl=int(settings.OTP_TTL_SECONDS)))
         phone, code = str(data["p"]), str(data["c"])
+    except TokenExpiredError:
+        return OtpSmsOutcome.STALE  # resté en file plus longtemps que le code : rien à envoyer
     except (ValueError, KeyError, TypeError, DecryptionError):
         return OtpSmsOutcome.INVALID
     phone_hash = blind_index(phone)
