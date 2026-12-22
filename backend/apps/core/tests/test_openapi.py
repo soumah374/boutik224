@@ -9,6 +9,8 @@ from django.core.management import call_command
 from django.test import Client, override_settings
 from django.urls import clear_url_caches
 
+from apps.core.tests.prod_env import import_prod
+
 REPO_SCHEMA = Path(__file__).resolve().parents[4] / "openapi" / "schema.yml"
 
 
@@ -35,13 +37,8 @@ def reload_urls_after():
 @pytest.fixture
 def prod_docs_flag(monkeypatch) -> bool:
     """Valeur de API_DOCS_ENABLED dans les vrais settings prod (sans secret réel)."""
-    import sys
-
-    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "boutik224.example")
-    monkeypatch.delitem(sys.modules, "config.settings.prod", raising=False)
-    prod = importlib.import_module("config.settings.prod")
+    prod = import_prod(monkeypatch)
     flag = getattr(prod, "API_DOCS_ENABLED", True)  # absent = docs exposées (échec voulu)
-    sys.modules.pop("config.settings.prod", None)
     return flag
 
 
@@ -109,3 +106,22 @@ def test_dev_settings_enable_docs_and_base_disables_by_default(monkeypatch):
 
     assert getattr(base, "API_DOCS_ENABLED", True) is False
     assert getattr(dev, "API_DOCS_ENABLED", False) is True
+
+
+def test_every_non_probe_operation_documents_429_with_the_common_error(schema):
+    missing = []
+    for path, item in schema["paths"].items():
+        for method, operation in item.items():
+            if not isinstance(operation, dict) or "responses" not in operation:
+                continue
+            ref = (
+                operation["responses"]
+                .get("429", {})
+                .get("content", {})
+                .get("application/json", {})
+                .get("schema", {})
+                .get("$ref")
+            )
+            if ref != "#/components/schemas/ErrorResponse":
+                missing.append(f"{method} {path}")
+    assert missing == []

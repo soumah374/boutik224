@@ -1,10 +1,20 @@
 import pytest
 from rest_framework.test import APIClient
 
+from apps.core.tests.prod_env import PROD_SECRETS
+
 
 @pytest.fixture
 def api_client() -> APIClient:
     return APIClient()
+
+
+@pytest.fixture(autouse=True)
+def _no_external_network(monkeypatch):
+    """Aucune sortie réseau vers l'extérieur (voir apps/core/tests/network_guard.py)."""
+    from apps.core.tests import network_guard
+
+    network_guard.install(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
@@ -41,6 +51,11 @@ def _production_sms_providers_env(monkeypatch):
     monkeypatch.setenv("SMS_AGGREGATOR_BASE_URL", "https://agg.example.test/api")
     monkeypatch.setenv("SMS_AGGREGATOR_API_KEY", "agg-prod-key-not-a-real-secret")
     monkeypatch.setenv("SMS_AGGREGATOR_SENDER_ID", "Boutik224")
+    # Clés et proxy valides (BE-001-a) : l'environnement de test porte des clés de test, que
+    # prod.py refuse. Valeurs factices, générées pour les tests.
+    for name, value in PROD_SECRETS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("TRUSTED_PROXY_COUNT", "1")
 
 
 @pytest.fixture

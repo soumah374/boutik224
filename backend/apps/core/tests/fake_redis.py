@@ -12,3 +12,8 @@ def factory() -> redis.Redis:
 
 def reset() -> None:
     factory().flushall()
+
+
+def broken_factory() -> redis.Redis:
+    """Redis injoignable : toute commande lève `redis.ConnectionError`."""
+    return redis.Redis(host="127.0.0.1", port=1, socket_connect_timeout=0.05)

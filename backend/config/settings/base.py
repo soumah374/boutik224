@@ -6,6 +6,8 @@ from pathlib import Path
 
 import environ
 
+from .prod_checks import validate_trusted_proxy_count
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 env = environ.Env()
@@ -179,7 +181,8 @@ SMS_DEV_OUTBOX_FILE = env(
 
 # Nombre de reverse-proxies de confiance devant l'application : 0 = X-Forwarded-For ignoré
 # (REMOTE_ADDR), N = l'adresse client est la N-ième en partant de la droite de X-Forwarded-For.
-TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=0)
+# Valeur contrôlée partout ; prod.py exige en plus qu'elle soit renseignée explicitement.
+TRUSTED_PROXY_COUNT = validate_trusted_proxy_count(env("TRUSTED_PROXY_COUNT", default="0"))
 
 # Médias (BE-021) : stockage S3 (AWS, Scaleway, MinIO en dev...) via boto3. Aucune valeur par défaut
 # pour les secrets ni pour le bucket : storage.get_storage() échoue (ImproperlyConfigured) s'ils
@@ -216,11 +219,17 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Limitation de débit par défaut (requêtes / minute, fenêtre fixe, Redis). Anonyme : par IP ;
+# authentifié : par compte. Généreux car de nombreux abonnés mobiles partagent une IP (CGNAT).
+API_THROTTLE_ANON_PER_MINUTE = env.int("API_THROTTLE_ANON_PER_MINUTE", default=120)
+API_THROTTLE_USER_PER_MINUTE = env.int("API_THROTTLE_USER_PER_MINUTE", default=300)
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.accounts.authentication.DeviceJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_CLASSES": ["apps.core.throttling.DefaultRateThrottle"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.DefaultCursorPagination",
     "PAGE_SIZE": 20,
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",

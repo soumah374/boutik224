@@ -50,6 +50,7 @@ class HealthView(APIView):
 
 
 class LiveView(APIView):
+    throttle_classes: list = []  # sondes d'infrastructure : jamais limitées
     """Liveness : le processus répond. Aucune dépendance externe n'est interrogée."""
 
     authentication_classes: list = []
@@ -62,6 +63,7 @@ class LiveView(APIView):
 
 
 class ReadyView(APIView):
+    throttle_classes: list = []  # sondes d'infrastructure : jamais limitées
     """Readiness : base de données, Redis et bus de messages joignables."""
 
     authentication_classes: list = []

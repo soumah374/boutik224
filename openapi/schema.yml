@@ -57,6 +57,13 @@ paths:
                         is_current: false
                   summary: Deux appareils
           description: ''
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Authentification requise ou jeton invalide/expiré.
           content:
@@ -98,6 +105,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Appareil introuvable (`not_found`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Authentification requise ou jeton invalide/expiré.
           content:
@@ -132,6 +146,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Access absent, invalide, expiré ou appareil déjà révoqué.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -443,6 +464,13 @@ paths:
                       redis: error
                   summary: Redis indisponible
           description: ''
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/me/:
     get:
       operationId: me_retrieve
@@ -475,6 +503,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Session invalide.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -535,6 +570,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Session invalide.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -563,6 +605,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Session.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -596,6 +645,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Session invalide.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -646,6 +702,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Session invalide.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
@@ -866,6 +929,13 @@ paths:
           description: ''
         '304':
           description: Contenu inchangé (en-tête If-None-Match valide).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/communes/:
     get:
       operationId: ref_communes_list
@@ -903,6 +973,13 @@ paths:
           description: ''
         '304':
           description: Contenu inchangé (en-tête If-None-Match valide).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/trades/:
     get:
       operationId: ref_trades_list
@@ -929,6 +1006,13 @@ paths:
           description: ''
         '304':
           description: Contenu inchangé (en-tête If-None-Match valide).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/:
     post:
       operationId: shops_create
@@ -1032,6 +1116,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Aucun code court libre après plusieurs tirages (`short_code_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/:
     get:
       operationId: shops_retrieve
@@ -1062,6 +1153,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Introuvable ou non publique.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       operationId: shops_partial_update
       description: Propriétaire uniquement. Champs absents inchangés ; `status`, `owner`,
@@ -1132,6 +1230,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine active qui deviendrait incomplète (`shop_incomplete`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/activate/:
     post:
       operationId: shops_activate
@@ -1195,6 +1300,13 @@ paths:
                       missing:
                       - photo
           description: Vitrine incomplète (`shop_incomplete`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/photos/:
     post:
       operationId: shops_photos_create
@@ -1261,6 +1373,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine fermée.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/photos/{photo_id}/:
     delete:
       operationId: shops_photos_delete
@@ -1308,6 +1427,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Dernière photo d'une vitrine active (`shop_incomplete`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/qr/:
     get:
       operationId: shops_qr_retrieve
@@ -1366,6 +1492,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine fermée (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/qr/image.png:
     get:
       operationId: shops_qr_image_png
@@ -1414,6 +1547,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine fermée (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/qr/image.svg:
     get:
       operationId: shops_qr_image_svg
@@ -1462,6 +1602,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine fermée (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/qr/rotate/:
     post:
       operationId: shops_qr_rotate
@@ -1510,6 +1657,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine fermée (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/mine/:
     get:
       operationId: shops_mine
@@ -1537,6 +1691,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Aucune vitrine.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Accès refusé.
           content:
