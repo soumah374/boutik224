@@ -95,3 +95,12 @@ def test_bounds_are_documented_in_the_config_file():
     text = CONF.read_text()
     for bound in ("32", "16", "300"):
         assert bound in text
+
+
+def test_absurdly_long_number_is_capped_not_fatal(monkeypatch):
+    """Au-delà de 4300 chiffres, `int()` lève ValueError : la valeur doit être plafonnée."""
+    try:
+        workers = load(monkeypatch, GUNICORN_WORKERS="9" * 5000)["workers"]
+    except ValueError as exc:  # comportement fautif : le démarrage plante
+        workers = f"plantage : {exc}"
+    assert workers == 32
