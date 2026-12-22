@@ -28,18 +28,19 @@ services:
   # Stockage objet compatible S3 pour le DÉVELOPPEMENT (BE-021) : remplace S3 tant qu'aucun
   # fournisseur n'est choisi. Identifiants insécurisés, jamais à réutiliser ailleurs.
   # Images : MinIO a retiré ses images officielles de Docker Hub et de Quay ; on utilise les images
-  # Chainguard (variante « -dev » : shell et wget pour le healthcheck). Surcharger MINIO_IMAGE /
+  # Chainguard (variante « -dev » : shell et wget pour le healthcheck), épinglées par digest
+  # (tag latest-dev au 2026-12-22 ; mettre à jour le digest volontairement). Surcharger MINIO_IMAGE /
   # MC_IMAGE pour utiliser une autre source.
   minio:
-    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest-dev}
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio@sha256:04fead3c4ae544a06704b8f3d60e6afb5051a79a2e9ce99d8296089458335f24}
     user: "0:0"  # dev : le volume nommé est créé en root
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-dev-only-insecure-minio}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-dev-only-insecure-minio-secret}
     ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - miniodata:/data
     healthcheck:
@@ -48,19 +49,24 @@ services:
       timeout: 3s
       retries: 20
 
-  # Crée le bucket (idempotent) : « media/ » (miniatures) en lecture publique, « uploads/ » privé.
+  # Crée le bucket (idempotent). Politique anonyme : s3:GetObject UNIQUEMENT sur « media/* »
+  # (miniatures). Ni listage du bucket, ni lecture de « uploads/ » (originaux, privés).
   minio-init:
-    image: ${MC_IMAGE:-cgr.dev/chainguard/minio-client:latest-dev}
+    image: ${MC_IMAGE:-cgr.dev/chainguard/minio-client@sha256:21ebb3d509cd74b318e0b8b9eccf12d9d165cf82483f49c4bfe5852e1759267e}
     depends_on:
       minio: { condition: service_healthy }
     restart: "no"
     entrypoint:
       - /bin/sh
       - -c
-      - >
-        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" &&
-        mc mb --ignore-existing "local/$${S3_BUCKET}" &&
-        mc anonymous set download "local/$${S3_BUCKET}/media"
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${S3_BUCKET}"
+        cat > /tmp/public-media.json <<EOF
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$${S3_BUCKET}/media/*"]}]}
+        EOF
+        mc anonymous set-json /tmp/public-media.json "local/$${S3_BUCKET}"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-dev-only-insecure-minio}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-dev-only-insecure-minio-secret}
@@ -103,7 +109,8 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
-      minio-init: { condition: service_completed_successfully }
+      # required: false : si MinIO est indisponible (registre injoignable), le reste de la pile démarre.
+      minio-init: { condition: service_completed_successfully, required: false }
 
   worker:
     build: .
@@ -114,7 +121,8 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
-      minio-init: { condition: service_completed_successfully }
+      # required: false : si MinIO est indisponible (registre injoignable), le reste de la pile démarre.
+      minio-init: { condition: service_completed_successfully, required: false }
 
 volumes:
   pgdata:
