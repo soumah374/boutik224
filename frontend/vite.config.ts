@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => {
         exclude: [
           'src/api/generated/**',
           'src/test/**',
+          'src/**/*Mocks.ts',
           'src/**/*.test.{ts,tsx}',
           'src/main.tsx',
           'src/vite-env.d.ts',

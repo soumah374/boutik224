@@ -35,10 +35,9 @@ export async function attachPhotoByKey(
 
 /** Rattache un média prêt à la vitrine. Impossible tant que le contrat n'accepte que `key`. */
 export function attachMediaToShop(
-  _api: ApiClient,
-  _shopId: number,
-  _media: Media,
+  ...args: [api: ApiClient, shopId: number, media: Media]
 ): Promise<ShopPhoto> {
+  void args;
   return Promise.reject(new AttachmentUnsupportedError());
 }
 
