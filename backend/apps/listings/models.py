@@ -3,9 +3,11 @@
 Machine d'états de `Media`, UNE seule méthode de transition (`Media.transition_to`) :
 
     en attente (URL présignée émise) -> envoyé (fichier présent et contrôlé) -> prêt (miniatures)
-    (en attente | envoyé) -> échec (état final : fichier refusé ou illisible)
+    (en attente | envoyé) -> échec (fichier refusé ou illisible)
+    (tout état) -> supprimé (état final : compte anonymisé, objets effacés du stockage)
 
-`prêt` et `échec` sont finaux. Le modèle ne stocke que des clés d'objets, jamais les fichiers.
+`prêt` et `échec` n'ont pas d'autre sortie que `supprimé`. Le modèle ne stocke que des clés
+d'objets, jamais les fichiers.
 """
 
 from __future__ import annotations
@@ -32,12 +34,14 @@ class Media(models.Model):
         UPLOADED = "uploaded", "Envoyé"
         READY = "ready", "Prêt"
         FAILED = "failed", "Échec"
+        DELETED = "deleted", "Supprimé"
 
     TRANSITIONS: ClassVar[dict[str, frozenset[str]]] = {
-        Status.PENDING: frozenset({Status.UPLOADED, Status.FAILED}),
-        Status.UPLOADED: frozenset({Status.READY, Status.FAILED}),
-        Status.READY: frozenset(),
-        Status.FAILED: frozenset(),
+        Status.PENDING: frozenset({Status.UPLOADED, Status.FAILED, Status.DELETED}),
+        Status.UPLOADED: frozenset({Status.READY, Status.FAILED, Status.DELETED}),
+        Status.READY: frozenset({Status.DELETED}),
+        Status.FAILED: frozenset({Status.DELETED}),
+        Status.DELETED: frozenset(),
     }
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -180,6 +180,8 @@ def process_media(media_id: uuid.UUID) -> None:
     with transaction.atomic():
         locked = Media.objects.select_for_update().get(pk=media.pk)
         if locked.status != Media.Status.UPLOADED:
+            if locked.status == Media.Status.DELETED:  # compte anonymisé pendant le traitement
+                _delete_objects(locked)
             return
         locked.width, locked.height = result.width, result.height
         locked.save(update_fields=["width", "height", "updated_at"])
@@ -187,6 +189,27 @@ def process_media(media_id: uuid.UUID) -> None:
     # L'original contient les métadonnées (GPS) : on ne le garde pas. Si cette suppression échoue,
     # l'erreur remonte, la tâche est rejouée et l'état « prêt » déclenche le nettoyage ci-dessus.
     store.delete(media.original_key)
+
+
+def _delete_objects(media: Media) -> None:
+    store = get_storage()
+    store.delete(media.original_key)
+    for width in VARIANT_WIDTHS:
+        store.delete(variant_key(media.pk, width))
+
+
+def purge_user_media(user_id: int) -> None:
+    """Supprime les médias d'un compte anonymisé (RGPD) : état `deleted`, puis objets effacés.
+
+    Idempotent et rejouable : les médias déjà `deleted` sont re-nettoyés (suppression d'un objet
+    absent sans erreur). Les erreurs du stockage remontent pour que la tâche soit réessayée.
+    """
+    for media in Media.objects.filter(owner_id=user_id):
+        with transaction.atomic():
+            locked = Media.objects.select_for_update().get(pk=media.pk)
+            if locked.status != Media.Status.DELETED:
+                locked.transition_to(Media.Status.DELETED)
+        _delete_objects(locked)
 
 
 def variant_urls(media: Media) -> dict[str, str]:
