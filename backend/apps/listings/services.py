@@ -17,7 +17,12 @@ from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 
 from . import imaging, selectors
-from .errors import FileTooLargeError, InvalidImageError, UploadMissingError
+from .errors import (
+    FileTooLargeError,
+    InvalidImageError,
+    NotProfessionalError,
+    UploadMissingError,
+)
 from .models import VARIANT_WIDTHS, Media, variant_key
 from .storage import ObjectNotFoundError, ObjectTooLargeError, PresignedPost, get_storage
 
@@ -56,8 +61,15 @@ def _enforce_upload_quota(user: User) -> None:
         raise RateLimitedError(retry_after=result.retry_after)
 
 
+def _require_professional(user: User) -> None:
+    """Critère de la vitrine (BE-020) : rôle `pro`. Contrôlé avant le quota (refus sans coût)."""
+    if user.role != User.Role.PRO:
+        raise NotProfessionalError()
+
+
 def create_upload(user: User, *, content_type: str, size: int) -> UploadTicket:
     """Enregistre un média « en attente » et émet l'URL présignée (type et taille imposés)."""
+    _require_professional(user)
     _enforce_upload_quota(user)
     media_id = uuid.uuid4()
     key = f"uploads/{user.pk}/{media_id}"
@@ -125,6 +137,7 @@ def complete_upload(user: User, media_id: uuid.UUID) -> Media:
 
     Idempotent : un média déjà enregistré est renvoyé tel quel.
     """
+    _require_professional(user)
     media = selectors.get_media_of(user.pk, media_id)
     if media is None:
         raise MediaNotFoundError

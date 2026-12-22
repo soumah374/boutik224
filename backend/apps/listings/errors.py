@@ -25,3 +25,11 @@ class InvalidImageError(DomainError):
     code = "invalid_image"
     message = "Le fichier n'est pas une image JPEG, PNG ou WebP valide."
     status_code = 422
+
+
+class NotProfessionalError(DomainError):
+    """MVP : seuls les comptes professionnels envoient des médias (même critère que la vitrine)."""
+
+    code = "not_professional"
+    message = "Seul un compte professionnel peut envoyer des médias."
+    status_code = 403

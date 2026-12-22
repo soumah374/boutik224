@@ -53,7 +53,9 @@ def test_unauthenticated_requests_still_get_401():
 
 
 def test_complete_is_refused_to_a_non_professional_account():
-    user = make_user(PHONE, role=User.Role.CLIENT)  # ex-pro rétrogradé, ou média créé avant la règle
+    user = make_user(
+        PHONE, role=User.Role.CLIENT
+    )  # ex-pro rétrogradé, ou média créé avant la règle
     media = Media.objects.create(
         owner=user, content_type="image/jpeg", declared_size=5, original_key="uploads/u/x"
     )
