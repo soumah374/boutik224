@@ -40,6 +40,7 @@ export function CardSamples() {
 }
 
 export function TagSamples() {
+  const { t } = useTranslation();
   const [chosen, setChosen] = useState<string[]>(['couture']);
   return (
     <Section name="tags" demo>
@@ -52,12 +53,17 @@ export function TagSamples() {
             selected={chosen.includes(trade)}
             onToggle={() =>
               setChosen((list) =>
-                list.includes(trade) ? list.filter((t) => t !== trade) : [...list, trade],
+                list.includes(trade) ? list.filter((code) => code !== trade) : [...list, trade],
               )
             }
           />
         ))}
-        <TradeTag trade="telephonie" label="Indisponible" onToggle={nothing} disabled />
+        <TradeTag
+          trade="telephonie"
+          label={t('styleGuide.states.disabled')}
+          onToggle={nothing}
+          disabled
+        />
       </div>
       <div className={styles.row}>
         {demoTrades.slice(0, 3).map((trade) => (

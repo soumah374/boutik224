@@ -44,7 +44,10 @@ function FilterFields() {
         label={label('distance')}
         options={[1, 3, 5].map((n) => t('styleGuide.filters.km', { n }))}
       />
-      <Select label={label('rating')} options={['3 sur 5', '4 sur 5']} />
+      <Select
+        label={label('rating')}
+        options={[3, 4].map((value) => t('ui.rating.value', { value }))}
+      />
       <Select label={label('price')} options={[50000, 150000, 500000].map(formatGnf)} />
     </>
   );

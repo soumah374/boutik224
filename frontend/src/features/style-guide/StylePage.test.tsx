@@ -7,7 +7,8 @@ import { renderApp } from '../../test/render';
 
 const open = async () => {
   const view = renderApp('/style');
-  await screen.findByRole('heading', { level: 1, name: 'Guide de style' });
+  // Premier chargement de la page à la demande : lent quand la couverture instrumente le code.
+  await screen.findByRole('heading', { level: 1, name: 'Guide de style' }, { timeout: 10_000 });
   return view;
 };
 
