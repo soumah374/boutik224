@@ -1,28 +1,40 @@
 """Configuration de gunicorn (image de production).
 
-Réglages par variables d'environnement, valeurs invalides ignorées (défaut utilisé) :
-  GUNICORN_WORKERS   processus (défaut 3 ; `WEB_CONCURRENCY` accepté en repli)
-  GUNICORN_THREADS   threads par processus (défaut 2)
-  GUNICORN_TIMEOUT   secondes avant qu'un worker bloqué soit redémarré (défaut 30)
+Réglages par variables d'environnement. Seuls les chiffres ASCII sont acceptés ; une valeur
+invalide ou nulle est ignorée (défaut utilisé), une valeur trop grande est ramenée au plafond :
+  GUNICORN_WORKERS   processus (défaut 3, plafond 32 ; `WEB_CONCURRENCY` accepté en repli)
+  GUNICORN_THREADS   threads par processus (défaut 2, plafond 16)
+  GUNICORN_TIMEOUT   secondes avant qu'un worker bloqué soit redémarré (défaut 30, plafond 300)
 
 L'envoi des SMS OTP se fait en arrière-plan (worker Celery) : une panne du fournisseur n'occupe
 plus un processus de l'API. Règle empirique : workers = 2 x coeurs + 1 sur une machine dédiée.
 """
 
 import os
+import re
 
 bind = "0.0.0.0:8000"
 worker_class = "gthread"
 
 
-def _positive_int(*names: str, default: int) -> int:
+MAX_WORKERS = 32
+MAX_THREADS = 16
+MAX_TIMEOUT = 300
+
+
+def _bounded_int(*names: str, default: int, maximum: int) -> int:
+    """Premier entier décimal ASCII > 0 parmi les variables, plafonné ; sinon `default`.
+
+    `str.isdigit()` accepterait « ² » ou les chiffres arabes (et `int()` planterait) : on exige
+    des chiffres ASCII.
+    """
     for name in names:
         raw = os.environ.get(name, "")
-        if raw.isdigit() and int(raw) > 0:
-            return int(raw)
+        if re.fullmatch(r"[0-9]+", raw) and int(raw) > 0:
+            return min(int(raw), maximum)
     return default
 
 
-workers = _positive_int("GUNICORN_WORKERS", "WEB_CONCURRENCY", default=3)
-threads = _positive_int("GUNICORN_THREADS", default=2)
-timeout = _positive_int("GUNICORN_TIMEOUT", default=30)
+workers = _bounded_int("GUNICORN_WORKERS", "WEB_CONCURRENCY", default=3, maximum=MAX_WORKERS)
+threads = _bounded_int("GUNICORN_THREADS", default=2, maximum=MAX_THREADS)
+timeout = _bounded_int("GUNICORN_TIMEOUT", default=30, maximum=MAX_TIMEOUT)
