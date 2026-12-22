@@ -12,10 +12,16 @@
       "hint": "Exemple : 622 12 34 56",
       "required": "Saisissez votre numéro de téléphone.",
       "submit": "Recevoir le code",
-      "submitting": "Envoi en cours…"
+      "submitting": "Envoi en cours…",
+      "haveCode": "J’ai déjà un code",
+      "haveCodeHint": "Si l’équipe Boutik224 vous a donné un code, touchez « J’ai déjà un code ». Une nouvelle demande l’annulerait."
     },
     "code": {
       "label": "Code reçu par SMS",
+      "directLabel": "Code à 6 chiffres",
+      "enterFor": "Saisissez le code reçu pour le {{phone}}.",
+      "requestNew": "Recevoir un nouveau code par SMS",
+      "resendWarning": "Demander un nouveau code annule le code que vous avez déjà reçu, même si le SMS n’arrive pas.",
       "sentTo": "Un code à 6 chiffres a été envoyé au {{phone}}.",
       "invalid": "Le code compte 6 chiffres.",
       "submit": "Se connecter",
