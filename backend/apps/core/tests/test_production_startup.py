@@ -1,6 +1,8 @@
 """BE-001-a : démarrage sûr en production (clés, proxy, DEBUG, .env.example)."""
 
+import importlib
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -266,3 +268,123 @@ def test_prod_env_fixture_matches_the_documented_names():
 
 def test_env_example_path_is_inside_backend():
     assert Path(ENV_EXAMPLE).is_file()
+
+
+# ------------------------------------------------------------------ BE-001-b : bornes exactes (M1)
+
+_ALPHABET = "aZ3kQ9xWm2pL7vTn"  # 16 caractères distincts, sans marqueur de développement
+SINGLE_KEY_MINIMUMS = {
+    "DJANGO_SECRET_KEY": 50,
+    "BLIND_INDEX_KEY": 32,
+    "OTP_HASH_KEY": 32,
+    "JWT_SIGNING_KEY": 32,
+    "SHOP_QR_SIGNING_KEY": 32,
+}
+
+
+def _key(length: int, distinct: int = 16) -> str:
+    """Clé de `length` caractères et exactement `distinct` caractères différents."""
+    alphabet = _ALPHABET[:distinct]
+    key = (alphabet * (length // distinct + 1))[:length]
+    assert len(key) == length
+    assert len(set(key)) == min(distinct, length)
+    return key
+
+
+@pytest.mark.parametrize(("name", "minimum"), sorted(SINGLE_KEY_MINIMUMS.items()))
+def test_prod_refuses_a_key_one_character_below_its_minimum(monkeypatch, name, minimum):
+    with pytest.raises(ImproperlyConfigured, match=rf"{name}.*{minimum} caractères"):
+        import_prod(monkeypatch, **{name: _key(minimum - 1)})
+
+
+@pytest.mark.parametrize(("name", "minimum"), sorted(SINGLE_KEY_MINIMUMS.items()))
+def test_prod_accepts_a_key_exactly_at_its_minimum(monkeypatch, name, minimum):
+    prod = import_prod(monkeypatch, **{name: _key(minimum)})
+    assert prod.DEBUG is False
+
+
+def test_prod_django_secret_key_boundary_is_50_not_32(monkeypatch):
+    # 49 caractères refusés même s'ils dépassent le minimum des autres clés (32).
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_SECRET_KEY"):
+        import_prod(monkeypatch, DJANGO_SECRET_KEY=_key(49))
+    assert import_prod(monkeypatch, DJANGO_SECRET_KEY=_key(50)).DEBUG is False
+
+
+def test_prod_other_keys_accept_32_characters_below_the_secret_key_minimum(monkeypatch):
+    # Garde l'asymétrie : 32 suffit pour les clés autres que DJANGO_SECRET_KEY (pas 50).
+    assert import_prod(monkeypatch, JWT_SIGNING_KEY=_key(32)).DEBUG is False
+
+
+def test_prod_refuses_an_encryption_key_entry_one_character_below_the_minimum(monkeypatch):
+    second = PROD_SECRETS["FIELD_ENCRYPTION_KEYS"].split(",")[1]
+    with pytest.raises(ImproperlyConfigured, match="FIELD_ENCRYPTION_KEYS.*32 caractères"):
+        import_prod(monkeypatch, FIELD_ENCRYPTION_KEYS=f"{_key(31)},{second}")
+
+
+def test_prod_accepts_an_encryption_key_entry_exactly_at_the_minimum(monkeypatch):
+    second = PROD_SECRETS["FIELD_ENCRYPTION_KEYS"].split(",")[1]
+    prod = import_prod(monkeypatch, FIELD_ENCRYPTION_KEYS=f"{_key(32)},{second}")
+    assert prod.DEBUG is False
+
+
+@pytest.mark.parametrize("name", sorted(SINGLE_KEY_MINIMUMS))
+def test_prod_refuses_nine_distinct_characters_in_a_long_enough_key(monkeypatch, name):
+    # Longueur largement suffisante (60) : seul le nombre de caractères distincts est en cause.
+    with pytest.raises(ImproperlyConfigured, match=rf"{name}.*répétitive"):
+        import_prod(monkeypatch, **{name: _key(60, distinct=9)})
+
+
+@pytest.mark.parametrize("name", sorted(SINGLE_KEY_MINIMUMS))
+def test_prod_accepts_ten_distinct_characters_in_a_long_enough_key(monkeypatch, name):
+    assert import_prod(monkeypatch, **{name: _key(60, distinct=10)}).DEBUG is False
+
+
+def test_prod_refuses_nine_distinct_characters_in_an_encryption_key_entry(monkeypatch):
+    second = PROD_SECRETS["FIELD_ENCRYPTION_KEYS"].split(",")[1]
+    with pytest.raises(ImproperlyConfigured, match="FIELD_ENCRYPTION_KEYS.*répétitive"):
+        import_prod(monkeypatch, FIELD_ENCRYPTION_KEYS=f"{_key(60, distinct=9)},{second}")
+
+
+# ------------------------------------------------------------------ BE-001-b : hôtes vides (M2)
+
+
+@pytest.mark.parametrize("hosts", ["", " ", " , ", ",,"])
+def test_prod_refuses_empty_allowed_hosts(monkeypatch, hosts):
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_ALLOWED_HOSTS"):
+        import_prod(monkeypatch, DJANGO_ALLOWED_HOSTS=hosts)
+
+
+def test_prod_refuses_a_missing_allowed_hosts(monkeypatch):
+    with pytest.raises(ImproperlyConfigured):
+        import_prod(monkeypatch, DJANGO_ALLOWED_HOSTS=None)
+
+
+# ------------------------------------------------------- BE-001-b : validation dans base.py (M2)
+
+
+def _import_base(monkeypatch, **env):
+    for name, value in env.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    monkeypatch.delitem(sys.modules, "config.settings.base", raising=False)
+    try:
+        return importlib.import_module("config.settings.base")
+    finally:
+        sys.modules.pop("config.settings.base", None)
+
+
+@pytest.mark.parametrize("value", ["-1", "6", "9", "abc", "1.5", ""])
+def test_base_refuses_an_invalid_trusted_proxy_count_outside_production(monkeypatch, value):
+    with pytest.raises(ImproperlyConfigured, match="TRUSTED_PROXY_COUNT"):
+        _import_base(monkeypatch, TRUSTED_PROXY_COUNT=value)
+
+
+@pytest.mark.parametrize(("value", "expected"), [("0", 0), ("3", 3), ("5", 5)])
+def test_base_accepts_a_valid_trusted_proxy_count(monkeypatch, value, expected):
+    assert _import_base(monkeypatch, TRUSTED_PROXY_COUNT=value).TRUSTED_PROXY_COUNT == expected
+
+
+def test_base_trusted_proxy_count_defaults_to_zero(monkeypatch):
+    assert _import_base(monkeypatch, TRUSTED_PROXY_COUNT=None).TRUSTED_PROXY_COUNT == 0
