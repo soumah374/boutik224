@@ -381,9 +381,10 @@ def test_base_refuses_an_invalid_trusted_proxy_count_outside_production(monkeypa
         _import_base(monkeypatch, TRUSTED_PROXY_COUNT=value)
 
 
-@pytest.mark.parametrize(("value", "expected"), [("0", 0), ("3", 3), ("5", 5)])
-def test_base_accepts_a_valid_trusted_proxy_count(monkeypatch, value, expected):
-    assert _import_base(monkeypatch, TRUSTED_PROXY_COUNT=value).TRUSTED_PROXY_COUNT == expected
+@pytest.mark.parametrize(("value", "count"), [("0", 0), ("3", 3), ("5", 5)])
+def test_base_accepts_a_valid_trusted_proxy_count(monkeypatch, value, count):
+    base = _import_base(monkeypatch, TRUSTED_PROXY_COUNT=value)
+    assert count == base.TRUSTED_PROXY_COUNT
 
 
 def test_base_trusted_proxy_count_defaults_to_zero(monkeypatch):
