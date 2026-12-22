@@ -1,18 +1,25 @@
 from __future__ import annotations
 
-from typing import Any
+import uuid
+from typing import Any, cast
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import URLPattern, path, reverse
+from django.views.decorators.debug import sensitive_variables
 
 from apps.core.crypto import blind_index
+from apps.core.exceptions import DomainError, RateLimitedError
 
-from .models import User
+from . import services
+from .errors import OtpUnavailableError
+from .models import AdminOtpIssue, User
 from .phone import mask_phone, normalize_phone
 
 
@@ -124,3 +131,119 @@ class UserAdmin(BaseUserAdmin):
         except ValidationError:
             return queryset.none(), False
         return queryset.filter(phone_hash=fingerprint), False
+
+
+# ------------------------------------------------- code généré par le personnel (BE-014-b)
+class GenerateOtpForm(forms.Form):
+    phone = forms.CharField(
+        label="Numéro de téléphone",
+        max_length=32,
+        widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off"}),
+    )
+    reason = forms.CharField(
+        label="Motif",
+        max_length=AdminOtpIssue.REASON_MAX_LENGTH,
+        help_text="Conservé dans le journal. N'y saisissez ni nom ni numéro.",
+    )
+    submission_id = forms.UUIDField(widget=forms.HiddenInput, initial=uuid.uuid4)
+
+    def clean_phone(self) -> str:
+        return normalize_phone(self.cleaned_data["phone"])
+
+
+def _generation_error_message(error: DomainError) -> str:
+    if isinstance(error, RateLimitedError):
+        minutes = -(-error.retry_after // 60)
+        return f"Trop de codes générés. Réessayez dans {minutes} min."
+    if isinstance(error, OtpUnavailableError):
+        return "Génération momentanément impossible. Réessayez dans quelques instants."
+    return error.message
+
+
+@admin.register(AdminOtpIssue)
+class AdminOtpIssueAdmin(admin.ModelAdmin):
+    """Journal des codes générés (lecture seule) et écran de génération.
+
+    Le code en clair n'existe que dans la réponse du POST de génération : ni message Django, ni
+    session, ni redirection, ni journal. `admin_view` impose le compte staff, le jeton CSRF et
+    `Cache-Control: no-store`.
+    """
+
+    list_display = ("created_at", "actor_label", "recipient_hint", "account_id", "outcome", "reason")
+    list_filter = ("outcome",)
+    list_select_related = ("actor",)
+    # Placeholder : la recherche réelle passe par l'empreinte (get_search_results).
+    search_fields = ("recipient_hash",)
+    search_help_text = "Numéro de téléphone complet (recherche exacte)."
+
+    @admin.display(description="Membre")
+    def actor_label(self, obj: AdminOtpIssue) -> str:
+        return f"#{obj.actor_id} {obj.actor}"
+
+    def get_search_results(
+        self, request: HttpRequest, queryset: QuerySet[AdminOtpIssue], search_term: str
+    ) -> tuple[QuerySet[AdminOtpIssue], bool]:
+        term = search_term.strip()
+        if not term:
+            return queryset, False
+        try:
+            fingerprint = blind_index(normalize_phone(term))
+        except ValidationError:
+            return queryset.none(), False
+        return queryset.filter(recipient_hash=fingerprint), False
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def get_urls(self) -> list[URLPattern]:
+        generate = path(
+            "generate/",
+            self.admin_site.admin_view(self.generate_view),
+            name="accounts_adminotpissue_generate",
+        )
+        return [generate, *super().get_urls()]
+
+    def changelist_view(
+        self, request: HttpRequest, extra_context: dict[str, Any] | None = None
+    ) -> HttpResponse:
+        context = {
+            **(extra_context or {}),
+            "can_generate_otp": services.can_issue_admin_otp(cast(User, request.user)),
+        }
+        return super().changelist_view(request, context)
+
+    @sensitive_variables("issued")
+    def generate_view(self, request: HttpRequest) -> HttpResponse:
+        actor = cast(User, request.user)
+        if not services.can_issue_admin_otp(actor):
+            raise PermissionDenied
+        form = GenerateOtpForm(request.POST if request.method == "POST" else None)
+        issued = None
+        if request.method == "POST" and form.is_valid():
+            data = form.cleaned_data
+            try:
+                if not services.claim_admin_form(data["submission_id"]):
+                    self.message_user(
+                        request,
+                        "Ce formulaire a déjà été envoyé : le code n'est pas affiché à nouveau.",
+                        messages.WARNING,
+                    )
+                    return HttpResponseRedirect(reverse("admin:accounts_adminotpissue_generate"))
+                issued = services.issue_admin_otp(actor, data["phone"], data["reason"])
+            except DomainError as error:
+                self.message_user(request, _generation_error_message(error), messages.ERROR)
+                # Nouveau formulaire (nouvel identifiant de soumission), saisie conservée.
+                form = GenerateOtpForm(initial={"phone": data["phone"], "reason": data["reason"]})
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Générer un code de connexion",
+            "form": form,
+            "issued": issued,
+        }
+        return TemplateResponse(request, "admin/accounts/adminotpissue/generate.html", context)

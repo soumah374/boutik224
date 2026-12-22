@@ -1,0 +1,45 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Accueil</a>
+    &rsaquo; Codes générés par le personnel
+    &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+  {% if issued %}
+    <p>Code pour le <strong>{{ issued.phone }}</strong> :</p>
+    <p id="otp-code" style="font-size: 2.5rem; letter-spacing: .4rem;">{{ issued.code }}</p>
+    <ul>
+      <li>Transmettez-le uniquement à la personne qui détient ce numéro (appel ou WhatsApp).</li>
+      <li>Il est valable {{ issued.validity }}, pour une seule connexion.</li>
+      <li>Il ne sera plus affiché. Une nouvelle demande de code pour ce numéro l'annule.</li>
+    </ul>
+    <p><a href="{% url 'admin:accounts_adminotpissue_generate' %}">Générer un autre code</a></p>
+  {% else %}
+    <p>
+      Le code remplace le SMS : aucun message n'est envoyé. Vérifiez d'abord que la demande vient
+      bien de la personne qui détient le numéro. Elle doit avoir saisi son numéro sur l'écran de
+      connexion <strong>avant</strong> la génération : une nouvelle demande annule le code.
+    </p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for hidden in form.hidden_fields %}{{ hidden.errors }}{{ hidden }}{% endfor %}
+      <fieldset class="module aligned">
+        {% for field in form.visible_fields %}
+          <div class="form-row">
+            {{ field.errors }}
+            {{ field.label_tag }} {{ field }}
+            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+          </div>
+        {% endfor %}
+      </fieldset>
+      <div class="submit-row">
+        <input type="submit" class="default" value="Générer le code">
+      </div>
+    </form>
+  {% endif %}
+{% endblock %}

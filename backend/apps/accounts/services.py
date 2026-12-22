@@ -208,6 +208,27 @@ class AdminIssuedOtp:
     phone: str = field(repr=False)
     ttl_seconds: int
 
+    @property
+    def validity(self) -> str:
+        return _validity_label(self.ttl_seconds)
+
+
+ADMIN_FORM_CLAIM_SECONDS = 3600
+
+
+def claim_admin_form(submission_id: uuid.UUID) -> bool:
+    """Vrai à la première soumission d'un formulaire de génération, faux ensuite.
+
+    Empêche qu'un rechargement de la page (renvoi du POST) ou un double clic génère un nouveau
+    code, qui annulerait celui déjà transmis. Redis indisponible : `OtpUnavailableError`.
+    """
+    try:
+        key = f"otp:admin:form:{submission_id}"
+        return hit(key, limit=1, window_seconds=ADMIN_FORM_CLAIM_SECONDS).allowed
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise OtpUnavailableError() from None
+
 
 def can_issue_admin_otp(actor: User) -> bool:
     return actor.is_active and actor.is_staff and actor.has_perm(ADMIN_OTP_PERMISSION)
