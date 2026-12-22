@@ -4,6 +4,7 @@ import { RequireAuth } from '../features/auth/RequireAuth';
 
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
+const ShopPage = lazy(() => import('../features/shop/ShopPage'));
 
 function PageSkeleton() {
   return <div role="status" aria-label="Chargement" className="skeleton" />;
@@ -16,6 +17,7 @@ export function AppRoutes() {
         <Route path="/connexion" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/profil" element={<ProfilePage />} />
+          <Route path="/vitrine" element={<ShopPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/profil" replace />} />
       </Routes>

@@ -37,6 +37,43 @@
       "ambassador": "Ambassadeur",
       "moderator": "Modérateur",
       "admin": "Administrateur"
+    },
+    "myShop": "Ma vitrine"
+  },
+  "shop": {
+    "loading": "Chargement de la vitrine",
+    "notSet": "Non renseigné",
+    "notProfessional": "Cette page est réservée aux comptes professionnels.",
+    "edit": "Modifier ma vitrine",
+    "whatsappLink": "Écrire sur WhatsApp",
+    "closedDay": "Fermé",
+    "laterNote": "Les photos et l'activation de la vitrine arrivent bientôt.",
+    "none": {
+      "title": "Vous n'avez pas encore de vitrine",
+      "text": "Créez votre vitrine pour faire connaître votre activité.",
+      "create": "Créer ma vitrine"
+    },
+    "status": {
+      "registered": "Inscrite",
+      "phone_verified": "Numéro vérifié",
+      "active": "Active",
+      "suspended": "Suspendue",
+      "closed": "Fermée"
+    },
+    "fields": {
+      "place": "Quartier",
+      "trades": "Métiers",
+      "phone": "Téléphone",
+      "hours": "Horaires d'ouverture"
+    },
+    "days": {
+      "mon": "Lundi",
+      "tue": "Mardi",
+      "wed": "Mercredi",
+      "thu": "Jeudi",
+      "fri": "Vendredi",
+      "sat": "Samedi",
+      "sun": "Dimanche"
     }
   }
 }

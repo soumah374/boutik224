@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { useLogout } from '../auth/authApi';
@@ -47,6 +48,11 @@ export default function ProfilePage() {
             <dd>{t(`profile.roles.${profile.data.role}`, { defaultValue: profile.data.role })}</dd>
           </dl>
         </section>
+      )}
+      {profile.data?.role === 'pro' && (
+        <Link className="button" to="/vitrine">
+          {t('profile.myShop')}
+        </Link>
       )}
       <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
         {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
