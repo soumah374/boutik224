@@ -12,6 +12,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-003 | Format d'erreur, pagination et conventions d'API | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-004 | Contrat OpenAPI | En revue QA | — | — | `docs/handoffs/BE-004.md` (fusionné, pas de rapport QA) |
 | BE-005 | Outbox, bus d'événements et Celery | En revue QA | — | — | `docs/handoffs/BE-005.md` (fusionné, pas de rapport QA) |
+| BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | Terminé | APPROUVÉ | 2026-12-22 | `docs/handoffs/BE-005-a.md` · `docs/qa/BE-005-a-backend.md` (seconde revue ; suivi : journaux Celery, test instable) |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | En revue QA | — | — | `docs/handoffs/BE-006.md` (fusionné, pas de rapport QA) |
 | BE-007 | Observabilité | En revue QA | — | — | `docs/handoffs/BE-007.md` (fusionné, pas de rapport QA) |
 | BE-008 | Pipeline CI GitLab (partie backend) | En revue QA | — | — | `docs/handoffs/BE-008.md` (fusionné, pas de rapport QA) |

@@ -1,5 +1,96 @@
 # Rapport QA BE-005-a – backend (câblage RabbitMQ/beat/file events, reprise des handlers en échec)
 
+**Historique :** première revue 2026-12-21 (REJETÉ, 2 BLOQUANT / 3 MAJEUR / 5 MINEUR, conservée plus bas) ; seconde revue 2026-12-22.
+
+---
+
+# SECONDE REVUE (2026-12-22)
+
+**Commits examinés :** 2afd8dc (test), cc7d48c (fix), 055ea49 (test), ab7f18e (fix), 30fdf96 (handoff), au-dessus de 84e3f6b. Branche `fix/BE-005-a-bus-evenements`.
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 2 (nouveaux, suivi) · MINEUR : 5
+
+## S1. Discipline TDD
+| Comportement | Commit test | Commit fix | Ordre |
+|--------------|-------------|------------|-------|
+| B1, B2, M1 à M3, m4 (35 tests) | 2afd8dc | cc7d48c | oui |
+| Redélivrance d'un échec définitif | 055ea49 | ab7f18e | oui |
+
+- Rouge rejoué par mes soins : l'arbre de 2afd8dc seul donne `22 failed, 13 passed` (identique au handoff).
+- Un test existant modifié dans le commit fix (`test_replay_command_all_ignores_resolved_events` : cible du `mock.patch` déplacée vers `apps.core.services.replay_failed_event`, assertion inchangée) : déclaré au handoff, justifié par le refactoring en `replay_failed_events`.
+- Mutations manuelles (copie hors du dépôt, tests de reprise relancés après chaque mutation) : 13 mutants sur 13 tués : `REJECT_ON_WORKER_LOST` désactivé, `>=` en `>` sur le compteur de livraisons perdues, `permissions=["change"]` retiré, filtre de statut retiré de la transition atomique, `mark_failure_final` retiré du rejeu non planifié, comparaison inversée de `release_stale_failures`, saut des échecs définitifs retiré, replanification sur panne retirée, `Reject` retiré, essai consommé par une panne, `resolve_failure` neutralisé, remise à zéro de `lost_deliveries` retirée, isolation de la boucle retirée.
+
+## S2. Résultats automatiques (pile dédiée : PostGIS 16, Redis, image `be002a-api`, worktree monté ; supprimée ensuite)
+| Vérification | Résultat |
+|--------------|----------|
+| `pytest --create-db --cov --cov-report=term-missing` | **934 passed**, couverture **98 %** (2903 lignes, 45 manquantes) ; tasks.py 100 %, config/celery.py 100 %, services.py 99 % (ligne 311), admin.py 97 % (ligne 47) |
+| `pytest` relancé avec `--reuse-db` (2 fois, dont une après le seul lot transactionnel) | 934 passed à chaque fois (voir m6) |
+| `ruff check .` / `ruff format --check .` | OK / 253 fichiers formatés |
+| `mypy .` | Success, 253 fichiers |
+| `bandit -q -r apps config -x "*/tests/*"` | aucun problème |
+| `makemigrations --check --dry-run` | No changes detected |
+| `spectacular --validate --fail-on-warn` puis `git status` | schéma inchangé (aucun endpoint touché) |
+| `pip-audit` | non disponible dans l'image |
+
+## S3. Essais réels (RabbitMQ 3.13.7, worker `-Q default,events -c 2`, handlers factices dans une copie hors dépôt, 3 essais max)
+| Scénario | Résultat |
+|----------|----------|
+| B1 : handler qui tue son processus fils (SIGKILL) une fois | message remis en file, handler repris, `FailedEvent` `resolved` (`lost_deliveries=1`), un seul `ProcessedEvent` |
+| B1 : handler qui tue toujours son processus | 3 exécutions puis `failed` (`lost_deliveries=3`, `WorkerLost: livraison interrompue`) ; handler sain exécuté une fois, non bloqué ; files vides ensuite |
+| B2 : base arrêtée à l'arrivée de 3 événements | worker vivant, journaux « état non enregistré, essai replanifié » ; au retour de la base les 3 événements sont traités (aucun perdu, aucun doublon), files vides |
+
+## S4. Constat par constat de la première revue
+| Constat | Statut | Preuve |
+|---------|--------|--------|
+| B1 perte d'un processus fils | CORRIGÉ | `CELERY_TASK_REJECT_ON_WORKER_LOST = True` + compteur borné ; 6 tests, mutants tués, essai réel |
+| B2 panne autour des handlers | CORRIGÉ | replanification du même essai par handler, `Reject(requeue=True)` si rien ne peut être planifié ; 8 tests, essai réel |
+| M1 droits de « Rejouer » | CORRIGÉ | `permissions=["change"]` ; test lecture seule / modification ; mutant tué |
+| M2 `retrying` bloqué | CORRIGÉ | retour à `failed` si planification impossible, traitement par ligne (commande : code d'erreur ; admin : message), `release_stale_retries` toutes les 10 min ; 5 tests |
+| M3 rejeu concurrent | CORRIGÉ | `UPDATE` conditionnel `failed` -> `retrying` ; test à 4 threads sur base réelle + instance périmée ; mutant tué |
+| m1 TDD admin | historique, non répété | — |
+| m2 `time_limit` / alerte | non traité (assumé au handoff) | suivi |
+| m3 payload en clair | non traité | suivi |
+| m4 volume et hostname RabbitMQ | CORRIGÉ (configuration ; recréation réelle non essayée) | test de configuration |
+| m5 beat CI / double beat | non traité | suivi |
+
+## S5. Points remontés par le développeur de BE-011-a
+1. **Tests transactionnels et `--reuse-db` : NON REPRODUIT, classé MINEUR (m6).** Exécutions avec `--reuse-db` après `--create-db`, puis après le seul lot `test_event_retry` + `test_event_durability` + `test_phone_migration` : 934/934, 46/46, 934/934. Raisons structurelles : pytest-django exécute les tests transactionnels en dernier, et aucune migration ne sème de données (seule `accounts/0003` transforme des comptes existants). Le défaut peut apparaître si une exécution est interrompue pendant `test_phone_migration` (la fixture laisse alors la base à `accounts/0002`) ou si un test à threads laisse une connexion ouverte : cause préexistante à BE-005-a. À redemander au développeur : commande et sortie exactes ; recommandation : `make test-fresh` après tout arrêt brutal, ou un `django_db_setup` qui migre vers les feuilles.
+2. **Journaux Celery qui exposent les arguments : CONFIRMÉ, MAJEUR (M4).** Ce sont les lignes `celery.worker.strategy` (« received ») et `celery.app.trace` (« succeeded ») qui portent les arguments, via le champ `data` (`extra={'data': ...}`) sérialisé par le formateur JSON ; le texte du message n'en contient pas.
+
+## S6. Problèmes
+
+### [MAJEUR] M4 – Les arguments de toute tâche (donc le payload des événements) sortent dans les journaux
+- **Où :** `backend/config/settings/base.py:284-306` (formateur JSON, handler console) ; émetteurs `celery.worker.strategy` et `celery.app.trace` (Celery 5.7).
+- **Observé :** worker réel avec le `LOGGING` du projet, `dispatch_event` avec `{"phone": "+224 621 23 45 67", "name": "Mamadou Diallo", "address": "Rue 12 Kaloum", "note": "tel 621234567"}`. Sortie : `"data": {"args": "['…', 'probe.none', {'phone': '[PHONE]', 'name': 'Mamadou Diallo', 'address': 'Rue 12 Kaloum', 'note': 'tel [PHONE]'}]", ...}` sur les deux lignes. Le masquage couvre téléphones et jetons, pas noms ni adresses. Vaut aussi pour les tâches SMS (BE-007) et `run_event_handler` (payload dans les arguments).
+- **Attendu :** « aucune donnée personnelle dans les logs » : retirer ou masquer `data["args"]` et `data["kwargs"]` pour ces deux loggers, avec test.
+- **Gravité :** MAJEUR et non BLOQUANT : comportement hérité de BE-005/BE-007, la convention de `publish_event` interdit les données personnelles dans les payloads et les téléphones sont masqués. À traiter avant tout événement portant un nom ou une adresse.
+- **Reproduire :** `celery.contrib.testing.start_worker` (broker `memory://`) avec `dictConfig(settings.LOGGING)`, puis `dispatch_event.apply_async(...)`.
+
+### [MAJEUR] M5 – Test instable : `test_stored_error_and_logs_hide_phone_numbers`
+- **Où :** `backend/apps/core/tests/test_event_retry.py:258` (`assert "621" not in caplog.text`).
+- **Observé :** échec constaté 2 fois sur une trentaine d'exécutions, sans changement de code. Cause démontrée : le journal contient l'`event_id` UUID aléatoire ; s'il contient « 621 » (probabilité de l'ordre de 1 à 3 % par exécution), l'assertion échoue. Reproduction déterministe avec `uuid.uuid4` figé sur `00000000-0000-4000-8000-000062100000`.
+- **Attendu :** asserter sur le numéro complet (`"621 23 45 67"`, `"621234567"`, `"+224 621"`) ou utiliser un identifiant fixe sans « 621 ».
+- **Impact :** échec aléatoire de la CI (présent aussi lors de la première revue).
+
+### [MINEUR] m6 – Fragilité de `--reuse-db` après interruption (S5.1) ; cause préexistante.
+### [MINEUR] m7 – La replanification sur panne est illimitée (délai plafonné à 300 s) : une erreur permanente hors du handler (bug dans `record_handler_failure`) boucle indéfiniment sans alerte.
+### [MINEUR] m8 – Une ligne `FailedEvent` peut apparaître puis passer à `resolved` après un simple redémarrage du worker (messages réservés marqués « redélivrés ») et consommer des essais de `lost_deliveries` ; documenté au handoff.
+### [MINEUR] m9 – `release_stale_retries` rend rejouable une reprise inactive depuis 1 h, sans alerte ; aucun `time_limit` ni supervision de `FailedEvent.status=failed` (reliquat m2 et m3 de la première revue).
+### [MINEUR] m10 – Recréation du conteneur RabbitMQ (volume) non essayée en réel.
+
+## S7. Tâches de suivi proposées
+- M4 : masquer `args`/`kwargs` des journaux Celery (test avec worker en mémoire).
+- M5 : stabiliser l'assertion.
+- m2/m7/m9 : métrique ou alerte sur `FailedEvent.status=failed` et sur les replanifications ; `time_limit` des handlers.
+- m6 : consigne ou fixture de recréation de base après interruption.
+
+## S8. Points non vérifiés
+`pip-audit`, `mutmut` (mutations manuelles à la place), schemathesis (aucun endpoint modifié), recréation du conteneur RabbitMQ, deux beats simultanés, charge.
+
+---
+
+# PREMIÈRE REVUE (2026-12-21, archivée) — REJETÉ
+
 **Date :** 2026-12-21
 **Commits examinés :** 22d705a (test), 23df984 (feat), 543e992 (test), c0ca1f0 (fix), 84e3f6b (handoff) ; base origin/main 2e062dc. Branche `fix/BE-005-a-bus-evenements`.
 **VERDICT : REJETÉ**
