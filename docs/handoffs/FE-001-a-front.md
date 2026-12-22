@@ -11,7 +11,7 @@
 - [x] M1 : la réponse d'un rafraîchissement parti avant une déconnexion (ou une nouvelle connexion) est ignorée, qu'elle réussisse ou échoue.
 - [x] M2 : le délai maximal court jusqu'à la fin de la lecture du corps.
 
-La branche `fix/FE-001-a-integration-correctifs` existait déjà : elle n'a pas été touchée. La QA devrait vérifier si son contenu reste à reprendre.
+La branche `fix/FE-001-a-integration-correctifs` existait déjà et n'a pas été touchée. Elle n'a aucun commit absent de `main`, mais son worktree (`.claude/worktrees/agent-a16964801fdc40d10`) contient une fusion inachevée (fichiers indexés et conflits) : à examiner par l'utilisateur avant tout nettoyage.
 
 ## 2. Plan de test (écrit avant le code)
 | # | Cas | Type | Fichier |
