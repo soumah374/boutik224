@@ -105,3 +105,18 @@ export function messageFor(error: unknown): string {
   if (error.status >= 500) return 'Le service rencontre un problème. Réessayez plus tard.';
   return error.code === CLIENT_ERROR_CODES.http || !error.message ? GENERIC : error.message;
 }
+
+/** Messages d'erreur par champ d'un 400 `validation_error` (`details: {champ: [messages]}`). */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== 'validation_error') return {};
+  const result: Record<string, string> = {};
+  for (const [field, value] of Object.entries(error.details)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === 'string') result[field] = first;
+  }
+  return result;
+}
+
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
