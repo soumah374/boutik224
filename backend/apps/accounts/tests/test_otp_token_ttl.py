@@ -29,7 +29,7 @@ def _token() -> str:
 
 @pytest.fixture
 def real_publish():
-    """Fait passer `apply_async` par le producteur kombu (broker en mémoire) au lieu du mode eager."""
+    """Fait passer `apply_async` par le producteur kombu (broker en mémoire), hors mode eager."""
     app.conf.update(task_always_eager=False, broker_url="memory://")
     yield
     app.conf.update(task_always_eager=True)
@@ -66,9 +66,7 @@ def test_ttl_follows_the_setting(settings, sms_outbox):
         assert services.deliver_otp_sms(DELIVERY, token) is services.OtpSmsOutcome.STALE
 
 
-def test_expired_token_through_the_task_is_a_quiet_stale_not_an_error(
-    settings, sms_outbox, caplog
-):
+def test_expired_token_through_the_task_is_a_quiet_stale_not_an_error(settings, sms_outbox, caplog):
     caplog.set_level(logging.DEBUG)
     settings.OTP_TTL_SECONDS = 300
     with freeze_time("2026-03-01 10:00:00") as clock:

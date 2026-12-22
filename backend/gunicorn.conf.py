@@ -6,12 +6,21 @@ invalide ou nulle est ignorée (défaut utilisé), une valeur trop grande est ra
   GUNICORN_THREADS   threads par processus (défaut 2, plafond 16)
   GUNICORN_TIMEOUT   secondes avant qu'un worker bloqué soit redémarré (défaut 30, plafond 300)
 
+Métriques Prometheus : avec plusieurs processus, `/metrics` agrège les fichiers du dossier
+PROMETHEUS_MULTIPROC_DIR (défaut : dossier temporaire du conteneur), vidé au démarrage du maître ;
+la jauge d'un worker terminé est retirée par `child_exit`. Voir `apps/core/prom_multiproc.py`.
+
 L'envoi des SMS OTP se fait en arrière-plan (worker Celery) : une panne du fournisseur n'occupe
 plus un processus de l'API. Règle empirique : workers = 2 x coeurs + 1 sur une machine dédiée.
 """
 
 import os
 import re
+import tempfile
+
+from prometheus_client import multiprocess
+
+from apps.core import prom_multiproc
 
 bind = "0.0.0.0:8000"
 worker_class = "gthread"
@@ -40,3 +49,19 @@ def _bounded_int(*names: str, default: int, maximum: int) -> int:
 workers = _bounded_int("GUNICORN_WORKERS", "WEB_CONCURRENCY", default=3, maximum=MAX_WORKERS)
 threads = _bounded_int("GUNICORN_THREADS", default=2, maximum=MAX_THREADS)
 timeout = _bounded_int("GUNICORN_TIMEOUT", default=30, maximum=MAX_TIMEOUT)
+
+# Doit être défini dans le processus maître, avant le fork : les workers héritent de la variable
+# et `prometheus_client` choisit son mode à l'import de la première métrique.
+os.environ.setdefault(
+    prom_multiproc.ENV_VAR, os.path.join(tempfile.gettempdir(), "boutik-prometheus-multiproc")
+)
+
+
+def on_starting(server) -> None:
+    """Maître démarré, aucun worker encore lancé : repart d'un dossier de métriques vide."""
+    prom_multiproc.prepare_directory(os.environ[prom_multiproc.ENV_VAR])
+
+
+def child_exit(server, worker) -> None:
+    """Un worker se termine : ses jauges « live » sont retirées (ses compteurs restent cumulés)."""
+    multiprocess.mark_process_dead(worker.pid)

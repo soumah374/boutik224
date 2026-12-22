@@ -46,7 +46,7 @@ def encrypt(plaintext: str) -> str:
 
 
 def decrypt(token: str, *, ttl: int | None = None) -> str:
-    """Déchiffre un jeton. Avec `ttl` (secondes), refuse un jeton plus ancien (`TokenExpiredError`)."""
+    """Déchiffre un jeton ; avec `ttl` (secondes), refuse un jeton plus vieux."""
     fernet = _multifernet()
     try:
         return fernet.decrypt(token.encode(), ttl=ttl).decode()

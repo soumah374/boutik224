@@ -28,6 +28,12 @@ METRICS_ALLOWED_NETWORKS: list[str] = env.list(
     "METRICS_ALLOWED_NETWORKS", default=["127.0.0.1/32", "::1/128"]
 )
 
+# Dossiers de métriques d'AUTRES services lus par /metrics (ex. celui du worker Celery, monté en
+# lecture seule). Utile seulement en mode multiprocess (PROMETHEUS_MULTIPROC_DIR défini).
+METRICS_EXTRA_MULTIPROC_DIRS: list[str] = [
+    path.strip() for path in env.list("METRICS_EXTRA_MULTIPROC_DIRS", default=[]) if path.strip()
+]
+
 # Délai maximal (secondes) de chaque contrôle de /health/ready/.
 HEALTH_CHECK_TIMEOUT = env.float("HEALTH_CHECK_TIMEOUT", default=2.0)
 

@@ -42,7 +42,7 @@ print(os.getpid())
 
 def run_python(code: str, *args: str, directory: Path, extra_env: dict | None = None) -> str:
     env = {**os.environ, ENV_VAR: str(directory), **(extra_env or {})}
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 - interpréteur courant, code de test
         [sys.executable, "-c", code, *args],
         env=env,
         cwd=BACKEND,
@@ -113,15 +113,15 @@ def test_response_is_prometheus_text_and_still_protected(api_client, api_dir, se
 
 
 def test_every_gauge_declares_its_multiprocess_mode():
-    """Sans `multiprocess_mode`, une jauge est étiquetée par PID (« all ») : choix explicite exigé."""
+    """Sans `multiprocess_mode`, une jauge est étiquetée par PID (« all ») : choix explicite."""
     offenders = []
     for path in (BACKEND / "apps").rglob("*.py"):
         if "tests" in path.parts:
             continue
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Gauge":
-                if "multiprocess_mode" not in {kw.arg for kw in node.keywords}:
-                    offenders.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
+            is_gauge = isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Gauge"
+            if is_gauge and "multiprocess_mode" not in {kw.arg for kw in node.keywords}:
+                offenders.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
     assert offenders == []
 
 
@@ -185,7 +185,7 @@ def clear_cli(directory: Path | None) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if k != ENV_VAR}
     if directory is not None:
         env[ENV_VAR] = str(directory)
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - interpréteur courant, module du projet
         [sys.executable, "-m", "apps.core.prom_multiproc"],
         env=env,
         cwd=BACKEND,
@@ -212,7 +212,7 @@ def test_clear_tool_only_removes_metric_files(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["keep.txt"]
 
 
-@pytest.mark.parametrize("value", ["/", "relatif/dossier", "/tmp/.."])
+@pytest.mark.parametrize("value", ["/", "relatif/dossier", "/opt/boutik/../etc"])
 def test_clear_tool_refuses_dangerous_or_relative_paths(value):
     done = clear_cli(Path(value))
     assert done.returncode != 0
@@ -253,7 +253,7 @@ def test_api_and_worker_counters_are_added_up(api_client, api_dir, worker_dir):
 
 
 def test_same_pid_in_api_and_worker_does_not_collide(api_client, api_dir, worker_dir):
-    """Deux conteneurs peuvent avoir le même PID : un dossier par service, jamais partagé en écriture."""
+    """Deux conteneurs peuvent avoir le même PID : un dossier par service, jamais partagé."""
     (api_dir / "counter_7.db").write_bytes(b"")
     run_python(WORKER_TASK, directory=worker_dir)
     run_python(WORKER_TASK, directory=api_dir)
@@ -344,6 +344,11 @@ def test_compose_does_not_publish_the_worker_metrics_anywhere(compose):
 # ------------------------------------------------------------- vrai gunicorn à trois workers
 
 
+def http_get(url: str, timeout: float) -> str:
+    with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310 - http local
+        return response.read().decode()
+
+
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -362,7 +367,7 @@ def gunicorn_server(tmp_path):
         "GUNICORN_WORKERS": "3",
         "GUNICORN_THREADS": "1",
     }
-    process = subprocess.Popen(
+    process = subprocess.Popen(  # noqa: S603 - interpréteur courant, gunicorn du projet
         [sys.executable, "-m", "gunicorn", "-c", "gunicorn.conf.py", "--bind", f"127.0.0.1:{port}"]
         + ["config.wsgi:application"],
         env=env,
@@ -374,7 +379,7 @@ def gunicorn_server(tmp_path):
     try:
         for _ in range(100):
             try:
-                urllib.request.urlopen(f"{base}/health/live/", timeout=1).read()  # noqa: S310
+                http_get(f"{base}/health/live/", 1)
                 break
             except OSError:
                 time.sleep(0.2)
@@ -390,13 +395,22 @@ def test_three_gunicorn_workers_serve_one_aggregated_metrics_page(gunicorn_serve
     base, directory = gunicorn_server
 
     def requests_total() -> float:
-        body = urllib.request.urlopen(f"{base}/metrics", timeout=5).read().decode()  # noqa: S310
+        body = http_get(f"{base}/metrics", 5)
         value = sample(body, "django_http_requests_total_by_method_total", '{method="GET"}')
         return value or 0.0
 
     for _ in range(30):
-        urllib.request.urlopen(f"{base}/health/live/", timeout=5).read()  # noqa: S310
+        http_get(f"{base}/health/live/", 5)
     readings = [requests_total() for _ in range(6)]
     assert readings == sorted(readings)  # jamais de recul d'une lecture à l'autre
     assert readings[0] >= 31  # 1 sonde de démarrage + 30 requêtes, tous workers confondus
     assert re.search(r"counter_\d+\.db", " ".join(p.name for p in directory.iterdir()))
+
+
+def test_compose_beat_has_its_own_cleared_directory_and_is_not_exposed(compose):
+    beat = compose["beat"]
+    assert _env(beat)[ENV_VAR] not in {
+        _env(compose["api"])[ENV_VAR],
+        _env(compose["worker"])[ENV_VAR],
+    }
+    assert "apps.core.prom_multiproc" in beat["command"]
