@@ -10,6 +10,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from freezegun import freeze_time
 
+from apps.accounts.models import User
 from apps.core.models import OutboxEvent
 from apps.listings import services, storage
 from apps.listings.models import Media
@@ -21,7 +22,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("s3")]
 
 def failed_media(reason="storage_error", *, body: bytes | None = None, key="uploads/u/o") -> Media:
     media = Media.objects.create(
-        owner=make_user() if not Media.objects.exists() else Media.objects.first().owner,
+        owner=User.objects.first() or make_user(),
         content_type="image/jpeg",
         declared_size=10,
         original_key=key,

@@ -202,6 +202,9 @@ MEDIA_MAX_PIXELS = env.int("MEDIA_MAX_PIXELS", default=25_000_000)
 # Quota de demandes d'URL d'envoi par utilisateur (fenêtre fixe).
 # Réessais du worker sur erreur transitoire du stockage (attente exponentielle, 5 s à 300 s).
 MEDIA_PROCESS_MAX_RETRIES = env.int("MEDIA_PROCESS_MAX_RETRIES", default=5)
+# Reprise des échecs « storage_error » : l'original doit exister encore (règle de cycle de vie de
+# `uploads/` à 24 h), d'où une fenêtre plus courte.
+MEDIA_RETRY_WINDOW_HOURS = env.int("MEDIA_RETRY_WINDOW_HOURS", default=20)
 MEDIA_UPLOAD_LIMIT = env.int("MEDIA_UPLOAD_LIMIT", default=60)
 MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=3600)
 

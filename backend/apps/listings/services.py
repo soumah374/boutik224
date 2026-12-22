@@ -6,11 +6,13 @@ import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 import redis
 from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core.exceptions import RateLimitedError
@@ -31,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 EVENT_UPLOADED = "media.uploaded"
 SNIFF_BYTES = 16
+STORAGE_ERROR = "storage_error"
+RETRY_BATCH_SIZE = 500
 _THROTTLING_CODES = frozenset(
     {"SlowDown", "Throttling", "ThrottlingException", "RequestLimitExceeded", "RequestTimeout"}
 )
@@ -98,7 +102,8 @@ def _fail(media: Media, reason: str) -> bool:
         locked.failure_reason = reason
         locked.save(update_fields=["failure_reason", "updated_at"])
         locked.transition_to(Media.Status.FAILED)
-    _delete_original_quietly(media.original_key)
+    if reason != STORAGE_ERROR:  # sinon l'original sert à la reprise ; le cycle de vie le purge
+        _delete_original_quietly(media.original_key)
     return True
 
 
@@ -117,7 +122,7 @@ def give_up_processing(media_id: uuid.UUID) -> None:
     """Abandon après épuisement des réessais (ou erreur définitive du stockage)."""
     media = Media.objects.filter(pk=media_id).first()
     if media is not None:
-        _fail(media, "storage_error")
+        _fail(media, STORAGE_ERROR)
 
 
 def is_storage_error(error: BaseException) -> bool:
@@ -272,5 +277,29 @@ def regenerate_variants(media_id: uuid.UUID | str, widths: Sequence[int] = VARIA
 
 
 def retry_storage_failures() -> int:
-    """Squelette (phase rouge)."""
-    return 0
+    """Remet en traitement les médias en échec pour `storage_error` dont l'original existe encore.
+
+    Une erreur définitive du stockage (droits, bucket absent) est un problème de configuration,
+    pas du fichier : une fois corrigé, ces médias repartent via l'outbox (`media.uploaded`).
+    Idempotent. Fenêtre : `MEDIA_RETRY_WINDOW_HOURS` (inférieure à la règle de cycle de vie).
+    Retourne le nombre de médias relancés ; une panne du stockage remonte (relancer plus tard).
+    """
+    since = timezone.now() - timedelta(hours=int(settings.MEDIA_RETRY_WINDOW_HOURS))
+    candidates = Media.objects.filter(
+        status=Media.Status.FAILED, failure_reason=STORAGE_ERROR, created_at__gte=since
+    ).order_by("created_at")[:RETRY_BATCH_SIZE]
+    store = get_storage()
+    requeued = 0
+    for media in candidates:
+        if store.head(media.original_key) is None:
+            continue
+        with transaction.atomic():
+            locked = Media.objects.select_for_update().get(pk=media.pk)
+            if locked.status != Media.Status.FAILED or locked.failure_reason != STORAGE_ERROR:
+                continue
+            locked.failure_reason = ""
+            locked.save(update_fields=["failure_reason", "updated_at"])
+            locked.transition_to(Media.Status.UPLOADED)
+            publish_event(EVENT_UPLOADED, {"media_id": str(locked.pk)})
+        requeued += 1
+    return requeued
