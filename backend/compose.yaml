@@ -76,6 +76,26 @@ services:
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-dev-only-insecure-minio-secret}
       S3_BUCKET: ${S3_BUCKET:-boutik224-media}
 
+  rabbitmq:
+    # Broker Celery. Identifiants de DÉVELOPPEMENT uniquement (boutik/boutik : NON SÛRS, jamais
+    # en prod/staging où le broker est géré à part avec ses propres secrets).
+    image: rabbitmq:3.13.7-management-alpine
+    hostname: rabbitmq  # fixe : les données sont rangées sous le nom du nœud
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-boutik}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-boutik}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+
   api:
     build: .
     command: python manage.py runserver 0.0.0.0:8000
@@ -104,7 +124,12 @@ services:
       MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-http://localhost:${MINIO_PORT:-9000}/${S3_BUCKET:-boutik224-media}}
       DATABASE_URL: postgis://boutik:boutik@db:5432/boutik224
       REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-boutik}:${RABBITMQ_DEFAULT_PASS:-boutik}@rabbitmq:5672//
+      # Reprise des handlers d'événements en échec (voir .env.example).
+      EVENT_HANDLER_MAX_ATTEMPTS: ${EVENT_HANDLER_MAX_ATTEMPTS:-5}
+      EVENT_HANDLER_BACKOFF_BASE: ${EVENT_HANDLER_BACKOFF_BASE:-5}
+      EVENT_HANDLER_BACKOFF_MAX: ${EVENT_HANDLER_BACKOFF_MAX:-300}
+      EVENT_RETRYING_STALE_AFTER: ${EVENT_RETRYING_STALE_AFTER:-3600}
     volumes:
       - .:/app
       - ../openapi:/openapi
@@ -115,10 +140,12 @@ services:
       redis: { condition: service_healthy }
       # required: false : si MinIO est indisponible (registre injoignable), le reste de la pile démarre.
       minio-init: { condition: service_completed_successfully, required: false }
+      rabbitmq: { condition: service_healthy }
 
   worker:
     build: .
-    command: celery -A config worker -l info
+    # Deux files : `default` (tâches courantes) et `events` (dispatch des événements de l'outbox).
+    command: celery -A config worker -l info -Q default,events
     environment: *api-env
     volumes:
       - .:/app
@@ -127,7 +154,21 @@ services:
       redis: { condition: service_healthy }
       # required: false : si MinIO est indisponible (registre injoignable), le reste de la pile démarre.
       minio-init: { condition: service_completed_successfully, required: false }
+      rabbitmq: { condition: service_healthy }
+
+  beat:
+    # Planificateur : relais de l'outbox, rafraîchissement des statuts SMS. UNE seule instance.
+    build: .
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    environment: *api-env
+    volumes:
+      - .:/app
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
 volumes:
   pgdata:
   miniodata:
+  rabbitmqdata:

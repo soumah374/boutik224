@@ -28,14 +28,14 @@ help: ## Liste les cibles disponibles
 
 ## --- Environnement Docker ---------------------------------------------------------------
 
-up: ## Démarre la pile (db, redis, api, worker) en arrière-plan
+up: ## Démarre la pile (db, redis, rabbitmq, api, worker, beat) en arrière-plan
 	$(COMPOSE) up -d
 
 down: ## Arrête la pile
 	$(COMPOSE) down
 
-restart: ## Redémarre l'API et le worker
-	$(COMPOSE) restart api worker
+restart: ## Redémarre l'API, le worker et beat
+	$(COMPOSE) restart api worker beat
 
 build: ## Reconstruit les images (après un changement de dépendances)
 	$(COMPOSE) build
