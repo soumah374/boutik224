@@ -1,9 +1,10 @@
 """Métriques Prometheus et restriction d'accès à /metrics (BE-007)."""
 
 import re
-import runpy
 
 import pytest
+
+from apps.core.tests.prod_env import import_prod
 
 METRICS_URL = "/metrics"
 
@@ -80,10 +81,8 @@ def test_metrics_allows_ipv6_loopback(api_client, settings):
 
 @pytest.fixture
 def prod_settings(monkeypatch):
-    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "api.example.test")
-    monkeypatch.delenv("METRICS_ALLOWED_NETWORKS", raising=False)
-    monkeypatch.delenv("METRICS_ENABLED", raising=False)
-    return runpy.run_module("config.settings.prod")
+    prod = import_prod(monkeypatch, METRICS_ALLOWED_NETWORKS=None, METRICS_ENABLED=None)
+    return vars(prod)
 
 
 def test_prod_metrics_default_is_loopback_only(prod_settings):
@@ -92,9 +91,8 @@ def test_prod_metrics_default_is_loopback_only(prod_settings):
 
 
 def test_prod_network_list_comes_from_environment(monkeypatch):
-    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "api.example.test")
-    monkeypatch.setenv("METRICS_ALLOWED_NETWORKS", "10.20.0.0/16, 192.168.5.0/24")
-    conf = runpy.run_module("config.settings.prod")
+    prod = import_prod(monkeypatch, METRICS_ALLOWED_NETWORKS="10.20.0.0/16, 192.168.5.0/24")
+    conf = vars(prod)
     assert conf["METRICS_ALLOWED_NETWORKS"] == ["10.20.0.0/16", "192.168.5.0/24"]
 
 

@@ -1,0 +1,103 @@
+"""Contrôles de démarrage de la production (BE-001-a).
+
+Fonctions pures, sans dépendance à Django hors `ImproperlyConfigured`, appelées par `prod.py`.
+Les messages d'erreur ne citent JAMAIS une valeur secrète, seulement le NOM du réglage.
+"""
+
+from collections.abc import Mapping, Sequence
+
+from django.core.exceptions import ImproperlyConfigured
+
+MIN_SECRET_KEY_LENGTH = 50  # recommandation de Django (check --deploy, security.W009)
+MIN_KEY_LENGTH = 32
+MIN_DISTINCT_CHARS = 10
+MAX_TRUSTED_PROXY_COUNT = 5
+
+# Une clé qui contient l'un de ces marqueurs est une clé de développement, de test ou un
+# gabarit : refusée en production (comparaison insensible à la casse).
+FORBIDDEN_MARKERS = (
+    "dev-only",
+    "test-only",
+    "insecure",
+    "change-me",
+    "changeme",
+    "placeholder",
+    "not-for-production",
+)
+
+# Clés Fernet publiées dans le dépôt (valeurs par défaut de compose.yaml, clés de test.py) : sans
+# marqueur reconnaissable, donc listées. Un test relit compose.yaml et test.py pour que cette
+# liste ne puisse pas diverger des clés réellement publiées.
+PUBLISHED_KEYS = frozenset(
+    {
+        "7gGZNJuZZpnEMOeFLIeWLi3p6KqoZ7pwkP4aij7aKfw=",
+        "gxrjb9tbgwqnNhy8kCfmxc9STGsi84WN-0eg3bPWwBw=",
+        "_BMkkraqkeVeVP3U1b4l2qjJwX5ZWaadcj_ti5VJbKM=",
+    }
+)
+
+# Clés de signature / de hachage : (réglage, longueur minimale).
+_SINGLE_KEYS = (
+    ("DJANGO_SECRET_KEY", MIN_SECRET_KEY_LENGTH),
+    ("BLIND_INDEX_KEY", MIN_KEY_LENGTH),
+    ("OTP_HASH_KEY", MIN_KEY_LENGTH),
+    ("JWT_SIGNING_KEY", MIN_KEY_LENGTH),
+    ("SHOP_QR_SIGNING_KEY", MIN_KEY_LENGTH),
+)
+ENCRYPTION_KEYS_NAME = "FIELD_ENCRYPTION_KEYS"
+
+
+def _check_one(name: str, value: str, min_length: int) -> None:
+    if len(value) < min_length:
+        raise ImproperlyConfigured(f"{name} doit contenir au moins {min_length} caractères.")
+    if len(set(value)) < MIN_DISTINCT_CHARS:
+        raise ImproperlyConfigured(
+            f"{name} est trop répétitive (au moins {MIN_DISTINCT_CHARS} caractères différents)."
+        )
+    if value in PUBLISHED_KEYS or any(marker in value.lower() for marker in FORBIDDEN_MARKERS):
+        raise ImproperlyConfigured(
+            f"{name} est une clé de développement, de test ou un gabarit : "
+            "générer une clé aléatoire propre à la production."
+        )
+
+
+def validate_production_keys(secret_key: str, others: Mapping[str, str], fernet: Sequence[str]):
+    """Longueur, entropie, provenance (pas de clé de dev/test) et unicité de toutes les clés."""
+    values = {"DJANGO_SECRET_KEY": secret_key, **others}
+    labelled: list[tuple[str, str]] = []
+    for name, min_length in _SINGLE_KEYS:
+        _check_one(name, values[name], min_length)
+        labelled.append((name, values[name]))
+    for entry in fernet:
+        _check_one(ENCRYPTION_KEYS_NAME, entry, MIN_KEY_LENGTH)
+        labelled.append((ENCRYPTION_KEYS_NAME, entry))
+    seen: dict[str, str] = {}
+    for name, value in labelled:
+        if value in seen:
+            first = seen[value]
+            raise ImproperlyConfigured(
+                f"Les clés doivent être toutes distinctes : {first} et {name} ont la même valeur."
+            )
+        seen[value] = name
+
+
+def validate_trusted_proxy_count(raw: str) -> int:
+    """Nombre de reverse-proxies de confiance : entier explicite de 0 à MAX (0 = assumé)."""
+    try:
+        count = int(raw.strip())
+    except ValueError:
+        raise ImproperlyConfigured("TRUSTED_PROXY_COUNT doit être un entier.") from None
+    if not 0 <= count <= MAX_TRUSTED_PROXY_COUNT:
+        raise ImproperlyConfigured(
+            f"TRUSTED_PROXY_COUNT doit être compris entre 0 et {MAX_TRUSTED_PROXY_COUNT} "
+            "(nombre réel de reverse-proxies devant l'API)."
+        )
+    return count
+
+
+def validate_allowed_hosts(hosts: Sequence[str]) -> None:
+    cleaned = [host.strip() for host in hosts if host.strip()]
+    if not cleaned or "*" in cleaned:
+        raise ImproperlyConfigured(
+            "DJANGO_ALLOWED_HOSTS doit lister les noms d'hôte exacts (jamais « * »)."
+        )

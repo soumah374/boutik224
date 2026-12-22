@@ -9,6 +9,8 @@ from django.core.management import call_command
 from django.test import Client, override_settings
 from django.urls import clear_url_caches
 
+from apps.core.tests.prod_env import import_prod
+
 REPO_SCHEMA = Path(__file__).resolve().parents[4] / "openapi" / "schema.yml"
 
 
@@ -35,13 +37,8 @@ def reload_urls_after():
 @pytest.fixture
 def prod_docs_flag(monkeypatch) -> bool:
     """Valeur de API_DOCS_ENABLED dans les vrais settings prod (sans secret réel)."""
-    import sys
-
-    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "boutik224.example")
-    monkeypatch.delitem(sys.modules, "config.settings.prod", raising=False)
-    prod = importlib.import_module("config.settings.prod")
+    prod = import_prod(monkeypatch)
     flag = getattr(prod, "API_DOCS_ENABLED", True)  # absent = docs exposées (échec voulu)
-    sys.modules.pop("config.settings.prod", None)
     return flag
 
 
