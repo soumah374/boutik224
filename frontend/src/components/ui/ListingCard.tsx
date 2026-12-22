@@ -4,6 +4,7 @@ import { formatGnf } from '../../lib/money';
 import { Badge } from './Badge';
 import styles from './Card.module.css';
 import { Photo, type PhotoSource } from './Photo';
+import photo from './Photo.module.css';
 import { Skeleton } from './Skeleton';
 
 export interface ListingCardContent {
@@ -24,6 +25,7 @@ export function ListingCard(props: Props) {
   if (props.loading) {
     return (
       <div className={styles.card}>
+        <div className={photo.loading} aria-hidden="true" />
         <div className={styles.body}>
           <Skeleton lines={3} />
         </div>

@@ -9,3 +9,17 @@
   height: 100%;
   object-fit: cover;
 }
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  color: var(--text-muted);
+}
+.placeholder > :first-child {
+  margin: auto;
+}
+.loading {
+  aspect-ratio: 4 / 3;
+  background: var(--surface-2);
+}

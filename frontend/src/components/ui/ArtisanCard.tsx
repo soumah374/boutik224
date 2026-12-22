@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Badge, type BadgeKind } from './Badge';
 import styles from './Card.module.css';
 import { Photo, type PhotoSource } from './Photo';
+import photo from './Photo.module.css';
 import { Rating } from './Rating';
 import { Skeleton } from './Skeleton';
 import type { TradeKind } from './TradePictogram';
@@ -27,6 +28,7 @@ export function ArtisanCard(props: Props) {
   if (props.loading) {
     return (
       <div className={styles.card}>
+        <div className={photo.loading} aria-hidden="true" />
         <div className={styles.body}>
           <Skeleton lines={3} />
         </div>

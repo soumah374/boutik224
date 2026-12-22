@@ -9,6 +9,12 @@ const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage
 const ShopPage = lazy(() => import('../features/shop/ShopPage'));
 const ShopCreatePage = lazy(() => import('../features/shop/ShopCreatePage'));
 const ShopEditPage = lazy(() => import('../features/shop/ShopEditPage'));
+// Guide de style : développement et version de démonstration (`vite build --mode demo`) seulement.
+// La condition est écrite ici pour que la version de production n'embarque pas la page.
+const StylePage =
+  import.meta.env.DEV || import.meta.env.MODE === 'demo'
+    ? lazy(() => import('../features/style-guide/StylePage'))
+    : null;
 
 function PageSkeleton() {
   return <div role="status" aria-label="Chargement" className="skeleton" />;
@@ -21,6 +27,7 @@ export function AppRoutes() {
       <Suspense fallback={<PageSkeleton />}>
         <Routes>
           <Route path="/connexion" element={<LoginPage />} />
+          {StylePage && <Route path="/style" element={<StylePage />} />}
           <Route element={<RequireAuth />}>
             <Route path="/profil" element={<ProfilePage />} />
             <Route path="/vitrine/photos" element={<ShopPhotosPage />} />

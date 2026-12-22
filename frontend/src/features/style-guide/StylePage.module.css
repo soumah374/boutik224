@@ -1,0 +1,53 @@
+/* Plus large que les écrans de l'application, pour comparer les composants côte à côte. */
+.page {
+  max-width: 72rem;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.demo,
+.tag {
+  padding: 0.5rem 0.75rem;
+  border: 2px dashed var(--border-input);
+  border-radius: var(--radius-field);
+}
+.tag {
+  display: inline-block;
+  margin: 0;
+  font-weight: 600;
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 2rem;
+  min-width: 0;
+}
+.section > h2 {
+  margin: 0;
+}
+.section > .tag {
+  align-self: flex-start;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}

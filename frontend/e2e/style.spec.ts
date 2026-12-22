@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 const DEMO = 'http://localhost:4174';
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const SHOTS = process.env.SHOTS_DIR;
+// Captures à l'échelle 1 : lisibles et légères.
+test.use({ deviceScaleFactor: 1 });
 
 async function openStyle(page: Page, theme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme: theme });
@@ -54,6 +56,11 @@ for (const theme of ['light', 'dark'] as const) {
         await page.screenshot({ path: `${SHOTS}/style-${theme}-${width}.png`, fullPage: true });
       }
       expect(await violations(page)).toEqual([]);
+      if (SHOTS) {
+        await page.getByRole('button', { name: 'Message de succès' }).click();
+        await page.getByRole('status').filter({ hasText: 'Annonce publiée' }).waitFor();
+        await page.screenshot({ path: `${SHOTS}/message-${theme}-${width}.png` });
+      }
 
       for (const [trigger, role, name] of [
         ['Filtrer', 'dialog', 'filtres'],
@@ -93,18 +100,13 @@ test('le tampon se pose avec une animation, coupée si on les réduit', async ({
   expect(await animation()).toBe('none');
 });
 
-test('le code se colle dans la saisie à 6 chiffres', async ({ page }) => {
+test('le code se colle dans la saisie à 6 chiffres', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: DEMO });
   await openStyle(page, 'light');
+  await page.evaluate(() => navigator.clipboard.writeText('048 213'));
   const input = page.getByRole('textbox', { name: 'Code reçu par SMS', exact: true });
   await input.focus();
-  await page.evaluate(() => {
-    const data = new DataTransfer();
-    data.setData('text/plain', '048 213');
-    document.activeElement!.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true }),
-    );
-    document.execCommand('insertText', false, '048 213');
-  });
+  await page.keyboard.press('ControlOrMeta+V');
   await expect(input).toHaveValue('048213');
 });
 

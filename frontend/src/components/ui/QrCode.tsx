@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FieldMessage } from './FieldMessage';
 import styles from './QrCode.module.css';
@@ -13,6 +13,7 @@ type State = { value: string } & ({ path: string; size: number } | { failed: tru
 export function QrCode({ value, label }: { value: string; label: string }) {
   const { t } = useTranslation();
   const [state, setState] = useState<State>();
+  const errorId = useId();
 
   useEffect(() => {
     let current = true;
@@ -42,7 +43,7 @@ export function QrCode({ value, label }: { value: string; label: string }) {
   if ('failed' in state) {
     return (
       <div role="alert" className={styles.frame}>
-        <FieldMessage id="qr-error" error={t('ui.qr.error')} />
+        <FieldMessage id={errorId} error={t('ui.qr.error')} />
       </div>
     );
   }

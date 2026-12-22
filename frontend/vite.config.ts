@@ -51,6 +51,8 @@ export default defineConfig(({ mode }) => {
           // Aucune réponse d'API n'est mise en cache ici (jetons, données personnelles) :
           // le cache hors ligne des vitrines viendra avec les écrans concernés.
           navigateFallbackDenylist: [/^\/api\//],
+          // Le guide de style (version de démonstration) ne pèse pas sur le téléphone.
+          globIgnores: ['**/node_modules/**', '**/StylePage-*'],
         },
       }),
     ],

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo --outDir dist-demo",
     "preview": "vite preview",
     "api:generate": "openapi-typescript ../openapi/schema.yml -o src/api/generated/schema.d.ts",
     "api:check": "npm run api:generate && git diff --exit-code -- src/api/generated",

@@ -1,0 +1,93 @@
+{
+  "styleGuide": {
+    "title": "Guide de style",
+    "demo": "Données de démonstration",
+    "demoNote": "Noms, prix, notes et numéros sont fictifs. Exemple de numéro : {{phone}}.",
+    "dark": "Thème sombre",
+    "light": "Thème clair",
+    "sections": {
+      "buttons": "Boutons",
+      "fields": "Champs",
+      "cards": "Cartes",
+      "tags": "Étiquettes, badges et notes",
+      "loyalty": "Fidélité et QR code",
+      "navigation": "Navigation et fenêtres",
+      "states": "Messages et états",
+      "table": "Tableau de données"
+    },
+    "actions": {
+      "publish": "Publier",
+      "call": "Appeler",
+      "back": "Voir plus tard",
+      "delete": "Supprimer",
+      "filter": "Filtrer",
+      "filterError": "Filtres en erreur",
+      "remove": "Retirer l’annonce",
+      "success": "Message de succès",
+      "info": "Message d’information",
+      "error": "Message d’erreur",
+      "stamp": "Ajouter un tampon",
+      "restart": "Recommencer"
+    },
+    "states": {
+      "disabled": "Désactivé",
+      "loading": "Envoi…"
+    },
+    "fields": {
+      "name": "Nom de la vitrine",
+      "nameHint": "Visible par vos clients.",
+      "nameError": "Saisissez le nom de votre vitrine.",
+      "nameEmpty": "Nom à corriger",
+      "nameDisabled": "Nom non modifiable",
+      "nameChecking": "Nom en cours de vérification",
+      "phone": "Numéro de téléphone",
+      "phoneHint": "Exemple : {{phone}}",
+      "code": "Code reçu par SMS",
+      "codeError": "Code à vérifier",
+      "codeErrorText": "Code incorrect. Vérifiez les 6 chiffres.",
+      "codeDisabled": "Code indisponible",
+      "note": "Votre note",
+      "noteError": "Note obligatoire",
+      "noteErrorText": "Choisissez une note.",
+      "noteDisabled": "Note fermée"
+    },
+    "filters": {
+      "commune": "Commune",
+      "trade": "Métier",
+      "distance": "Distance maximale",
+      "rating": "Note minimale",
+      "price": "Prix maximal (GNF)",
+      "any": "Peu importe",
+      "km": "{{n}} km",
+      "failed": "Impossible de charger les filtres. Vérifiez votre réseau."
+    },
+    "confirm": {
+      "title": "Retirer l’annonce ?",
+      "text": "Vos clients ne la verront plus.",
+      "accept": "Oui, retirer"
+    },
+    "toast": {
+      "success": "Annonce publiée (démonstration).",
+      "info": "Vos tampons sont à jour (démonstration).",
+      "error": "Envoi impossible. Vérifiez votre réseau et réessayez.",
+      "removed": "Annonce retirée (démonstration)."
+    },
+    "empty": {
+      "title": "Aucune carte pour le moment",
+      "text": "Faites tamponner votre première visite.",
+      "action": "Chercher un artisan"
+    },
+    "loyaltyError": "Carte indisponible. Vérifiez votre réseau.",
+    "qrLabel": "QR code de démonstration de la carte",
+    "table": {
+      "rows": "Annonces d’exemple",
+      "loading": "Annonces en chargement",
+      "empty": "Annonces vides",
+      "error": "Annonces en erreur",
+      "errorText": "Pas de connexion. Réessayez.",
+      "title": "Annonce",
+      "place": "Quartier",
+      "price": "Prix"
+    }
+  }
+}

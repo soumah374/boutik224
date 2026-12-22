@@ -1,5 +1,5 @@
 import { ChevronDown, RefreshCw } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { cx } from './cx';
@@ -41,6 +41,7 @@ export function DataTable<Row>({
   onLoadMore,
 }: Props<Row>) {
   const { t } = useTranslation();
+  const errorId = useId();
   return (
     <div className={styles.wrapper}>
       {/* Zone défilante : focalisable pour être parcourue au clavier. */}
@@ -73,7 +74,7 @@ export function DataTable<Row>({
       {loading && <Skeleton lines={3} />}
       {error && (
         <div role="alert">
-          <FieldMessage id="table-error" error={error} />
+          <FieldMessage id={errorId} error={error} />
         </div>
       )}
       {error && onRetry && (

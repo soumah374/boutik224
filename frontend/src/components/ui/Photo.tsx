@@ -1,3 +1,4 @@
+import { Camera } from 'lucide-react';
 import { useState } from 'react';
 import { Motif } from './Motif';
 import styles from './Photo.module.css';
@@ -8,7 +9,7 @@ export interface PhotoSource {
   alt: string;
 }
 
-/** Photo chargée à la demande ; absente ou introuvable, le motif prend sa place. */
+/** Photo chargée à la demande ; absente ou introuvable, un emplacement neutre prend sa place. */
 export function Photo({ image, sizes }: { image?: PhotoSource; sizes: string }) {
   const [failed, setFailed] = useState<string>();
   return (
@@ -25,7 +26,11 @@ export function Photo({ image, sizes }: { image?: PhotoSource; sizes: string }) 
           onError={() => setFailed(image.src)}
         />
       ) : (
-        <Motif variant="fill" />
+        // Emplacement neutre : le motif en simple bande, pour ne pas concurrencer les textes.
+        <div className={styles.placeholder}>
+          <Camera size={40} />
+          <Motif />
+        </div>
       )}
     </div>
   );

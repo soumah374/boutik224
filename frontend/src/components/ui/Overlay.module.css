@@ -59,8 +59,19 @@
   justify-content: flex-end;
   gap: 0.5rem;
 }
+/* Un libellé ne se coupe pas : les boutons passent à la ligne. */
 .actions > button {
-  flex: 1 1 8rem;
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+/* Les actions du panneau restent visibles quand les filtres défilent. */
+.sheet .actions {
+  position: sticky;
+  bottom: -1rem;
+  margin: 0 -1rem -1rem;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 @keyframes rise {
   from {
