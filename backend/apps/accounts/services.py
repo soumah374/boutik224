@@ -96,13 +96,13 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
         Exception
     ) as exc:  # fournisseur imprévisible : jamais de message ni de trace (texte du SMS)
         logger.error("otp_sms_failed", extra={"error_type": type(exc).__name__})
-        _discard_quietly(phone_hash)
+        _discard_quietly(phone_hash, code)
         raise OtpUnavailableError() from None
 
 
-def _discard_quietly(phone_hash: str) -> None:
+def _discard_quietly(phone_hash: str, code: str | None = None) -> None:
     try:
-        otp.discard_code(phone_hash)
+        otp.discard_code(phone_hash, code)
     except redis.RedisError:
         logger.error("otp_discard_failed")
 
