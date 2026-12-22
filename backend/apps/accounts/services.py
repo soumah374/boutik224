@@ -27,6 +27,7 @@ from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import redact_text
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
+from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 
 from . import otp, tokens
@@ -70,7 +71,7 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
 
     Identique que le numéro corresponde à un compte ou non (connexion comme inscription) : aucune
     lecture de la base. Ordre : quota IP (compte aussi les numéros invalides) -> validation ->
-    quota du numéro -> génération et stockage -> envoi. Lève `RateLimitedError`,
+    fournisseur SMS déclaré (sinon `OtpUnavailableError`, sans rien écrire) -> quota du numéro -> génération et stockage -> envoi. Lève `RateLimitedError`,
     `InvalidPhoneError` ou `OtpUnavailableError`. Le code et le numéro ne sont jamais journalisés.
     """
     try:
@@ -83,6 +84,11 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
             phone = normalize_phone(raw_phone)
         except PhoneNumberError:
             raise InvalidPhoneError() from None
+        if not sms_is_configured():
+            # Avant tout stockage : une demande vouée à l'échec ne doit ni remplacer un code
+            # généré depuis l'admin ni consommer le quota du numéro.
+            logger.warning("otp_sms_not_configured")
+            raise OtpUnavailableError()
         phone_hash = blind_index(phone)
         _enforce_quota(
             f"otp:quota:phone:{phone_hash}",

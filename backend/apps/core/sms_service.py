@@ -22,10 +22,12 @@ from .sms import (
     FINAL_STATUSES,
     SmsAttempt,
     SmsDeliveryError,
+    SmsNotConfiguredError,
     SmsSendResult,
     SmsStatus,
     get_sms_provider,
     provider_by_name,
+    sms_is_configured,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,6 +38,9 @@ PENDING_MAX_AGE = timedelta(hours=24)
 
 def send_sms(to: str, text: str, *, purpose: str) -> SmsSendResult:
     """Envoie `text` au numéro E.164 `to`. Lève `SmsDeliveryError` (ou une sous-classe)."""
+    if not sms_is_configured():
+        _write_log(to, purpose, status=SmsStatus.FAILED, attempts=(), error="not_configured")
+        raise SmsNotConfiguredError("Aucun fournisseur SMS.", error_type="not_configured")
     provider = get_sms_provider()
     try:
         result = provider.send(to, text, purpose=purpose)

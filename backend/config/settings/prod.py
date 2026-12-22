@@ -11,6 +11,7 @@ from .base import (
     PUBLIC_BASE_URL,
     SECRET_KEY,
     SHOP_QR_SIGNING_KEY,
+    SMS_ALLOW_NO_PROVIDER,
     env,
 )
 from .prod_checks import (
@@ -62,9 +63,15 @@ METRICS_ALLOWED_NETWORKS = [
 # (jamais dev_file ni memory : un OTP qui ne part pas bloquerait tous les comptes), avec la
 # configuration complète de chacun (URL https, clé d'API, expéditeur). Les valeurs elles-mêmes
 # sont lues par base.py ; ici on ne fait que les exiger (les messages ne citent que le NOM).
+# Exception (BE-014-b), sur choix EXPLICITE `SMS_ALLOW_NO_PROVIDER=true` : démarrer sans AUCUN
+# fournisseur (connexion par les codes générés depuis l'admin). Un fournisseur déclaré reste
+# contrôlé de la même façon.
 _REAL_SMS_PROVIDERS = {"aggregator", "operator"}
-SMS_PROVIDERS = [name.strip() for name in env.list("SMS_PROVIDERS") if name.strip()]
-if not SMS_PROVIDERS:
+_declared = (
+    env.list("SMS_PROVIDERS", default=[]) if SMS_ALLOW_NO_PROVIDER else env.list("SMS_PROVIDERS")
+)
+SMS_PROVIDERS = [name.strip() for name in _declared if name.strip()]
+if not SMS_PROVIDERS and not SMS_ALLOW_NO_PROVIDER:
     raise ImproperlyConfigured("SMS_PROVIDERS doit lister au moins un fournisseur SMS réel.")
 _unsupported = [name for name in SMS_PROVIDERS if name not in _REAL_SMS_PROVIDERS]
 if _unsupported:
