@@ -126,3 +126,13 @@ test('la version de production ne propose pas /style', async ({ page, request })
   await expect(page.getByRole('heading', { level: 1, name: 'Connexion' })).toBeVisible();
   expect(await (await request.get('/sw.js')).text()).not.toContain('StylePage');
 });
+
+test('le message temporaire reste à l’écran, où que l’on soit dans la page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openStyle(page, 'light');
+  const trigger = page.getByRole('button', { name: 'Message de succès' });
+  // Le déclencheur en bas de l'écran : un message placé à sa suite serait hors de vue.
+  await trigger.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await trigger.click();
+  await expect(page.getByText('Annonce publiée (démonstration).')).toBeInViewport({ ratio: 1 });
+});
