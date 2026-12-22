@@ -127,10 +127,14 @@ def test_read_token_round_trips_to_the_canonical_form(refs):
 
 
 # ------------------------------------------------------------- vecteur de signature figé
-def test_signature_vectors_are_frozen_with_the_test_key():
+def test_signature_vectors_are_frozen_with_the_test_key(settings):
     """Verrouille le format (préfixe de séparation de domaine inclus) : changer la construction
-    invaliderait tous les QR déjà imprimés."""
+    invaliderait tous les QR déjà imprimés.
+
+    La clé est posée ici : elle ne dépend plus de l'environnement (compose ou CI)."""
     from apps.shops import qr
+
+    settings.SHOP_QR_SIGNING_KEY = "dev-only-insecure-shop-qr-signing-key-00"
 
     assert qr.make_token(7, 1) == "7.1.R6fmbhZwvxeQvZ5IKTPKVg"
     assert qr.make_token(123456, 42) == "123456.42.fOGw5bVJzx6fCfhkgFQ77Q"

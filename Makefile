@@ -20,7 +20,7 @@ ARGS ?=
 .DEFAULT_GOAL := help
 .PHONY: help up down restart build logs ps shell dbshell \
 	migrate makemigrations migrations-check superuser load-referentials \
-	test test-fresh cov lint format format-check typecheck security schema check
+	test test-fresh cov lint tooling-check precommit-run ci-selftest format format-check typecheck security schema check
 
 help: ## Liste les cibles disponibles
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -76,8 +76,8 @@ test: ## Lance pytest (ARGS="..." pour filtrer)
 test-fresh: ## Lance pytest en recréant la base de test (après un changement de branche)
 	$(RUN) pytest --create-db $(ARGS)
 
-cov: ## Lance pytest avec la couverture
-	$(RUN) pytest --cov --cov-report=term-missing $(ARGS)
+cov: ## Lance pytest avec la couverture ; échoue sous le seuil de pyproject.toml (fail_under = 90)
+	$(RUN) pytest --cov $(ARGS)
 
 lint: ## ruff check
 	$(RUN) ruff check .
@@ -98,4 +98,14 @@ security: ## bandit (hors tests)
 schema: ## Régénère openapi/schema.yml (validé, échoue sur avertissement)
 	$(RUN) python manage.py spectacular --validate --fail-on-warn --file ../openapi/schema.yml
 
-check: lint format-check typecheck security migrations-check schema test ## Tout ce qu'exige la définition de « terminé »
+tooling-check: ## Vérifie les hooks pre-commit et la présence de la couverture dans `make check` (sur l'hôte)
+	backend/scripts/check_tooling.sh
+
+precommit-run: ## Lance les hooks pre-commit sur tout le dépôt (nécessite `pre-commit`, voir .pre-commit-config.yaml)
+	pre-commit run --all-files --hook-stage pre-commit
+	pre-commit run --all-files --hook-stage pre-push
+
+ci-selftest: ## Vérifie que la chaîne de contrôles échoue quand elle le doit (test rouge, schéma périmé)
+	cd backend && scripts/ci_selftest.sh
+
+check: lint format-check typecheck security migrations-check schema cov tooling-check ## Tout ce qu'exige la définition de « terminé »

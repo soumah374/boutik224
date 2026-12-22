@@ -36,6 +36,6 @@ La commande `/feature <ID> <description>` enchaîne ces étapes.
 Tests écrits d'abord et verts, lint et typage sans erreur, contrat OpenAPI à jour, handoff rempli, verdict QA APPROUVÉ.
 
 ## Commandes utiles
-Makefile à la racine (`make help`) : exécute les commandes backend dans le conteneur `api` (`LOCAL=1` pour uv en local). `make check` lance tout ce qu'exige la définition de « terminé » ; `make test-fresh` après un changement de branche.
+Makefile à la racine (`make help`) : exécute les commandes backend dans le conteneur `api` (`LOCAL=1` pour uv en local). `make check` lance tout ce qu'exige la définition de « terminé » ; `make test-fresh` après un changement de branche. `make check` applique le seuil de couverture de 90 % (`fail_under` dans `backend/pyproject.toml`) et vérifie l'outillage (`make tooling-check`). Hooks pre-commit (`.pre-commit-config.yaml`) : `uv tool install pre-commit` puis `pre-commit install --hook-type pre-commit --hook-type pre-push` (à votre initiative) ; `make precommit-run` les lance sur tout le dépôt. Les tests bloquent toute sortie réseau externe (`apps/core/tests/network_guard.py`) et fournissent des factories par app (`apps/<app>/tests/factories.py`).
 Backend : `cd backend && pytest`, `ruff check .`, `mypy .`, `python manage.py spectacular --file ../openapi/schema.yml`
 Frontend : `cd frontend && npm test`, `npm run api:generate`, `npm run lint`, `npm run typecheck`, `npx playwright test`
