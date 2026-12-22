@@ -19,6 +19,7 @@ from __future__ import annotations
 import glob
 import logging
 import os
+import re
 import sys
 from collections.abc import Iterable, Iterator
 
@@ -27,6 +28,11 @@ from prometheus_client.multiprocess import MultiProcessCollector
 
 ENV_VAR = "PROMETHEUS_MULTIPROC_DIR"
 METRIC_FILES = "*.db"
+# Noms écrits par prometheus_client : `counter_<pid>.db`, `gauge_<mode>_<pid>.db`, etc. Rien d'autre
+# n'est supprimé au nettoyage (un SQLite posé dans le même dossier par erreur reste intact).
+METRIC_FILE_NAME = re.compile(r"^(?:(?:counter|histogram|summary)|gauge_[a-z]+)_[0-9]+\.db$")
+# Un redémarrage du service vide son dossier pendant une lecture : on relit la liste des fichiers.
+COLLECT_ATTEMPTS = 3
 
 logger = logging.getLogger(__name__)
 
@@ -39,17 +45,24 @@ def own_directory() -> str | None:
 def prepare_directory(path: str) -> None:
     """Crée le dossier s'il manque et supprime les fichiers de métriques d'une exécution précédente.
 
-    Refuse un chemin relatif ou la racine (le nettoyage ne doit jamais viser autre chose qu'un
-    dossier dédié) ; ne supprime que les fichiers `*.db`.
+    Refuse un chemin relatif, la racine ou un lien symbolique (le nettoyage ne doit jamais viser
+    autre chose qu'un dossier dédié) ; ne supprime que les fichiers aux noms de `prometheus_client`
+    (les dossiers et les autres fichiers sont laissés en place).
     """
     resolved = os.path.realpath(path)
-    if not os.path.isabs(path) or resolved == os.path.dirname(resolved) or ".." in path.split("/"):
+    if (
+        not os.path.isabs(path)
+        or os.path.islink(path)
+        or resolved == os.path.dirname(resolved)
+        or ".." in path.split("/")
+    ):
         raise ValueError(
             f"{ENV_VAR} doit être un chemin absolu vers un dossier dédié aux métriques."
         )
     os.makedirs(resolved, exist_ok=True)
     for stale in glob.glob(os.path.join(resolved, METRIC_FILES)):
-        os.remove(stale)
+        if METRIC_FILE_NAME.match(os.path.basename(stale)) and os.path.isfile(stale):
+            os.remove(stale)
 
 
 class MultiDirectoryCollector:
@@ -59,13 +72,23 @@ class MultiDirectoryCollector:
         self.directories = [d for d in directories if d]
 
     def collect(self) -> Iterator[Metric]:
+        for _ in range(COLLECT_ATTEMPTS):
+            try:
+                merged = list(MultiProcessCollector.merge(self._files(), accumulate=True))
+            except FileNotFoundError:
+                continue  # un fichier a disparu entre le glob et la lecture : on relit la liste
+            yield from merged
+            return
+        logger.warning("metrics_files_vanished", extra={"attempts": COLLECT_ATTEMPTS})
+
+    def _files(self) -> list[str]:
         files: list[str] = []
         for directory in self.directories:
             if not os.path.isdir(directory):
-                logger.warning("metrics_directory_missing")
+                logger.warning("metrics_directory_missing", extra={"directory": directory})
                 continue
             files.extend(sorted(glob.glob(os.path.join(directory, METRIC_FILES))))
-        yield from MultiProcessCollector.merge(files, accumulate=True)
+        return files
 
 
 def main() -> int:
