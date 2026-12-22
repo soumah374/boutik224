@@ -28,6 +28,18 @@ class ObjectTooLargeError(Exception):
     pass
 
 
+class InvalidPrefixError(ValueError):
+    """Préfixe de suppression refusé : seuls les préfixes propres à un média sont acceptés."""
+
+
+class ObjectDeletionError(Exception):
+    """Des objets n'ont pas pu être supprimés (liste `Errors` de `delete_objects`)."""
+
+    def __init__(self, failures: tuple[tuple[str, str], ...] = ()) -> None:
+        super().__init__("Suppression incomplète.")
+        self.failures = failures
+
+
 @dataclass(frozen=True)
 class ObjectInfo:
     size: int
