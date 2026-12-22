@@ -141,7 +141,7 @@ OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
 OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
 OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 
-# Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, distinct des quotas du numéro.
+# Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
 ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
 

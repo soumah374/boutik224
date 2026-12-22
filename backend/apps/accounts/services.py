@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hmac
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import redis
 from django.conf import settings
@@ -204,8 +205,8 @@ ADMIN_OTP_PERMISSION = "accounts.generate_admin_otp"
 class AdminIssuedOtp:
     """Code à transmettre à la personne : affiché une fois, jamais conservé."""
 
-    code: str = field(repr=False)
-    phone: str = field(repr=False)
+    code: str = dataclasses.field(repr=False)
+    phone: str = dataclasses.field(repr=False)
     ttl_seconds: int
 
     @property

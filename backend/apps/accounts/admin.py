@@ -169,7 +169,14 @@ class AdminOtpIssueAdmin(admin.ModelAdmin):
     `Cache-Control: no-store`.
     """
 
-    list_display = ("created_at", "actor_label", "recipient_hint", "account_id", "outcome", "reason")
+    list_display = (
+        "created_at",
+        "actor_label",
+        "recipient_hint",
+        "account_id",
+        "outcome",
+        "reason",
+    )
     list_filter = ("outcome",)
     list_select_related = ("actor",)
     # Placeholder : la recherche réelle passe par l'empreinte (get_search_results).

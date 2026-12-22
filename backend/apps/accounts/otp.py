@@ -22,6 +22,7 @@ import hmac
 import secrets
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import redis
 from django.conf import settings
@@ -76,7 +77,7 @@ def store_code(phone_hash: str, code: str, *, admin_issued: bool = False) -> Non
     key = code_key(phone_hash)
     pipe = get_redis().pipeline(transaction=True)
     pipe.delete(key)
-    entry: dict[str | bytes, str | int] = {
+    entry: dict[Any, Any] = {
         "hash": code_hash(phone_hash, code),
         "attempts": 0,
         "issued_at": int(time.time()),
@@ -122,8 +123,8 @@ def consume_attempt(phone_hash: str, code: str) -> bool:
 def consume(phone_hash: str, code: str) -> Consumption:
     """Vérifie le code du numéro, en une opération atomique (WATCH / MULTI / EXEC).
 
-    `matched` est vrai UNIQUEMENT si le code est correct et encore valide ; l'entrée est alors supprimée
-    (usage unique : parmi plusieurs requêtes simultanées, une seule réussit). Un code faux
+    `matched` est vrai UNIQUEMENT si le code est correct et encore valide ; l'entrée est alors
+    supprimée (usage unique : parmi plusieurs requêtes simultanées, une seule réussit). Un code faux
     incrémente `attempts` ; à `OTP_MAX_ATTEMPTS` échecs l'entrée est supprimée (le bon code est
     ensuite refusé). Entrée absente, expirée ou corrompue : faux, sans rien créer.
 
