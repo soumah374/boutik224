@@ -56,3 +56,42 @@ def test_dockerfile_starts_gunicorn_with_the_config_file():
     assert "gunicorn" in cmd
     assert "gunicorn.conf.py" in cmd
     assert "config.wsgi:application" in cmd
+
+
+# ------------------------------------------------------------------ BE-011-b : m1 et m2
+
+
+@pytest.mark.parametrize("value", ["²", "³", "١٢", "５", "1_0", " 5"])
+def test_non_ascii_or_malformed_digits_are_ignored_not_fatal(monkeypatch, value):
+    """m1 : `str.isdigit()` accepte les exposants et les chiffres Unicode (int() plante)."""
+    conf = load(monkeypatch, GUNICORN_WORKERS=value, GUNICORN_THREADS=value, GUNICORN_TIMEOUT=value)
+    assert (conf["workers"], conf["threads"], conf["timeout"]) == (3, 2, 30)
+
+
+def test_non_ascii_digits_do_not_hide_the_fallback_variable(monkeypatch):
+    assert load(monkeypatch, GUNICORN_WORKERS="²", WEB_CONCURRENCY="4")["workers"] == 4
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "maximum"),
+    [
+        ("GUNICORN_WORKERS", "workers", 32),
+        ("GUNICORN_THREADS", "threads", 16),
+        ("GUNICORN_TIMEOUT", "timeout", 300),
+    ],
+)
+def test_values_are_capped_at_documented_bounds(monkeypatch, name, key, maximum):
+    """m2 : une faute de frappe (99999999) ne doit pas lancer des millions de processus."""
+    assert load(monkeypatch, **{name: str(maximum)})[key] == maximum
+    assert load(monkeypatch, **{name: str(maximum + 1)})[key] == maximum
+    assert load(monkeypatch, **{name: "99999999"})[key] == maximum
+
+
+def test_web_concurrency_is_capped_too(monkeypatch):
+    assert load(monkeypatch, WEB_CONCURRENCY="500")["workers"] == 32
+
+
+def test_bounds_are_documented_in_the_config_file():
+    text = CONF.read_text()
+    for bound in ("32", "16", "300"):
+        assert bound in text
