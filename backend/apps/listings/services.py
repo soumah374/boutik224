@@ -269,3 +269,8 @@ def regenerate_variants(media_id: uuid.UUID | str, widths: Sequence[int] = VARIA
         _delete_objects(media)
         return False
     return True
+
+
+def retry_storage_failures() -> int:
+    """Squelette (phase rouge)."""
+    return 0
