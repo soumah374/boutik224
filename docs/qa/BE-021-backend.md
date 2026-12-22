@@ -2,8 +2,8 @@
 
 **Date :** 2026-12-22
 **Commit examiné :** ac8f2dc (branche `feat/BE-021-medias-miniatures`, commits 9adf397 test, 9542570 feat, 950b5e7 chore MinIO, ac8f2dc docs)
-**VERDICT : REJETÉ**
-BLOQUANT : 1 · MAJEUR : 4 · MINEUR : 7
+**VERDICT (première revue) : REJETÉ** — BLOQUANT : 1 · MAJEUR : 4 · MINEUR : 7
+**VERDICT (seconde revue, 2026-12-22, commit 95ea01a) : APPROUVÉ** — BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 4 nouveaux (voir « Seconde revue » en fin de document)
 
 Résumé : l'implémentation est solide sur le contrôle d'entrée (POST présigné, signature d'octets, ré-encodage WebP qui supprime EXIF/ICC/XMP/commentaires et charges polyglottes), les droits et la configuration de production. Un défaut de concurrence rend `process_media` non idempotent en cas de redélivrance concurrente : un média `ready` peut basculer en `failed` (état final) alors que l'original est déjà supprimé. Il est corrigeable en quelques lignes ; les autres constats sont des tâches de suivi.
 
@@ -110,3 +110,68 @@ Acceptables sans décision : 1 (étape `complete`, nécessaire), 2 (POST présig
 - **H9** : miniatures publiques sans authentification ni URL signée : acceptable pour des annonces, à reconsidérer pour tout média privé futur (messagerie, avis avec photo).
 - Images Chainguard et licence AGPL de MinIO (dev seulement), et choix du fournisseur S3 de production (aucune politique de bucket testée en vrai S3).
 - Plus : les spécifications `docs/specs/` manquent toujours (F-11, F-21, séquence 3.2) : la conformité n'a pu être vérifiée que contre le bloc de tâche.
+
+---
+
+# Seconde revue (2026-12-22, commit examiné : 95ea01a)
+
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 4 (nouveaux, ci-dessous)
+
+Corrections examinées : commits 5f07821 à 95ea01a (`git log 14af670..HEAD`).
+
+## S1. Discipline TDD
+Chaque commit `test` a été extrait seul (`git archive`) et exécuté ; chacun échoue sur assertion ou comportement, jamais sur un import.
+| Constat | Commit test | Résultat du commit test seul | Commit fix | Ordre |
+|---------|-------------|------------------------------|------------|-------|
+| B1, M2 | 5f07821 | 3 échecs (`ready` rétrogradé ; état final écrasé ; 2 événements) | 062489c | oui |
+| M1, m5, m6 | a578ee7 | 10 échecs de reprise (`uploaded` au lieu de `failed/storage_error`, réessais absents, original non nettoyé) + 2 sur le plafond de pixels (`ready` au lieu de refus) | 5f8cea6 | oui |
+| M4 | 99380cb | échecs sur les transitions vers `deleted` et la purge | b07f72c | oui |
+| m4 | 9bfa1a6 | 2 échecs (`DID NOT RAISE`) | 69fc095 | oui |
+| m3 | 0670fda | 12 verts d'emblée (tests de caractérisation, déclarés comme tels) | aucun fix | n/a |
+| m1, m2 | commit `chore` a0822ea (compose) | pas de test unitaire possible : vérifié en réel (voir S2) | a0822ea | n/a |
+M3 : la mention honnête a été ajoutée au handoff (§8 bis) et les nouveaux comportements respectent le test-d'abord. Levé.
+
+## S2. Résultats automatiques (conteneurs dédiés `qa021-*`, supprimés ensuite)
+| Vérification | Résultat |
+|--------------|----------|
+| `pytest --cov --cov-fail-under=90` (avec `SHOP_QR_SIGNING_KEY` du compose) | **1133 passés**, 0 échec, couverture **98,67 %** |
+| `ruff check` / `ruff format --check` | OK hors fichier exploratoire de QA (copie jetable, jamais dans le dépôt) |
+| `mypy .` | Success, 267 fichiers (dont 1 de QA) |
+| `bandit -q -r apps config -x "*/tests/*"` | rien |
+| `makemigrations --check --dry-run` | No changes detected ; migration 0002 = `AlterField` des choix de `status`, réversible |
+| OpenAPI | `spectacular --validate --fail-on-warn` : valide, identique à `openapi/schema.yml` ; `deleted` ajouté à l'énumération, jamais renvoyé (404) : pas de rupture |
+| pip-audit | inchangé (dépendances inchangées) |
+| Compose réel (`docker compose -p qa021c up minio-init`, images épinglées par digest) | image lancée = le digest annoncé ; ports liés à `127.0.0.1` ; init OK |
+
+## S3. Vérification des constats de la première revue
+| Constat | Statut | Preuve QA |
+|---------|--------|-----------|
+| B1 `ready` rétrogradé en `failed` | **Levé** | Mon test exploratoire de la première revue (worker A termine pendant la lecture du worker B) rend maintenant `ready` (échouait en `failed`). Code : `_fail` sous `select_for_update`, ignore tout état hors `pending/uploaded`. |
+| M2 deux événements `media.uploaded` | **Levé** | Même scénario (deux instances périmées de `complete_upload`) : 1 événement (2 avant). |
+| M1 média bloqué sur erreur boto | **Levé** | `BotoCoreError`, `OSError`, `ClientError` 5xx/limitation réessayés avec attente exponentielle (5 s à 300 s) ; 403/404 définitifs -> `failed/storage_error` ; autres exceptions non avalées. Réessais bornés par `MEDIA_PROCESS_MAX_RETRIES`. |
+| M3 TDD | **Levé** (voir S1) | |
+| M4 RGPD | **Levé** | `account.anonymized` (payload `{user_id}` publié par `anonymize_account` dans la transaction) -> `purge_user_media` : état `deleted`, objets originaux et miniatures effacés, rejouable ; `selectors` masque les `deleted` (404) ; un worker tardif nettoie ses objets. 5 tests dédiés. |
+| m1 listage anonyme | **Levé** | MinIO réel : `LIST prefix=media` 403 (200 avant), `LIST` 403, `uploads/` 403, `media/...` 200 ; POST présigné : 5 Mo + 1 → 400, 0 octet → 400, type/clé/champs modifiés → 403, expiré → 403. |
+| m2 compose | **Levé** | Digests, `127.0.0.1`, `required: false`. |
+| m3 `info = {}` | **Accepté** | Mutant équivalent avec Pillow 13 (déjà constaté à la première revue). Les 12 tests de caractérisation (ICC, XMP, EXIF, commentaire, JPEG/PNG/WebP, CMYK) protègent le résultat, et leur échec si `exif`/`icc_profile` sont réinjectés à l'encodage est annoncé par le développeur. |
+| m4 clé secrète dev-only, style d'adressage | **Levé** | Tests RED puis verts. |
+| m5 original non nettoyé après `ready` | **Levé** | Redélivrance d'un `ready` supprime l'original. |
+| m6 mémoire | **Levé partiellement** | Plafond 25 Mpx (refus avant décodage) : mon PNG 6000x6000 (36 Mpx) est refusé `image_too_large` (accepté avant). Pas de réglage de concurrence du worker (décision d'exploitation). |
+| m7 test QR dépendant de l'environnement | Hors périmètre (corrigé sur BE-002-a) | |
+
+**Les tests de concurrence déterministes (sans threads) sont-ils suffisants ?** Oui, ici. Les courses en cause sont des entrelacements de lecture/écriture sur une même ligne ; la correction est un verrou de ligne (`select_for_update`) plus une revérification d'état sous verrou, dont la logique est entièrement exercée par des instances périmées injectées au bon endroit. J'ai reproduit les deux scénarios par un chemin différent (mon test de la première revue, qui interpose le worker A dans `get` de B) : verts. Ce que ces tests ne prouvent pas : l'effet réel du verrou PostgreSQL entre deux processus ; il repose sur une primitive Django standard. Un test multi-processus reste un « plus » (n1), non exigé.
+
+## S4. Nouveaux constats (tous MINEUR)
+- **n1** Aucun test de concurrence réelle (deux connexions PostgreSQL) sur `complete_upload` / `_fail` : acceptable, à ajouter si le module grossit.
+- **n2** `purge_user_media` : une URL présignée encore valide (10 min) peut déposer un original dans `uploads/` après la purge ; ce fichier est orphelin (aucune ligne ne le référence pour le nettoyer). La règle de cycle de vie du bucket sur `uploads/` (1 jour) doit être **obligatoire** en production, pas seulement recommandée : à inscrire au runbook.
+- **n3** Une erreur définitive du stockage (403 `AccessDenied`, `NoSuchBucket` : mauvaise configuration) fait passer le média en `failed/storage_error`, état irréversible : une panne de configuration transforme tous les envois en cours en échecs définitifs. Envisager de laisser en `uploaded` et d'alerter, ou un balayage de reprise.
+- **n4** Dépendance toujours ouverte : en dev, tant que BE-005-a n'est pas fusionné (beat + file `events`), ni `media.uploaded` ni `account.anonymized` ne sont relayés automatiquement (signalé par le développeur, vérifié via lancement direct de la tâche).
+
+## S5. Hypothèses du handoff restant à faire valider par l'utilisateur
+Inchangées : **H3** (HEIC/HEIF refusé), **H5** (original supprimé : pas de retraitement), **H6** (ICC supprimé), **H7** (tout compte authentifié peut envoyer ; la purge RGPD est désormais en place), **H9** (miniatures publiques sans URL signée), images Chainguard et licence AGPL de MinIO (dev seulement), choix du fournisseur S3 (politique de bucket de production à écrire : `GetObject` seul sur `media/*`, cycle de vie `uploads/`, CORS), et absence de `docs/specs/`.
+
+## S6. Tâches de suivi
+- Runbook de production : politique de bucket, règle de cycle de vie `uploads/` obligatoire (n2), CORS.
+- Balayage périodique des médias `uploaded` anciens (n3).
+- Test de concurrence multi-connexions si le module évolue (n1).
