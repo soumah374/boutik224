@@ -8,10 +8,8 @@ logs de réception, de succès, d'échec et de retry de Celery.
 import logging
 
 import pytest
-from celery import shared_task
+from celery import Celery
 from celery.contrib.testing.worker import start_worker
-
-from config.celery import app
 
 from .log_helpers import console_capture, json_lines
 
@@ -22,17 +20,27 @@ SENSITIVE = [NAME, ADDRESS, "621", TOKEN]
 LOGGERS = ("celery.worker.strategy", "celery.app.trace")
 
 
-@shared_task(name="tests.celery_logs.ok")
+# Application dédiée au test : broker et résultats en mémoire, sans toucher à la configuration
+# (ni aux connexions déjà établies) de l'application du projet.
+app = Celery("be005b-logs", broker="memory://", backend="cache+memory://", set_as_current=False)
+app.conf.update(
+    task_default_queue="be005b",
+    broker_connection_retry_on_startup=True,
+    worker_hijack_root_logger=False,  # comme la configuration du projet
+)
+
+
+@app.task(name="tests.celery_logs.ok")
 def _ok(payload, note=None):
     return {"echo": NAME, "address": ADDRESS}
 
 
-@shared_task(name="tests.celery_logs.boom")
+@app.task(name="tests.celery_logs.boom")
 def _boom(payload, note=None):
     raise ValueError("échec")
 
 
-@shared_task(bind=True, name="tests.celery_logs.retry", max_retries=1)
+@app.task(bind=True, name="tests.celery_logs.retry", max_retries=1)
 def _retrying(self, payload, note=None):
     raise self.retry(exc=ValueError("réessai"), countdown=0)
 
@@ -40,19 +48,15 @@ def _retrying(self, payload, note=None):
 @pytest.fixture
 def worker_logs():
     streams = [console_capture(name)[1] for name in LOGGERS]
-    saved = (app.conf.task_always_eager, app.conf.broker_url, app.conf.result_backend)
-    app.conf.update(
-        task_always_eager=False,
-        broker_url="memory://",
-        result_backend="cache+memory://",
-    )
     with start_worker(
-        app, perform_ping_check=False, pool="solo", loglevel=logging.INFO, shutdown_timeout=30
+        app,
+        perform_ping_check=False,
+        pool="solo",
+        loglevel=logging.INFO,
+        shutdown_timeout=30,
+        queues="be005b",
     ):
         yield streams
-    app.conf.update(
-        task_always_eager=saved[0], broker_url=saved[1], result_backend=saved[2]
-    )
     for name in LOGGERS:
         logging.getLogger(name).handlers = []
         logging.getLogger(name).propagate = True
