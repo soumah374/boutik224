@@ -1,0 +1,111 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse, delay } from 'msw';
+import { axe } from 'vitest-axe';
+import '../../i18n';
+import { renderApp } from '../../test/render';
+import { API, apiError, server } from '../../test/server';
+import { exampleShop, referentialHandlers } from '../../test/shopMocks';
+
+beforeEach(() => server.use(...referentialHandlers));
+
+const mine = (body: unknown, status = 200) =>
+  http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(body, { status }));
+
+describe('Ma vitrine', () => {
+  it('redirige vers la connexion sans session', async () => {
+    renderApp('/vitrine');
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+  });
+
+  it('affiche un squelette puis la vitrine, sans violation axe', async () => {
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, async () => {
+        await delay(200);
+        return HttpResponse.json(exampleShop);
+      }),
+    );
+    const { container } = renderApp('/vitrine', { withSession: true });
+    expect(await screen.findByRole('status', { name: 'Chargement de la vitrine' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
+    expect(screen.getByText('Numéro vérifié')).toBeInTheDocument();
+    expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
+    expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
+    expect(screen.getByText('+224622123456')).toBeInTheDocument();
+    expect(screen.getByText(/08:00 – 18:00/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Modifier ma vitrine' })).toHaveAttribute(
+      'href',
+      '/vitrine/modifier',
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it.each([
+    ['registered', 'Inscrite'],
+    ['phone_verified', 'Numéro vérifié'],
+    ['active', 'Active'],
+    ['suspended', 'Suspendue'],
+    ['closed', 'Fermée'],
+  ])('affiche le statut %s en français', async (status, label) => {
+    server.use(mine({ ...exampleShop, status }));
+    renderApp('/vitrine', { withSession: true });
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  it('propose le lien WhatsApp fourni par le serveur', async () => {
+    server.use(mine(exampleShop));
+    renderApp('/vitrine', { withSession: true });
+    const link = await screen.findByRole('link', { name: /WhatsApp/ });
+    expect(link).toHaveAttribute('href', 'https://wa.me/224622123456');
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+  });
+
+  it("n'affiche pas un lien WhatsApp inattendu", async () => {
+    server.use(mine({ ...exampleShop, whatsapp_url: 'javascript:alert(1)' }));
+    renderApp('/vitrine', { withSession: true });
+    await screen.findByRole('heading', { name: 'Atelier Mariama' });
+    expect(screen.queryByRole('link', { name: /WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it('une vitrine fermée ne peut plus être modifiée', async () => {
+    server.use(mine({ ...exampleShop, status: 'closed' }));
+    renderApp('/vitrine', { withSession: true });
+    await screen.findByText('Fermée');
+    expect(screen.queryByRole('link', { name: 'Modifier ma vitrine' })).not.toBeInTheDocument();
+  });
+
+  it('invite à créer une vitrine quand il y en a pas (404)', async () => {
+    server.use(mine(apiError('not_found', 'Aucune vitrine.'), 404));
+    const { container } = renderApp('/vitrine', { withSession: true });
+    expect(
+      await screen.findByRole('heading', { name: "Vous n'avez pas encore de vitrine" }),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Créer ma vitrine' })).toHaveAttribute(
+      'href',
+      '/vitrine/nouvelle',
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('propose de réessayer après une erreur serveur', async () => {
+    let calls = 0;
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () => {
+        calls++;
+        return calls < 2
+          ? HttpResponse.json(apiError('server_error', 'Erreur.'), { status: 500 })
+          : HttpResponse.json(exampleShop);
+      }),
+    );
+    renderApp('/vitrine', { withSession: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Le service rencontre un problème');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
+  });
+
+  it("indique quand le compte n'est pas professionnel (403)", async () => {
+    server.use(mine(apiError('permission_denied', 'Refusé.'), 403));
+    renderApp('/vitrine', { withSession: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('professionnel');
+  });
+});
