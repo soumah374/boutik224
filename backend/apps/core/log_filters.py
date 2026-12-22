@@ -4,11 +4,16 @@ Le masquage est appliqué à trois niveaux, tous idempotents :
 - `RedactionFilter` sur chaque handler : message formaté, arguments, champs `extra`, traceback ;
 - `RedactingJsonFormatter` : dernier filet de sécurité sur l'enregistrement JSON complet.
 
-Limites connues (voir docs/handoffs/BE-007.md et BE-014-b.md) : un numéro local de 9 chiffres
-commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un identifiant
-ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise. Dans les logs, les
-découpages inhabituels (« 6221 23 456 ») ou fragmentés entre plusieurs champs ne sont pas détectés ;
-`mask_free_text` (texte saisi à la main) couvre tout découpage. Les formes percent-encodées d'URL
+Logs : un numéro est masqué même collé à un point d'abréviation ou à un mot. Restent lisibles les
+UUID, empreintes hexadécimales, dates, horodatages, IPv4 avec port, et montants avec devise.
+
+Limites connues (voir docs/handoffs/BE-007.md, BE-014-b.md et BE-014-c.md) : un numéro local de
+9 chiffres commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un
+identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise. Dans les logs,
+ne sont pas détectés : les découpages inhabituels (« 6221 23 456 »), les séparateurs comme la
+virgule ou le tiret typographique, un numéro suivi de lettres, « 622 123 456 100 » (pris pour une
+liste) ni les fragments répartis entre plusieurs champs. `mask_free_text` (texte saisi à la main)
+couvre tout découpage et tout voisinage. Les formes percent-encodées d'URL
 (%2B224…, %20, %2E, %2D, double encodage) sont reconnues SANS décoder le texte.
 """
 
@@ -38,8 +43,9 @@ _AFTER_ENCODED = r"(?<=%[0-9A-Fa-f]{2})"
 _START = rf"(?:(?<!\w)|{_AFTER_ENCODED})"
 _START_LOCAL = rf"(?:(?<![\w+.])|{_AFTER_ENCODED})"
 # +224 / 00224 puis 9 chiffres, séparateurs libres : l'indicatif limite les faux positifs.
+# « +224 » est sans ambiguïté : reconnu même collé à un mot.
 _PHONE_INTL = re.compile(
-    rf"{_START}(?:{_LPAREN}?{_PLUS}224{_RPAREN}?|00224){_SEP}\d(?:{_SEP}\d){{8}}(?!\d)"
+    rf"(?:{_LPAREN}?{_PLUS}224{_RPAREN}?|{_START}00224){_SEP}\d(?:{_SEP}\d){{8}}(?!\d)"
 )
 # 224 sans « + » : on exige la forme mobile (6XX XX XX XX ou 6XX XXX XXX) pour limiter les
 # faux positifs.
@@ -63,11 +69,33 @@ _PHONE_SPACED = re.compile(
 )
 # « 6XX XXX XXX » est aussi l'écriture d'un montant : pas masqué s'il est suivi d'une devise ou
 # précédé d'un groupe de milliers. Un montant de cette forme écrit sans devise est masqué.
-_PHONE_TRIPLETS = re.compile(
-    rf"(?i){_START_LOCAL}(?<!\d\s)\(?6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY})"
+# Suivi d'un autre groupe de trois chiffres (hors « 6.. », un second numéro), c'est une liste.
+_NOT_A_LIST = r"(?!\s{1,3}(?!6)\d{3}(?!\d))"
+_TRIPLETS = rf"6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY}){_NOT_A_LIST}"
+_PHONE_TRIPLETS = re.compile(rf"(?i){_START_LOCAL}(?<!\d\s)\(?{_TRIPLETS}")
+# Numéro collé à un mot (« au622… », « A_622… ») ou à un point d'abréviation (« Tél.622… »).
+# Il doit terminer le mot (« abc621234567def » reste un identifiant) et ne jamais suivre
+# « chiffre. » (décimaux, adresses IP).
+_PHONE_GLUED = re.compile(
+    rf"(?i)(?:(?<=[^\W\d])|(?<=[^\W\d_]\.))(?:(?:00)?224{_WIDE})?"
+    rf"\(?(?:6\d{{2}}(?:{_WIDE}\d{{2}}){{3}}"
+    rf"|6(?:{_SPLIT}\d{{2}}){{4}}"
+    rf"|6\d(?:{_SPLIT}\d{{2}}){{2}}{_SPLIT}\d{{3}}"
+    rf"|{_TRIPLETS})(?![^\W_])"
 )
-# Texte libre saisi par une personne : toute suite de groupes formant exactement un mobile.
-_DIGIT_RUN = re.compile(r"(?<![\w.])\+?\(?\d(?:[\s().+\-_/\u200b-\u200d\ufeff]*\d)*")
+
+# Données techniques qui ressemblent à un numéro : laissées lisibles dans les logs.
+_TOKEN_WINDOW = 140  # couvre un SHA-512 hexadécimal
+_HEX_OR_DASH = re.compile(rf"[0-9A-Fa-f-]{{0,{_TOKEN_WINDOW}}}")
+_UUID_OR_HASH = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,}")
+_DIGIT_OR_DOT = re.compile(r"[0-9.]{0,15}")
+_PORT = re.compile(r":\d")
+
+# Texte libre saisi par une personne : la confidentialité prime. Groupes de chiffres séparés par
+# n'importe quels caractères non alphanumériques (virgule, tiret typographique…), collés ou non.
+_DIGIT_RUN = re.compile(r"\+?\(?\d(?:[\W_]*\d)*")
+_DIGITS = re.compile(r"\d+")
+_CURRENCY_AHEAD = re.compile(_CURRENCY, re.IGNORECASE)
 _MOBILE_DIGITS = re.compile(r"(?:(?:00)?224)?6\d{8}")
 _MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
 
@@ -108,17 +136,41 @@ def redact_text(text: str) -> str:
     text = _BEARER.sub(f"Bearer {REDACTED}", text)
     text = _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)
     text = _PHONE_INTL.sub(PHONE_MASK, text)
-    text = _PHONE_224.sub(PHONE_MASK, text)
-    text = _PHONE_LOCAL.sub(PHONE_MASK, text)
-    text = _PHONE_SPACED.sub(PHONE_MASK, text)
-    return _PHONE_TRIPLETS.sub(PHONE_MASK, text)
+    for pattern in (_PHONE_224, _PHONE_LOCAL, _PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
+        text = pattern.sub(_mask_unless_technical, text)
+    return text
+
+
+def _surrounding(match: re.Match[str], characters: re.Pattern[str], width: int) -> str:
+    """La correspondance étendue aux caractères voisins de la classe donnée (coût borné)."""
+    text, (start, end) = match.string, match.span()
+    before = characters.match(text[max(0, start - width) : start][::-1])
+    after = characters.match(text, end)
+    left = len(before.group()) if before else 0
+    return text[start - left : after.end() if after else end]
+
+
+def _is_ipv4(candidate: str) -> bool:
+    parts = candidate.split(".")
+    return len(parts) == 4 and all(p.isdigit() and int(p) <= 255 for p in parts)
+
+
+def _mask_unless_technical(match: re.Match[str]) -> str:
+    """Masque, sauf UUID, empreinte hexadécimale ou adresse IPv4 suivie de son port."""
+    token = _surrounding(match, _HEX_OR_DASH, _TOKEN_WINDOW)
+    if _UUID_OR_HASH.fullmatch(token.strip("-")):
+        return match.group()
+    if _PORT.match(match.string, match.end()) and _is_ipv4(_surrounding(match, _DIGIT_OR_DOT, 15)):
+        return match.group()
+    return PHONE_MASK
 
 
 def mask_free_text(text: str) -> str:
-    """Comme `redact_text`, pour un texte saisi à la main : aucun découpage de numéro ne passe.
+    """Comme `redact_text`, pour un texte saisi à la main : la confidentialité prime.
 
     Plus strict que le masquage des logs : toute suite de groupes de chiffres voisins qui forme
-    exactement un mobile guinéen est masquée (sauf suivie d'une devise).
+    exactement un mobile guinéen est masquée, quels que soient les caractères autour et entre eux.
+    Seule exception : un montant en groupes de trois chiffres suivi d'une devise.
     """
     return _DIGIT_RUN.sub(_mask_run, redact_text(text))
 
@@ -131,13 +183,14 @@ def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | Non
         if len(digits) > _MAX_MOBILE_DIGITS:
             break
         if _MOBILE_DIGITS.fullmatch(digits):
-            return None if re.match(_CURRENCY, text[groups[last].end() :], re.I) else last
+            amount = all(len(g.group()) == 3 for g in groups[first : last + 1])
+            return None if amount and _CURRENCY_AHEAD.match(text, groups[last].end()) else last
     return None
 
 
 def _mask_run(run: re.Match[str]) -> str:
     text = run.string
-    groups = list(re.compile(r"\d+").finditer(text, run.start(), run.end()))
+    groups = list(_DIGITS.finditer(text, run.start(), run.end()))
     pieces, kept_from, first = [], run.start(), 0
     while first < len(groups):
         last = _mobile_end(text, groups, first)

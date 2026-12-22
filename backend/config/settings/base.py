@@ -156,7 +156,7 @@ OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
 ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
-# Conservation des traces de ces générations, en mois civils (>= 1) ; purge quotidienne.
+# Conservation des traces de ces générations, en mois civils (1 à 120) ; purge quotidienne.
 ADMIN_OTP_TRACE_RETENTION_MONTHS = env.int("ADMIN_OTP_TRACE_RETENTION_MONTHS", default=12)
 
 # Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
