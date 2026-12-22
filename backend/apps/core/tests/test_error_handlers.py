@@ -7,6 +7,8 @@ from django.test import Client, override_settings
 from django.urls import path
 from rest_framework.test import APIClient
 
+from config.urls import handler400, handler404, handler500  # noqa: E402, F401
+
 COMMON_KEYS = {"code", "message", "details"}
 
 
@@ -63,3 +65,9 @@ def test_disallowed_host_on_api_returns_common_json_400():
     assert set(body) == COMMON_KEYS
     assert body["code"] == "bad_request"
     assert "evil.example" not in response.content.decode()
+
+
+def test_disallowed_host_outside_api_keeps_django_default_400():
+    response = Client().get("/zzz/", HTTP_HOST="evil.example")
+    assert response.status_code == 400
+    assert "application/json" not in response["Content-Type"]

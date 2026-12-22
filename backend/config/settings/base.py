@@ -192,11 +192,17 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Limitation de débit par défaut (requêtes / minute, fenêtre fixe, Redis). Anonyme : par IP ;
+# authentifié : par compte. Généreux car de nombreux abonnés mobiles partagent une IP (CGNAT).
+API_THROTTLE_ANON_PER_MINUTE = env.int("API_THROTTLE_ANON_PER_MINUTE", default=120)
+API_THROTTLE_USER_PER_MINUTE = env.int("API_THROTTLE_USER_PER_MINUTE", default=300)
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.accounts.authentication.DeviceJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_CLASSES": ["apps.core.throttling.DefaultRateThrottle"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.DefaultCursorPagination",
     "PAGE_SIZE": 20,
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",

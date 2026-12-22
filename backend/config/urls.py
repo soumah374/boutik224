@@ -5,6 +5,10 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 
 from apps.core.metrics import metrics_view
 
+handler400 = "apps.core.api.error_views.bad_request"
+handler404 = "apps.core.api.error_views.not_found"
+handler500 = "apps.core.api.error_views.server_error"
+
 urlpatterns: list[URLPattern | URLResolver] = [
     path("admin/", admin.site.urls),
     path("health/", include("apps.core.api.health_urls")),

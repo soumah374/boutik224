@@ -162,3 +162,17 @@ def test_domain_error_headers_are_not_shared_between_classes():
     RateLimitedError(retry_after=5)
     assert DomainError.headers == {}
     assert RateLimitedError(retry_after=9).headers == {"Retry-After": "9"}
+
+
+def test_django_permission_denied_is_normalised_to_403():
+    from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+
+    response = _call(DjangoPermissionDenied())
+    assert response.status_code == 403
+    assert response.data["code"] == "permission_denied"
+
+
+def test_unexpected_exception_is_left_to_the_json_500_handler():
+    from apps.core.exceptions import api_exception_handler
+
+    assert api_exception_handler(RuntimeError("x"), {}) is None

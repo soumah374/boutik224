@@ -37,6 +37,11 @@ _AUTH_ERRORS = {
 }
 
 
+_RATE_LIMIT_ERROR = (
+    "Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`."
+)
+
+
 def _error_response(description: str) -> dict[str, Any]:
     return {
         "description": description,
@@ -51,15 +56,18 @@ def _is_public(operation: dict[str, Any]) -> bool:
 def add_error_responses(
     result: dict[str, Any], generator: Any, request: Any, public: bool
 ) -> dict[str, Any]:
-    """Déclare `ErrorResponse` et le référence en 401/403 sur les opérations protégées."""
+    """Déclare `ErrorResponse` et le référence en 401/403 (opérations protégées) et 429 (toutes)."""
     components = result.setdefault("components", {}).setdefault("schemas", {})
     components["ErrorResponse"] = ERROR_RESPONSE_SCHEMA
 
     for path_item in result.get("paths", {}).values():
         for operation in path_item.values():
-            if not isinstance(operation, dict) or _is_public(operation):
+            if not isinstance(operation, dict):
                 continue
             responses = operation.setdefault("responses", {})
+            responses.setdefault("429", _error_response(_RATE_LIMIT_ERROR))
+            if _is_public(operation):
+                continue
             for status_code, description in _AUTH_ERRORS.items():
                 responses.setdefault(status_code, _error_response(description))
     return result
