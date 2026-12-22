@@ -7,6 +7,7 @@ l'interface et `MEDIA_STORAGE_BACKEND` (chemin importable).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Protocol
@@ -26,6 +27,18 @@ class ObjectNotFoundError(Exception):
 
 class ObjectTooLargeError(Exception):
     pass
+
+
+class InvalidPrefixError(ValueError):
+    """Préfixe de suppression refusé : seuls les préfixes propres à un média sont acceptés."""
+
+
+class ObjectDeletionError(Exception):
+    """Des objets n'ont pas pu être supprimés (liste `Errors` de `delete_objects`)."""
+
+    def __init__(self, failures: tuple[tuple[str, str], ...] = ()) -> None:
+        super().__init__(f"Suppression incomplète : {len(failures)} objet(s) non supprimé(s).")
+        self.failures = failures
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,9 @@ class ObjectStorage(Protocol):
     def public_url(self, key: str) -> str: ...
 
 
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+# Seuls préfixes acceptés (construits par models.media_prefix / master_prefix).
+_DELETABLE_PREFIX = re.compile(rf"media/{_UUID}/|masters/{_UUID}")
 _NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
 
 
@@ -159,14 +175,29 @@ class S3ObjectStorage:
         self._client.delete_object(Bucket=self.bucket, Key=key)
 
     def delete_prefix(self, prefix: str) -> None:
-        """Supprime tous les objets dont la clé commence par `prefix` (rejouable)."""
+        """Supprime les objets d'un média (rejouable). Préfixes acceptés : `media/<uuid>/` et
+        `masters/<uuid>` exacts, sinon `InvalidPrefixError` (jamais de suppression large).
+
+        Toutes les pages sont traitées ; si `delete_objects` signale des échecs par objet, une
+        `ObjectDeletionError` (clés et codes, sans message du fournisseur) est levée à la fin.
+        """
+        if not _DELETABLE_PREFIX.fullmatch(prefix):
+            raise InvalidPrefixError("Préfixe de suppression refusé.")
+        failures: list[tuple[str, str]] = []
         paginator = self._client.get_paginator("list_objects_v2")
         for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
             objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
-            if objects:
-                self._client.delete_objects(
-                    Bucket=self.bucket, Delete={"Objects": objects, "Quiet": True}
-                )
+            if not objects:
+                continue
+            response = self._client.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": objects, "Quiet": True}
+            )
+            failures += [
+                (str(error.get("Key", "")), str(error.get("Code", "Unknown")))
+                for error in response.get("Errors", [])
+            ]
+        if failures:
+            raise ObjectDeletionError(tuple(failures))
 
     def public_url(self, key: str) -> str:
         return f"{str(settings.MEDIA_PUBLIC_BASE_URL).rstrip('/')}/{key}"

@@ -78,3 +78,41 @@ def test_an_unreadable_profile_is_dropped_without_failing():
     for data in result.variants.values():
         assert decode(data).info.get("icc_profile") is None
         assert close(pixel(data), SOURCE, tolerance=6)
+
+
+def _lab_profile() -> bytes:
+    """Profil lisible mais non RGB (espace « Lab »), faute de profil CMJN libre dans le dépôt."""
+    return ImageCms.ImageCmsProfile(ImageCms.createProfile("LAB")).tobytes()
+
+
+def test_a_non_rgb_profile_on_an_rgb_image_is_ignored_safely():
+    """m6 : profil non RGB (CMJN, gris, Lab) : pas de conversion, pas d'échec, pas de profil."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), SOURCE).save(buffer, format="JPEG", icc_profile=_lab_profile())
+    result = imaging.process(buffer.getvalue())
+    for data in result.variants.values():
+        assert decode(data).info.get("icc_profile") is None
+        assert close(pixel(data), SOURCE, tolerance=6)  # supposée déjà sRGB, jamais déformée
+
+
+def test_a_grayscale_image_with_a_non_rgb_profile_stays_neutral():
+    buffer = io.BytesIO()
+    Image.new("L", (64, 48), 128).save(buffer, format="PNG", icc_profile=_lab_profile())
+    result = imaging.process(buffer.getvalue())
+    for data in (result.master, *result.variants.values()):
+        r, g, b = pixel(data)
+        assert abs(r - g) <= 2 and abs(g - b) <= 2 and abs(r - 128) <= 6
+        assert decode(data).info.get("icc_profile") is None
+
+
+def test_a_cmyk_image_is_converted_to_rgb_without_failing():
+    """CMJN sans profil exploitable : conversion de Pillow sans profil (limite documentée)."""
+    buffer = io.BytesIO()
+    Image.new("CMYK", (64, 48), (0, 0, 0, 0)).save(
+        buffer, format="JPEG", icc_profile=_lab_profile()
+    )
+    result = imaging.process(buffer.getvalue())
+    for data in result.variants.values():
+        assert decode(data).mode in ("RGB", "RGBA")
+        assert close(pixel(data), (255, 255, 255), tolerance=8)  # aucune encre = blanc
+        assert decode(data).info.get("icc_profile") is None

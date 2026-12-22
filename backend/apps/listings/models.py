@@ -25,13 +25,38 @@ from .errors import InvalidMediaTransitionError
 VARIANT_WIDTHS = (200, 600, 1200)
 
 
+STORAGE_ERROR = "storage_error"  # raison d'échec : panne ou refus du stockage, jamais le fichier
+
+
+def _canonical_id(media_id: uuid.UUID | str) -> str:
+    value = str(media_id)
+    try:
+        canonical = str(uuid.UUID(value))
+    except ValueError:
+        canonical = ""
+    # Forme canonique en minuscules exigée : aucun caractère inattendu dans une clé de stockage.
+    if not canonical or canonical != value:
+        raise ValueError("Média : identifiant invalide.")
+    return value
+
+
+def media_prefix(media_id: uuid.UUID | str) -> str:
+    """Préfixe de toutes les tailles d'un média (le `/` final évite les voisins)."""
+    return f"media/{_canonical_id(media_id)}/"
+
+
+def master_prefix(media_id: uuid.UUID | str) -> str:
+    """Préfixe exact de la copie maîtresse (identifiant de longueur fixe : aucun voisin)."""
+    return f"masters/{_canonical_id(media_id)}"
+
+
 def variant_key(media_id: uuid.UUID | str, width: int) -> str:
-    return f"media/{media_id}/{width}.webp"
+    return f"{media_prefix(media_id)}{width}.webp"
 
 
 def master_key(media_id: uuid.UUID | str) -> str:
     """Copie maîtresse privée : hors du préfixe `media/` (seul lisible anonymement)."""
-    return f"masters/{media_id}.webp"
+    return f"{master_prefix(media_id)}.webp"
 
 
 class Media(models.Model):
@@ -46,7 +71,7 @@ class Media(models.Model):
         Status.PENDING: frozenset({Status.UPLOADED, Status.FAILED, Status.DELETED}),
         Status.UPLOADED: frozenset({Status.READY, Status.FAILED, Status.DELETED}),
         Status.READY: frozenset({Status.DELETED}),
-        # Échec -> envoyé : reprise d'un échec « storage_error » seulement (vérifié par le service).
+        # Échec -> envoyé : reprise d'un échec « storage_error » seulement (voir transition_to).
         Status.FAILED: frozenset({Status.UPLOADED, Status.DELETED}),
         Status.DELETED: frozenset(),
     }
@@ -63,6 +88,8 @@ class Media(models.Model):
     width = models.PositiveIntegerField(null=True, blank=True)
     height = models.PositiveIntegerField(null=True, blank=True)
     failure_reason = models.CharField(max_length=30, blank=True)
+    # Posé une fois les objets du média supprimé (RGPD) effacés ; nul = purge à (re)faire.
+    purged_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -74,7 +101,14 @@ class Media(models.Model):
 
     def transition_to(self, target: str) -> None:
         """Seul point de changement d'état ; refuse toute transition non prévue."""
-        if target not in self.TRANSITIONS.get(self.status, frozenset()):
+        allowed = target in self.TRANSITIONS.get(self.status, frozenset())
+        if (
+            self.status == self.Status.FAILED
+            and target == self.Status.UPLOADED
+            and self.failure_reason != STORAGE_ERROR
+        ):
+            allowed = False  # un refus de fichier ne se rouvre jamais
+        if not allowed:
             raise InvalidMediaTransitionError(
                 details={"from": self.status, "to": target},
             )
