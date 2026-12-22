@@ -92,3 +92,73 @@ def test_domain_error_headers_are_forwarded():
         headers = {"X-Test": "1"}
 
     assert _call(WithHeader()).headers.get("X-Test") == "1"
+
+
+# --- BE-003-a : 429 unique, détails imbriqués, parse_error en français ---------------------
+
+
+def test_native_throttled_uses_the_single_rate_limited_code_and_retry_after():
+    from rest_framework.exceptions import Throttled
+
+    response = _call(Throttled(wait=30))
+    assert response.status_code == 429
+    assert response.data["code"] == "rate_limited"
+    assert response.headers.get("Retry-After") == "30"
+    assert response.data["details"] == {"retry_after": 30}
+    assert set(response.data) == {"code", "message", "details"}
+
+
+def test_native_throttled_without_wait_has_no_retry_after():
+    from rest_framework.exceptions import Throttled
+
+    response = _call(Throttled())
+    assert response.data["code"] == "rate_limited"
+    assert "Retry-After" not in response.headers
+    assert response.data["details"] == {}
+
+
+def test_nested_serializer_errors_keep_their_structure_in_details():
+    class Inner(serializers.Serializer):
+        name = serializers.CharField()
+
+    class Outer(serializers.Serializer):
+        shop = Inner()
+        items = Inner(many=True)
+
+    serializer = Outer(data={"shop": {}, "items": [{"name": "ok"}, {}]})
+    assert not serializer.is_valid()
+    response = _call(serializers.ValidationError(serializer.errors))
+    assert response.data["code"] == "validation_error"
+    assert response.data["details"]["shop"] == {"name": ["Ce champ est obligatoire."]}
+    # many=True : les erreurs sont indexées par position (seuls les éléments invalides figurent).
+    assert response.data["details"]["items"] == {1: {"name": ["Ce champ est obligatoire."]}}
+
+
+def test_api_exception_with_dict_detail_goes_to_details_not_to_message():
+    from rest_framework.exceptions import APIException
+
+    response = _call(APIException({"field": "boom"}))
+    assert response.status_code == 500
+    assert isinstance(response.data["message"], str)
+    assert "{" not in response.data["message"]
+    assert response.data["details"] == {"field": "boom"}
+
+
+def test_parse_error_message_is_french_and_hides_parser_details():
+    from rest_framework.exceptions import ParseError
+
+    response = _call(ParseError("JSON parse error - Expecting property name: line 1 column 2"))
+    assert response.status_code == 400
+    assert response.data["code"] == "parse_error"
+    assert response.data["message"] == "Corps de requête illisible."
+    assert "JSON" not in response.data["message"]
+    assert response.data["details"] == {}
+
+
+def test_domain_error_headers_are_not_shared_between_classes():
+    from apps.core.exceptions import RateLimitedError
+
+    assert DomainError.headers == {}
+    RateLimitedError(retry_after=5)
+    assert DomainError.headers == {}
+    assert RateLimitedError(retry_after=9).headers == {"Retry-After": "9"}
