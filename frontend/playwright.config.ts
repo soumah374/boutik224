@@ -9,10 +9,20 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173', locale: 'fr-FR', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Pixel 5'] } }],
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      // Version de démonstration, dans son propre dossier : ajoute la page /style.
+      command:
+        'npx vite build --mode demo --outDir dist-demo && npx vite preview --outDir dist-demo --port 4174 --strictPort',
+      url: 'http://localhost:4174',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });
