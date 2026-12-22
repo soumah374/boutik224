@@ -12,6 +12,7 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'dev-dist',
+      '.vite',
       'src/api/generated',
     ],
   },
