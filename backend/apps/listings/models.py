@@ -29,12 +29,28 @@ def variant_key(media_id: uuid.UUID | str, width: int) -> str:
     return f"media/{media_id}/{width}.webp"
 
 
+STORAGE_ERROR = "storage_error"  # raison d'échec : panne ou refus du stockage, jamais le fichier
+
+
+def _canonical_id(media_id: uuid.UUID | str) -> str:
+    value = str(media_id)
+    try:
+        canonical = str(uuid.UUID(value))
+    except ValueError:
+        canonical = ""
+    if not canonical or canonical != value:  # forme canonique en minuscules exigée : aucun caractère inattendu
+        raise ValueError("Média : identifiant invalide.")
+    return value
+
+
 def media_prefix(media_id: uuid.UUID | str) -> str:
-    return ""
+    """Préfixe de toutes les tailles d'un média (le `/` final évite les voisins)."""
+    return f"media/{_canonical_id(media_id)}/"
 
 
 def master_prefix(media_id: uuid.UUID | str) -> str:
-    return ""
+    """Préfixe exact de la copie maîtresse (identifiant de longueur fixe : aucun voisin)."""
+    return f"masters/{_canonical_id(media_id)}"
 
 
 def master_key(media_id: uuid.UUID | str) -> str:
@@ -54,7 +70,7 @@ class Media(models.Model):
         Status.PENDING: frozenset({Status.UPLOADED, Status.FAILED, Status.DELETED}),
         Status.UPLOADED: frozenset({Status.READY, Status.FAILED, Status.DELETED}),
         Status.READY: frozenset({Status.DELETED}),
-        # Échec -> envoyé : reprise d'un échec « storage_error » seulement (vérifié par le service).
+        # Échec -> envoyé : reprise d'un échec « storage_error » seulement (voir transition_to).
         Status.FAILED: frozenset({Status.UPLOADED, Status.DELETED}),
         Status.DELETED: frozenset(),
     }
@@ -82,7 +98,14 @@ class Media(models.Model):
 
     def transition_to(self, target: str) -> None:
         """Seul point de changement d'état ; refuse toute transition non prévue."""
-        if target not in self.TRANSITIONS.get(self.status, frozenset()):
+        allowed = target in self.TRANSITIONS.get(self.status, frozenset())
+        if (
+            self.status == self.Status.FAILED
+            and target == self.Status.UPLOADED
+            and self.failure_reason != STORAGE_ERROR
+        ):
+            allowed = False  # un refus de fichier ne se rouvre jamais
+        if not allowed:
             raise InvalidMediaTransitionError(
                 details={"from": self.status, "to": target},
             )
