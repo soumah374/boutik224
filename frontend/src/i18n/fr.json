@@ -83,5 +83,58 @@
       "confirm": "Supprimer définitivement",
       "deleting": "Suppression…"
     }
+  },
+  "media": {
+    "title": "Envoi d'une photo",
+    "choose": "Choisir une photo",
+    "capture": "Prendre une photo",
+    "cancel": "Annuler",
+    "another": "Choisir une autre photo",
+    "change": "Changer de photo",
+    "alt": "Photo envoyée",
+    "progressLabel": "Progression de l'envoi",
+    "status": {
+      "prepare": "Préparation de la photo…",
+      "request": "Préparation de l'envoi…",
+      "upload": "Envoi en cours…",
+      "uploadingPercent": "Envoi en cours : {{percent}} %",
+      "complete": "Vérification de la photo…",
+      "process": "Création des miniatures…",
+      "ready": "Photo prête."
+    },
+    "errors": {
+      "empty": "Cette photo est vide. Choisissez-en une autre.",
+      "type": "Cette photo n'est pas acceptée. Choisissez une image JPEG, PNG ou WebP.",
+      "heic": "Le format HEIC n'est pas pris en charge. Choisissez une photo JPEG, PNG ou WebP.",
+      "size": "La photo dépasse 5 Mo. Choisissez une photo plus légère.",
+      "not_professional": "L'envoi de photos est réservé aux comptes professionnels.",
+      "file_too_large": "La photo dépasse 5 Mo. Choisissez une photo plus légère.",
+      "invalid_image": "Ce fichier n'est pas une image valide. Choisissez une autre photo.",
+      "upload_missing": "La photo n'est pas arrivée sur le serveur. Réessayez.",
+      "storage": "L'envoi a échoué. Vérifiez votre réseau et réessayez.",
+      "processing_failed": "Le traitement de la photo a échoué. Réessayez.",
+      "processing_timeout": "Le traitement de la photo prend trop de temps. Réessayez.",
+      "api": "Une erreur est survenue. Réessayez."
+    }
+  },
+  "photos": {
+    "title": "Photos de ma vitrine",
+    "loading": "Chargement des photos",
+    "noShop": "Vous n'avez pas encore de vitrine.",
+    "count_one": "{{count}} photo sur {{max}}",
+    "count_other": "{{count}} photos sur {{max}}",
+    "item": "Photo {{n}}",
+    "remove": "Retirer la photo {{n}}",
+    "removeShort": "Retirer",
+    "confirm": "Retirer cette photo ?",
+    "confirmYes": "Oui, retirer",
+    "confirmNo": "Non",
+    "limitReached": "Limite de {{max}} photos atteinte. Retirez une photo pour en ajouter.",
+    "attachUnavailable": "Photo envoyée. Son ajout à la vitrine n'est pas encore disponible : il sera activé dans une prochaine mise à jour.",
+    "errors": {
+      "lastPhoto": "Impossible de retirer la dernière photo d'une vitrine active.",
+      "limit": "Vous avez atteint la limite de 10 photos.",
+      "notOwner": "Cette vitrine n'est pas la vôtre."
+    }
   }
 }
