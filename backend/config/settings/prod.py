@@ -47,3 +47,16 @@ for _name in SMS_PROVIDERS:
     env(f"{_prefix}_SENDER_ID")
     if not _base_url.startswith("https://"):
         raise ImproperlyConfigured(f"{_prefix}_BASE_URL doit commencer par https://.")
+
+# Médias (BE-021) : configuration S3 complète obligatoire, en https, avec de vraies clés (jamais les
+# clés de développement du compose). Les messages ne citent que le NOM des variables.
+for _name in ("S3_BUCKET", "S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
+    env(_name)
+if env("S3_ACCESS_KEY_ID").startswith("dev-only"):
+    raise ImproperlyConfigured("S3_ACCESS_KEY_ID : clé de développement interdite en production.")
+for _name in ("S3_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL"):
+    _url = env(_name, default="")
+    if _url and not _url.startswith("https://"):
+        raise ImproperlyConfigured(f"{_name} doit commencer par https://.")
+if not env("MEDIA_PUBLIC_BASE_URL").startswith("https://"):
+    raise ImproperlyConfigured("MEDIA_PUBLIC_BASE_URL doit commencer par https://.")

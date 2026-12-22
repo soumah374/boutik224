@@ -20,6 +20,8 @@ dependencies = [
     "cryptography>=43",
     "requests>=2.32",
     "segno>=1.6.6",
+    "boto3>=1.45.6",
+    "pillow>=13.0.0",
 ]
 
 [dependency-groups]
@@ -38,6 +40,7 @@ dev = [
     "pyyaml>=6.0",
     "fakeredis>=2.26",
     "types-requests>=2.32",
+    "moto[s3]>=5.2.7",
 ]
 
 [tool.pytest.ini_options]
@@ -71,7 +74,7 @@ warn_unused_ignores = true
 exclude = ["\\.venv/", "migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "environ.*", "django_redis.*", "django_prometheus.*"]
+module = ["celery.*", "boto3.*", "botocore.*", "environ.*", "django_redis.*", "django_prometheus.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

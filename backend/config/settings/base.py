@@ -181,6 +181,28 @@ SMS_DEV_OUTBOX_FILE = env(
 # (REMOTE_ADDR), N = l'adresse client est la N-ième en partant de la droite de X-Forwarded-For.
 TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=0)
 
+# Médias (BE-021) : stockage S3 (AWS, Scaleway, MinIO en dev...) via boto3. Aucune valeur par défaut
+# pour les secrets ni pour le bucket : storage.get_storage() échoue (ImproperlyConfigured) s'ils
+# manquent, et prod.py les exige tous. S3_ENDPOINT_URL vide = AWS ; S3_PUBLIC_ENDPOINT_URL = adresse
+# joignable par les clients (navigateur, mobile) qui sert à SIGNER les URL présignées, si elle
+# diffère de l'adresse interne (ex. MinIO en Docker). MEDIA_PUBLIC_BASE_URL : préfixe public de
+# lecture des miniatures (CDN ou bucket), sans slash final.
+S3_ENDPOINT_URL = env("S3_ENDPOINT_URL", default="")
+S3_PUBLIC_ENDPOINT_URL = env("S3_PUBLIC_ENDPOINT_URL", default="")
+S3_BUCKET = env("S3_BUCKET", default="")
+S3_REGION = env("S3_REGION", default="")
+S3_ACCESS_KEY_ID = env("S3_ACCESS_KEY_ID", default="")
+S3_SECRET_ACCESS_KEY = env("S3_SECRET_ACCESS_KEY", default="")
+S3_ADDRESSING_STYLE = env("S3_ADDRESSING_STYLE", default="auto")  # "path" pour MinIO
+MEDIA_PUBLIC_BASE_URL = env("MEDIA_PUBLIC_BASE_URL", default="")
+MEDIA_UPLOAD_URL_TTL_SECONDS = env.int("MEDIA_UPLOAD_URL_TTL_SECONDS", default=600)
+MEDIA_MAX_BYTES = env.int("MEDIA_MAX_BYTES", default=5 * 1024 * 1024)
+# Garde-fou contre les images « bombes » (décompression) : au-delà, le média est refusé.
+MEDIA_MAX_PIXELS = env.int("MEDIA_MAX_PIXELS", default=40_000_000)
+# Quota de demandes d'URL d'envoi par utilisateur (fenêtre fixe).
+MEDIA_UPLOAD_LIMIT = env.int("MEDIA_UPLOAD_LIMIT", default=60)
+MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=3600)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
