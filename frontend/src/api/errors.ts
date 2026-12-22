@@ -80,7 +80,8 @@ function waitText(seconds: number | undefined): string {
 }
 
 const MESSAGES: Record<string, string> = {
-  invalid_otp: 'Code incorrect ou expiré. Vérifiez les 6 chiffres et saisissez-les à nouveau.',
+  invalid_otp:
+    'Code incorrect ou expiré. Vérifiez les 6 chiffres. Après plusieurs erreurs ou quelques minutes, il faut un nouveau code.',
   validation_error: 'Certaines informations sont incorrectes. Vérifiez et réessayez.',
   account_disabled: 'Ce compte est désactivé. Contactez le support.',
   otp_unavailable: "L'envoi du code est momentanément impossible. Réessayez dans un instant.",
