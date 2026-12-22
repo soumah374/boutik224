@@ -343,3 +343,22 @@ def test_quota_backend_down_fails_closed(issuer, monkeypatch):
         issue(issuer)
 
     assert stored_entry() == {}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "622 123 456",
+        "622-123-456",
+        "622.123.456",
+        "(622) 12 34 56",
+        "6 22 12 34 56",
+        "622  12  34  56",
+        "62 21 23 456",
+        "6221 23 456",
+    ],
+)
+def test_reason_never_keeps_a_number_whatever_its_layout(issuer, written):
+    issue(issuer, reason=f"Rappelé au {written}")
+
+    assert AdminOtpIssue.objects.get().reason.endswith("[PHONE]")
