@@ -2,3 +2,4 @@
 # Une entrée par ligne : <ID de vulnérabilité>  # justification, absence de correctif, échéance de revue.
 # Exemple : GHSA-xxxx-xxxx-xxxx  # pas de version corrigée ; non exploitable (fonction non utilisée) ; revue avant 2027-03-01
 # Toute entrée doit être justifiée en revue de code ; fichier vide = aucune exception.
+CVE-2026-137940  # Pillow <= 13.0.0 (GHSA-rr9w-vmjp-9cg9) : aucune version corrigée au 2026-12-22 ; non exploitable ici (ImageMath jamais utilisé) ; à retirer dès la version corrigée, revue avant 2027-01-31

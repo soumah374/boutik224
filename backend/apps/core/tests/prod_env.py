@@ -34,6 +34,11 @@ PROD_ENV = {
     "SMS_AGGREGATOR_BASE_URL": "https://agg.example.test/api",
     "SMS_AGGREGATOR_API_KEY": "agg-prod-key-not-a-real-secret",
     "SMS_AGGREGATOR_SENDER_ID": "Boutik224",
+    "S3_BUCKET": "boutik224-media",
+    "S3_REGION": "eu-west-3",
+    "S3_ACCESS_KEY_ID": "s3-prod-id-not-a-real-secret",
+    "S3_SECRET_ACCESS_KEY": "s3-prod-key-not-a-real-secret",
+    "MEDIA_PUBLIC_BASE_URL": "https://media.boutik224.example",
 }
 
 _MODULES = ("config.settings.prod", "config.settings.base")
