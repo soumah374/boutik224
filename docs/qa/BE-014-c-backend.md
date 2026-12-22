@@ -75,7 +75,7 @@ port reste masquée dans 7,5 % des cas (inchangé).
 Restent ouverts de BE-014-b : n3 (découpages des logs), n7, m5, m6.
 
 ## 5. Tâches de suivi proposées
-- M1 et n5 (petit correctif, avant fusion si possible).
+- M1 et n5 : petit correctif sur `main` (la PR #37 a été fusionnée pendant la revue).
 - n6 : borner la règle concernée ou la taille du texte masqué.
 - n1 : normaliser les chiffres Unicode.
 
