@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import redis
@@ -231,3 +232,8 @@ def variant_urls(media: Media) -> dict[str, str]:
         return {}
     store = get_storage()
     return {str(w): store.public_url(variant_key(media.pk, w)) for w in VARIANT_WIDTHS}
+
+
+def regenerate_variants(media_id: uuid.UUID | str, widths: Sequence[int] = VARIANT_WIDTHS) -> bool:
+    """Squelette (phase rouge) : sera implémenté dans le commit feat."""
+    return False
