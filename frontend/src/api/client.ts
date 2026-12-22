@@ -28,11 +28,29 @@ const DEFAULT_MAX_RETRIES = 2;
 const RETRY_BASE_MS = 500;
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
 const IDEMPOTENT = new Set(['GET', 'HEAD']);
+/** Statuts dont la réponse ne peut pas porter de corps. */
+const NULL_BODY_STATUS = new Set([204, 205, 304]);
 /** 401 qui signifient « accès absent ou expiré » (le refresh invalide, lui, répond invalid_token). */
 const SESSION_401_CODES = new Set(['token_not_valid', 'not_authenticated']);
 const PUBLIC_AUTH_PATHS = ['/api/v1/auth/otp/', '/api/v1/auth/verify/', '/api/v1/auth/refresh/'];
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Lit tout le corps, en abandonnant au signal même si le flux ne réagit pas à l'annulation. */
+async function readBody(response: Response, signal: AbortSignal): Promise<Response> {
+  const aborted = new Promise<never>((_, reject) => {
+    const fail = () => reject(new Error('aborted'));
+    if (signal.aborted) fail();
+    else signal.addEventListener('abort', fail, { once: true });
+  });
+  const buffer = await Promise.race([response.arrayBuffer(), aborted]);
+  const { status, statusText, headers } = response;
+  return new Response(NULL_BODY_STATUS.has(status) ? null : buffer, {
+    status,
+    statusText,
+    headers,
+  });
+}
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const { baseUrl, tokens, onSessionExpired } = options;
@@ -42,7 +60,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const sleep = options.sleep ?? realSleep;
 
   /**
-   * Une tentative réseau, avec délai maximal. Ne lève jamais autre chose qu'une ApiError.
+   * Une tentative réseau, avec délai maximal jusqu'à la fin de la lecture du corps. Ne lève jamais autre chose qu'une ApiError.
    * On appelle `fetch(url, init)` plutôt que `fetch(request)` : avec une Request en entrée,
    * certaines versions de Node (undici 21.0) et l'intercepteur de MSW perdent les en-têtes.
    * Les corps de cette API sont de petits JSON, la copie en mémoire est sans conséquence.
@@ -54,12 +72,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       const headers = new Headers(source.headers);
       if (token) headers.set('Authorization', `Bearer ${token}`);
       const hasBody = !IDEMPOTENT.has(source.method);
-      return await doFetch(source.url, {
+      const response = await doFetch(source.url, {
         method: source.method,
         headers,
         body: hasBody ? await source.arrayBuffer() : null,
         signal: controller.signal,
       });
+      return await readBody(response, controller.signal);
     } catch {
       const timedOut = controller.signal.aborted;
       throw new ApiError({
@@ -97,27 +116,42 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     },
   });
 
-  let inflight: Promise<void> | null = null;
+  /** Rafraîchissement en cours, rattaché au jeton qu'il a envoyé. */
+  let inflight: { refresh: string; done: Promise<void> } | null = null;
 
+  /**
+   * Un seul rafraîchissement par jeton. Sa réponse est ignorée si la session a changé pendant
+   * qu'il était en vol (déconnexion, nouvelle connexion) : elle ne doit ni la ressusciter,
+   * ni l'écraser, ni la fermer.
+   */
   function refreshOnce(): Promise<void> {
-    inflight ??= (async () => {
-      const refresh = tokens.getRefresh();
-      if (!refresh)
-        throw new ApiError({ status: 401, code: 'invalid_token', message: 'Session absente.' });
+    const refresh = tokens.getRefresh();
+    if (!refresh) {
+      return Promise.reject(
+        new ApiError({ status: 401, code: 'invalid_token', message: 'Session absente.' }),
+      );
+    }
+    if (inflight?.refresh === refresh) return inflight.done;
+
+    const done = (async () => {
       try {
         const { data } = await refreshClient.POST('/api/v1/auth/refresh/', { body: { refresh } });
-        if (data) tokens.set({ access: data.access, refresh: data.refresh });
+        if (data && tokens.getRefresh() === refresh) {
+          tokens.set({ access: data.access, refresh: data.refresh });
+        }
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
+        const current = tokens.getRefresh() === refresh;
+        if (current && error instanceof ApiError && error.status === 401) {
           tokens.clear();
           onSessionExpired();
         }
         throw error;
       }
     })().finally(() => {
-      inflight = null;
+      if (inflight?.done === done) inflight = null;
     });
-    return inflight;
+    inflight = { refresh, done };
+    return done;
   }
 
   async function sessionErrorCode(response: Response): Promise<string | undefined> {
