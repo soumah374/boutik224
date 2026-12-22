@@ -30,8 +30,10 @@ def _bounded_int(*names: str, default: int, maximum: int) -> int:
     """
     for name in names:
         raw = os.environ.get(name, "")
-        if re.fullmatch(r"[0-9]+", raw) and int(raw) > 0:
-            return min(int(raw), maximum)
+        digits = raw.lstrip("0") if re.fullmatch(r"[0-9]+", raw) else ""
+        if digits:
+            # Plus de 9 chiffres : bien au-delà du plafond (et `int()` plante dès 4300 chiffres).
+            return maximum if len(digits) > 9 else min(int(digits), maximum)
     return default
 
 
