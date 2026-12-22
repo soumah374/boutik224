@@ -1,5 +1,123 @@
 # Rapport QA BE-014-b – backend
 
+## Seconde revue (code assemblé dans `main`)
+
+**Date :** 2026-12-22
+**Commit examiné :** c48ee23 (`origin/main`), après une première passe sur f0cbea3
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 8
+
+Décisions de l'utilisateur vérifiées : quota de 20 par heure et par membre ; traces conservées
+12 mois ; démarrage sans fournisseur SMS sur choix explicite, désactivé par défaut.
+
+### Constats de la première revue
+| Constat | Statut |
+|---------|--------|
+| M1 numéro en clair dans le motif | Partiellement corrigé : toutes les formes citées sont masquées ; reste un cas (M1 ci-dessous) |
+| M2 test « POST uniquement » | **Retiré : faux positif de ma part.** La mutation employée gardait la condition `request.method == "POST"` et ne changeait pas le comportement. Une mutation complète (liaison et condition) est détectée |
+| m1 générations simultanées | Corrigé (réservation de 60 s) |
+| m2 double clic | Corrigé avec JavaScript ; sans JavaScript, le serveur ne génère qu'un code |
+| m3 renvoi tardif | Corrigé (identifiant signé et daté) |
+| m4 refus par le rôle seul | Corrigé (mutation détectée) |
+| m5 numéro dans l'URL de recherche | Inchangé, évalué par le développeur |
+| m6 un code admin vérifie le numéro | Inchangé, conforme à l'exigence |
+| m7 fonction trop longue | Corrigé |
+
+L'explication de `debug_false` dans le handoff est désormais exacte, et la suite ne présente plus
+les 4 échecs hérités une fois `main` à jour (1688 réussis sur la fusion d'essai avec ca0ff89).
+
+### Discipline TDD
+| Comportement | Commit test | Commit feat |
+|--------------|-------------|-------------|
+| Purge à 12 mois | 11f3251 (11 failed rejoués) | 16b368c |
+| Démarrage et demande de code sans SMS | e69970e (8 failed, 20 passed) | 9f09357 |
+| Masquage des numéros | 71f9916 (erreur d'import) | 4582e21 |
+| Constats QA | 2bd1182 (erreur d'import) | d452718 |
+
+Ordre respecté. Deux tests existants modifiés, adaptations légitimes :
+- message d'un identifiant de soumission invalide (« UUID valide » devenu « formulaire expiré »),
+  le champ ayant changé de nature ; les assertions « rien n'est généré » sont conservées ;
+- 503 devenu 202 dans `test_failed_sms_does_not_delete_a_code_generated_meanwhile` (envoi en
+  arrière-plan) ; le test détecte toujours une suppression aveugle du code.
+
+### Résultats
+| Vérification | Résultat |
+|--------------|----------|
+| f0cbea3, suite complète avec couverture | 1682 réussis, 4 échecs hérités, 98,23 % |
+| f0cbea3 fusionné avec ca0ff89 | 1688 réussis |
+| f0cbea3 : `ruff check`, `ruff format --check`, `mypy` (314 fichiers), `bandit`, `makemigrations --check` | OK |
+| c48ee23, tests ciblés (comptes, SMS, masquage, `.env.example`, démarrage prod, Celery) | 829 réussis |
+| c48ee23, suite complète, lint, typage, migrations, schéma | Verts en CI d'après la session principale ; non revérifiés |
+| Migrations 0008 et 0007 annulées puis réappliquées avec des données | OK ; 0008 ne modifie que les libellés (aucun SQL), annuler 0007 supprime le journal |
+| Mutations sur les correctifs (17 sur f0cbea3, 3 sur c48ee23) | voir n5 ; la mutation GET initiale était équivalente |
+| Démarrage avec les réglages de production (18 combinaisons) | conforme |
+| `celery` worker, `beat` et RabbitMQ réels | purge planifiée à 03 h 00 et exécutée ; scénario SMS en échec conforme |
+| Navigateur (Chromium sans affichage) | script servi, bouton désactivé, un seul envoi |
+
+### Envoi en arrière-plan (assemblage a658c3c, jusque-là non relu)
+Vérifié : code admin généré avant le premier envoi, entre deux essais ou pendant l'envoi ;
+abandon final (erreur temporaire, définitive ou imprévue) ; redélivrances ; échec de publication.
+Dans tous les cas le code admin reste valable et aucun SMS n'est envoyé pour un code déjà remplacé
+au moment de l'envoi. Avec un worker réel : un seul appel au fournisseur, réessai classé périmé,
+code admin accepté. Sans fournisseur : 503 avant tout stockage, rien en file ; worker et `beat`
+démarrent et avertissent. La suppression du doublon `discard_code` / `discard_if_current` et le
+quota sous `scope="admin_otp"` sont corrects.
+
+Une demande de SMS faite **après** la génération remplace toujours le code admin (comportement
+documenté).
+
+### Autres points demandés
+- **Purge :** ligne d'exactement 12 mois conservée ; fins de mois et 29 février corrects ; lots ;
+  interruption entre deux lots puis reprise complète ; seul le nombre est journalisé ; seule
+  `AdminOtpIssue` est touchée ; 0 ou valeur non numérique refusés au démarrage. `beat` est bien un
+  service de `compose.yaml` sur `main` ; aucun déploiement de production n'est décrit dans le dépôt.
+- **503 sans fournisseur :** corps et en-têtes identiques avec ou sans compte, temps comparables
+  (médianes 1,5 et 1,7 ms), quota par IP actif, quota du numéro non consommé.
+- **Réservation de 60 s (Redis réel) :** 25 séries de 6 membres simultanés : un seul succès à
+  chaque fois ; expiration réelle vérifiée ; un refus ne prolonge pas la réservation. Le blocage
+  d'un numéro par un membre est borné par son quota.
+- **Identifiant de soumission :** falsifié, brut, vide, d'un autre sel ou très long : refusé ;
+  réutilisé par le même membre ou un autre : refusé. Il n'est pas lié au membre, sans conséquence.
+- **Coût des expressions régulières :** linéaire, moins de 0,3 s sur 100 000 caractères.
+
+### [MAJEUR] M1 – Un cas de saisie laisse encore le numéro dans le motif tracé
+- **Où :** `backend/apps/core/log_filters.py:70` (début de suite de chiffres).
+- **Observé :** certaines saisies collées à une abréviation ne sont pas masquées (déjà le cas avant
+  la tâche). Détail transmis hors du rapport.
+- **Attendu :** le numéro est masqué quel que soit le caractère qui le précède, avec un test.
+- **Gravité :** MAJEUR, non bloquant (champs structurés conformes, saisie contraire à l'aide du
+  champ, lecture sous permission).
+
+### [MINEUR]
+- **n1** `services.py:385` : la réservation n'est pas libérée si la génération échoue ensuite ; les
+  autres membres attendent 60 s.
+- **n2** `log_filters.py:59` : nouveaux faux positifs dans les logs (environ 8 % des listes
+  d'entiers aléatoires, certaines adresses IPv4 : 0,3 % de l'échantillon). Timestamps, durées,
+  montants en GNF, UUID et empreintes : pas de changement.
+- **n3** Logs : quelques découpages inhabituels restent visibles (limite déclarée), et un montant de
+  neuf chiffres sans devise est masqué.
+- **n5** Tests manquants (mutations survivantes) : ramener au dernier jour du mois pour les jours 29
+  à 31 ; prolongation de la réservation par le même membre ; appel du contrôle au démarrage ;
+  sur c48ee23, suppression limitée à son propre code après un échec de publication
+  (`services.py:124`). Le code est correct dans les quatre cas.
+- **n6** Une durée de conservation démesurée passe le démarrage et fait échouer la purge chaque nuit.
+- **n7** Un SMS déjà en cours d'envoi au moment de la génération arrive avec un code périmé
+  (inhérent à l'envoi ; fenêtre égale à la latence du fournisseur).
+- **m5, m6** (première revue) restent ouverts.
+
+### Avant mise en service
+Aucun retour en arrière nécessaire. Vérifier qu'un processus `beat` unique est déployé (sinon les
+traces ne sont pas purgées). Corriger M1 de préférence avant le premier usage réel.
+
+### Non vérifié
+`make check` ; suite complète sur c48ee23 ; `mutmut` ; schemathesis ; frontend (revue séparée,
+`docs/qa/BE-014-b-front.md`) et parcours navigateur de bout en bout avec lui ; configuration de
+production réelle (fichiers statiques, proxy, fournisseurs SMS réels).
+
+---
+
+## Première revue (fe3c4a0)
+
 **Date :** 2026-12-22
 **Commit examiné :** fe3c4a0 (branche `feat/BE-014-b-otp-admin`, base 7390e56)
 **VERDICT : APPROUVÉ**

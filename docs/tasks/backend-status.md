@@ -40,7 +40,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-013 | Rafraîchissement, déconnexion et appareils | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-013.md` · `docs/qa/BE-013-backend.md` |
 | BE-013-a | Codes 401 unifiés (`not_authenticated` / `invalid_token`) et exemples OpenAPI | Terminé | APPROUVÉ | 2026-12-22 | `docs/handoffs/BE-013-a.md` · `docs/qa/BE-013-a-backend.md` |
 | BE-014 | Interface fournisseur SMS | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-014.md` · `docs/qa/BE-014-backend.md` |
-| BE-014-b | Code de connexion généré depuis l'admin, alternative au SMS | En revue QA | APPROUVÉ sur fe3c4a0 (0 BLOQUANT · 2 MAJEUR · 7 MINEUR), changements depuis à revoir | 2026-12-22 | `docs/handoffs/BE-014-b.md` · `docs/qa/BE-014-b-backend.md` (branche `feat/BE-014-b-otp-admin`) ; depuis la revue : purge à 12 mois, démarrage sans SMS, correctifs M1, M2, m1 à m4, m7 ; le parcours écran demande un accès « J'ai déjà un code » côté frontend |
+| BE-014-b | Code de connexion généré depuis l'admin, alternative au SMS | Terminé | APPROUVÉ (seconde revue : 0 BLOQUANT · 1 MAJEUR · 8 MINEUR) | 2026-12-22 | `docs/handoffs/BE-014-b.md` · `docs/qa/BE-014-b-backend.md` ; mergée dans `main` (PR #35) ; `beat` unique à déployer pour la purge à 12 mois ; M1 (masquage du motif) à corriger avant usage réel |
 | BE-015 | Profil, consentements et suppression du compte | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-015.md` · `docs/qa/BE-015-backend.md` |
 
 ## S2 – Vitrines, médias et annonces
