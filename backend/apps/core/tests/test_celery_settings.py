@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 
+import yaml
+
 from apps.core.tests.prod_env import BACKEND_DIR, PROD_ENV
 
 READ_BROKER = "from config.celery import app; print(app.conf.broker_url)"
@@ -61,7 +63,9 @@ def test_celery_keeps_an_explicit_settings_module():
 
 
 def test_compose_sets_the_settings_module_for_every_service_running_django():
-    # Le worker de développement partage l'environnement de l'API (ancre YAML), qui fixe dev.
-    compose = (BACKEND_DIR / "compose.yaml").read_text()
-    assert "DJANGO_SETTINGS_MODULE: config.settings.dev" in compose
-    assert "environment: *api-env" in compose.split("worker:")[1]
+    # Le worker et beat partagent l'environnement de l'API (ancre YAML), qui fixe dev. On compare
+    # l'environnement résolu de chaque service, pas le texte du fichier.
+    services = yaml.safe_load((BACKEND_DIR / "compose.yaml").read_text())["services"]
+    for name in ("api", "worker", "beat"):
+        environment = services[name]["environment"]
+        assert environment["DJANGO_SETTINGS_MODULE"] == "config.settings.dev", name
