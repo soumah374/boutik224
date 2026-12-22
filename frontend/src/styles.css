@@ -145,3 +145,15 @@ select {
   padding: 0.5rem 0;
   border-bottom: 1px solid #e6e6e6;
 }
+a.button {
+  display: block;
+  box-sizing: border-box;
+  margin-top: 1rem;
+  padding: 1rem;
+  font-size: 1.1rem;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 0.5rem;
+  background: #0b6b3a;
+  color: #fff;
+}

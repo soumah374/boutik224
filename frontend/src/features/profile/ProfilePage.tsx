@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
 import { useLogout } from '../auth/authApi';
 import { ConsentsSection } from './ConsentsSection';
@@ -42,6 +43,11 @@ export default function ProfilePage() {
       {profile.data && <ProfileForm profile={profile.data} />}
       <ConsentsSection />
       <DevicesSection />
+      {profile.data?.role === 'pro' && (
+        <Link className="button" to="/vitrine">
+          {t('profile.myShop')}
+        </Link>
+      )}
       <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
         {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
       </button>

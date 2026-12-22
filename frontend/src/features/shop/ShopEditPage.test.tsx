@@ -1,0 +1,170 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { axe } from 'vitest-axe';
+import '../../i18n';
+import { renderApp } from '../../test/render';
+import { API, apiError, server } from '../../test/server';
+import { exampleShop, referentialHandlers } from '../../test/shopMocks';
+
+const activeShop = { ...exampleShop, status: 'active' };
+
+function mockMine(shop: object | null) {
+  server.use(
+    ...referentialHandlers,
+    http.get(`${API}/api/v1/shops/mine/`, () =>
+      shop
+        ? HttpResponse.json(shop)
+        : HttpResponse.json(apiError('not_found', 'Aucune vitrine.'), { status: 404 }),
+    ),
+  );
+}
+
+async function openForm(shop: object | null = exampleShop) {
+  mockMine(shop);
+  const view = renderApp('/vitrine/modifier', { withSession: true });
+  if (shop) await screen.findByLabelText('Nom de la vitrine');
+  return { ...view, user: userEvent.setup() };
+}
+
+const save = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+function capturePatch(response: () => Response = () => HttpResponse.json(exampleShop)) {
+  const calls: unknown[] = [];
+  server.use(
+    http.patch(`${API}/api/v1/shops/7/`, async ({ request }) => {
+      calls.push(await request.json());
+      return response();
+    }),
+  );
+  return calls;
+}
+
+describe('Modification de la vitrine', () => {
+  it('préremplit le formulaire avec la vitrine, sans violation axe', async () => {
+    const { container } = await openForm();
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier Mariama');
+    expect(screen.getByRole('checkbox', { name: 'Couture et stylisme' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Coiffure' })).not.toBeChecked();
+    expect(screen.getByLabelText('Commune')).toHaveValue('kaloum');
+    expect(screen.getByLabelText('Quartier')).toHaveValue('kaloum-almamya');
+    expect(screen.getByLabelText('Latitude')).toHaveValue('9.5092');
+    expect(screen.getByLabelText('Longitude')).toHaveValue('-13.7122');
+    expect(screen.getByLabelText('Lundi, plage 1, ouverture')).toHaveValue('08:00');
+    expect(screen.getByLabelText('Lundi, plage 1, fermeture')).toHaveValue('18:00');
+    expect(screen.getByLabelText('Téléphone')).toHaveValue('+224622123456');
+    expect(screen.getByLabelText('WhatsApp')).toHaveValue('+224622123456');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('envoie seulement les champs modifiés, puis affiche la vitrine avec une confirmation', async () => {
+    const calls = capturePatch(() => HttpResponse.json({ ...exampleShop, name: 'Atelier Neuf' }));
+    const { user } = await openForm();
+    const name = screen.getByLabelText('Nom de la vitrine');
+    await user.clear(name);
+    await user.type(name, 'Atelier Neuf');
+    await save(user);
+    expect(await screen.findByRole('heading', { name: 'Atelier Neuf' })).toBeInTheDocument();
+    expect(calls).toEqual([{ name: 'Atelier Neuf' }]);
+    expect(screen.getByRole('status')).toHaveTextContent('Vos modifications sont enregistrées');
+  });
+
+  it("n'envoie pas de requête quand rien n'a changé", async () => {
+    const calls = capturePatch();
+    const { user } = await openForm();
+    await save(user);
+    expect(await screen.findByRole('status')).toHaveTextContent('Aucune modification');
+    expect(calls).toEqual([]);
+  });
+
+  it('envoie null pour un champ vidé, et les nouveaux horaires', async () => {
+    const calls = capturePatch();
+    const { user } = await openForm();
+    await user.clear(screen.getByLabelText('Téléphone'));
+    await user.click(screen.getByRole('button', { name: 'Supprimer la plage 1 du lundi' }));
+    await user.click(screen.getByRole('button', { name: 'Ajouter une plage le samedi' }));
+    await user.type(screen.getByLabelText('Samedi, plage 1, ouverture'), '09:00');
+    await user.type(screen.getByLabelText('Samedi, plage 1, fermeture'), '13:00');
+    await save(user);
+    await screen.findByRole('heading', { name: 'Atelier Mariama' });
+    expect(calls).toEqual([{ phone: null, opening_hours: { sat: [['09:00', '13:00']] } }]);
+  });
+
+  it('change de quartier en changeant de commune', async () => {
+    const calls = capturePatch();
+    const { user } = await openForm();
+    await user.selectOptions(screen.getByLabelText('Commune'), 'matam');
+    await user.selectOptions(screen.getByLabelText('Quartier'), 'matam-hamdallaye');
+    await save(user);
+    await screen.findByRole('heading', { name: 'Atelier Mariama' });
+    expect(calls).toEqual([{ quartier: 'matam-hamdallaye' }]);
+  });
+
+  it('affiche les éléments manquants quand une vitrine active deviendrait incomplète (422)', async () => {
+    capturePatch(() =>
+      HttpResponse.json(
+        apiError('shop_incomplete', 'Incomplète.', { missing: ['name', 'trades', 'quartier'] }),
+        { status: 422 },
+      ),
+    );
+    const { user } = await openForm(activeShop);
+    await user.clear(screen.getByLabelText('Nom de la vitrine'));
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'X');
+    await save(user);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Une vitrine active doit garder');
+    expect(alert).toHaveTextContent('le nom, les métiers, le quartier');
+    await waitFor(() => expect(alert).toHaveFocus());
+  });
+
+  it('explique qu’une vitrine fermée ne se modifie plus (409)', async () => {
+    capturePatch(() =>
+      HttpResponse.json(apiError('invalid_transition', 'Fermée.'), { status: 409 }),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'X');
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Cette vitrine est fermée et ne peut plus être modifiée.',
+    );
+  });
+
+  it('ne propose pas le formulaire pour une vitrine fermée', async () => {
+    mockMine({ ...exampleShop, status: 'closed' });
+    renderApp('/vitrine/modifier', { withSession: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('fermée');
+    expect(screen.queryByLabelText('Nom de la vitrine')).not.toBeInTheDocument();
+  });
+
+  it('invite à créer une vitrine quand il y en a pas', async () => {
+    await openForm(null);
+    expect(await screen.findByRole('link', { name: 'Créer ma vitrine' })).toBeInTheDocument();
+  });
+
+  it('affiche les erreurs 400 sous les champs', async () => {
+    capturePatch(() =>
+      HttpResponse.json(
+        apiError('validation_error', 'Invalide.', { whatsapp: ['Numéro WhatsApp invalide.'] }),
+        { status: 400 },
+      ),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('WhatsApp'), '1');
+    await save(user);
+    await waitFor(() =>
+      expect(screen.getByLabelText('WhatsApp')).toHaveAccessibleDescription(
+        'Numéro WhatsApp invalide.',
+      ),
+    );
+    await waitFor(() => expect(screen.getByLabelText('WhatsApp')).toHaveFocus());
+  });
+
+  it("refuse la modification d'une autre vitrine (403 not_owner)", async () => {
+    capturePatch(() => HttpResponse.json(apiError('not_owner', 'Pas à vous.'), { status: 403 }));
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'X');
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('propriétaire');
+  });
+});
