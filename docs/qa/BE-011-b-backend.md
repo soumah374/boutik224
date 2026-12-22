@@ -102,3 +102,54 @@ Pile compose sous le projet `qa011bc` (ports 8611, 5611, 6611, 5691), fournisseu
 - Corriger B-1 (poser la variable avant l'import de `prometheus_client` dans `gunicorn.conf.py`, ou la fixer dans le Dockerfile/l'environnement du conteneur) et ajouter un test sans variable d'environnement qui contrôle réellement l'écriture des fichiers par 3 workers ; relire `.env.example`.
 - Ajouter le test des histogrammes cumulés (M-1) ; durcir le test AST (m-1) ; restreindre les noms supprimés et ignorer les non-fichiers (m-2) ; absorber `FileNotFoundError` à la collecte (m-3).
 - Après correction : relancer la suite complète, la vérification gunicorn sans variable, puis fusionner dans l'ordre BE-005-a, BE-011-a, BE-011-b (résoudre le conflit `.env.example` avec BE-001-a).
+
+
+---
+
+# Seconde revue (2026-12-22)
+
+**Commit examiné :** 22f934c (tête de `fix/BE-011-b-metriques-multiprocess`) ; commits de reprise : 26d6147, abbadab, 103c233, aca9526, 1217b05, ce4e6dc, 22f934c (comparés à `origin/fix/BE-011-a-sms-arriere-plan`).
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (m-4, reconnu, non corrigé)
+Fusion conditionnée à celles de BE-005-a puis BE-011-a (branche empilée).
+
+## Discipline TDD (reprise)
+| Point | Commit test | Commit fix | Échec rejoué sans correctif |
+|-------|-------------|------------|------------------------------|
+| B-1 | 26d6147 | abbadab | 3 failed (`MutexValue prometheus_client.values`), identique au handoff |
+| M-1 | 103c233 (test seul) | sans objet | vert d'emblée, mutant `accumulate=False` tué (voir mutations) |
+| m-2, m-3, m-5 | aca9526 | 1217b05 | 8 failed en 0,63 s (assertions de comportement) |
+| m-1 | ce4e6dc (test seul) | sans objet | test seul ; mutant de détection testé par le développeur |
+
+Ordre `test` puis `fix` respecté pour tous les comportements corrigés. Aucun test existant modifié, aucun skip/xfail.
+
+Mutations sur une copie jetable du HEAD (suites `test_metrics_multiprocess.py` et `test_prom_multiproc_hardening.py`, plus `test_gunicorn_default_metrics.py`) : 7 mutants, 7 tués : `accumulate=False` ; suppression de `islink` ; suppression de `isfile` ; regex de noms remplacée par `True` ; `COLLECT_ATTEMPTS = 1` ; `directory` retiré du journal ; import de `prometheus_client` avant le `setdefault` dans `gunicorn.conf.py` (3 tests échouent).
+
+## Résultats automatiques (conteneur `be002a-api`, PostGIS et Redis dédiés `qa011b2-*`, supprimés ensuite)
+| Vérification | Résultat |
+|--------------|----------|
+| `pytest --create-db --cov --cov-fail-under=90` | 1060 passed en 141 s ; couverture 98,55 % |
+| `ruff check .` ; `ruff format --check .` | OK ; 264 fichiers formatés |
+| `mypy .` | Success, 264 fichiers |
+| `bandit -c pyproject.toml -r . -q` | aucun problème |
+| `makemigrations --check --dry-run` | No changes detected |
+| Contrat OpenAPI | aucun endpoint touché ; schéma non modifié |
+
+## Statut des points du premier rapport
+| Point | Statut | Preuve |
+|-------|--------|--------|
+| B-1 | RÉSOLU | `gunicorn.conf.py:20-26` pose la variable avant tout import ; imports différés dans `on_starting` et `child_exit`. Vérification réelle : gunicorn, 3 workers, SANS `PROMETHEUS_MULTIPROC_DIR` (0 variable dans l'environnement). 60 GET `/health/live/` puis 3 lectures de `/metrics` : GET = 61, 62, 63 (agrégé entre workers, croissant), 6 fichiers `counter_/histogram_<pid>.db` pour 3 PID. Avant correctif : réponse vide |
+| M-1 | RÉSOLU | `test_histogram_buckets_are_cumulative_and_summed_across_processes` ; le mutant `accumulate=False` est tué |
+| m-1 | RÉSOLU | détecteur AST couvre `Gauge`, `prometheus_client.Gauge`, alias (ce4e6dc) |
+| m-2 | RÉSOLU | `prom_multiproc.py:30-34, 56-72` : liens symboliques refusés, noms restreints (`METRIC_FILE_NAME`), non-fichiers ignorés ; mutants tués |
+| m-3 | RÉSOLU | `prom_multiproc.py:82-90` : relecture jusqu'à 3 fois, journal `metrics_files_vanished` sans 500 ; avertissement avec le champ `directory` |
+| m-5 | RÉSOLU | `.env.example` décrit le défaut réel, test `test_env_example_states_the_real_default_directory` |
+| m-4 | NON TRAITÉ, accepté | 3 tests ajoutés après le code dans un commit `docs(handoff)` ; historique non réécrit (c'est légitime). Les mutants correspondants sont tués : MINEUR, sans effet sur la qualité |
+
+## Régression
+Aucune : suite complète verte (1060), `/metrics` mono-processus inchangé quand la variable est absente (chemin `ExportToDjangoView`), hooks gunicorn testés.
+
+## Suivi
+- m-4 : à noter pour la discipline, aucune action.
+- Fusionner dans l'ordre BE-005-a, BE-011-a, BE-011-b ; résoudre le conflit attendu sur `.env.example` avec BE-001-a (garder les deux blocs ; `test_env_example.py` protège les variables).
+- Non vérifié : `pip-audit` (aucune dépendance modifiée), bascule multi-machines (limite documentée).
