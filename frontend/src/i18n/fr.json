@@ -2,7 +2,8 @@
   "common": {
     "loading": "Chargement…",
     "retry": "Réessayer",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "pageError": "Impossible d’afficher la page. Vérifiez votre réseau, puis réessayez."
   },
   "auth": {
     "title": "Connexion",

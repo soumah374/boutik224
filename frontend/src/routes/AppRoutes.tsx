@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { RequireAuth } from '../features/auth/RequireAuth';
 
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
@@ -14,19 +15,22 @@ function PageSkeleton() {
 }
 
 export function AppRoutes() {
+  const { pathname } = useLocation();
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <Routes>
-        <Route path="/connexion" element={<LoginPage />} />
-        <Route element={<RequireAuth />}>
-          <Route path="/profil" element={<ProfilePage />} />
-          <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
-          <Route path="/vitrine" element={<ShopPage />} />
-          <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
-          <Route path="/vitrine/modifier" element={<ShopEditPage />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/profil" replace />} />
-      </Routes>
-    </Suspense>
+    <ErrorBoundary resetKey={pathname}>
+      <Suspense fallback={<PageSkeleton />}>
+        <Routes>
+          <Route path="/connexion" element={<LoginPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="/profil" element={<ProfilePage />} />
+            <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
+            <Route path="/vitrine" element={<ShopPage />} />
+            <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
+            <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/profil" replace />} />
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 }
