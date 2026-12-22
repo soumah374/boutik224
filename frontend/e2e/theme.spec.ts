@@ -51,3 +51,15 @@ test('suit le thème du téléphone', async ({ page }) => {
     ['#171110', '(prefers-color-scheme: dark)'],
   ]);
 });
+
+test('une case à cocher garde une taille de case', async ({ page }) => {
+  await page.goto('/connexion');
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  const size = await page.evaluate(() => {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
+    document.querySelector('main')!.append(box);
+    const { width, height } = box.getBoundingClientRect();
+    return [width, height];
+  });
+  expect(size).toEqual([28, 28]);
+});
