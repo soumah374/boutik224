@@ -277,3 +277,12 @@ def test_the_management_command_accepts_widths_and_a_single_media(capsys):
 def test_the_command_refuses_a_malformed_media_id():
     with pytest.raises(CommandError, match="UUID"):
         call_command("regenerate_media_variants", "--media-id", "nope")
+
+
+def test_purging_a_user_also_deletes_the_extra_sizes_generated_later():
+    media = ready(make_image_bytes("JPEG", (1600, 1200)))
+    assert services.regenerate_variants(media.pk, widths=(400, 800)) is True
+    services.purge_user_media(media.owner_id)
+    for width in (200, 400, 600, 800, 1200):
+        assert not exists(variant_key(media, width))
+    assert not exists(master_key(media))
