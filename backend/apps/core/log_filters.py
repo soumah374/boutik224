@@ -4,16 +4,16 @@ Le masquage est appliqué à trois niveaux, tous idempotents :
 - `RedactionFilter` sur chaque handler : message formaté, arguments, champs `extra`, traceback ;
 - `RedactingJsonFormatter` : dernier filet de sécurité sur l'enregistrement JSON complet.
 
-Logs : un numéro est masqué même collé à un point d'abréviation ou à un mot. Restent lisibles les UUID,
-empreintes hexadécimales, dates, horodatages, IPv4 avec port, et montants suivis d'une devise.
+Logs : un numéro est masqué même collé à un point d'abréviation ou à un mot. Restent lisibles les
+UUID, empreintes hexadécimales, dates, horodatages, IPv4 avec port, et montants avec devise.
 
 Limites connues (voir docs/handoffs/BE-007.md, BE-014-b.md et BE-014-c.md) : un numéro local de
 9 chiffres commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un
 identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise. Dans les logs,
-ne sont pas détectés : les découpages inhabituels (« 6221 23 456 »), les séparateurs comme la virgule
-ou le tiret typographique, un numéro suivi de lettres, « 622 123 456 100 » (pris pour une liste) ni
-les fragments répartis entre plusieurs champs. `mask_free_text` (texte saisi à la main) couvre tout
-découpage et tout voisinage. Les formes percent-encodées d'URL
+ne sont pas détectés : les découpages inhabituels (« 6221 23 456 »), les séparateurs comme la
+virgule ou le tiret typographique, un numéro suivi de lettres, « 622 123 456 100 » (pris pour une
+liste) ni les fragments répartis entre plusieurs champs. `mask_free_text` (texte saisi à la main)
+couvre tout découpage et tout voisinage. Les formes percent-encodées d'URL
 (%2B224…, %20, %2E, %2D, double encodage) sont reconnues SANS décoder le texte.
 """
 
@@ -73,8 +73,9 @@ _PHONE_SPACED = re.compile(
 _NOT_A_LIST = r"(?!\s{1,3}(?!6)\d{3}(?!\d))"
 _TRIPLETS = rf"6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY}){_NOT_A_LIST}"
 _PHONE_TRIPLETS = re.compile(rf"(?i){_START_LOCAL}(?<!\d\s)\(?{_TRIPLETS}")
-# Numéro collé à un mot (« au622… », « A_622… ») ou à un point d'abréviation (« Tél.622… »). Il doit
-# terminer le mot : « abc621234567def » reste un identifiant. Jamais après « chiffre. » (décimaux, IP).
+# Numéro collé à un mot (« au622… », « A_622… ») ou à un point d'abréviation (« Tél.622… »).
+# Il doit terminer le mot (« abc621234567def » reste un identifiant) et ne jamais suivre
+# « chiffre. » (décimaux, adresses IP).
 _PHONE_GLUED = re.compile(
     rf"(?i)(?:(?<=[^\W\d])|(?<=[^\W\d_]\.))(?:(?:00)?224{_WIDE})?"
     rf"\(?(?:6\d{{2}}(?:{_WIDE}\d{{2}}){{3}}"

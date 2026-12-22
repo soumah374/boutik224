@@ -77,9 +77,7 @@ def test_a_failure_never_releases_the_reservation_of_another_member(monkeypatch)
 
 def test_a_failing_release_does_not_hide_the_original_error(monkeypatch):
     def break_redis_then_fail():
-        monkeypatch.setattr(
-            services, "get_redis", failing(redis.ConnectionError("down"))
-        )
+        monkeypatch.setattr(services, "get_redis", failing(redis.ConnectionError("down")))
         raise DatabaseError("base")
 
     monkeypatch.setattr(otp, "generate_code", break_redis_then_fail)
