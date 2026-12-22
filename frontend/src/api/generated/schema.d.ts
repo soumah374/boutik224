@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Demander un code OTP par SMS
-         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : le SMS est remis au fournisseur, sa réception n'est pas garantie.
+         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
          */
         post: operations["auth_otp_request"];
         delete?: never;
@@ -1104,7 +1104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Envoi impossible pour le moment (`otp_unavailable`), réessayer. */
+            /** @description Demande impossible pour le moment (`otp_unavailable`) : Redis ou file de messages indisponible, aucun SMS n'est parti ; réessayer. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1582,6 +1582,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     media_complete: {
@@ -1650,6 +1659,15 @@ export interface operations {
             };
             /** @description Le fichier n'est pas une image valide (`invalid_image`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
