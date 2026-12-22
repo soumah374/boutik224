@@ -181,7 +181,7 @@ def test_resubmitting_the_same_form_neither_shows_nor_replaces_the_code(staff):
         ({"phone": "12"}, "Numéro de téléphone invalide"),
         ({"reason": ""}, "Ce champ est obligatoire"),
         ({"reason": "   "}, "Ce champ est obligatoire"),
-        ({"submission_id": "x"}, "Saisissez un UUID valide"),
+        ({"submission_id": "x"}, "Ce formulaire a expiré"),
     ],
 )
 def test_invalid_input_is_reported_and_generates_nothing(staff, data, expected):
