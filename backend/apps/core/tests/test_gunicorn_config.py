@@ -12,6 +12,9 @@ VARIABLES = ("GUNICORN_WORKERS", "WEB_CONCURRENCY", "GUNICORN_THREADS", "GUNICOR
 
 
 def load(monkeypatch, **env) -> dict:
+    # La configuration définit PROMETHEUS_MULTIPROC_DIR : ne pas laisser fuir dans les autres tests.
+    monkeypatch.setenv("PROMETHEUS_MULTIPROC_DIR", "")
+    monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR")
     for name in VARIABLES:
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
