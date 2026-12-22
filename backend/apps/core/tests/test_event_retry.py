@@ -243,13 +243,21 @@ def test_replay_command_requires_a_target():
 
 @pytest.mark.django_db
 @override_settings(EVENT_HANDLER_MAX_ATTEMPTS=1)
-def test_stored_error_and_logs_hide_phone_numbers(caplog):
+@pytest.mark.parametrize(
+    "event_id",
+    [
+        "6f1c2d3e-0a4b-4c5d-8e9f-a0b1c2d3e4f5",
+        # UUID contenant « 621 » : l'ancien test échouait quand le hasard en produisait un (M5).
+        "00000000-0000-4000-8000-000062100000",
+    ],
+)
+def test_stored_error_and_logs_hide_phone_numbers(caplog, event_id):
     @register_handler("sms.requested")
     def leaks(event_id, payload):
         raise ValueError("échec d'envoi vers +224 621 23 45 67 puis 621234567")
 
     with caplog.at_level("DEBUG"):
-        tasks.dispatch_event.delay(str(uuid.uuid4()), "sms.requested", {}).get()
+        tasks.dispatch_event.delay(event_id, "sms.requested", {}).get()
 
     error = models.FailedEvent.objects.get().last_error
     assert "621" not in error
