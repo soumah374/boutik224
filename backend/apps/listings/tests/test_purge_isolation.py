@@ -200,3 +200,21 @@ def test_master_key_applies_the_same_identifier_validation_as_master_prefix():
         variant_key("../x", 200)
     media_id = uuid.uuid4()
     assert master_key(media_id) == f"masters/{media_id}.webp"
+
+
+def test_a_provider_error_on_one_media_is_counted_and_the_others_are_purged():
+    first, second, _third = account_with_three_media()
+    real = services._delete_objects
+
+    def unavailable(media):
+        if media.pk == first.pk:
+            raise OSError("connexion coupée")
+        real(media)
+
+    with (
+        mock.patch.object(services, "_delete_objects", unavailable),
+        pytest.raises(services.PurgeIncompleteError) as info,
+    ):
+        services.purge_user_media(first.owner_id)
+    assert info.value.remaining_media == 1
+    assert not (listed() & keys_of(second))

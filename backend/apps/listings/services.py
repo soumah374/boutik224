@@ -138,10 +138,13 @@ def give_up_processing(media_id: uuid.UUID) -> None:
 def describe_storage_failure(error: BaseException) -> dict[str, object]:
     """Champs de log structuré : nombre d'objets restants et codes d'erreur, rien de plus."""
     if isinstance(error, ObjectDeletionError):
-        return {
+        fields: dict[str, object] = {
             "failed_objects": len(error.failures),
             "error_codes": ",".join(sorted({code for _key, code in error.failures})),
         }
+        if isinstance(error, PurgeIncompleteError):
+            fields["remaining_media"] = error.remaining_media
+        return fields
     return {"failed_objects": 0, "error_codes": type(error).__name__}
 
 
@@ -249,18 +252,53 @@ def _delete_objects(media: Media) -> None:
     store.delete_prefix(media_prefix(media.pk))  # toutes les tailles, y compris ajoutées après coup
 
 
+class PurgeIncompleteError(ObjectDeletionError):
+    """Des médias d'un compte n'ont pas pu être purgés ; les autres l'ont été (reprise possible)."""
+
+    def __init__(self, remaining_media: int, failures: tuple[tuple[str, str], ...] = ()) -> None:
+        super().__init__(failures)
+        self.remaining_media = remaining_media
+        self.args = (f"Purge incomplète : {remaining_media} média(s) restant(s).",)
+
+
+def _purge_one(media_id: uuid.UUID) -> None:
+    """Purge un média : état `deleted` sous verrou, puis objets effacés, puis marqueur posé."""
+    with transaction.atomic():
+        locked = Media.objects.select_for_update().get(pk=media_id)
+        if locked.purged_at is not None:  # purgé entre-temps par une autre exécution
+            return
+        if locked.status != Media.Status.DELETED:
+            locked.transition_to(Media.Status.DELETED)
+    _delete_objects(locked)
+    Media.objects.filter(pk=media_id).update(purged_at=timezone.now())
+
+
 def purge_user_media(user_id: int) -> None:
     """Supprime les médias d'un compte anonymisé (RGPD) : état `deleted`, puis objets effacés.
 
-    Idempotent et rejouable : les médias déjà `deleted` sont re-nettoyés (suppression d'un objet
-    absent sans erreur). Les erreurs du stockage remontent pour que la tâche soit réessayée.
+    Chaque média est traité isolément : un échec n'empêche pas les suivants. Les médias en échec
+    gardent `purged_at` nul et sont repris à l'essai suivant ; les médias déjà purgés ne sont plus
+    touchés (idempotent). Si des médias restent, lève `PurgeIncompleteError` (réessai de la tâche).
     """
-    for media in Media.objects.filter(owner_id=user_id):
-        with transaction.atomic():
-            locked = Media.objects.select_for_update().get(pk=media.pk)
-            if locked.status != Media.Status.DELETED:
-                locked.transition_to(Media.Status.DELETED)
-        _delete_objects(locked)
+    pending = Media.objects.filter(owner_id=user_id, purged_at__isnull=True)
+    failures: list[tuple[str, str]] = []
+    remaining = 0
+    unexpected: Exception | None = None
+    for media_id in list(pending.order_by("created_at").values_list("pk", flat=True)):
+        try:
+            _purge_one(media_id)
+        except Exception as error:
+            remaining += 1
+            if isinstance(error, ObjectDeletionError):
+                failures.extend(error.failures)
+            elif is_storage_error(error):
+                failures.append(("", type(error).__name__))
+            else:
+                unexpected = unexpected or error
+    if unexpected is not None:
+        raise unexpected
+    if remaining:
+        raise PurgeIncompleteError(remaining, tuple(failures))
 
 
 def variant_urls(media: Media) -> dict[str, str]:

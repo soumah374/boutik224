@@ -25,10 +25,6 @@ from .errors import InvalidMediaTransitionError
 VARIANT_WIDTHS = (200, 600, 1200)
 
 
-def variant_key(media_id: uuid.UUID | str, width: int) -> str:
-    return f"media/{media_id}/{width}.webp"
-
-
 STORAGE_ERROR = "storage_error"  # raison d'échec : panne ou refus du stockage, jamais le fichier
 
 
@@ -54,9 +50,13 @@ def master_prefix(media_id: uuid.UUID | str) -> str:
     return f"masters/{_canonical_id(media_id)}"
 
 
+def variant_key(media_id: uuid.UUID | str, width: int) -> str:
+    return f"{media_prefix(media_id)}{width}.webp"
+
+
 def master_key(media_id: uuid.UUID | str) -> str:
     """Copie maîtresse privée : hors du préfixe `media/` (seul lisible anonymement)."""
-    return f"masters/{media_id}.webp"
+    return f"{master_prefix(media_id)}.webp"
 
 
 class Media(models.Model):
@@ -88,6 +88,8 @@ class Media(models.Model):
     width = models.PositiveIntegerField(null=True, blank=True)
     height = models.PositiveIntegerField(null=True, blank=True)
     failure_reason = models.CharField(max_length=30, blank=True)
+    # Posé une fois les objets du média supprimé (RGPD) effacés ; nul = purge à (re)faire.
+    purged_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
