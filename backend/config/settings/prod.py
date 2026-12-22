@@ -52,8 +52,11 @@ for _name in SMS_PROVIDERS:
 # clés de développement du compose). Les messages ne citent que le NOM des variables.
 for _name in ("S3_BUCKET", "S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
     env(_name)
-if env("S3_ACCESS_KEY_ID").startswith("dev-only"):
-    raise ImproperlyConfigured("S3_ACCESS_KEY_ID : clé de développement interdite en production.")
+for _name in ("S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
+    if env(_name).startswith("dev-only"):
+        raise ImproperlyConfigured(f"{_name} : clé de développement interdite en production.")
+if env("S3_ADDRESSING_STYLE", default="auto") not in {"auto", "path", "virtual"}:
+    raise ImproperlyConfigured("S3_ADDRESSING_STYLE doit valoir auto, path ou virtual.")
 for _name in ("S3_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL"):
     _url = env(_name, default="")
     if _url and not _url.startswith("https://"):
