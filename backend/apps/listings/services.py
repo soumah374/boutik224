@@ -68,13 +68,21 @@ def create_upload(user: User, *, content_type: str, size: int) -> UploadTicket:
     return UploadTicket(media=media, post=post, expires_in=expires_in, max_bytes=max_bytes)
 
 
-def _fail(media: Media, reason: str) -> None:
-    """Passe en échec (validé en base) et supprime le fichier d'origine refusé."""
+def _fail(media: Media, reason: str) -> bool:
+    """Passe en échec sous verrou de ligne, sauf si le média a déjà quitté pending/uploaded.
+
+    Un état final (ready, failed) n'est jamais écrasé, même si l'instance passée est périmée.
+    Retourne True si le média vient de passer en échec (alors l'original refusé est supprimé).
+    """
     with transaction.atomic():
-        media.failure_reason = reason
-        media.save(update_fields=["failure_reason", "updated_at"])
-        media.transition_to(Media.Status.FAILED)
+        locked = Media.objects.select_for_update().get(pk=media.pk)
+        if locked.status not in (Media.Status.PENDING, Media.Status.UPLOADED):
+            return False
+        locked.failure_reason = reason
+        locked.save(update_fields=["failure_reason", "updated_at"])
+        locked.transition_to(Media.Status.FAILED)
     get_storage().delete(media.original_key)
+    return True
 
 
 def complete_upload(user: User, media_id: uuid.UUID) -> Media:
@@ -99,9 +107,12 @@ def complete_upload(user: User, media_id: uuid.UUID) -> Media:
         _fail(media, "invalid_image")
         raise InvalidImageError
     with transaction.atomic():
-        media.transition_to(Media.Status.UPLOADED)
-        publish_event(EVENT_UPLOADED, {"media_id": str(media.pk)})
-    return media
+        locked = Media.objects.select_for_update().get(pk=media.pk)
+        if locked.status != Media.Status.PENDING:  # une autre requête l'a déjà enregistré
+            return locked
+        locked.transition_to(Media.Status.UPLOADED)
+        publish_event(EVENT_UPLOADED, {"media_id": str(locked.pk)})
+    return locked
 
 
 def process_media(media_id: uuid.UUID) -> None:
