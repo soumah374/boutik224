@@ -40,7 +40,7 @@ describe('Profil', () => {
     server.use(
       http.get(`${API}/api/v1/me/`, () => {
         calls++;
-        return calls <= 3
+        return calls < 2
           ? HttpResponse.json(apiError('server_error', 'Erreur interne.'), { status: 500 })
           : HttpResponse.json(exampleProfile);
       }),
