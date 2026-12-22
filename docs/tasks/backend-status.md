@@ -10,7 +10,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-001 | Initialiser le projet Django | En revue QA | — | — | `docs/handoffs/SETUP-01.md` (couverture partielle, pas de rapport QA propre à la tâche) |
 | BE-001-a | Correctif : démarrage sûr en production (validation des clés et du proxy, test `DEBUG`, `.env.example` complet) | À faire | — | — | Issu des revues BE-001, BE-010, BE-011 et BE-012 ; à lancer après BE-008-a |
 | BE-002 | Outillage qualité et tests | Rejeté QA | REJETÉ (2 bloquants, 3 majeurs, 7 mineurs) | 2026-12-21 | `docs/handoffs/SETUP-01.md` ; `docs/qa/BE-002-backend.md` ; correctif BE-002-a |
-| BE-002-a | Correctif : hooks pre-commit, factories de test, seuil de couverture de 90 % dans `make check`, blocage des appels réseau dans les tests | À faire | — | — | Suite de `docs/qa/BE-002-backend.md` (B1, B2, M1, M2) ; à lancer après BE-003-a |
+| BE-002-a | Correctif : hooks pre-commit, factories de test, seuil de couverture de 90 % dans `make check`, blocage des appels réseau dans les tests | En revue QA | — | `docs/handoffs/BE-002-a.md` | Suite de `docs/qa/BE-002-backend.md` (B1, B2, M1, M2) |
 | BE-003 | Format d'erreur, pagination et conventions d'API | Rejeté QA | REJETÉ (2 bloquants, 4 majeurs, 6 mineurs) | 2026-12-21 | `docs/handoffs/SETUP-01.md` ; `docs/qa/BE-003-backend.md` ; correctif BE-003-a |
 | BE-003-a | Correctif : limitation de débit par défaut, erreurs 404/500 au format JSON commun, tests de pagination et de préfixe renforcés | À faire | — | — | Suite de `docs/qa/BE-003-backend.md` ; à lancer après BE-001-a |
 | BE-004 | Contrat OpenAPI | Terminé | APPROUVÉ (0 bloquant, 1 majeur, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-004.md` ; `docs/qa/BE-004-backend.md` |

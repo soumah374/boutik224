@@ -6,7 +6,7 @@
 
 ## 1. Critères d'acceptation
 - [x] Projet Django 5.2 / DRF, Python 3.12, configuration par variables d'environnement (`backend/.env.example`), réglages `base / dev / test / prod`
-- [x] 11 apps avec `models, services, selectors, tasks, events, api/{serializers,views,urls}, tests/`
+- [x] 12 apps (accounts, ambassadors, backoffice, campaigns, core, listings, loyalty, payments, referentials, search, shops, trust) avec `models, services, selectors, tasks, events, api/{serializers,views,urls}, tests/`
 - [x] `accounts.User` personnalisé minimal (champs téléphone/OTP : tâches F-xx)
 - [x] `core` : gestionnaire d'erreurs `{"code","message","details"}`, `DomainError`, outbox transactionnelle, pagination curseur par défaut, `/api/v1/health/`
 - [x] DRF, simplejwt, drf-spectacular, Celery (autodiscovery), Redis en cache
