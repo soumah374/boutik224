@@ -87,6 +87,22 @@ describe('variables de couleur', () => {
     });
   });
 
+  describe.each(['light', 'dark'] as const)('motif lisible en thème %s', (theme) => {
+    it.each(['motif-lozenge', 'motif-chevron', 'motif-stroke'])(
+      '--%s ressort sur le fond du motif (≥ 3)',
+      (shape) => {
+        expect(contrast(theme, shape, 'motif-ground')).toBeGreaterThanOrEqual(3);
+      },
+    );
+  });
+
+  it('le QR code reste sombre sur clair dans les deux thèmes (lecture par un appareil)', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      expect(tokens[theme]['qr-bg']).toBe('#FFFFFF');
+      expect(contrast(theme, 'qr-fg', 'qr-bg')).toBeGreaterThanOrEqual(7);
+    }
+  });
+
   it('limites connues en clair, qui imposent les règles d’usage', () => {
     // L'or ne se voit pas seul : contour foncé obligatoire, jamais en texte.
     expect(contrast('light', 'accent', 'surface')).toBeLessThan(3);

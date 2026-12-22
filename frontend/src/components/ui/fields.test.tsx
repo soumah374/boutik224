@@ -1,0 +1,165 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { axe } from 'vitest-axe';
+import '../../i18n';
+import { OtpInput } from './OtpInput';
+import { PhoneField } from './PhoneField';
+import { RatingInput } from './RatingInput';
+import { TextField } from './TextField';
+
+describe('TextField', () => {
+  it('relie libellé et aide au champ', async () => {
+    const { container } = render(<TextField label="Nom" hint="Visible par vos clients" />);
+    const input = screen.getByRole('textbox', { name: 'Nom' });
+    expect(input).toHaveAccessibleDescription('Visible par vos clients');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('erreur : champ invalide, message avec pictogramme', async () => {
+    const { container } = render(<TextField label="Nom" error="Saisissez votre nom." />);
+    const input = screen.getByRole('textbox', { name: 'Nom' });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('Saisissez votre nom.');
+    expect(container.querySelector('p svg')).not.toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('désactivé et chargement', () => {
+    render(
+      <>
+        <TextField label="Nom" disabled />
+        <TextField label="Ville" loading />
+      </>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Nom' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Ville' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Vérification…');
+  });
+});
+
+describe('PhoneField', () => {
+  function Controlled({ onValue }: { onValue: (v: string) => void }) {
+    const [value, setValue] = useState('');
+    return (
+      <PhoneField
+        label="Numéro de téléphone"
+        value={value}
+        onChange={(v) => {
+          setValue(v);
+          onValue(v);
+        }}
+      />
+    );
+  }
+
+  it('annonce l’indicatif +224 et ouvre le clavier numérique', async () => {
+    const { container } = render(<Controlled onValue={() => undefined} />);
+    const input = screen.getByRole('textbox', { name: 'Numéro de téléphone' });
+    expect(input).toHaveAccessibleDescription(/\+224/);
+    expect(input).toHaveAttribute('type', 'tel');
+    expect(input).toHaveAttribute('inputmode', 'tel');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it.each(['+224 622 12 34 56', '00224622123456', '622123456'])(
+    'coller « %s » ne répète pas l’indicatif',
+    async (pasted) => {
+      const onValue = vi.fn();
+      render(<Controlled onValue={onValue} />);
+      await userEvent.click(screen.getByRole('textbox'));
+      await userEvent.paste(pasted);
+      expect((onValue.mock.lastCall![0] as string).replace(/\s/g, '')).toBe('622123456');
+    },
+  );
+});
+
+describe('OtpInput', () => {
+  function Controlled({ onComplete }: { onComplete?: (v: string) => void }) {
+    const [value, setValue] = useState('');
+    return (
+      <OtpInput
+        label="Code reçu par SMS"
+        value={value}
+        onChange={setValue}
+        onComplete={onComplete}
+      />
+    );
+  }
+  const input = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Code reçu par SMS' });
+
+  it('un seul champ, proposé par le téléphone (one-time-code)', async () => {
+    const { container } = render(<Controlled />);
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(input()).toHaveAttribute('autocomplete', 'one-time-code');
+    expect(input()).toHaveAttribute('inputmode', 'numeric');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it.each(['048213', '048 213', 'Votre code : 048213.'])(
+    'coller « %s » remplit les 6 chiffres une seule fois',
+    async (pasted) => {
+      const onComplete = vi.fn();
+      render(<Controlled onComplete={onComplete} />);
+      await userEvent.click(input());
+      await userEvent.paste(pasted);
+      expect(input()).toHaveValue('048213');
+      expect(onComplete).toHaveBeenCalledExactlyOnceWith('048213');
+    },
+  );
+
+  it('saisie au clavier : ignore les lettres, s’arrête à 6, corrige au retour arrière', async () => {
+    render(<Controlled />);
+    await userEvent.type(input(), '12a345678');
+    expect(input()).toHaveValue('123456');
+    await userEvent.keyboard('{Backspace}');
+    expect(input()).toHaveValue('12345');
+  });
+
+  it('erreur et désactivé', () => {
+    render(
+      <OtpInput
+        label="Code"
+        value=""
+        onChange={() => undefined}
+        error="Code incorrect."
+        disabled
+      />,
+    );
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox')).toHaveAccessibleDescription('Code incorrect.');
+  });
+});
+
+describe('RatingInput', () => {
+  function Controlled({ error, disabled }: { error?: string; disabled?: boolean }) {
+    const [value, setValue] = useState<number | null>(null);
+    return (
+      <RatingInput
+        legend="Votre note"
+        value={value}
+        onChange={setValue}
+        error={error}
+        disabled={disabled}
+      />
+    );
+  }
+
+  it('cinq choix nommés, utilisables au clavier', async () => {
+    const { container } = render(<Controlled />);
+    expect(screen.getByRole('group', { name: 'Votre note' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    await userEvent.click(screen.getByRole('radio', { name: '3 étoiles sur 5' }));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: '4 étoiles sur 5' })).toBeChecked();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('erreur et désactivé', () => {
+    render(<Controlled error="Choisissez une note." disabled />);
+    expect(screen.getByRole('group')).toHaveAccessibleDescription('Choisissez une note.');
+    expect(screen.getAllByRole('radio')[0]).toBeDisabled();
+  });
+});
