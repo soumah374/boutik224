@@ -106,3 +106,22 @@ def test_dev_settings_enable_docs_and_base_disables_by_default(monkeypatch):
 
     assert getattr(base, "API_DOCS_ENABLED", True) is False
     assert getattr(dev, "API_DOCS_ENABLED", False) is True
+
+
+def test_every_non_probe_operation_documents_429_with_the_common_error(schema):
+    missing = []
+    for path, item in schema["paths"].items():
+        for method, operation in item.items():
+            if not isinstance(operation, dict) or "responses" not in operation:
+                continue
+            ref = (
+                operation["responses"]
+                .get("429", {})
+                .get("content", {})
+                .get("application/json", {})
+                .get("schema", {})
+                .get("$ref")
+            )
+            if ref != "#/components/schemas/ErrorResponse":
+                missing.append(f"{method} {path}")
+    assert missing == []

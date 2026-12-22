@@ -281,8 +281,6 @@ class RefreshView(APIView):
 
 
 class LogoutView(APIView):
-    throttle_classes: list = []
-
     @extend_schema(
         operation_id="auth_logout",
         tags=["Authentification"],
@@ -306,7 +304,6 @@ class LogoutView(APIView):
 
 class DeviceListView(ListAPIView):
     serializer_class = serializers.DeviceSerializer
-    throttle_classes: list = []
 
     def get_queryset(self) -> QuerySet[Device]:
         return selectors.devices_of(_user(self.request))
@@ -361,8 +358,6 @@ class DeviceListView(ListAPIView):
 
 
 class DeviceRevokeView(APIView):
-    throttle_classes: list = []
-
     @extend_schema(
         operation_id="auth_devices_revoke",
         tags=["Authentification"],
