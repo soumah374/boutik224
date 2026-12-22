@@ -399,3 +399,154 @@ describe('rafraîchissement de session', () => {
     expect(bodies).toEqual([{ full_name: 'Mariama' }, { full_name: 'Mariama' }]);
   });
 });
+
+describe('déconnexion pendant un rafraîchissement en vol (réserve QA M1)', () => {
+  const expired = () =>
+    http.get(`${BASE}/api/v1/me/`, () =>
+      HttpResponse.json(err('token_not_valid'), { status: 401 }),
+    );
+  /** Rafraîchissement retenu jusqu'à `release()`. */
+  function heldRefresh(respond: () => HttpResponse<never> | Response) {
+    let release!: () => void;
+    let markStarted!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
+        markStarted();
+        await released;
+        return respond();
+      }),
+    );
+    return { started, release: () => release() };
+  }
+
+  it('la réponse tardive ne ressuscite pas la session', async () => {
+    server.use(expired());
+    const refresh = heldRefresh(() => HttpResponse.json(tokensBody(1)));
+    const storage = memoryStorage();
+    const tokens = createTokenStore(storage);
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const { api, onSessionExpired } = setup({ tokens });
+    const pending = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await refresh.started;
+    tokens.clear();
+    refresh.release();
+    await expect(pending).resolves.toBeInstanceOf(ApiError);
+    expect(tokens.hasSession()).toBe(false);
+    expect(tokens.getAccess()).toBeNull();
+    expect(storage.getItem('boutik224.refresh')).toBeNull();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('une réponse tardive n’écrase pas une nouvelle connexion', async () => {
+    server.use(expired());
+    const refresh = heldRefresh(() => HttpResponse.json(tokensBody(1)));
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await refresh.started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    refresh.release();
+    await pending;
+    expect(tokens.getAccess()).toBe('B0');
+    expect(tokens.getRefresh()).toBe('S0');
+  });
+
+  it('un refus tardif ne déconnecte pas la nouvelle session', async () => {
+    server.use(expired());
+    const refresh = heldRefresh(() => HttpResponse.json(err('invalid_token'), { status: 401 }));
+    const { api, tokens, onSessionExpired } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await refresh.started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    refresh.release();
+    await pending;
+    expect(tokens.getRefresh()).toBe('S0');
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('la nouvelle session ne réutilise pas le rafraîchissement de l’ancienne', async () => {
+    const sent: unknown[] = [];
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, ({ request }) =>
+        request.headers.get('Authorization') === 'Bearer A2'
+          ? HttpResponse.json(profile)
+          : HttpResponse.json(err('token_not_valid'), { status: 401 }),
+      ),
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        const body = (await request.json()) as { refresh: string };
+        sent.push(body.refresh);
+        if (body.refresh === 'R0') {
+          markStarted();
+          await released;
+          return HttpResponse.json(tokensBody(1));
+        }
+        return HttpResponse.json(tokensBody(2));
+      }),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const old = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    const { data } = await api.GET('/api/v1/me/');
+    expect(data?.id).toBe(42);
+    release();
+    await old;
+    expect(sent).toEqual(['R0', 'S0']);
+    expect(tokens.getRefresh()).toBe('R2');
+  });
+});
+
+describe('délai pendant la lecture du corps (réserve QA M2)', () => {
+  /** En-têtes reçus, corps JSON commencé mais jamais terminé. */
+  const stalledBody = (status: number) =>
+    new HttpResponse(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"'));
+        },
+      }),
+      { status, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  it.each([200, 400])('corps bloqué (%i) : lève une ApiError timeout', async (status) => {
+    server.use(http.post(`${BASE}/api/v1/auth/otp/`, () => stalledBody(status)));
+    const { api } = setup({ timeoutMs: 100 });
+    await expect(
+      api.POST('/api/v1/auth/otp/', { body: { phone: '622123456' } }),
+    ).rejects.toMatchObject({ code: 'timeout', status: 0 });
+  });
+
+  it('corps du rafraîchissement bloqué : délai dépassé, session conservée', async () => {
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, () =>
+        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+      ),
+      http.post(`${BASE}/api/v1/auth/refresh/`, () => stalledBody(200)),
+    );
+    const { api, tokens } = setup({ timeoutMs: 100 });
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'timeout' });
+    expect(tokens.getRefresh()).toBe('R0');
+  });
+
+  it('accepte toujours une réponse sans corps (204)', async () => {
+    server.use(
+      http.post(`${BASE}/api/v1/auth/logout/`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const { response } = await api.POST('/api/v1/auth/logout/');
+    expect(response.status).toBe(204);
+  });
+});
