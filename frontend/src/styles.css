@@ -53,3 +53,41 @@ button:disabled {
   border-radius: 0.25rem;
   background: #e6e6e6;
 }
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.switch input {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+}
+.badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 1rem;
+  background: #0b6b3a;
+  color: #fff;
+  font-size: 0.85rem;
+}
+.badge-muted {
+  background: #555;
+}
+.devices {
+  padding: 0;
+  list-style: none;
+}
+.devices li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #ccc;
+}
+button.danger {
+  background: #a40000;
+  color: #fff;
+}
+select {
+  width: 100%;
+  padding: 0.9rem;
+  font-size: 1.25rem;
+}

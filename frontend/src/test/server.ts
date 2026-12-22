@@ -17,6 +17,31 @@ export const exampleProfile = {
   marketing_consent_at: null,
 };
 
+export const exampleConsents = { marketing: false, marketing_updated_at: null };
+
+export const currentDevice = {
+  id: '0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11',
+  name: 'Tecno Spark',
+  created_at: '2026-12-01T09:00:00Z',
+  last_seen_at: '2026-12-20T18:30:00Z',
+  revoked: false,
+  is_current: true,
+};
+export const revokedDevice = {
+  id: '7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b',
+  name: '',
+  created_at: '2026-11-02T09:00:00Z',
+  last_seen_at: '2026-11-20T08:00:00Z',
+  revoked: true,
+  is_current: false,
+};
+/** Forme réelle de PaginatedDeviceList (l'exemple du schéma imbrique `results` à tort). */
+export const exampleDevices = {
+  next: null,
+  previous: null,
+  results: [currentDevice, revokedDevice],
+};
+
 export const exampleTokens = {
   access: 'access-1',
   refresh: 'refresh-1',
@@ -31,6 +56,8 @@ export const defaultHandlers = [
   ),
   http.post(`${API}/api/v1/auth/verify/`, () => HttpResponse.json(exampleTokens)),
   http.get(`${API}/api/v1/me/`, () => HttpResponse.json(exampleProfile)),
+  http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.json(exampleConsents)),
+  http.get(`${API}/api/v1/auth/devices/`, () => HttpResponse.json(exampleDevices)),
   http.post(`${API}/api/v1/auth/logout/`, () => new HttpResponse(null, { status: 204 })),
 ];
 

@@ -1,20 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
-import { useServices } from '../../app/ServicesContext';
 import { useLogout } from '../auth/authApi';
-
-function useProfile() {
-  const { api } = useServices();
-  return useQuery({
-    queryKey: ['me'],
-    queryFn: async () => {
-      const { data } = await api.GET('/api/v1/me/');
-      if (!data) throw new Error('Réponse vide.');
-      return data;
-    },
-  });
-}
+import { ConsentsSection } from './ConsentsSection';
+import { DeleteAccountSection } from './DeleteAccountSection';
+import { DevicesSection } from './DevicesSection';
+import { ProfileForm } from './ProfileForm';
+import { useProfile } from './profileApi';
 
 export default function ProfilePage() {
   const { t } = useTranslation();
@@ -48,9 +39,13 @@ export default function ProfilePage() {
           </dl>
         </section>
       )}
+      {profile.data && <ProfileForm profile={profile.data} />}
+      <ConsentsSection />
+      <DevicesSection />
       <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
         {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
       </button>
+      <DeleteAccountSection />
     </main>
   );
 }

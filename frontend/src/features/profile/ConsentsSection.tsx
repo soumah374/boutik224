@@ -1,0 +1,54 @@
+import { useTranslation } from 'react-i18next';
+import { messageFor } from '../../api/errors';
+import { formatDate } from './format';
+import { useConsents, useUpdateConsents } from './profileApi';
+
+export function ConsentsSection() {
+  const { t } = useTranslation();
+  const consents = useConsents();
+  const update = useUpdateConsents();
+
+  return (
+    <section aria-labelledby="consents-title">
+      <h2 id="consents-title">{t('profile.consents.title')}</h2>
+      {consents.isPending && (
+        <div role="status" aria-label={t('profile.consents.loading')} aria-busy="true">
+          <div className="skeleton" />
+        </div>
+      )}
+      {consents.isError && (
+        <div>
+          <p role="alert">{messageFor(consents.error)}</p>
+          <button type="button" onClick={() => void consents.refetch()}>
+            {t('profile.consents.retry')}
+          </button>
+        </div>
+      )}
+      {consents.data && (
+        <div>
+          <label className="switch" htmlFor="marketing">
+            <input
+              id="marketing"
+              type="checkbox"
+              role="switch"
+              checked={consents.data.marketing}
+              disabled={update.isPending}
+              aria-describedby="marketing-hint"
+              onChange={(e) => update.mutate(e.target.checked)}
+            />
+            {t('profile.consents.marketing')}
+          </label>
+          <p id="marketing-hint">{t('profile.consents.hint')}</p>
+          <p>
+            {consents.data.marketing_updated_at
+              ? t('profile.consents.lastChange', {
+                  date: formatDate(consents.data.marketing_updated_at),
+                })
+              : t('profile.consents.never')}
+          </p>
+          {update.isError && <p role="alert">{messageFor(update.error)}</p>}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { messageFor, isNotFound } from '../../api/errors';
+import { formatDate } from './format';
+import { useDevices, useRevokeDevice, type Device } from './devicesApi';
+import { useEndSession } from './useEndSession';
+
+function DeviceItem({
+  device,
+  pending,
+  onRevoke,
+}: {
+  device: Device;
+  pending: boolean;
+  onRevoke: (device: Device) => void;
+}) {
+  const { t } = useTranslation();
+  const name = device.name || t('profile.devices.unnamed');
+  return (
+    <li>
+      <strong>{name}</strong>
+      {device.is_current && <span className="badge">{t('profile.devices.current')}</span>}
+      {device.revoked && <span className="badge badge-muted">{t('profile.devices.revoked')}</span>}
+      <br />
+      <small>{t('profile.devices.lastSeen', { date: formatDate(device.last_seen_at) })}</small>
+      {!device.revoked && (
+        <button
+          type="button"
+          disabled={pending}
+          aria-label={t('profile.devices.revoke', { name })}
+          onClick={() => onRevoke(device)}
+        >
+          {pending ? t('profile.devices.revoking') : t('profile.devices.revoke', { name })}
+        </button>
+      )}
+    </li>
+  );
+}
+
+export function DevicesSection() {
+  const { t } = useTranslation();
+  const devices = useDevices();
+  const revoke = useRevokeDevice();
+  const endSession = useEndSession();
+  const [pendingId, setPendingId] = useState<string | null>(null);
+
+  const onRevoke = (device: Device) => {
+    setPendingId(device.id);
+    revoke.mutate(device.id, {
+      // Révoquer l'appareil courant, c'est se déconnecter.
+      onSuccess: () => device.is_current && endSession('/connexion'),
+      onSettled: () => setPendingId(null),
+    });
+  };
+
+  const items = devices.data?.pages.flatMap((page) => page.results) ?? [];
+  const revokeError = revoke.error
+    ? isNotFound(revoke.error)
+      ? t('profile.devices.gone')
+      : messageFor(revoke.error)
+    : undefined;
+
+  return (
+    <section aria-labelledby="devices-title">
+      <h2 id="devices-title">{t('profile.devices.title')}</h2>
+      {devices.isPending && (
+        <div role="status" aria-label={t('profile.devices.loading')} aria-busy="true">
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>
+      )}
+      {devices.isError && (
+        <div>
+          <p role="alert">{messageFor(devices.error)}</p>
+          <button type="button" onClick={() => void devices.refetch()}>
+            {t('profile.devices.retry')}
+          </button>
+        </div>
+      )}
+      {devices.data && items.length === 0 && <p>{t('profile.devices.empty')}</p>}
+      {items.length > 0 && (
+        <ul aria-label={t('profile.devices.title')} className="devices">
+          {items.map((device) => (
+            <DeviceItem
+              key={device.id}
+              device={device}
+              pending={pendingId === device.id}
+              onRevoke={onRevoke}
+            />
+          ))}
+        </ul>
+      )}
+      {revokeError && <p role="alert">{revokeError}</p>}
+      {devices.hasNextPage && (
+        <button
+          type="button"
+          disabled={devices.isFetchingNextPage}
+          onClick={() => void devices.fetchNextPage()}
+        >
+          {devices.isFetchingNextPage
+            ? t('profile.devices.loadingMore')
+            : t('profile.devices.loadMore')}
+        </button>
+      )}
+    </section>
+  );
+}

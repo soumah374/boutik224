@@ -1,7 +1,8 @@
 {
   "common": {
     "loading": "Chargement…",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "cancel": "Annuler"
   },
   "auth": {
     "title": "Connexion",
@@ -37,6 +38,50 @@
       "ambassador": "Ambassadeur",
       "moderator": "Modérateur",
       "admin": "Administrateur"
+    },
+    "edit": {
+      "title": "Mes informations",
+      "name": "Nom affiché",
+      "language": "Langue",
+      "languages": {
+        "fr": "Français"
+      },
+      "nameTooLong": "Le nom compte 100 caractères au maximum.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Profil enregistré"
+    },
+    "consents": {
+      "title": "Communications",
+      "marketing": "Recevoir des communications marketing",
+      "hint": "Offres et nouveautés des commerces. Vous pouvez changer d'avis à tout moment.",
+      "never": "Jamais modifié",
+      "lastChange": "Dernier changement : {{date}}",
+      "loading": "Chargement des consentements",
+      "retry": "Réessayer les consentements"
+    },
+    "devices": {
+      "title": "Appareils connectés",
+      "loading": "Chargement des appareils",
+      "retry": "Réessayer les appareils",
+      "empty": "Aucun appareil connecté.",
+      "unnamed": "Appareil sans nom",
+      "current": "Cet appareil",
+      "revoked": "Déconnecté",
+      "lastSeen": "Dernière activité : {{date}}",
+      "revoke": "Déconnecter {{name}}",
+      "revoking": "Déconnexion…",
+      "loadMore": "Charger plus",
+      "loadingMore": "Chargement…",
+      "gone": "Cet appareil n’existe plus ou est déjà déconnecté."
+    },
+    "delete": {
+      "open": "Supprimer mon compte",
+      "title": "Supprimer mon compte ?",
+      "warning": "Cette action est irréversible : votre nom et votre numéro seront effacés et tous vos appareils seront déconnectés.",
+      "understand": "Je comprends que mon compte sera supprimé définitivement.",
+      "confirm": "Supprimer définitivement",
+      "deleting": "Suppression…"
     }
   }
 }
