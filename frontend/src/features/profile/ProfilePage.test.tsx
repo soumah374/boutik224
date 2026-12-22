@@ -15,12 +15,13 @@ describe('Profil', () => {
   it('affiche un squelette puis le profil, sans violation axe', async () => {
     server.use(
       http.get(`${API}/api/v1/me/`, async () => {
-        await delay(50);
+        await delay(300);
         return HttpResponse.json(exampleProfile);
       }),
     );
     const { container } = renderApp('/profil', { withSession: true });
-    expect(screen.getByRole('status', { name: 'Chargement du profil' })).toBeInTheDocument();
+    // La page est chargée à la demande (lazy) : on attend son squelette.
+    expect(await screen.findByRole('status', { name: 'Chargement du profil' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
     expect(screen.getByText('+224 ******56')).toBeInTheDocument();
     expect(screen.getByText('Client')).toBeInTheDocument();
