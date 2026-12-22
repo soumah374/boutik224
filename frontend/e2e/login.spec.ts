@@ -1,0 +1,46 @@
+import { expect, test } from '@playwright/test';
+
+const profile = {
+  id: 42,
+  full_name: 'Mariama Diallo',
+  language: 'fr',
+  role: 'client',
+  phone_masked: '+224 ******56',
+  marketing_consent: false,
+  marketing_consent_at: null,
+};
+
+test('connexion par code SMS puis profil, déconnexion', async ({ page }) => {
+  let verifyBody: Record<string, string> = {};
+  await page.route('**/api/v1/auth/otp/', (route) =>
+    route.fulfill({ status: 202, json: { expires_in: 300 } }),
+  );
+  await page.route('**/api/v1/auth/verify/', (route) => {
+    verifyBody = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        access: 'a1',
+        refresh: 'r1',
+        access_expires_in: 900,
+        refresh_expires_in: 2592000,
+        is_new_user: false,
+      },
+    });
+  });
+  await page.route('**/api/v1/me/', (route) => route.fulfill({ json: profile }));
+  await page.route('**/api/v1/auth/logout/', (route) => route.fulfill({ status: 204 }));
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible();
+
+  await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
+  await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  await page.getByLabel('Code reçu par SMS').fill('048213');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Mariama Diallo' })).toBeVisible();
+  expect(verifyBody.device_id).toMatch(/^[0-9a-f-]{36}$/);
+
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible();
+});

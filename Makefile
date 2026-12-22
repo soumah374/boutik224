@@ -20,7 +20,7 @@ ARGS ?=
 .DEFAULT_GOAL := help
 .PHONY: help up down restart build logs ps shell dbshell \
 	migrate makemigrations migrations-check superuser load-referentials \
-	test test-fresh cov lint tooling-check precommit-run ci-selftest format format-check typecheck security schema check
+	test test-fresh cov lint tooling-check precommit-run ci-selftest format format-check typecheck security schema check front-check
 
 help: ## Liste les cibles disponibles
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -109,3 +109,8 @@ ci-selftest: ## Vérifie que la chaîne de contrôles échoue quand elle le doit
 	cd backend && scripts/ci_selftest.sh
 
 check: lint format-check typecheck security migrations-check schema cov tooling-check ## Tout ce qu'exige la définition de « terminé »
+
+# Frontend : s'exécute sur l'hôte (Node >= 20.9), indépendamment du conteneur `api`. Volontairement
+# hors de `check` (qui cible le backend) ; à lancer en plus pour une tâche qui touche frontend/.
+front-check: ## Frontend : client API à jour, lint, typage, tests (cd frontend && npm ci au préalable)
+	cd frontend && npm run api:check && npm run lint && npm run typecheck && npm run test:cov
