@@ -22,6 +22,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 |----|-------|--------|------------|------|-------------------|
 | BE-010 | Modèle utilisateur | En revue QA | — | — | `docs/handoffs/BE-010.md` (fusionné, pas de rapport QA) |
 | BE-011 | Demande de code OTP | En revue QA | — | — | `docs/handoffs/BE-011.md` (fusionné, pas de rapport QA) |
+| BE-011-a | Correctif : envoi des SMS en arrière-plan, nombre de workers de l'API, alerte sur les quotas atteints | En cours | — | 2026-12-22 | Suite de `docs/qa/BE-011-backend.md` (M2, M3) ; branche `fix/BE-011-a-sms-arriere-plan`, empilée sur `fix/BE-005-a-bus-evenements` |
 | BE-012 | Vérification OTP et émission des jetons | En revue QA | — | — | `docs/handoffs/BE-012.md` (fusionné, pas de rapport QA) |
 | BE-013 | Rafraîchissement, déconnexion et appareils | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-013.md` · `docs/qa/BE-013-backend.md` |
 | BE-014 | Interface fournisseur SMS | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-014.md` · `docs/qa/BE-014-backend.md` |
