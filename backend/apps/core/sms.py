@@ -99,6 +99,10 @@ class SmsAllProvidersFailedError(SmsDeliveryError):
     """Tous les fournisseurs ont échoué (erreurs temporaires)."""
 
 
+class SmsNotConfiguredError(SmsDeliveryError):
+    """Aucun fournisseur SMS déclaré : rien n'est envoyé."""
+
+
 class SmsProvider(Protocol):
     name: str
 
@@ -119,6 +123,11 @@ def configured_provider_names() -> list[str]:
     if not names:
         raise ImproperlyConfigured("SMS_PROVIDERS doit lister au moins un fournisseur SMS.")
     return names
+
+
+def sms_is_configured() -> bool:
+    """Vrai si au moins un fournisseur est déclaré (peut être faux : `SMS_ALLOW_NO_PROVIDER`)."""
+    return any(str(n).strip() for n in settings.SMS_PROVIDERS)
 
 
 def provider_by_name(name: str) -> SmsProvider:

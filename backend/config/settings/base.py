@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 from kombu import Exchange, Queue
 
 from .prod_checks import validate_trusted_proxy_count
@@ -152,6 +153,12 @@ OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 OTP_SMS_MAX_ATTEMPTS = env.int("OTP_SMS_MAX_ATTEMPTS", default=3)
 OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 
+# Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
+ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
+ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
+# Conservation des traces de ces générations, en mois civils (>= 1) ; purge quotidienne.
+ADMIN_OTP_TRACE_RETENTION_MONTHS = env.int("ADMIN_OTP_TRACE_RETENTION_MONTHS", default=12)
+
 # Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
 # restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.
 VERIFY_IP_LIMIT = env.int("VERIFY_IP_LIMIT", default=20)
@@ -164,6 +171,9 @@ REFRESH_IP_WINDOW_SECONDS = env.int("REFRESH_IP_WINDOW_SECONDS", default=900)
 # d'erreur temporaire, l'envoi passe au suivant). Alias : aggregator, operator (réels), dev_file
 # (fichier local, DEBUG uniquement), memory (tests). prod.py exige au moins un fournisseur réel.
 SMS_PROVIDERS = env.list("SMS_PROVIDERS", default=["dev_file"])
+# Autorise la PRODUCTION à démarrer sans aucun fournisseur (désactivé par défaut) : aucun SMS ne
+# part, POST /auth/otp/ répond 503, et la connexion passe par les codes générés depuis l'admin.
+SMS_ALLOW_NO_PROVIDER = env.bool("SMS_ALLOW_NO_PROVIDER", default=False)
 # Budget de temps cumulé d'un envoi avec bascule : on ne démarre plus de tentative au-delà.
 SMS_FAILOVER_BUDGET_SECONDS = env.float("SMS_FAILOVER_BUDGET_SECONDS", default=15.0)
 # Coupe-circuit (Redis) : après N erreurs temporaires dans la fenêtre, le fournisseur est écarté
@@ -325,6 +335,10 @@ CELERY_BEAT_SCHEDULE = {
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",
         "schedule": OUTBOX_RELAY_INTERVAL,
+    },
+    "admin-otp-trace-purge": {
+        "task": "apps.accounts.tasks.purge_admin_otp_traces",
+        "schedule": crontab(hour=3, minute=0),
     },
     "sms-status-refresh": {
         "task": "apps.core.tasks.refresh_sms_statuses",

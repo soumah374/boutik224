@@ -342,7 +342,7 @@ def test_failure_to_discard_code_after_sms_failure_does_not_break_the_response(
         def send(self, to, message, *, purpose):
             raise SmsDeliveryError("x")
 
-    def broken_discard(phone_hash, code):
+    def broken_discard(phone_hash, code=None):
         raise redis.ConnectionError("down")
 
     monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())

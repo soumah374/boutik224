@@ -44,3 +44,9 @@ def send_otp_sms(self: Task, delivery_id: str, token: str) -> str:
     elif outcome is services.OtpSmsOutcome.INVALID:
         logger.error("otp_sms_invalid_message")
     return outcome.value
+
+
+@shared_task(name="apps.accounts.tasks.purge_admin_otp_traces")
+def purge_admin_otp_traces() -> int:
+    """Purge quotidienne (beat) des traces de génération de code trop anciennes."""
+    return services.purge_admin_otp_traces()
