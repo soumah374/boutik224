@@ -1,0 +1,55 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { useServices } from '../../app/ServicesContext';
+import { getOrCreateDeviceId } from '../../api/tokens';
+
+export function useRequestOtp() {
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: async (phone: string) => {
+      const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
+      return data;
+    },
+  });
+}
+
+export function useVerifyOtp() {
+  const { api, tokens, sessionExpired, storage } = useServices();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: async (input: { phone: string; code: string }) => {
+      const { data } = await api.POST('/api/v1/auth/verify/', {
+        body: { ...input, device_id: getOrCreateDeviceId(storage) },
+      });
+      if (!data) throw new Error('Réponse vide.');
+      return data;
+    },
+    onSuccess: (data) => {
+      tokens.set({ access: data.access, refresh: data.refresh });
+      sessionExpired.set(false);
+      navigate('/profil', { replace: true });
+    },
+  });
+}
+
+export function useLogout() {
+  const { api, tokens, sessionExpired } = useServices();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    // Quelle que soit la réponse (204, 401 « déjà déconnecté », réseau absent), on quitte la session.
+    mutationFn: async () => {
+      try {
+        await api.POST('/api/v1/auth/logout/');
+      } catch {
+        // ignoré volontairement : la déconnexion locale prime
+      }
+    },
+    onSettled: () => {
+      tokens.clear();
+      sessionExpired.set(false);
+      queryClient.clear();
+      navigate('/connexion', { replace: true });
+    },
+  });
+}

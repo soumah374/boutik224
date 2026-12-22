@@ -1,0 +1,42 @@
+{
+  "common": {
+    "loading": "Chargement…",
+    "retry": "Réessayer"
+  },
+  "auth": {
+    "title": "Connexion",
+    "sessionExpired": "Votre session a expiré. Reconnectez-vous.",
+    "phone": {
+      "label": "Numéro de téléphone",
+      "hint": "Exemple : 622 12 34 56",
+      "required": "Saisissez votre numéro de téléphone.",
+      "submit": "Recevoir le code",
+      "submitting": "Envoi en cours…"
+    },
+    "code": {
+      "label": "Code reçu par SMS",
+      "sentTo": "Un code à 6 chiffres a été envoyé au {{phone}}.",
+      "invalid": "Le code compte 6 chiffres.",
+      "submit": "Se connecter",
+      "submitting": "Connexion…",
+      "resend": "Renvoyer le code",
+      "resent": "Un nouveau code a été envoyé.",
+      "changePhone": "Changer de numéro"
+    }
+  },
+  "profile": {
+    "loading": "Chargement du profil",
+    "noName": "Nom non renseigné",
+    "phone": "Téléphone",
+    "role": "Profil",
+    "logout": "Se déconnecter",
+    "loggingOut": "Déconnexion…",
+    "roles": {
+      "client": "Client",
+      "pro": "Professionnel",
+      "ambassador": "Ambassadeur",
+      "moderator": "Modérateur",
+      "admin": "Administrateur"
+    }
+  }
+}
