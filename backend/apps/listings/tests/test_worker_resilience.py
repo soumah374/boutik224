@@ -105,3 +105,14 @@ def test_failing_original_cleanup_does_not_hide_a_refusal():
         process_media(str(media.pk))
     media.refresh_from_db()
     assert (media.status, media.failure_reason) == (Media.Status.FAILED, "invalid_image")
+
+
+def test_unexpected_errors_are_not_swallowed():
+    media = uploaded(make_image_bytes())
+    with (
+        mock.patch.object(services, "process_media", side_effect=RuntimeError("bug")),
+        pytest.raises(RuntimeError),
+    ):
+        process_media(str(media.pk))
+    media.refresh_from_db()
+    assert media.status == Media.Status.UPLOADED

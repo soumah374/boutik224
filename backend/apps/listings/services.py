@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass
 
 import redis
+from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from django.db import transaction
 
@@ -24,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 EVENT_UPLOADED = "media.uploaded"
 SNIFF_BYTES = 16
+_THROTTLING_CODES = frozenset(
+    {"SlowDown", "Throttling", "ThrottlingException", "RequestLimitExceeded", "RequestTimeout"}
+)
 
 
 class MediaNotFoundError(Exception):
@@ -81,8 +85,39 @@ def _fail(media: Media, reason: str) -> bool:
         locked.failure_reason = reason
         locked.save(update_fields=["failure_reason", "updated_at"])
         locked.transition_to(Media.Status.FAILED)
-    get_storage().delete(media.original_key)
+    _delete_original_quietly(media.original_key)
     return True
+
+
+def _delete_original_quietly(key: str) -> None:
+    """Suppression au mieux : un stockage en panne ne doit pas masquer le refus du fichier.
+
+    Un original resté en place est purgé par la règle de cycle de vie du bucket (`uploads/`).
+    """
+    try:
+        get_storage().delete(key)
+    except Exception:
+        logger.warning("media_original_cleanup_failed")
+
+
+def give_up_processing(media_id: uuid.UUID) -> None:
+    """Abandon après épuisement des réessais (ou erreur définitive du stockage)."""
+    media = Media.objects.filter(pk=media_id).first()
+    if media is not None:
+        _fail(media, "storage_error")
+
+
+def is_storage_error(error: BaseException) -> bool:
+    return isinstance(error, BotoCoreError | ClientError | OSError)
+
+
+def is_transient_storage_error(error: BaseException) -> bool:
+    """Erreur qui mérite un réessai : réseau, délai dépassé, 5xx, limitation de débit."""
+    if isinstance(error, ClientError):
+        meta = error.response.get("ResponseMetadata", {})
+        code = str(error.response.get("Error", {}).get("Code", ""))
+        return int(meta.get("HTTPStatusCode", 0)) >= 500 or code in _THROTTLING_CODES
+    return isinstance(error, BotoCoreError | OSError)
 
 
 def complete_upload(user: User, media_id: uuid.UUID) -> Media:
@@ -117,10 +152,17 @@ def complete_upload(user: User, media_id: uuid.UUID) -> Media:
 
 def process_media(media_id: uuid.UUID) -> None:
     """Génère les miniatures. Idempotent : sans effet hors de l'état « envoyé »."""
-    media = Media.objects.filter(pk=media_id, status=Media.Status.UPLOADED).first()
+    media = Media.objects.filter(
+        pk=media_id, status__in=(Media.Status.UPLOADED, Media.Status.READY)
+    ).first()
     if media is None:
         return
     store = get_storage()
+    if media.status == Media.Status.READY:
+        # Redélivrance : on ne retraite rien, mais on termine le nettoyage de l'original (GPS)
+        # si la suppression avait échoué après le passage en « prêt ».
+        store.delete(media.original_key)
+        return
     try:
         data = store.get(media.original_key, max_bytes=int(settings.MEDIA_MAX_BYTES))
         result = imaging.process(data)
@@ -142,9 +184,9 @@ def process_media(media_id: uuid.UUID) -> None:
         locked.width, locked.height = result.width, result.height
         locked.save(update_fields=["width", "height", "updated_at"])
         locked.transition_to(Media.Status.READY)
-    store.delete(
-        media.original_key
-    )  # l'original contient les métadonnées (GPS) : on ne le garde pas
+    # L'original contient les métadonnées (GPS) : on ne le garde pas. Si cette suppression échoue,
+    # l'erreur remonte, la tâche est rejouée et l'état « prêt » déclenche le nettoyage ci-dessus.
+    store.delete(media.original_key)
 
 
 def variant_urls(media: Media) -> dict[str, str]:
