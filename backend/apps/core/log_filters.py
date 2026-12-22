@@ -43,6 +43,8 @@ _KEY_VALUE = re.compile(
 )
 # Mot de passe d'une URL de connexion : scheme://utilisateur:motdepasse@hôte
 _URL_CREDENTIALS = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s:/@]*):([^\s@/]+)@")
+# Jeton de QR dans le chemin d'une URL (/q/<jeton>/) : secret, jamais journalisé (BE-023).
+_QR_TOKEN_PATH = re.compile(r"(/q/)[^\s/?#\"']+")
 _SENSITIVE_KEY = re.compile(rf"(?i)^{_KEY}$")
 _PHONE_KEY = re.compile(r"(?i)phone|msisdn|telephone|mobile|^tel$|^gsm$")
 
@@ -55,6 +57,7 @@ _PRIMITIVES = (int, float, bool, type(None))
 def redact_text(text: str) -> str:
     """Masque téléphones et jetons dans un texte libre."""
     text = _URL_CREDENTIALS.sub(rf"\1:{REDACTED}@", text)
+    text = _QR_TOKEN_PATH.sub(rf"\1{REDACTED}", text)
     text = _JWT.sub(REDACTED, text)
     text = _BEARER.sub(f"Bearer {REDACTED}", text)
     text = _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)

@@ -195,3 +195,11 @@ class ShopSerializer(serializers.ModelSerializer):
         if not obj.whatsapp_phone:
             return None
         return f"https://wa.me/{obj.whatsapp_phone.lstrip('+')}"
+
+
+class QrLinksSerializer(serializers.Serializer):
+    short_code = serializers.CharField()
+    short_url = serializers.URLField()
+    qr_url = serializers.URLField()
+    version = serializers.IntegerField()
+    rotated_at = serializers.DateTimeField(allow_null=True)

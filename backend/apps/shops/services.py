@@ -2,27 +2,43 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
+import redis
+from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.core.client_ip import ip_bucket
+from apps.core.crypto import blind_index
+from apps.core.exceptions import RateLimitedError
 from apps.core.outbox import publish_event
+from apps.core.rate_limit import hit
 from apps.referentials.models import Quartier, Trade
 
+from . import qr
 from .errors import (
+    InvalidQrTokenError,
     InvalidShopTransitionError,
     NotProfessionalError,
     NotShopOwnerError,
     PhotoLimitError,
     ShopAlreadyExistsError,
     ShopIncompleteError,
+    ShortCodeUnavailableError,
 )
 from .models import Shop, ShopPhoto
 
+logger = logging.getLogger(__name__)
+
 MAX_PHOTOS = 10
+MAX_SHORT_CODE_ATTEMPTS = 5
 _UNSET: Any = object()  # distingue « non fourni » de « effacer » (None)
 
 
@@ -45,6 +61,19 @@ def _change_status(shop: Shop, target: str) -> None:
     publish_event("shop.status_changed", {"shop_id": shop.pk, "from": previous, "to": str(target)})
 
 
+def _insert_shop(owner: User, **fields: Any) -> Shop:
+    """Insère la vitrine. Une collision de code court (UNIQUE) est retentée avec un nouveau tirage ;
+    seule une vitrine déjà existante pour ce propriétaire est signalée comme telle."""
+    for _ in range(MAX_SHORT_CODE_ATTEMPTS):
+        try:
+            with transaction.atomic():
+                return Shop.objects.create(owner=owner, **fields)
+        except IntegrityError:
+            if Shop.objects.filter(owner=owner).exists():
+                raise ShopAlreadyExistsError() from None
+    raise ShortCodeUnavailableError()
+
+
 @transaction.atomic
 def create_shop(
     owner: User,
@@ -60,19 +89,15 @@ def create_shop(
     """Crée la vitrine du professionnel ; elle passe à « numéro vérifié » si son numéro l'est."""
     if owner.role != User.Role.PRO:
         raise NotProfessionalError()
-    try:
-        with transaction.atomic():
-            shop = Shop.objects.create(
-                owner=owner,
-                name=name,
-                quartier=quartier,
-                location=_point(location),
-                opening_hours=opening_hours or {},
-                phone=phone,
-                whatsapp_phone=whatsapp_phone,
-            )
-    except IntegrityError:
-        raise ShopAlreadyExistsError() from None
+    shop = _insert_shop(
+        owner,
+        name=name,
+        quartier=quartier,
+        location=_point(location),
+        opening_hours=opening_hours or {},
+        phone=phone,
+        whatsapp_phone=whatsapp_phone,
+    )
     shop.trades.set(trades)
     publish_event("shop.created", {"shop_id": shop.pk})
     if owner.is_phone_verified:
@@ -177,3 +202,97 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
         raise ShopIncompleteError(["photo"])
     photo.delete()
     return True
+
+
+# ------------------------------------------------------------------ QR code et lien court (F-12)
+@dataclass(frozen=True)
+class QrLinks:
+    short_code: str
+    short_url: str
+    qr_url: str
+    version: int
+    rotated_at: datetime | None
+
+
+def _qr_links(shop: Shop) -> QrLinks:
+    return QrLinks(
+        short_code=shop.short_code,
+        short_url=qr.short_url(shop.short_code),
+        qr_url=qr.qr_url(shop.pk, shop.qr_version),
+        version=shop.qr_version,
+        rotated_at=shop.qr_rotated_at,
+    )
+
+
+def _ensure_qr_allowed(actor: User, shop: Shop) -> None:
+    _ensure_owner(actor, shop)
+    if shop.status == Shop.Status.CLOSED:
+        raise InvalidShopTransitionError("Une vitrine fermée n'a plus de QR code.")
+
+
+def get_qr_links(actor: User, shop: Shop) -> QrLinks:
+    """Lien court et URL du QR courant (propriétaire seul)."""
+    _ensure_qr_allowed(actor, shop)
+    return _qr_links(shop)
+
+
+def render_qr_image(actor: User, shop: Shop, kind: str) -> bytes:
+    """Image PNG ou SVG du QR courant (propriétaire seul)."""
+    _ensure_qr_allowed(actor, shop)
+    return qr.render_image(qr.qr_url(shop.pk, shop.qr_version), kind)
+
+
+@transaction.atomic
+def rotate_qr(actor: User, shop: Shop) -> QrLinks:
+    """Renouvelle le jeton du QR : les jetons précédents sont révoqués ; le lien court est conservé.
+
+    Le verrou de ligne sérialise les rotations concurrentes (versions distinctes et consécutives).
+    """
+    locked = _lock(shop)
+    _ensure_qr_allowed(actor, locked)
+    locked.qr_version += 1
+    locked.qr_rotated_at = timezone.now()
+    locked.save(update_fields=["qr_version", "qr_rotated_at", "updated_at"])
+    # Identifiants seuls : ni jeton ni donnée personnelle dans l'événement.
+    publish_event("shop.qr_rotated", {"shop_id": locked.pk, "version": locked.qr_version})
+    return _qr_links(locked)
+
+
+def verify_qr_token(token: str) -> Shop:
+    """Vitrine désignée par un jeton de QR valide (signature, version courante, vitrine active).
+
+    Point d'entrée de la confirmation des prestations (BE-032). Toute cause de refus (falsifié,
+    révoqué, vitrine inconnue ou non active) lève la même `InvalidQrTokenError`.
+    """
+    parsed = qr.read_token(token)
+    if parsed is None:
+        raise InvalidQrTokenError()
+    shop_id, version = parsed
+    shop = Shop.objects.filter(pk=shop_id).first()
+    if shop is None or shop.qr_version != version or shop.status != Shop.Status.ACTIVE:
+        raise InvalidQrTokenError()
+    return shop
+
+
+def resolve_short_code(code: str) -> Shop | None:
+    """Vitrine ACTIVE de ce lien court (insensible à la casse), sinon None (rien n'est révélé)."""
+    normalized = qr.normalize_short_code(code)
+    if normalized is None:
+        return None
+    return Shop.objects.filter(short_code=normalized, status=Shop.Status.ACTIVE).first()
+
+
+def enforce_public_link_quota(client_ip: str) -> None:
+    """Quota par IP des liens publics (anti-énumération). Ouvert si Redis est indisponible."""
+    key = f"shop:link:quota:ip:{blind_index(ip_bucket(client_ip))}"
+    try:
+        result = hit(
+            key,
+            limit=int(settings.SHOP_LINK_IP_LIMIT),
+            window_seconds=int(settings.SHOP_LINK_IP_WINDOW_SECONDS),
+        )
+    except redis.RedisError:
+        logger.error("shop_link_quota_unavailable")
+        return
+    if not result.allowed:
+        raise RateLimitedError(retry_after=result.retry_after)

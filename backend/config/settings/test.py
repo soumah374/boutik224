@@ -15,6 +15,11 @@ os.environ.setdefault("OTP_HASH_KEY", "test-only-otp-hash-key-0123456789abcdef-x
 
 os.environ.setdefault("JWT_SIGNING_KEY", "test-only-jwt-signing-key-0123456789abcdef-jwt")
 
+os.environ.setdefault("SHOP_QR_SIGNING_KEY", "test-only-shop-qr-signing-key-0123456789-qr")
+# Valeur FORCÉE (pas setdefault) : le compose de dev fournit une URL http locale, alors que les
+# tests comparent des URL exactes et que prod.py exige https (base.py est mis en cache).
+os.environ["PUBLIC_BASE_URL"] = "https://boutik224.test"
+
 from .base import *  # noqa: E402, F403
 
 ALLOWED_HOSTS = ["testserver", "localhost"]

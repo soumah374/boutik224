@@ -1,11 +1,14 @@
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.shops.qr import validate_public_base_url
+
 from .base import *  # noqa: F403
-from .base import env
+from .base import PUBLIC_BASE_URL, env
 
 DEBUG = False
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
+validate_public_base_url(str(PUBLIC_BASE_URL), require_https=True)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
