@@ -24,7 +24,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
-from apps.core.log_filters import redact_text
+from apps.core.log_filters import mask_free_text
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.sms import sms_is_configured
@@ -259,7 +259,7 @@ def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
     """
     if not can_issue_admin_otp(actor):
         raise PermissionDenied
-    reason = redact_text(reason.strip())[: AdminOtpIssue.REASON_MAX_LENGTH]
+    reason = mask_free_text(reason.strip())[: AdminOtpIssue.REASON_MAX_LENGTH]
     if not reason:
         raise ValueError("Le motif est obligatoire.")
     try:
