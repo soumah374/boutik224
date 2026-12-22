@@ -35,7 +35,8 @@ class UploadUrlView(APIView):
             "Étape 1 : le client demande un envoi. Étape 2 : il fait un `POST multipart/form-data` "
             "vers `upload.url` avec TOUS les champs de `upload.fields` puis, en dernier, le champ "
             "`file`. Étape 3 : `POST /media/{id}/complete/`. Types : JPEG, PNG, WebP ; 5 Mo "
-            "maximum (imposés aussi par le stockage). Réservé aux comptes professionnels (MVP). L'URL expire après `expires_in` secondes."
+            "maximum (imposés aussi par le stockage). Réservé aux comptes professionnels (MVP). "
+            "L'URL expire après `expires_in` secondes."
         ),
         request=serializers.UploadUrlRequestSerializer,
         responses={
