@@ -19,7 +19,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | Terminé | APPROUVÉ (0 bloquant, 2 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-006.md` ; `docs/qa/BE-006-backend.md` |
 | BE-006-a | Correctif : `load_referentials` ne réactive plus les éléments désactivés | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 1 MINEUR) | 2026-12-21 | `docs/handoffs/BE-006-a.md` · `docs/qa/BE-006-a-backend.md` (branche `fix/BE-006-a-referentiels-inactifs`) |
 | BE-007 | Observabilité | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-007.md` ; `docs/qa/BE-007-backend.md` |
-| BE-007-a | Correctif : masquage des numéros encodés dans les URL et des logs `get_task_logger` de Celery | À faire | — | — | Suite de `docs/qa/BE-007-backend.md` (M1, M2) ; à lancer après BE-002-a |
+| BE-007-a | Correctif : masquage des numéros encodés dans les URL et des logs `get_task_logger` de Celery | En revue QA | — | 2026-12-22 | `docs/handoffs/BE-007-a.md` ; suite de `docs/qa/BE-007-backend.md` (M1, M2) ; lancée en parallèle de BE-002-a à la demande |
 | BE-008 | Pipeline CI GitLab (partie backend) | Terminé | APPROUVÉ (0 bloquant, 5 majeurs, 4 mineurs) | 2026-12-21 | `docs/handoffs/BE-008.md` ; `docs/qa/BE-008-backend.md` ; protection de `main` à activer |
 | BE-008-a | Correctif : `backend-ci-ok` sur toutes les PR, même sans changement backend ; auto-test lancé par la CI ; pip-audit dans `make check` et chaque semaine | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 4 MINEUR) | 2026-12-21 | `docs/handoffs/BE-008-a.md` · `docs/qa/BE-008-a-backend.md` (branche `fix/BE-008-a-ci-toutes-pr`) ; à fusionner avant de protéger `main` |
 
