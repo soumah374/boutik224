@@ -98,8 +98,14 @@ services:
 
   api:
     build: .
-    command: python manage.py runserver 0.0.0.0:8000
+    # Le dossier de métriques de l'API est vidé au démarrage ; `exec` garde le serveur en PID 1.
+    command: sh -c "python -m apps.core.prom_multiproc && exec python manage.py runserver 0.0.0.0:8000"
     environment: &api-env
+      # Métriques Prometheus multi-processus : un dossier par service (les PID de deux conteneurs
+      # peuvent coïncider, donc les noms de fichiers). /metrics lit aussi celui du worker (volume
+      # en lecture seule) : c'est ainsi que les compteurs des tâches Celery sont exposés.
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-api
+      METRICS_EXTRA_MULTIPROC_DIRS: /prometheus/worker
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-insecure-key}
       # Clés de DÉVELOPPEMENT uniquement (insécurisées, jamais en prod/staging).
@@ -133,6 +139,7 @@ services:
     volumes:
       - .:/app
       - ../openapi:/openapi
+      - metrics-worker:/prometheus/worker:ro
     ports:
       - "${API_PORT:-8001}:8000"
     depends_on:
@@ -145,10 +152,13 @@ services:
   worker:
     build: .
     # Deux files : `default` (tâches courantes) et `events` (dispatch des événements de l'outbox).
-    command: celery -A config worker -l info -Q default,events
-    environment: *api-env
+    command: sh -c "python -m apps.core.prom_multiproc && exec celery -A config worker -l info -Q default,events"
+    environment:
+      <<: *api-env
+      PROMETHEUS_MULTIPROC_DIR: /prometheus/worker  # écrit ici ; l'API le lit en lecture seule
     volumes:
       - .:/app
+      - metrics-worker:/prometheus/worker
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -159,8 +169,10 @@ services:
   beat:
     # Planificateur : relais de l'outbox, rafraîchissement des statuts SMS. UNE seule instance.
     build: .
-    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
-    environment: *api-env
+    command: sh -c "python -m apps.core.prom_multiproc && exec celery -A config beat -l info --schedule /tmp/celerybeat-schedule"
+    environment:
+      <<: *api-env
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-beat  # propre au conteneur, non exposé
     volumes:
       - .:/app
     depends_on:
@@ -172,3 +184,4 @@ volumes:
   pgdata:
   miniodata:
   rabbitmqdata:
+  metrics-worker:  # métriques du worker Celery, lues par l'API (/metrics)

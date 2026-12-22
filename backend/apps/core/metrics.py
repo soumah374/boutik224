@@ -1,8 +1,11 @@
 """Endpoint /metrics (Prometheus) protégé par liste de réseaux autorisés.
 
 L'adresse testée est `REMOTE_ADDR` (adresse TCP du pair). `X-Forwarded-For` est ignoré :
-il est falsifiable par le client. Derrière un reverse proxy, c'est l'adresse du proxy qui est
-vue : n'autoriser que le réseau du scraper Prometheus et ne pas router /metrics vers l'extérieur.
+il est falsifiable par le client.
+En mode multiprocess (`PROMETHEUS_MULTIPROC_DIR`, voir `prom_multiproc`), la page agrège les
+processus de l'API (gunicorn) et le dossier du worker Celery.
+Derrière un reverse proxy, c'est l'adresse du proxy qui est vue : n'autoriser que le réseau
+du scraper Prometheus et ne pas router /metrics vers l'extérieur.
 """
 
 import ipaddress
@@ -11,6 +14,9 @@ import logging
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from django_prometheus.exports import ExportToDjangoView
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
+
+from apps.core import prom_multiproc
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +35,20 @@ def _is_allowed(remote_addr: str) -> bool:
     return False
 
 
+def _multiprocess_page() -> HttpResponse:
+    """Page agrégée : fichiers de ce service et dossiers des autres (worker), en lecture."""
+    own = prom_multiproc.own_directory()
+    extras = list(getattr(settings, "METRICS_EXTRA_MULTIPROC_DIRS", []))
+    registry = CollectorRegistry()
+    registry.register(prom_multiproc.MultiDirectoryCollector([own, *extras]))  # type: ignore[list-item]
+    return HttpResponse(generate_latest(registry), content_type=CONTENT_TYPE_LATEST)
+
+
 def metrics_view(request: HttpRequest) -> HttpResponse:
     if not settings.METRICS_ENABLED:
         raise Http404
     if not _is_allowed(request.META.get("REMOTE_ADDR", "")):
         return HttpResponseForbidden()
+    if prom_multiproc.own_directory():
+        return _multiprocess_page()
     return ExportToDjangoView(request)

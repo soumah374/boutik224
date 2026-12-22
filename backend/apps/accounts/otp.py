@@ -79,6 +79,36 @@ def discard_code(phone_hash: str) -> None:
     get_redis().delete(code_key(phone_hash))
 
 
+def is_current_code(phone_hash: str, code: str) -> bool:
+    """Vrai si `code` est le code valide du numéro (non remplacé, non expiré)."""
+    stored = get_redis().hget(code_key(phone_hash), "hash")
+    return bool(stored) and hmac.compare_digest(str(stored), code_hash(phone_hash, code))
+
+
+def discard_if_current(phone_hash: str, code: str) -> None:
+    """Supprime l'entrée du numéro seulement si elle correspond encore à `code`.
+
+    Évite qu'un envoi abandonné n'efface le code d'une demande plus récente (WATCH / MULTI).
+    """
+    key = code_key(phone_hash)
+    candidate = code_hash(phone_hash, code)
+    with get_redis().pipeline() as pipe:
+        for _ in range(MAX_WATCH_RETRIES):
+            try:
+                pipe.watch(key)
+                stored = pipe.hget(key, "hash")
+                if not stored or not hmac.compare_digest(str(stored), candidate):
+                    pipe.unwatch()
+                    return
+                pipe.multi()
+                pipe.delete(key)
+                pipe.execute()
+                return
+            except redis.WatchError:
+                continue
+    raise redis.WatchError("Conflits répétés sur le code OTP.")
+
+
 def consume_attempt(phone_hash: str, code: str) -> bool:
     """Vérifie le code du numéro, en une opération atomique (WATCH / MULTI / EXEC).
 

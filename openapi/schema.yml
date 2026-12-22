@@ -167,8 +167,11 @@ paths:
         que le numéro corresponde à un compte ou non (aucune énumération de comptes).
         Le code est valable `expires_in` secondes ; une nouvelle demande remplace
         le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure
-        par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : le SMS est
-        remis au fournisseur, sa réception n''est pas garantie.'
+        par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande
+        est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse
+        ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas
+        garantis : en cas d''échec, le code est supprimé et l''utilisateur peut redemander
+        (dans la limite des quotas).'
       summary: Demander un code OTP par SMS
       tags:
       - Authentification
@@ -241,7 +244,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Envoi impossible pour le moment (`otp_unavailable`), réessayer.
+          description: 'Demande impossible pour le moment (`otp_unavailable`) : Redis
+            ou file de messages indisponible, aucun SMS n''est parti ; réessayer.'
   /api/v1/auth/refresh/:
     post:
       operationId: auth_refresh

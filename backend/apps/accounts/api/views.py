@@ -48,8 +48,10 @@ class OtpRequestView(APIView):
             "compte ou non (aucune énumération de comptes). Le code est valable `expires_in` "
             "secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min "
             "par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête "
-            "`Retry-After`). 202 : le SMS est remis au fournisseur, sa réception n'est pas "
-            "garantie."
+            "`Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan "
+            "(quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa "
+            "réception ne sont pas garantis : en cas d'échec, le code est supprimé et "
+            "l'utilisateur peut redemander (dans la limite des quotas)."
         ),
         request=serializers.OtpPhoneSerializer,
         parameters=[
@@ -65,7 +67,10 @@ class OtpRequestView(APIView):
             202: serializers.OtpExpirySerializer,
             400: _error("Numéro invalide ou corps mal formé (`validation_error`, `parse_error`)."),
             429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
-            503: _error("Envoi impossible pour le moment (`otp_unavailable`), réessayer."),
+            503: _error(
+                "Demande impossible pour le moment (`otp_unavailable`) : Redis ou file de messages "
+                "indisponible, aucun SMS n'est parti ; réessayer."
+            ),
         },
         examples=[
             OpenApiExample("Requête", value={"phone": "622 12 34 56"}, request_only=True),
