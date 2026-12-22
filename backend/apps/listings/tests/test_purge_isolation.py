@@ -127,10 +127,12 @@ def test_a_media_purged_by_a_concurrent_run_meanwhile_is_not_processed_again():
     first, second, _third = account_with_three_media()
     real = services._delete_objects
     calls: list[uuid.UUID] = []
+    started = {"concurrent": False}
 
     def concurrent(media):
         calls.append(media.pk)
-        if media.pk == first.pk:  # une autre exécution termine le 2e pendant ce traitement
+        if media.pk == first.pk and not started["concurrent"]:
+            started["concurrent"] = True  # une autre exécution traite le compte pendant celle-ci
             services.purge_user_media(second.owner_id)
         real(media)
 
