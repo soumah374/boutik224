@@ -28,7 +28,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-010 | Modèle utilisateur | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 8 mineurs) | 2026-12-21 | `docs/handoffs/BE-010.md` ; `docs/qa/BE-010-backend.md` |
-| BE-010-a | Correctif : commandes de rotation des clés (rechiffrement, recalcul des empreintes) et remise à zéro fiable de `phone_verified_at` | À faire | — | — | Suite de `docs/qa/BE-010-backend.md` (MAJEUR 2, MINEUR 3) ; à lancer après BE-007-a |
+| BE-010-a | Correctif : commandes de rotation des clés (rechiffrement, recalcul des empreintes) et remise à zéro fiable de `phone_verified_at` | En revue QA | — | 2026-12-22 | `docs/handoffs/BE-010-a.md` (branche `fix/BE-010-a-rotation-cles`) · suite de `docs/qa/BE-010-backend.md` (MAJEUR 2, MINEUR 3) |
 | BE-011 | Demande de code OTP | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-011.md` ; `docs/qa/BE-011-backend.md` |
 | BE-011-a | Correctif : envoi des SMS en arrière-plan, nombre de workers de l'API, alerte sur les quotas atteints | À faire | — | — | Suite de `docs/qa/BE-011-backend.md` (M2, M3) ; dépend de BE-005-a ; à lancer après BE-010-a |
 | BE-012 | Vérification OTP et émission des jetons | Terminé | APPROUVÉ (0 bloquant, 3 majeurs, 5 mineurs) | 2026-12-21 | `docs/handoffs/BE-012.md` ; `docs/qa/BE-012-backend.md` |
