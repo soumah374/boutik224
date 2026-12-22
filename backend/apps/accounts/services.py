@@ -382,18 +382,44 @@ def _refuse_ineligible_account(account: User | None, trace: AdminOtpTrace) -> No
         raise AdminOtpRefusedError()
 
 
-def _reserve_number(actor: User, phone_hash: str, trace: AdminOtpTrace) -> None:
-    """Réserve le numéro au membre (`SET NX`, atomique) ; un autre membre est refusé."""
+def _number_reservation_key(phone_hash: str) -> str:
+    return f"otp:admin:number:{phone_hash}"
+
+
+def _reserve_number(actor: User, phone_hash: str, trace: AdminOtpTrace) -> str | None:
+    """Réserve le numéro au membre (`SET NX`, atomique) ; un autre membre est refusé.
+
+    Renvoie le jeton de la réservation que CET appel vient de prendre (à libérer s'il échoue
+    ensuite), ou None si le membre la détenait déjà : elle protège alors un code précédent.
+    """
     client = get_redis()
-    key = f"otp:admin:number:{phone_hash}"
-    owner = str(actor.pk)
-    if client.set(key, owner, nx=True, ex=ADMIN_OTP_RESERVATION_SECONDS):
-        return
-    if client.get(key) == owner:
-        client.expire(key, ADMIN_OTP_RESERVATION_SECONDS)
-        return
+    key = _number_reservation_key(phone_hash)
+    token = f"{actor.pk}:{uuid.uuid4().hex}"
+    if client.set(key, token, nx=True, ex=ADMIN_OTP_RESERVATION_SECONDS):
+        return token
+    if str(client.get(key)).startswith(f"{actor.pk}:"):
+        client.set(key, token, ex=ADMIN_OTP_RESERVATION_SECONDS)
+        return None
     trace(AdminOtpIssue.Outcome.REFUSED_BUSY)
     raise AdminOtpBusyError(retry_after=max(int(client.ttl(key)), 1))
+
+
+def _release_number(phone_hash: str, token: str) -> None:
+    """Libère la réservation si elle porte encore ce jeton (WATCH / MULTI) ; jamais une autre.
+
+    Au mieux : un échec ici ne masque pas l'erreur d'origine, la réservation expire seule.
+    """
+    key = _number_reservation_key(phone_hash)
+    try:
+        with get_redis().pipeline() as pipe:
+            pipe.watch(key)
+            if pipe.get(key) != token:
+                return
+            pipe.multi()
+            pipe.delete(key)
+            pipe.execute()
+    except redis.RedisError:
+        logger.warning("admin_otp_release_failed")
 
 
 @sensitive_variables("code")
@@ -433,8 +459,13 @@ def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
     try:
         _enforce_admin_quota(actor, trace)
         _refuse_ineligible_account(account, trace)
-        _reserve_number(actor, phone_hash, trace)
-        code, replaced = _store_admin_code(phone_hash, trace)
+        reservation = _reserve_number(actor, phone_hash, trace)
+        try:
+            code, replaced = _store_admin_code(phone_hash, trace)
+        except Exception:
+            if reservation:
+                _release_number(phone_hash, reservation)
+            raise
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
         trace(AdminOtpIssue.Outcome.UNAVAILABLE)
@@ -445,12 +476,20 @@ def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
 
 # ------------------------------------------------- conservation des traces (BE-014-b)
 PURGE_BATCH_SIZE = 1000
+MAX_RETENTION_MONTHS = 120  # dix ans
 
 
 def check_admin_otp_configuration() -> None:
-    """Une durée de conservation nulle ou négative effacerait tout le journal : refusée."""
-    if int(settings.ADMIN_OTP_TRACE_RETENTION_MONTHS) < 1:
-        raise ImproperlyConfigured("ADMIN_OTP_TRACE_RETENTION_MONTHS doit valoir au moins 1.")
+    """Conservation hors bornes : refusée au démarrage.
+
+    Nulle ou négative, la purge effacerait tout le journal ; démesurée, le calcul de la date
+    limite échouerait à chaque purge et rien ne serait jamais effacé.
+    """
+    if not 1 <= int(settings.ADMIN_OTP_TRACE_RETENTION_MONTHS) <= MAX_RETENTION_MONTHS:
+        raise ImproperlyConfigured(
+            "ADMIN_OTP_TRACE_RETENTION_MONTHS doit être compris entre 1 et "
+            f"{MAX_RETENTION_MONTHS} (mois)."
+        )
 
 
 def _months_before(moment: datetime, months: int) -> datetime:
