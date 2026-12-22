@@ -69,6 +69,9 @@ def _production_s3_env(monkeypatch):
 
     Valeurs factices (aucun appel : seuls les réglages sont lus).
     """
+    # Le compose de dev injecte les points d'accès MinIO (http) : ils ne doivent pas fuiter ici.
+    for name in ("S3_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL", "S3_ADDRESSING_STYLE"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("S3_BUCKET", "boutik224-media")
     monkeypatch.setenv("S3_REGION", "eu-west-3")
     monkeypatch.setenv("S3_ACCESS_KEY_ID", "AKIAEXAMPLEPROD")

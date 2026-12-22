@@ -17,7 +17,9 @@ MAX = 5 * 1024 * 1024
 def test_put_get_head_delete_roundtrip():
     store = storage.get_storage()
     store.put("a/b.bin", b"hello", content_type="application/octet-stream")
-    assert store.head("a/b.bin") == storage.ObjectInfo(size=5, content_type="application/octet-stream")
+    assert store.head("a/b.bin") == storage.ObjectInfo(
+        size=5, content_type="application/octet-stream"
+    )
     assert store.get("a/b.bin", max_bytes=100) == b"hello"
     store.delete("a/b.bin")
     assert store.head("a/b.bin") is None
@@ -74,3 +76,19 @@ def test_missing_configuration_is_reported(settings):
     storage.get_storage.cache_clear()
     with pytest.raises(ImproperlyConfigured, match="S3_BUCKET"):
         storage.get_storage()
+
+
+def test_get_head_of_a_missing_object_raises():
+    with pytest.raises(storage.ObjectNotFoundError):
+        storage.get_storage().get_head("nope", length=4)
+
+
+def test_a_distinct_public_endpoint_is_used_for_signing(settings):
+    settings.S3_ENDPOINT_URL = "http://minio:9000"
+    settings.S3_PUBLIC_ENDPOINT_URL = "http://localhost:9000"
+    settings.S3_ADDRESSING_STYLE = "path"
+    storage.get_storage.cache_clear()
+    post = storage.get_storage().presign_post(
+        "uploads/1/x", content_type="image/png", max_bytes=MAX, expires_in=600
+    )
+    assert post.url == "http://localhost:9000/boutik224-test"

@@ -103,7 +103,9 @@ def test_unknown_media_is_404():
     user = make_user()
     assert client_for(user).post(media_url("not-a-uuid", "complete/")).status_code == 404
     assert (
-        client_for(user).post(media_url("11111111-1111-1111-1111-111111111111", "complete/")).status_code
+        client_for(user)
+        .post(media_url("11111111-1111-1111-1111-111111111111", "complete/"))
+        .status_code
         == 404
     )
 

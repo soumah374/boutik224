@@ -1,13 +1,14 @@
 """Worker de traitement : miniatures WebP 200/600/1200 px, sans EXIF, idempotent."""
 
+import importlib
 import io
 from unittest import mock
 
 import pytest
 from PIL import Image
 
-from apps.core.events import handlers_for
-from apps.listings import services, storage
+from apps.core.events import clear_handlers, handlers_for
+from apps.listings import events, services, storage
 from apps.listings.models import Media
 from apps.listings.tasks import process_media
 from apps.listings.tests.helpers import make_image_bytes, make_user
@@ -173,8 +174,10 @@ def test_pending_media_is_not_processed():
 
 def test_media_uploaded_event_triggers_the_worker():
     media = uploaded(make_image_bytes())
+    clear_handlers()  # d'autres tests vident le registre : on rejoue l'enregistrement
+    importlib.reload(events)
     handlers = handlers_for("media.uploaded")
-    assert handlers
+    assert len(handlers) == 1
     for handler in handlers:
         handler("evt-1", {"media_id": str(media.pk)})
     media.refresh_from_db()
@@ -184,3 +187,46 @@ def test_media_uploaded_event_triggers_the_worker():
 def test_service_public_urls_are_empty_until_ready():
     media = uploaded(make_image_bytes())
     assert services.variant_urls(media) == {}
+
+
+def test_object_vanished_before_processing_marks_the_media_failed():
+    media = uploaded(make_image_bytes())
+    storage.get_storage().delete(media.original_key)
+    process_media(str(media.pk))
+    media.refresh_from_db()
+    assert (media.status, media.failure_reason) == (Media.Status.FAILED, "upload_missing")
+
+
+def test_object_over_the_limit_at_processing_time_is_refused(settings):
+    settings.MEDIA_MAX_BYTES = 100
+    media = uploaded(make_image_bytes())
+    process_media(str(media.pk))
+    media.refresh_from_db()
+    assert (media.status, media.failure_reason) == (Media.Status.FAILED, "file_too_large")
+
+
+def test_non_supported_format_inside_a_valid_image_is_refused():
+    media = uploaded(make_image_bytes("GIF", (50, 50)))
+    process_media(str(media.pk))
+    media.refresh_from_db()
+    assert (media.status, media.failure_reason) == (Media.Status.FAILED, "invalid_image")
+
+
+def test_palette_and_transparency_are_handled():
+    image = Image.new("P", (400, 300))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", transparency=0)
+    media = uploaded(buffer.getvalue(), content_type="image/png")
+    process_media(str(media.pk))
+    media.refresh_from_db()
+    assert media.status == Media.Status.READY
+    assert variant(media, 200).mode in ("RGB", "RGBA")
+
+
+def test_mismatching_declared_type_is_refused_at_completion():
+    from apps.listings.tests.helpers import client_for, media_url
+
+    media = uploaded(make_image_bytes("PNG", (50, 50)), content_type="image/jpeg")
+    Media.objects.filter(pk=media.pk).update(status=Media.Status.PENDING)
+    response = client_for(media.owner).post(media_url(media.pk, "complete/"))
+    assert response.status_code == 422
