@@ -1,0 +1,69 @@
+/**
+ * Couleurs et formes : seul fichier où une couleur est écrite en dur.
+ * Le thème suit le réglage du téléphone ; `data-theme="light|dark"` sur <html> le force
+ * (future page /style). Les deux blocs sombres doivent rester identiques (testé).
+ */
+:root {
+  color-scheme: light;
+  --bg: #fbf5ea;
+  --surface: #ffffff;
+  --surface-2: #efe2cc;
+  --text: #1c1512;
+  --text-muted: #6a5a4f;
+  --border-input: #8a7768;
+  --primary: #a63d1e;
+  --on-primary: #ffffff;
+  --brand: #1f2a5c;
+  --accent: #f2a91c;
+  --on-accent: #1c1512;
+  --success: #1e6b45;
+  --danger: #b3261e;
+  /* Bordure décorative (cartes, séparateurs) : jamais seule porteuse d'information. */
+  --border: #e0cfb4;
+  /* Voile derrière une fenêtre ou un panneau. */
+  --scrim: rgb(28 21 18 / 60%);
+
+  --radius-card: 12px;
+  --radius-field: 8px;
+  --touch: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #171110;
+    --surface: #251c18;
+    --surface-2: #33271f;
+    --text: #f7ede0;
+    --text-muted: #c9b8a8;
+    --border-input: #a08c7c;
+    --primary: #f08a5d;
+    --on-primary: #171110;
+    --brand: #a9b4f0;
+    --accent: #f7be4f;
+    --on-accent: #171110;
+    --success: #7ccba0;
+    --danger: #ff9c92;
+    --border: #4a3a30;
+    --scrim: rgb(0 0 0 / 70%);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #171110;
+  --surface: #251c18;
+  --surface-2: #33271f;
+  --text: #f7ede0;
+  --text-muted: #c9b8a8;
+  --border-input: #a08c7c;
+  --primary: #f08a5d;
+  --on-primary: #171110;
+  --brand: #a9b4f0;
+  --accent: #f7be4f;
+  --on-accent: #171110;
+  --success: #7ccba0;
+  --danger: #ff9c92;
+  --border: #4a3a30;
+  --scrim: rgb(0 0 0 / 70%);
+}

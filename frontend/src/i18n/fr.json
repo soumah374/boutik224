@@ -15,7 +15,7 @@
       "submit": "Recevoir le code",
       "submitting": "Envoi en cours…",
       "haveCode": "J’ai déjà un code",
-      "haveCodeHint": "Si l’équipe Boutik224 vous a donné un code, touchez « J’ai déjà un code ».",
+      "haveCodeHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai déjà un code ».",
       "warning": "Demander un SMS annule un code déjà reçu.",
       "invalid": "Numéro invalide. Exemple : 622 12 34 56."
     },

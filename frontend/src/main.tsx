@@ -5,6 +5,9 @@ import { AppProviders } from './app/AppProviders';
 import { createServices } from './app/services';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import './i18n';
+import './styles/tokens.css';
+import './styles/fonts.css';
+import './styles/base.css';
 import './styles.css';
 import { AppRoutes } from './routes/AppRoutes';
 

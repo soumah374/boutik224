@@ -21,6 +21,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
+    "@fontsource/noto-sans": "^5.3.1",
     "@hookform/resolvers": "^7.0.25",
     "@tanstack/react-query": "^5.108.9",
     "i18next": "^25.10.10",
