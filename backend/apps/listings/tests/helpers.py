@@ -31,10 +31,14 @@ def client_for(user: User | None) -> APIClient:
 
 
 def make_image_bytes(
-    fmt: str = "JPEG", size: tuple[int, int] = (1600, 1200), *, with_exif: bool = False
+    fmt: str = "JPEG",
+    size: tuple[int, int] = (1600, 1200),
+    *,
+    with_exif: bool = False,
+    mode: str = "RGB",
 ) -> bytes:
     """Image réelle ; `with_exif` ajoute fabricant, orientation et un bloc GPS."""
-    image = Image.new("RGB", size, (200, 80, 40))
+    image = Image.new(mode, size, (200, 80, 40) if mode == "RGB" else 128)
     kwargs: dict = {}
     if with_exif:
         exif = Image.Exif()

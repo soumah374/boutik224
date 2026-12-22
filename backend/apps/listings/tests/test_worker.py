@@ -262,3 +262,14 @@ def test_a_final_state_is_never_overwritten_by_a_stale_failure():
     services._fail(stale, "invalid_image")
     media.refresh_from_db()
     assert (media.status, media.failure_reason) == (Media.Status.READY, "")
+
+
+def test_default_pixel_ceiling_bounds_worker_memory(settings):
+    assert settings.MEDIA_MAX_PIXELS <= 25_000_000
+
+
+def test_images_above_the_default_ceiling_are_refused_before_decoding():
+    media = uploaded(make_image_bytes("PNG", (5001, 5001), mode="L"), content_type="image/png")
+    process_media(str(media.pk))
+    media.refresh_from_db()
+    assert (media.status, media.failure_reason) == (Media.Status.FAILED, "image_too_large")
