@@ -8,7 +8,7 @@ logs de réception, de succès, d'échec et de retry de Celery.
 import logging
 
 import pytest
-from celery import Celery
+from celery import Celery, current_app
 from celery.contrib.testing.worker import start_worker
 
 from .log_helpers import console_capture, json_lines
@@ -48,6 +48,11 @@ def _retrying(self, payload, note=None):
 @pytest.fixture
 def worker_logs():
     streams = [console_capture(name)[1] for name in LOGGERS]
+    # start_worker fait de l'application de test l'application courante et par défaut : on
+    # restaure celle du projet, sinon les autres tests perdent le mode « eager ».
+    project_app = current_app._get_current_object()  # noqa: SLF001
+    root = logging.getLogger()
+    root_state = (list(root.handlers), root.level)
     with start_worker(
         app,
         perform_ping_check=False,
@@ -57,6 +62,9 @@ def worker_logs():
         queues="be005b",
     ):
         yield streams
+    project_app.set_current()
+    project_app.set_default()
+    root.handlers[:], root.level = root_state[0], root_state[1]
     for name in LOGGERS:
         logging.getLogger(name).handlers = []
         logging.getLogger(name).propagate = True
