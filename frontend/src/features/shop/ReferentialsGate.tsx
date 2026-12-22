@@ -1,0 +1,39 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { messageFor } from '../../api/errors';
+import { useCommunes, useTrades, type Commune, type Trade } from './referentialsApi';
+
+/** Charge les référentiels du formulaire : squelette, erreur avec « Réessayer », puis contenu. */
+export function ReferentialsGate({
+  extraPending = false,
+  children,
+}: {
+  extraPending?: boolean;
+  children: (refs: { communes: Commune[]; trades: Trade[] }) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const communes = useCommunes();
+  const trades = useTrades();
+  const failed = communes.isError ? communes : trades.isError ? trades : undefined;
+
+  if (failed) {
+    return (
+      <div>
+        <p role="alert">{messageFor(failed.error)}</p>
+        <button type="button" onClick={() => void failed.refetch()}>
+          {t('common.retry')}
+        </button>
+      </div>
+    );
+  }
+  if (!communes.data || !trades.data || extraPending) {
+    return (
+      <div role="status" aria-label={t('shop.form.loading')} aria-busy="true">
+        <div className="skeleton" />
+        <div className="skeleton" />
+        <div className="skeleton" />
+      </div>
+    );
+  }
+  return <>{children({ communes: communes.data, trades: trades.data })}</>;
+}

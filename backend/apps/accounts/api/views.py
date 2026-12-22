@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 
 from apps.core.api.schema_hooks import ERROR_REF
 from apps.core.client_ip import get_client_ip
+from apps.core.pagination import DefaultCursorPagination
 
 from .. import selectors, services
 from ..models import Device, User
@@ -48,8 +49,10 @@ class OtpRequestView(APIView):
             "compte ou non (aucune énumération de comptes). Le code est valable `expires_in` "
             "secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min "
             "par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête "
-            "`Retry-After`). 202 : le SMS est remis au fournisseur, sa réception n'est pas "
-            "garantie."
+            "`Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan "
+            "(quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa "
+            "réception ne sont pas garantis : en cas d'échec, le code est supprimé et "
+            "l'utilisateur peut redemander (dans la limite des quotas)."
         ),
         request=serializers.OtpPhoneSerializer,
         parameters=[
@@ -65,7 +68,10 @@ class OtpRequestView(APIView):
             202: serializers.OtpExpirySerializer,
             400: _error("Numéro invalide ou corps mal formé (`validation_error`, `parse_error`)."),
             429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
-            503: _error("Envoi impossible pour le moment (`otp_unavailable`), réessayer."),
+            503: _error(
+                "Demande impossible pour le moment (`otp_unavailable`) : Redis ou file de messages "
+                "indisponible, aucun SMS n'est parti ; réessayer."
+            ),
         },
         examples=[
             OpenApiExample("Requête", value={"phone": "622 12 34 56"}, request_only=True),
@@ -302,8 +308,13 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class DevicePagination(DefaultCursorPagination):
+    schema_example_url = "http://api.example.org/api/v1/auth/devices/"
+
+
 class DeviceListView(ListAPIView):
     serializer_class = serializers.DeviceSerializer
+    pagination_class = DevicePagination
 
     def get_queryset(self) -> QuerySet[Device]:
         return selectors.devices_of(_user(self.request))
@@ -325,32 +336,31 @@ class DeviceListView(ListAPIView):
         responses={200: serializers.DeviceSerializer(many=True)},
         examples=[
             OpenApiExample(
-                "Deux appareils",
+                "Appareil courant",
                 value={
-                    "next": None,
-                    "previous": None,
-                    "results": [
-                        {
-                            "id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11",
-                            "name": "Tecno Spark",
-                            "created_at": "2026-12-01T09:00:00Z",
-                            "last_seen_at": "2026-12-20T18:30:00Z",
-                            "revoked": False,
-                            "is_current": True,
-                        },
-                        {
-                            "id": "7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b",
-                            "name": "",
-                            "created_at": "2026-11-02T09:00:00Z",
-                            "last_seen_at": "2026-11-20T08:00:00Z",
-                            "revoked": True,
-                            "is_current": False,
-                        },
-                    ],
+                    "id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11",
+                    "name": "Tecno Spark",
+                    "created_at": "2026-12-01T09:00:00Z",
+                    "last_seen_at": "2026-12-20T18:30:00Z",
+                    "revoked": False,
+                    "is_current": True,
                 },
                 response_only=True,
                 status_codes=["200"],
-            )
+            ),
+            OpenApiExample(
+                "Appareil révoqué",
+                value={
+                    "id": "7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b",
+                    "name": "",
+                    "created_at": "2026-11-02T09:00:00Z",
+                    "last_seen_at": "2026-11-20T08:00:00Z",
+                    "revoked": True,
+                    "is_current": False,
+                },
+                response_only=True,
+                status_codes=["200"],
+            ),
         ],
     )
     def get(self, request: Request, *args: object, **kwargs: object) -> Response:

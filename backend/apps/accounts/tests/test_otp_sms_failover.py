@@ -59,34 +59,33 @@ def test_primary_error_makes_the_otp_go_through_the_secondary(api_client, caplog
 
 
 @responses.activate
-def test_all_providers_failing_is_503_otp_unavailable_without_leak(api_client, caplog):
+def test_all_providers_failing_is_202_and_leaks_nothing(api_client, caplog):
+    """BE-011-a : tous les essais d'envoi échouent en arrière-plan ; la réponse reste neutre."""
     caplog.set_level(logging.DEBUG)
     responses.post(AGG_SEND, status=500, body="boom +224622123456")
     responses.post(OP_SEND, status=502)
     response = request_otp(api_client)
-    assert response.status_code == 503
-    body = response.json()
-    assert body["code"] == "otp_unavailable"
-    assert set(body) == {"code", "message", "details"}
+    assert response.status_code == 202
+    assert response.json() == {"expires_in": 300}
     rendered = response.content.decode().lower()
     for leak in ("aggregator", "operator", "agg.example", "502", "500", "boom"):
         assert leak not in rendered
-    log = SmsLog.objects.get()
-    assert (log.status, log.provider) == ("failed", "")
-    assert len(log.attempts) == 2
+    logs = list(SmsLog.objects.all())
+    assert len(logs) == 3  # OTP_SMS_MAX_ATTEMPTS essais, chacun bascule sur les deux fournisseurs
+    assert {(log.status, log.provider) for log in logs} == {("failed", "")}
+    assert all(len(log.attempts) == 2 for log in logs)
     text_sent = sent_text(responses.calls[0])
-    assert_clean(repr(SmsLog.objects.values().get()), code_in(text_sent))
+    assert_clean(repr(list(SmsLog.objects.values())), code_in(text_sent))
     assert_clean(all_logged(caplog), code_in(text_sent))
     assert get_redis().keys("otp:code:*") == []
 
 
 @responses.activate
-def test_definitive_error_is_503_and_secondary_is_not_called(api_client):
+def test_definitive_error_is_neither_retried_nor_sent_to_the_secondary(api_client):
     responses.post(AGG_SEND, status=400)
     op_ok()
     response = request_otp(api_client)
-    assert response.status_code == 503
-    assert response.json()["code"] == "otp_unavailable"
+    assert response.status_code == 202
     assert len(responses.calls) == 1
     assert SmsLog.objects.get().status == "failed"
 

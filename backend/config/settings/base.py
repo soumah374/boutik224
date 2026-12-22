@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from kombu import Exchange, Queue
 
 from .prod_checks import validate_trusted_proxy_count
 
@@ -37,6 +38,12 @@ SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
+
+# Dossiers de métriques d'AUTRES services lus par /metrics (ex. celui du worker Celery, monté en
+# lecture seule). Utile seulement en mode multiprocess (PROMETHEUS_MULTIPROC_DIR défini).
+METRICS_EXTRA_MULTIPROC_DIRS: list[str] = [
+    path.strip() for path in env.list("METRICS_EXTRA_MULTIPROC_DIRS", default=[]) if path.strip()
+]
 
 # Délai maximal (secondes) de chaque contrôle de /health/ready/.
 HEALTH_CHECK_TIMEOUT = env.float("HEALTH_CHECK_TIMEOUT", default=2.0)
@@ -140,6 +147,10 @@ OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=3)
 OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
 OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
 OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
+# Envoi du SMS en arrière-plan (tâche Celery) : nombre total d'essais (premier compris, avec les
+# redélivrances du broker) et attente `base * 2^(essai-1)` en secondes entre deux essais.
+OTP_SMS_MAX_ATTEMPTS = env.int("OTP_SMS_MAX_ATTEMPTS", default=3)
+OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 
 # Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
 # restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.
@@ -279,6 +290,10 @@ API_DOCS_ENABLED = False
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
 CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
+# Processus du worker perdu (mémoire, SIGKILL) : message remis en file, pas acquitté. Toute tâche
+# doit donc être idempotente ; les événements bornent en plus leurs redélivraisons
+# (apps.core.tasks).
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = "UTC"
@@ -288,7 +303,25 @@ CELERY_TASK_DEFAULT_QUEUE = "default"
 OUTBOX_PUBLISHER = env("OUTBOX_PUBLISHER", default="apps.core.publishers.CeleryEventPublisher")
 OUTBOX_EVENTS_QUEUE = env("OUTBOX_EVENTS_QUEUE", default="events")
 OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
+# Files déclarées côté broker : `default` (tâches courantes) et `events` (dispatch des événements).
+# Le worker doit les consommer toutes les deux (`-Q default,events`, voir compose.yaml).
+# Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
+CELERY_TASK_QUEUES = tuple(
+    Queue(name, Exchange(name), routing_key=name) for name in ("default", OUTBOX_EVENTS_QUEUE)
+)
+# Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
+# `base * 2^(essai-1)` plafonnée à `max` (secondes).
+EVENT_HANDLER_MAX_ATTEMPTS = env.int("EVENT_HANDLER_MAX_ATTEMPTS", default=5)
+EVENT_HANDLER_BACKOFF_BASE = env.float("EVENT_HANDLER_BACKOFF_BASE", default=5.0)
+EVENT_HANDLER_BACKOFF_MAX = env.float("EVENT_HANDLER_BACKOFF_MAX", default=300.0)
+# Une reprise sans activité depuis ce délai (secondes) redevient un échec rejouable ; à garder
+# nettement supérieur à EVENT_HANDLER_BACKOFF_MAX.
+EVENT_RETRYING_STALE_AFTER = env.float("EVENT_RETRYING_STALE_AFTER", default=3600.0)
 CELERY_BEAT_SCHEDULE = {
+    "events-release-stale-retries": {
+        "task": "apps.core.tasks.release_stale_retries",
+        "schedule": 600.0,
+    },
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",
         "schedule": OUTBOX_RELAY_INTERVAL,

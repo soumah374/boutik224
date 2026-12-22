@@ -1,0 +1,254 @@
+{
+  "common": {
+    "loading": "Chargement…",
+    "retry": "Réessayer",
+    "cancel": "Annuler"
+  },
+  "auth": {
+    "title": "Connexion",
+    "sessionExpired": "Votre session a expiré. Reconnectez-vous.",
+    "phone": {
+      "label": "Numéro de téléphone",
+      "hint": "Exemple : 622 12 34 56",
+      "required": "Saisissez votre numéro de téléphone.",
+      "submit": "Recevoir le code",
+      "submitting": "Envoi en cours…"
+    },
+    "code": {
+      "label": "Code reçu par SMS",
+      "sentTo": "Un code à 6 chiffres a été envoyé au {{phone}}.",
+      "invalid": "Le code compte 6 chiffres.",
+      "submit": "Se connecter",
+      "submitting": "Connexion…",
+      "resend": "Renvoyer le code",
+      "resent": "Un nouveau code a été envoyé.",
+      "changePhone": "Changer de numéro"
+    }
+  },
+  "profile": {
+    "loading": "Chargement du profil",
+    "noName": "Nom non renseigné",
+    "phone": "Téléphone",
+    "role": "Profil",
+    "logout": "Se déconnecter",
+    "loggingOut": "Déconnexion…",
+    "roles": {
+      "client": "Client",
+      "pro": "Professionnel",
+      "ambassador": "Ambassadeur",
+      "moderator": "Modérateur",
+      "admin": "Administrateur"
+    },
+    "edit": {
+      "title": "Mes informations",
+      "name": "Nom affiché",
+      "language": "Langue",
+      "languages": {
+        "fr": "Français"
+      },
+      "nameTooLong": "Le nom compte 100 caractères au maximum.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Profil enregistré"
+    },
+    "consents": {
+      "title": "Communications",
+      "marketing": "Recevoir des communications marketing",
+      "hint": "Offres et nouveautés des commerces. Vous pouvez changer d'avis à tout moment.",
+      "never": "Jamais modifié",
+      "lastChange": "Dernier changement : {{date}}",
+      "loading": "Chargement des consentements",
+      "retry": "Réessayer les consentements"
+    },
+    "devices": {
+      "title": "Appareils connectés",
+      "loading": "Chargement des appareils",
+      "retry": "Réessayer les appareils",
+      "empty": "Aucun appareil connecté.",
+      "unnamed": "Appareil sans nom",
+      "current": "Cet appareil",
+      "revoked": "Déconnecté",
+      "lastSeen": "Dernière activité : {{date}}",
+      "revoke": "Déconnecter {{name}}",
+      "revoking": "Déconnexion…",
+      "loadMore": "Charger plus",
+      "loadingMore": "Chargement…",
+      "gone": "Cet appareil n’existe plus ou est déjà déconnecté."
+    },
+    "delete": {
+      "open": "Supprimer mon compte",
+      "title": "Supprimer mon compte ?",
+      "warning": "Cette action est irréversible : votre nom et votre numéro seront effacés et tous vos appareils seront déconnectés.",
+      "understand": "Je comprends que mon compte sera supprimé définitivement.",
+      "confirm": "Supprimer définitivement",
+      "deleting": "Suppression…"
+    },
+    "myShop": "Ma vitrine"
+  },
+  "media": {
+    "title": "Envoi d'une photo",
+    "choose": "Choisir une photo",
+    "capture": "Prendre une photo",
+    "cancel": "Annuler",
+    "another": "Choisir une autre photo",
+    "change": "Changer de photo",
+    "alt": "Photo envoyée",
+    "progressLabel": "Progression de l'envoi",
+    "status": {
+      "prepare": "Préparation de la photo…",
+      "request": "Préparation de l'envoi…",
+      "upload": "Envoi en cours…",
+      "uploadingPercent": "Envoi en cours : {{percent}} %",
+      "complete": "Vérification de la photo…",
+      "process": "Création des miniatures…",
+      "ready": "Photo prête."
+    },
+    "errors": {
+      "empty": "Cette photo est vide. Choisissez-en une autre.",
+      "type": "Cette photo n'est pas acceptée. Choisissez une image JPEG, PNG ou WebP.",
+      "heic": "Le format HEIC n'est pas pris en charge. Choisissez une photo JPEG, PNG ou WebP.",
+      "size": "La photo dépasse 5 Mo. Choisissez une photo plus légère.",
+      "not_professional": "L'envoi de photos est réservé aux comptes professionnels.",
+      "file_too_large": "La photo dépasse 5 Mo. Choisissez une photo plus légère.",
+      "invalid_image": "Ce fichier n'est pas une image valide. Choisissez une autre photo.",
+      "upload_missing": "La photo n'est pas arrivée sur le serveur. Réessayez.",
+      "storage": "L'envoi a échoué. Vérifiez votre réseau et réessayez.",
+      "processing_failed": "Le traitement de la photo a échoué. Réessayez.",
+      "processing_timeout": "Le traitement de la photo prend trop de temps. Réessayez.",
+      "api": "Une erreur est survenue. Réessayez."
+    }
+  },
+  "photos": {
+    "title": "Photos de ma vitrine",
+    "loading": "Chargement des photos",
+    "noShop": "Vous n'avez pas encore de vitrine.",
+    "count_one": "{{count}} photo sur {{max}}",
+    "count_other": "{{count}} photos sur {{max}}",
+    "item": "Photo {{n}}",
+    "remove": "Retirer la photo {{n}}",
+    "removeShort": "Retirer",
+    "confirm": "Retirer cette photo ?",
+    "confirmYes": "Oui, retirer",
+    "confirmNo": "Non",
+    "limitReached": "Limite de {{max}} photos atteinte. Retirez une photo pour en ajouter.",
+    "attachUnavailable": "Photo envoyée. Son ajout à la vitrine n'est pas encore disponible : il sera activé dans une prochaine mise à jour.",
+    "errors": {
+      "lastPhoto": "Impossible de retirer la dernière photo d'une vitrine active.",
+      "limit": "Vous avez atteint la limite de 10 photos.",
+      "notOwner": "Cette vitrine n'est pas la vôtre."
+    }
+  },
+  "shop": {
+    "loading": "Chargement de la vitrine",
+    "notSet": "Non renseigné",
+    "notProfessional": "Cette page est réservée aux comptes professionnels.",
+    "edit": "Modifier ma vitrine",
+    "whatsappLink": "Écrire sur WhatsApp",
+    "closedDay": "Fermé",
+    "laterNote": "Les photos et l'activation de la vitrine arrivent bientôt.",
+    "none": {
+      "title": "Vous n'avez pas encore de vitrine",
+      "text": "Créez votre vitrine pour faire connaître votre activité.",
+      "create": "Créer ma vitrine"
+    },
+    "status": {
+      "registered": "Inscrite",
+      "phone_verified": "Numéro vérifié",
+      "active": "Active",
+      "suspended": "Suspendue",
+      "closed": "Fermée"
+    },
+    "fields": {
+      "place": "Quartier",
+      "trades": "Métiers",
+      "phone": "Téléphone",
+      "hours": "Horaires d'ouverture"
+    },
+    "days": {
+      "mon": "Lundi",
+      "tue": "Mardi",
+      "wed": "Mercredi",
+      "thu": "Jeudi",
+      "fri": "Vendredi",
+      "sat": "Samedi",
+      "sun": "Dimanche"
+    },
+    "form": {
+      "loading": "Chargement du formulaire",
+      "createTitle": "Créer ma vitrine",
+      "editTitle": "Modifier ma vitrine",
+      "create": "Créer ma vitrine",
+      "creating": "Création en cours…",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "back": "Retour à ma vitrine",
+      "unchanged": "Aucune modification à enregistrer.",
+      "closed": "Cette vitrine est fermée et ne peut plus être modifiée.",
+      "incomplete": "Une vitrine active doit garder : {{missing}}.",
+      "missing": {
+        "name": "le nom",
+        "trades": "les métiers",
+        "quartier": "le quartier",
+        "photo": "une photo"
+      },
+      "name": {
+        "label": "Nom de la vitrine",
+        "required": "Saisissez le nom de votre vitrine.",
+        "tooLong": "Le nom compte 100 caractères au plus."
+      },
+      "trades": {
+        "legend": "Métiers ({{max}} au plus)",
+        "tooMany": "Choisissez 5 métiers au plus."
+      },
+      "commune": {
+        "label": "Commune",
+        "placeholder": "Choisir une commune"
+      },
+      "quartier": {
+        "label": "Quartier",
+        "placeholder": "Choisir un quartier"
+      },
+      "position": "Position",
+      "lat": {
+        "label": "Latitude",
+        "number": "Saisissez un nombre, par exemple 9.5092.",
+        "range": "La latitude doit être comprise entre 7 et 12,8 (Guinée).",
+        "both": "Renseignez aussi la latitude."
+      },
+      "lng": {
+        "label": "Longitude",
+        "number": "Saisissez un nombre, par exemple -13.7122.",
+        "range": "La longitude doit être comprise entre -15,2 et -7,5 (Guinée).",
+        "both": "Renseignez aussi la longitude."
+      },
+      "geo": {
+        "use": "Utiliser ma position",
+        "denied": "Accès à la position refusé. Autorisez-le dans votre navigateur ou saisissez les coordonnées.",
+        "failed": "Position introuvable. Réessayez ou saisissez les coordonnées."
+      },
+      "hours": {
+        "open": "{{day}}, plage {{n}}, ouverture",
+        "close": "{{day}}, plage {{n}}, fermeture",
+        "add": "Ajouter une plage le {{day}}",
+        "remove": "Supprimer la plage {{n}} du {{day}}",
+        "errors": {
+          "incomplete": "{{day}} : renseignez les heures d'ouverture et de fermeture.",
+          "order": "{{day}} : l'heure de fermeture doit suivre celle d'ouverture.",
+          "overlap": "{{day}} : les plages ne doivent pas se chevaucher.",
+          "tooMany": "{{day}} : 3 plages au plus."
+        }
+      },
+      "phone": {
+        "label": "Téléphone"
+      },
+      "whatsapp": {
+        "label": "WhatsApp"
+      }
+    },
+    "notice": {
+      "exists": "Vous avez déjà une vitrine : la voici.",
+      "created": "Votre vitrine est créée.",
+      "saved": "Vos modifications sont enregistrées."
+    }
+  }
+}

@@ -38,15 +38,29 @@ def _multifernet() -> MultiFernet:
     return MultiFernet([Fernet(key.encode()) for key in keys])
 
 
+class TokenExpiredError(DecryptionError):
+    """Jeton authentique mais plus ancien que le TTL demandé."""
+
+
 def encrypt(plaintext: str) -> str:
     return _multifernet().encrypt(plaintext.encode()).decode()
 
 
-def decrypt(token: str) -> str:
+def decrypt(token: str, *, ttl: int | None = None) -> str:
+    """Déchiffre un jeton ; avec `ttl` (secondes), refuse un jeton plus vieux."""
+    fernet = _multifernet()
     try:
-        return _multifernet().decrypt(token.encode()).decode()
+        return fernet.decrypt(token.encode(), ttl=ttl).decode()
     except InvalidToken:
-        raise DecryptionError("Jeton chiffré illisible.") from None
+        pass
+    if ttl is not None:
+        try:
+            fernet.decrypt(token.encode())
+        except InvalidToken:
+            pass
+        else:
+            raise TokenExpiredError("Jeton chiffré expiré.")
+    raise DecryptionError("Jeton chiffré illisible.")
 
 
 def reencrypt(token: str) -> str:

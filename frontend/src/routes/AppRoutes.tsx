@@ -1,0 +1,32 @@
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { RequireAuth } from '../features/auth/RequireAuth';
+
+const LoginPage = lazy(() => import('../features/auth/LoginPage'));
+const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
+const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage'));
+const ShopPage = lazy(() => import('../features/shop/ShopPage'));
+const ShopCreatePage = lazy(() => import('../features/shop/ShopCreatePage'));
+const ShopEditPage = lazy(() => import('../features/shop/ShopEditPage'));
+
+function PageSkeleton() {
+  return <div role="status" aria-label="Chargement" className="skeleton" />;
+}
+
+export function AppRoutes() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Routes>
+        <Route path="/connexion" element={<LoginPage />} />
+        <Route element={<RequireAuth />}>
+          <Route path="/profil" element={<ProfilePage />} />
+          <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
+          <Route path="/vitrine" element={<ShopPage />} />
+          <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
+          <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/profil" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

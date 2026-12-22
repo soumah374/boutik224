@@ -1,5 +1,6 @@
 """Tâches Celery des médias."""
 
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -8,6 +9,8 @@ from celery import shared_task
 from django.conf import settings
 
 from . import services
+
+logger = logging.getLogger(__name__)
 
 MAX_BACKOFF_SECONDS = 300
 
@@ -58,6 +61,11 @@ def purge_user_media(self: Any, user_id: int) -> None:
     """Suppression RGPD des médias d'un compte anonymisé (réessais bornés, puis erreur visible)."""
 
     def raise_error(error: Exception) -> None:
+        # Trace exploitable (alerte) : des objets d'un compte anonymisé peuvent subsister.
+        logger.error(
+            "media_purge_gave_up",
+            extra={"user_id": user_id, **services.describe_storage_failure(error)},
+        )
         raise error
 
     _run_with_storage_retries(self, lambda: services.purge_user_media(user_id), raise_error)

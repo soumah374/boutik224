@@ -1,0 +1,61 @@
+import { createApiClient, type ApiClient } from '../api/client';
+import { createTokenStore, type TokenStore } from '../api/tokens';
+
+/** Petit magasin observable (booléen) compatible avec useSyncExternalStore. */
+export interface Flag {
+  get(): boolean;
+  set(value: boolean): void;
+  subscribe(listener: () => void): () => void;
+}
+
+function createFlag(): Flag {
+  let value = false;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next) {
+      if (next === value) return;
+      value = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export interface Services {
+  api: ApiClient;
+  tokens: TokenStore;
+  /** Vrai quand le serveur a refusé définitivement la session (sert à afficher un message). */
+  sessionExpired: Flag;
+  storage: Storage | undefined;
+}
+
+export interface ServicesOptions {
+  baseUrl?: string;
+  storage?: Storage;
+  timeoutMs?: number;
+}
+
+export function createServices(options: ServicesOptions = {}): Services {
+  const storage = options.storage ?? safeLocalStorage();
+  const tokens = createTokenStore(storage);
+  const sessionExpired = createFlag();
+  const api = createApiClient({
+    baseUrl: options.baseUrl ?? import.meta.env.VITE_API_BASE_URL ?? '',
+    tokens,
+    onSessionExpired: () => sessionExpired.set(true),
+    ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
+  });
+  return { api, tokens, sessionExpired, storage };
+}
+
+function safeLocalStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}

@@ -1,0 +1,129 @@
+/**
+ * Format d'erreur commun de l'API (`ErrorResponse {code, message, details}`) et messages
+ * affichés à l'utilisateur. Seul module qui connaît ce format.
+ */
+import type { components } from './generated/schema';
+
+type ErrorBody = components['schemas']['ErrorResponse'];
+
+/** Codes produits par le client lui-même (pas par le serveur). */
+export const CLIENT_ERROR_CODES = {
+  network: 'network_error',
+  timeout: 'timeout',
+  http: 'http_error',
+} as const;
+
+export interface ApiErrorInit {
+  status: number;
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+  /** Secondes à attendre avant de réessayer (429). */
+  retryAfter?: number;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: Record<string, unknown>;
+  readonly retryAfter?: number;
+
+  constructor(init: ApiErrorInit) {
+    super(init.message);
+    this.name = 'ApiError';
+    this.status = init.status;
+    this.code = init.code;
+    this.details = init.details ?? {};
+    if (init.retryAfter !== undefined) this.retryAfter = init.retryAfter;
+  }
+}
+
+function isErrorBody(value: unknown): value is ErrorBody {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.code === 'string' && typeof v.message === 'string';
+}
+
+function parseSeconds(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value);
+  return undefined;
+}
+
+/** Convertit une réponse HTTP en erreur, quel que soit son corps (JSON conforme ou non). */
+export async function parseErrorResponse(response: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    body = undefined;
+  }
+  const retryAfter =
+    parseSeconds(response.headers.get('Retry-After')) ??
+    (isErrorBody(body) ? parseSeconds(body.details?.retry_after) : undefined);
+  const base = { status: response.status, ...(retryAfter !== undefined && { retryAfter }) };
+  if (isErrorBody(body)) {
+    return new ApiError({ ...base, code: body.code, message: body.message, details: body.details });
+  }
+  return new ApiError({
+    ...base,
+    code: CLIENT_ERROR_CODES.http,
+    message: `Réponse inattendue du serveur (${response.status}).`,
+  });
+}
+
+function waitText(seconds: number | undefined): string {
+  if (seconds === undefined) return 'quelques instants';
+  if (seconds < 60) return `${seconds} seconde${seconds > 1 ? 's' : ''}`;
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} minute${minutes > 1 ? 's' : ''}`;
+}
+
+const MESSAGES: Record<string, string> = {
+  invalid_otp: 'Code incorrect ou expiré. Vérifiez le code ou demandez-en un nouveau.',
+  validation_error: 'Certaines informations sont incorrectes. Vérifiez et réessayez.',
+  account_disabled: 'Ce compte est désactivé. Contactez le support.',
+  otp_unavailable: "L'envoi du code est momentanément impossible. Réessayez dans un instant.",
+  invalid_token: 'Votre session a expiré. Reconnectez-vous.',
+  token_not_valid: 'Votre session a expiré. Reconnectez-vous.',
+  not_authenticated: 'Connectez-vous pour continuer.',
+  permission_denied: "Vous n'avez pas le droit de faire cela.",
+  [CLIENT_ERROR_CODES.network]: 'Pas de connexion. Vérifiez votre réseau et réessayez.',
+  [CLIENT_ERROR_CODES.timeout]: 'Le réseau met trop de temps à répondre. Réessayez.',
+};
+
+/** Vitrines (FE-003). */
+const SHOP_MESSAGES: Record<string, string> = {
+  not_professional: 'Seuls les comptes professionnels peuvent créer une vitrine.',
+  shop_exists: 'Vous avez déjà une vitrine.',
+  not_owner: "Vous n'êtes pas le propriétaire de cette vitrine.",
+};
+
+const GENERIC = 'Une erreur est survenue. Réessayez.';
+
+/** Message en français, adapté à l'affichage, pour n'importe quelle erreur. */
+export function messageFor(error: unknown): string {
+  if (!(error instanceof ApiError)) return GENERIC;
+  if (error.code === 'rate_limited') {
+    return `Trop de tentatives. Réessayez dans ${waitText(error.retryAfter)}.`;
+  }
+  const known = MESSAGES[error.code] ?? SHOP_MESSAGES[error.code];
+  if (known) return known;
+  if (error.status >= 500) return 'Le service rencontre un problème. Réessayez plus tard.';
+  return error.code === CLIENT_ERROR_CODES.http || !error.message ? GENERIC : error.message;
+}
+
+/** Messages d'erreur par champ d'un 400 `validation_error` (`details: {champ: [messages]}`). */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== 'validation_error') return {};
+  const result: Record<string, string> = {};
+  for (const [field, value] of Object.entries(error.details)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === 'string') result[field] = first;
+  }
+  return result;
+}
+
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}

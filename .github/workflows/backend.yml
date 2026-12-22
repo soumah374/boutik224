@@ -4,13 +4,10 @@ name: Backend CI
 # « backend-ci-ok » (voir docs/handoffs/BE-008.md). Les commandes vivent dans
 # backend/scripts/ci_checks.sh (source unique, partagée avec le self-test local).
 on:
+  # Pas de filtre `paths` : le contrôle requis « backend-ci-ok » doit répondre sur TOUTE PR vers
+  # main. Le job `detect` décide ce qu'il faut lancer (backend/scripts/ci_changes.sh).
   pull_request:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "openapi/**"
-      - ".github/workflows/backend.yml"
-      - ".github/actions/setup-backend/**"
   push:
     branches: [main]
     paths:
@@ -18,12 +15,16 @@ on:
       - "openapi/**"
       - ".github/workflows/backend.yml"
       - ".github/actions/setup-backend/**"
+  schedule:
+    # Chaque lundi à 05:17 UTC : pip-audit (nouvelles vulnérabilités) + auto-test du pipeline.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: backend-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: backend-ci-${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -37,8 +38,45 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
+  detect:
+    name: Détection des changements
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      audit: ${{ steps.detect.outputs.audit }}
+      selftest: ${{ steps.detect.outputs.selftest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # base...tête a besoin de la base de fusion
+      - id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: backend/scripts/ci_changes.sh "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
+
+  ci-scripts:
+    name: Scripts CI (détection, agrégateur)
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/tests/test_ci_scripts.sh
+
   lint:
     name: Lint (ruff)
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,6 +90,8 @@ jobs:
 
   typecheck:
     name: Typage (mypy)
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -63,6 +103,8 @@ jobs:
 
   tests:
     name: Tests et couverture
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -102,6 +144,8 @@ jobs:
 
   bandit:
     name: Sécurité du code (bandit)
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -115,6 +159,8 @@ jobs:
 
   audit:
     name: Audit des dépendances (pip-audit)
+    needs: detect
+    if: needs.detect.outputs.audit == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -128,6 +174,8 @@ jobs:
 
   migrations:
     name: Migrations à jour
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -141,6 +189,8 @@ jobs:
 
   openapi:
     name: Schéma OpenAPI à jour
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -152,21 +202,86 @@ jobs:
       - uses: ./.github/actions/setup-backend
       - run: scripts/check_openapi_schema.sh
 
+  selftest:
+    name: Auto-test du pipeline (ci_selftest)
+    needs: detect
+    if: needs.detect.outputs.selftest == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: boutik
+          POSTGRES_PASSWORD: boutik
+          POSTGRES_DB: boutik224
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U boutik -d boutik224"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      COVERAGE_MIN: "90"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: scripts/ci_selftest.sh
+
   backend-ci-ok:
     name: backend-ci-ok
     # always() : sans lui, un job amont en échec ferait « sauter » ce job (statut ignoré,
     # donc non bloquant pour la protection de branche) au lieu de le faire échouer.
+    # Logique dans scripts/ci_aggregate.sh : un job sauté n'est vert que s'il n'était pas attendu.
     if: always()
-    needs: [lint, typecheck, tests, bandit, audit, migrations, openapi]
+    needs: [detect, ci-scripts, lint, typecheck, tests, bandit, audit, migrations, openapi, selftest]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     defaults:
       run:
         working-directory: .
     steps:
-      - name: Tous les contrôles backend doivent être verts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tous les contrôles attendus doivent être verts
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          DETECT: ${{ needs.detect.result }}
+          WANT_BACKEND: ${{ needs.detect.outputs.backend }}
+          WANT_AUDIT: ${{ needs.detect.outputs.audit }}
+          WANT_SELFTEST: ${{ needs.detect.outputs.selftest }}
+          R_SCRIPTS: ${{ needs.ci-scripts.result }}
+          R_LINT: ${{ needs.lint.result }}
+          R_TYPECHECK: ${{ needs.typecheck.result }}
+          R_TESTS: ${{ needs.tests.result }}
+          R_BANDIT: ${{ needs.bandit.result }}
+          R_AUDIT: ${{ needs.audit.result }}
+          R_MIGRATIONS: ${{ needs.migrations.result }}
+          R_OPENAPI: ${{ needs.openapi.result }}
+          R_SELFTEST: ${{ needs.selftest.result }}
         run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
+          backend/scripts/ci_aggregate.sh "$DETECT" \
+            "ci-scripts:$WANT_BACKEND:$R_SCRIPTS" \
+            "lint:$WANT_BACKEND:$R_LINT" \
+            "typecheck:$WANT_BACKEND:$R_TYPECHECK" \
+            "tests:$WANT_BACKEND:$R_TESTS" \
+            "bandit:$WANT_BACKEND:$R_BANDIT" \
+            "audit:$WANT_AUDIT:$R_AUDIT" \
+            "migrations:$WANT_BACKEND:$R_MIGRATIONS" \
+            "openapi:$WANT_BACKEND:$R_OPENAPI" \
+            "selftest:$WANT_SELFTEST:$R_SELFTEST"

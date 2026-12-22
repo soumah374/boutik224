@@ -1,7 +1,8 @@
 """Charge (ou met à jour) les référentiels depuis apps/referentials/data/*.json.
 
 Idempotent : chaque entrée est identifiée par son `code` (update_or_create), donc rejouable
-sans doublon et sans changer les identifiants. Ne supprime rien.
+sans doublon et sans changer les identifiants. Ne supprime rien et ne modifie jamais
+`is_active` d'un élément existant (un nouvel élément est créé actif).
 """
 
 import json
@@ -27,7 +28,15 @@ def _point(row: dict[str, Any]) -> Point:
 
 
 def _base(row: dict[str, Any]) -> dict[str, Any]:
-    return {"name": row["name"], "position": row["position"], "is_active": True}
+    return {"name": row["name"], "position": row["position"]}
+
+
+def _upsert(model: Any, code: str, **fields: Any) -> Any:
+    """Crée actif, met à jour sans jamais toucher is_active (désactivation = décision admin)."""
+    obj, _ = model.objects.update_or_create(
+        code=code, defaults=fields, create_defaults={**fields, "is_active": True}
+    )
+    return obj
 
 
 class Command(BaseCommand):
@@ -36,24 +45,15 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:
         for row in _read("communes.json"):
-            commune, _ = Commune.objects.update_or_create(
-                code=row["code"], defaults={**_base(row), "centroid": _point(row)}
-            )
+            commune = _upsert(Commune, row["code"], **_base(row), centroid=_point(row))
             for q in row["quartiers"]:
-                Quartier.objects.update_or_create(
-                    code=q["code"],
-                    defaults={**_base(q), "commune": commune, "centroid": _point(q)},
-                )
+                _upsert(Quartier, q["code"], **_base(q), commune=commune, centroid=_point(q))
         for row in _read("categories.json"):
-            root, _ = Category.objects.update_or_create(
-                code=row["code"], defaults={**_base(row), "parent": None}
-            )
+            root = _upsert(Category, row["code"], **_base(row), parent=None)
             for child in row["children"]:
-                Category.objects.update_or_create(
-                    code=child["code"], defaults={**_base(child), "parent": root}
-                )
+                _upsert(Category, child["code"], **_base(child), parent=root)
         for row in _read("trades.json"):
-            Trade.objects.update_or_create(code=row["code"], defaults=_base(row))
+            _upsert(Trade, row["code"], **_base(row))
         self.stdout.write(
             f"Référentiels chargés : {Commune.objects.count()} communes, "
             f"{Quartier.objects.count()} quartiers, {Category.objects.count()} catégories, "
