@@ -5,14 +5,15 @@ from __future__ import annotations
 import hmac
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import redis
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -20,6 +21,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
+from apps.core.log_filters import redact_text
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.sms_service import send_sms
@@ -27,6 +29,7 @@ from apps.core.sms_service import send_sms
 from . import otp, tokens
 from .errors import (
     AccountDisabledError,
+    AdminOtpRefusedError,
     DeviceNotFoundError,
     InvalidOtpError,
     InvalidPhoneError,
@@ -34,7 +37,7 @@ from .errors import (
     OtpUnavailableError,
     VerificationUnavailableError,
 )
-from .models import Device, User
+from .models import AdminOtpIssue, Device, User
 from .phone import PhoneNumberError, normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -133,21 +136,26 @@ def verify_otp(
 
     Toute cause d'échec du code (faux, expiré, invalidé, jamais demandé, numéro inconnu) lève la
     même `InvalidOtpError` : la base n'est lue qu'après la preuve du code. Le code est à usage
-    unique et les essais sont comptés de façon atomique dans Redis (`otp.consume_attempt`).
+    unique et les essais sont comptés de façon atomique dans Redis (`otp.consume`).
+    Un code généré depuis le back-office n'ouvre jamais un compte du personnel, même devenu tel
+    après la génération (même `InvalidOtpError`).
     """
     try:
         phone = normalize_phone(raw_phone)
     except PhoneNumberError:
         raise InvalidPhoneError() from None
     try:
-        proven = otp.consume_attempt(blind_index(phone), code)
+        proof = otp.consume(blind_index(phone), code)
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
         raise VerificationUnavailableError() from None
-    if not proven:
+    if not proof.matched:
         raise InvalidOtpError()
     with transaction.atomic():
         user, created = _get_or_create_user(phone)
+        if proof.admin_issued and _is_staff_account(user):
+            logger.warning("otp_admin_code_refused_staff", extra={"user_pk": user.pk})
+            raise InvalidOtpError()
         if not user.is_active:
             raise AccountDisabledError()
         if user.phone_verified_at is None:
@@ -186,6 +194,93 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
     device.revoked_at = None
     device.save(update_fields=["name", "last_seen_at", "revoked_at"])
     return device
+
+
+# ------------------------------------------- code généré par le personnel (BE-014-b)
+ADMIN_OTP_PERMISSION = "accounts.generate_admin_otp"
+
+
+@dataclass(frozen=True)
+class AdminIssuedOtp:
+    """Code à transmettre à la personne : affiché une fois, jamais conservé."""
+
+    code: str = field(repr=False)
+    phone: str = field(repr=False)
+    ttl_seconds: int
+
+
+def can_issue_admin_otp(actor: User) -> bool:
+    return actor.is_active and actor.is_staff and actor.has_perm(ADMIN_OTP_PERMISSION)
+
+
+def _is_staff_account(user: User) -> bool:
+    return user.is_staff or user.is_superuser or user.role in User.STAFF_ROLES
+
+
+@sensitive_variables("code")
+def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
+    """Génère un code OTP sans SMS, pour qu'un membre du staff le transmette à la personne.
+
+    Même stockage que le code SMS (`otp.store_code`) : il remplace le précédent et se vérifie par
+    `verify_otp`. Quota propre à chaque membre ; les quotas du numéro ne sont ni lus ni modifiés.
+    Toute tentative sur un numéro valide est tracée (`AdminOtpIssue`), refus compris. Lève
+    `PermissionDenied`, `InvalidPhoneError`, `RateLimitedError`, `AdminOtpRefusedError` ou
+    `OtpUnavailableError`. `reason` vide : `ValueError`.
+    """
+    if not can_issue_admin_otp(actor):
+        raise PermissionDenied
+    reason = redact_text(reason.strip())[: AdminOtpIssue.REASON_MAX_LENGTH]
+    if not reason:
+        raise ValueError("Le motif est obligatoire.")
+    try:
+        phone = normalize_phone(raw_phone)
+    except PhoneNumberError:
+        raise InvalidPhoneError() from None
+    phone_hash = blind_index(phone)
+    account = User.objects.filter(phone_hash=phone_hash).first()
+
+    def trace(outcome: AdminOtpIssue.Outcome) -> None:
+        AdminOtpIssue.objects.create(
+            actor=actor,
+            recipient_hash=phone_hash,
+            recipient_hint=f"**{phone[-2:]}",
+            account_id=account.pk if account else None,
+            outcome=outcome,
+            reason=reason,
+        )
+
+    try:
+        _enforce_quota(
+            f"otp:admin:quota:{actor.pk}",
+            limit=int(settings.ADMIN_OTP_LIMIT),
+            window_seconds=int(settings.ADMIN_OTP_WINDOW_SECONDS),
+        )
+    except RateLimitedError:
+        trace(AdminOtpIssue.Outcome.REFUSED_QUOTA)
+        raise
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        trace(AdminOtpIssue.Outcome.UNAVAILABLE)
+        raise OtpUnavailableError() from None
+
+    if account is not None and _is_staff_account(account):
+        trace(AdminOtpIssue.Outcome.REFUSED_STAFF)
+        raise AdminOtpRefusedError()
+    if account is not None and not account.is_active:
+        trace(AdminOtpIssue.Outcome.REFUSED_DISABLED)
+        raise AdminOtpRefusedError()
+
+    code = otp.generate_code()
+    try:
+        # La trace est validée avant que le code ne soit rendu à l'appelant.
+        with transaction.atomic():
+            trace(AdminOtpIssue.Outcome.GENERATED)
+            otp.store_code(phone_hash, code, admin_issued=True)
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        trace(AdminOtpIssue.Outcome.UNAVAILABLE)
+        raise OtpUnavailableError() from None
+    return AdminIssuedOtp(code=code, phone=phone, ttl_seconds=int(settings.OTP_TTL_SECONDS))
 
 
 # ------------------------------------------------------- rafraîchissement (BE-013)

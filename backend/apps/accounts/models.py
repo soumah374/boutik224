@@ -265,3 +265,45 @@ class Device(models.Model):
             self.revoked_at = timezone.now()
         self.refresh_jti = ""
         self.save(update_fields=["revoked_at", "refresh_jti"])
+
+
+class AdminOtpIssue(models.Model):
+    """Trace d'une génération de code OTP depuis le back-office (BE-014-b).
+
+    Ni le code ni le numéro en clair : empreinte du numéro (comme `SmsLog`), deux derniers
+    chiffres, et identifiant du compte existant à ce moment-là (pas de clé étrangère : la trace
+    ne doit jamais être modifiée par la vie du compte). En lecture seule dans l'admin.
+    """
+
+    class Outcome(models.TextChoices):
+        GENERATED = "generated", "Code généré"
+        REFUSED_STAFF = "refused_staff", "Refus : compte du personnel"
+        REFUSED_DISABLED = "refused_disabled", "Refus : compte désactivé"
+        REFUSED_QUOTA = "refused_quota", "Refus : quota atteint"
+        UNAVAILABLE = "unavailable", "Échec : service indisponible"
+
+    REASON_MAX_LENGTH = 200
+
+    created_at = models.DateTimeField("date", default=timezone.now, db_index=True)
+    # PROTECT : un membre qui a généré des codes se désactive, il ne se supprime pas.
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="membre",
+    )
+    recipient_hash = models.CharField(max_length=64, db_index=True)
+    recipient_hint = models.CharField("numéro", max_length=8)
+    account_id = models.PositiveBigIntegerField("compte", null=True, blank=True)
+    outcome = models.CharField("résultat", max_length=20, choices=Outcome.choices)
+    reason = models.CharField("motif", max_length=REASON_MAX_LENGTH)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "code généré par le personnel"
+        verbose_name_plural = "codes générés par le personnel"
+        default_permissions = ("view",)
+        permissions = [("generate_admin_otp", "Peut générer un code de connexion")]
+
+    def __str__(self) -> str:
+        return f"Génération {self.pk}"
