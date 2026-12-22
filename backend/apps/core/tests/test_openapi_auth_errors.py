@@ -50,14 +50,18 @@ def test_schema_never_mentions_token_not_valid(schema):
     assert "token_not_valid" not in yaml.safe_dump(schema)
 
 
-def test_devices_example_is_a_flat_plausible_page(schema):
-    responses = schema["paths"][DEVICES]["get"]["responses"]["200"]["content"]
-    value = responses["application/json"]["examples"]["DeuxAppareils"]["value"]
-    assert set(value) == {"next", "previous", "results"}
-    assert all("results" not in item for item in value["results"])
-    for cursor_url in (value["next"], value["previous"]):
-        assert cursor_url.startswith("http://api.example.org/api/v1/auth/devices/?cursor=")
-        assert '"' not in cursor_url
+def test_devices_examples_are_flat_pages_with_coherent_cursors(schema):
+    content = schema["paths"][DEVICES]["get"]["responses"]["200"]["content"]
+    examples = content["application/json"]["examples"]
+    assert examples
+    for example in examples.values():
+        value = example["value"]
+        assert set(value) == {"next", "previous", "results"}
+        assert value["results"]
+        assert all("results" not in item for item in value["results"])
+        for cursor_url in (value["next"], value["previous"]):
+            assert cursor_url.startswith("http://api.example.org/api/v1/auth/devices/?cursor=")
+            assert '"' not in cursor_url
 
 
 def test_paginated_component_examples_are_clean(schema):

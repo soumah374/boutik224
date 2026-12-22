@@ -1,3 +1,5 @@
+from typing import Any
+
 from rest_framework.pagination import CursorPagination
 
 
@@ -15,3 +17,13 @@ class DefaultCursorPagination(CursorPagination):
     max_page_size = 100
     page_size_query_param = "limit"
     ordering = "-id"
+    # URL de base des exemples `next` / `previous` du schéma OpenAPI (à adapter par ressource).
+    schema_example_url = "http://api.example.org/api/v1/items/"
+
+    def get_paginated_response_schema(self, schema: dict[str, Any]) -> dict[str, Any]:
+        """Schéma de page avec des exemples de curseur plausibles (le défaut est faux)."""
+        result = super().get_paginated_response_schema(schema)
+        for name, cursor in (("next", "cD0yMDI2"), ("previous", "cj0xJnA9MjAyNg")):
+            url = f"{self.schema_example_url}?cursor={cursor}"
+            result["properties"][name]["example"] = url
+        return result

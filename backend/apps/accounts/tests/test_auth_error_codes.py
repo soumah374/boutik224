@@ -17,7 +17,7 @@ INVALID = {
     "message": "Session invalide ou expirée. Reconnectez-vous.",
     "details": {},
 }
-CAUSES = ("expir", "révoq", "revoqu", "forg", "signature", "désactiv", "appareil", "claim")
+CAUSES = ("révoq", "revoqu", "forg", "signature", "désactiv", "appareil", "claim")
 
 
 def _assert_neutral(response):
@@ -82,3 +82,10 @@ def test_all_refused_tokens_share_the_same_body(api_client, sms_outbox):
         for token in (str(expired), tokens["access"], "garbage", tokens["refresh"])
     }
     assert len(bodies) == 1
+
+
+def test_refresh_and_access_share_code_and_message():
+    from apps.accounts import authentication, errors
+
+    assert errors.InvalidTokenError.code == authentication.SESSION_INVALID_CODE
+    assert errors.InvalidTokenError.message == authentication.SESSION_INVALID_MESSAGE

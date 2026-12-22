@@ -31,8 +31,34 @@ ERROR_RESPONSE_SCHEMA: dict[str, Any] = {
     "required": ["code", "message", "details"],
 }
 
+_UNAUTHORIZED_DESCRIPTION = (
+    "Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. "
+    "`invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, "
+    "appareil déconnecté) ; le message est identique et ne révèle pas la cause. "
+    "Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête."
+)
+
+_UNAUTHORIZED_EXAMPLES: dict[str, Any] = {
+    "not_authenticated": {
+        "summary": "En-tête Authorization absent",
+        "value": {
+            "code": "not_authenticated",
+            "message": "Informations d'authentification non fournies.",
+            "details": {},
+        },
+    },
+    "invalid_token": {
+        "summary": "Access expiré, révoqué ou forgé",
+        "value": {
+            "code": "invalid_token",
+            "message": "Session invalide ou expirée. Reconnectez-vous.",
+            "details": {},
+        },
+    },
+}
+
 _AUTH_ERRORS = {
-    "401": "Authentification requise ou jeton invalide/expiré.",
+    "401": _UNAUTHORIZED_DESCRIPTION,
     "403": "Accès refusé.",
 }
 
@@ -47,6 +73,14 @@ def _error_response(description: str) -> dict[str, Any]:
         "description": description,
         "content": {"application/json": {"schema": {"$ref": ERROR_REF}}},
     }
+
+
+def _document_unauthorized(response: dict[str, Any]) -> None:
+    """Ajoute les deux codes 401 (exemples) à toute opération protégée, description précisée."""
+    response["description"] = _UNAUTHORIZED_DESCRIPTION
+    media = response.setdefault("content", {}).setdefault("application/json", {})
+    media.setdefault("schema", {"$ref": ERROR_REF})
+    media["examples"] = {**media.get("examples", {}), **_UNAUTHORIZED_EXAMPLES}
 
 
 def _is_public(operation: dict[str, Any]) -> bool:
@@ -70,4 +104,5 @@ def add_error_responses(
                 continue
             for status_code, description in _AUTH_ERRORS.items():
                 responses.setdefault(status_code, _error_response(description))
+            _document_unauthorized(responses["401"])
     return result

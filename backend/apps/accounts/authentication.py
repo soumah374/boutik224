@@ -30,8 +30,11 @@ def _claim_as_int(value: Any) -> int | None:
         return None
 
 
-SESSION_INVALID_CODE = "token_not_valid"
-SESSION_INVALID_MESSAGE = "Session invalide ou expirée."
+# Même code et même message que `/auth/refresh/` : tout jeton refusé est indiscernable (expiré,
+# révoqué, forgé, mal typé, compte inactif). L'absence d'en-tête reste `not_authenticated` (DRF).
+# (errors.InvalidTokenError n'est pas importable ici : import circulaire avec core.exceptions.)
+SESSION_INVALID_CODE = "invalid_token"
+SESSION_INVALID_MESSAGE = "Session invalide ou expirée. Reconnectez-vous."
 
 
 class DeviceJWTAuthentication(JWTAuthentication):
