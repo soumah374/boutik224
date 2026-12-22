@@ -74,7 +74,8 @@ def request_otp(raw_phone: str, client_ip: str) -> None:
 
     Identique que le numéro corresponde à un compte ou non (connexion comme inscription) : aucune
     lecture de la base. Ordre : quota IP (compte aussi les numéros invalides) -> validation ->
-    fournisseur SMS déclaré (sinon `OtpUnavailableError`, sans rien écrire) -> quota du numéro -> génération et stockage -> envoi. Lève `RateLimitedError`,
+    fournisseur SMS déclaré (sinon `OtpUnavailableError`, sans rien écrire) ->
+    quota du numéro -> génération et stockage -> envoi. Lève `RateLimitedError`,
     `InvalidPhoneError` ou `OtpUnavailableError`. Le code et le numéro ne sont jamais journalisés.
     """
     try:

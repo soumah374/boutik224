@@ -1,6 +1,7 @@
 """Constats de la QA sur l'écran de génération (BE-014-b) : m1 à m4 et M2."""
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from django.contrib.staticfiles import finders
@@ -99,7 +100,7 @@ def test_the_form_disables_its_button_after_the_first_submit(staff):
 
     assert "accounts/admin_otp_submit_once.js" in body
     script = finders.find("accounts/admin_otp_submit_once.js")
-    assert script and "disabled = true" in open(script, encoding="utf-8").read()
+    assert script and "disabled = true" in Path(script).read_text(encoding="utf-8")
 
 
 # ------------------------------------------------------------ m3 : renvoi tardif

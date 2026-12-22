@@ -160,8 +160,8 @@ REFRESH_IP_WINDOW_SECONDS = env.int("REFRESH_IP_WINDOW_SECONDS", default=900)
 # d'erreur temporaire, l'envoi passe au suivant). Alias : aggregator, operator (réels), dev_file
 # (fichier local, DEBUG uniquement), memory (tests). prod.py exige au moins un fournisseur réel.
 SMS_PROVIDERS = env.list("SMS_PROVIDERS", default=["dev_file"])
-# Autorise la PRODUCTION à démarrer sans aucun fournisseur (désactivé par défaut) : aucun SMS ne part,
-# POST /auth/otp/ répond 503, et la connexion passe par les codes générés depuis l'admin.
+# Autorise la PRODUCTION à démarrer sans aucun fournisseur (désactivé par défaut) : aucun SMS ne
+# part, POST /auth/otp/ répond 503, et la connexion passe par les codes générés depuis l'admin.
 SMS_ALLOW_NO_PROVIDER = env.bool("SMS_ALLOW_NO_PROVIDER", default=False)
 # Budget de temps cumulé d'un envoi avec bascule : on ne démarre plus de tentative au-delà.
 SMS_FAILOVER_BUDGET_SECONDS = env.float("SMS_FAILOVER_BUDGET_SECONDS", default=15.0)
