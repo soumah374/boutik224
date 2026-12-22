@@ -7,6 +7,7 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
+from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
@@ -134,6 +135,14 @@ class UserAdmin(BaseUserAdmin):
 
 
 # ------------------------------------------------- code généré par le personnel (BE-014-b)
+_SUBMISSION_SALT = "accounts.admin_otp.submission"
+
+
+def _new_submission_token() -> str:
+    """Identifiant à usage unique, signé et daté : un formulaire ancien ne génère plus rien."""
+    return signing.dumps(str(uuid.uuid4()), salt=_SUBMISSION_SALT)
+
+
 class GenerateOtpForm(forms.Form):
     phone = forms.CharField(
         label="Numéro de téléphone",
@@ -145,7 +154,19 @@ class GenerateOtpForm(forms.Form):
         max_length=AdminOtpIssue.REASON_MAX_LENGTH,
         help_text="Conservé dans le journal. N'y saisissez ni nom ni numéro.",
     )
-    submission_id = forms.UUIDField(widget=forms.HiddenInput, initial=uuid.uuid4)
+    submission_id = forms.CharField(widget=forms.HiddenInput, initial=_new_submission_token)
+
+    def clean_submission_id(self) -> uuid.UUID:
+        # La réservation du formulaire dure aussi longtemps que le jeton reste accepté.
+        try:
+            value = signing.loads(
+                self.cleaned_data["submission_id"],
+                salt=_SUBMISSION_SALT,
+                max_age=services.ADMIN_FORM_CLAIM_SECONDS,
+            )
+        except signing.BadSignature:
+            raise ValidationError("Ce formulaire a expiré.") from None
+        return uuid.UUID(value)
 
     def clean_phone(self) -> str:
         return normalize_phone(self.cleaned_data["phone"])
@@ -247,6 +268,14 @@ class AdminOtpIssueAdmin(admin.ModelAdmin):
                 self.message_user(request, _generation_error_message(error), messages.ERROR)
                 # Nouveau formulaire (nouvel identifiant de soumission), saisie conservée.
                 form = GenerateOtpForm(initial={"phone": data["phone"], "reason": data["reason"]})
+        elif form.is_bound and "submission_id" in form.errors:
+            self.message_user(
+                request,
+                "Ce formulaire a expiré : vérifiez la saisie et validez à nouveau.",
+                messages.ERROR,
+            )
+            kept = {name: request.POST.get(name, "") for name in ("phone", "reason")}
+            form = GenerateOtpForm(initial=kept)
         context = {
             **self.admin_site.each_context(request),
             "title": "Générer un code de connexion",

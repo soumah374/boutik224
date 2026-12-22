@@ -280,6 +280,7 @@ class AdminOtpIssue(models.Model):
         REFUSED_STAFF = "refused_staff", "Refus : compte du personnel"
         REFUSED_DISABLED = "refused_disabled", "Refus : compte désactivé"
         REFUSED_QUOTA = "refused_quota", "Refus : quota atteint"
+        REFUSED_BUSY = "refused_busy", "Refus : code tout juste généré par un autre membre"
         UNAVAILABLE = "unavailable", "Échec : service indisponible"
 
     REASON_MAX_LENGTH = 200

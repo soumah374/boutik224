@@ -1,4 +1,5 @@
 {% extends "admin/base_site.html" %}
+{% load static %}
 
 {% block breadcrumbs %}
   <div class="breadcrumbs">
@@ -12,6 +13,12 @@
   {% if issued %}
     <p>Code pour le <strong>{{ issued.phone }}</strong> :</p>
     <p id="otp-code" style="font-size: 2.5rem; letter-spacing: .4rem;">{{ issued.code }}</p>
+    {% if issued.replaced %}
+      <p class="errornote">
+        Le code généré précédemment pour ce numéro n'est plus valable : ne le transmettez pas, et
+        prévenez le membre qui l'a généré.
+      </p>
+    {% endif %}
     <ul>
       <li>Transmettez-le uniquement à la personne qui détient ce numéro (appel ou WhatsApp).</li>
       <li>Il est valable {{ issued.validity }}, pour une seule connexion.</li>
@@ -24,7 +31,7 @@
       bien de la personne qui détient le numéro. Elle doit avoir saisi son numéro sur l'écran de
       connexion <strong>avant</strong> la génération : une nouvelle demande annule le code.
     </p>
-    <form method="post" novalidate>
+    <form method="post" id="generate-otp-form" novalidate>
       {% csrf_token %}
       {{ form.non_field_errors }}
       {% for hidden in form.hidden_fields %}{{ hidden.errors }}{{ hidden }}{% endfor %}
@@ -41,5 +48,6 @@
         <input type="submit" class="default" value="Générer le code">
       </div>
     </form>
+    <script src="{% static 'accounts/admin_otp_submit_once.js' %}"></script>
   {% endif %}
 {% endblock %}

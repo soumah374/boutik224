@@ -89,6 +89,11 @@ def store_code(phone_hash: str, code: str, *, admin_issued: bool = False) -> Non
     pipe.execute()
 
 
+def has_admin_code(phone_hash: str) -> bool:
+    """Vrai si un code généré depuis l'admin est encore en attente pour ce numéro."""
+    return get_redis().hget(code_key(phone_hash), "origin") == ADMIN_ORIGIN
+
+
 def discard_code(phone_hash: str, code: str | None = None) -> None:
     """Supprime le code du numéro ; avec `code`, seulement si c'est toujours celui-là.
 

@@ -7,6 +7,7 @@ import dataclasses
 import hmac
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -27,12 +28,14 @@ from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_free_text
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
+from apps.core.redis_client import get_redis
 from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 
 from . import otp, tokens
 from .errors import (
     AccountDisabledError,
+    AdminOtpBusyError,
     AdminOtpRefusedError,
     DeviceNotFoundError,
     InvalidOtpError,
@@ -207,6 +210,10 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
 
 # ------------------------------------------- code généré par le personnel (BE-014-b)
 ADMIN_OTP_PERMISSION = "accounts.generate_admin_otp"
+# Deux membres qui traitent la même personne : pendant ce délai, le second ne peut pas écraser le
+# code que le premier est en train de transmettre.
+ADMIN_OTP_RESERVATION_SECONDS = 60
+AdminOtpTrace = Callable[[AdminOtpIssue.Outcome], None]
 
 
 @dataclass(frozen=True)
@@ -216,6 +223,7 @@ class AdminIssuedOtp:
     code: str = dataclasses.field(repr=False)
     phone: str = dataclasses.field(repr=False)
     ttl_seconds: int
+    replaced: bool = False  # un code admin encore en attente vient d'être annulé
 
     @property
     def validity(self) -> str:
@@ -247,6 +255,70 @@ def _is_staff_account(user: User) -> bool:
     return user.is_staff or user.is_superuser or user.role in User.STAFF_ROLES
 
 
+def _admin_trace(actor: User, phone: str, account: User | None, reason: str) -> AdminOtpTrace:
+    def trace(outcome: AdminOtpIssue.Outcome) -> None:
+        AdminOtpIssue.objects.create(
+            actor=actor,
+            recipient_hash=blind_index(phone),
+            recipient_hint=f"**{phone[-2:]}",
+            account_id=account.pk if account else None,
+            outcome=outcome,
+            reason=reason,
+        )
+
+    return trace
+
+
+def _enforce_admin_quota(actor: User, trace: AdminOtpTrace) -> None:
+    try:
+        _enforce_quota(
+            f"otp:admin:quota:{actor.pk}",
+            limit=int(settings.ADMIN_OTP_LIMIT),
+            window_seconds=int(settings.ADMIN_OTP_WINDOW_SECONDS),
+        )
+    except RateLimitedError:
+        trace(AdminOtpIssue.Outcome.REFUSED_QUOTA)
+        raise
+
+
+def _refuse_ineligible_account(account: User | None, trace: AdminOtpTrace) -> None:
+    """Comptes du personnel (prise de contrôle) et désactivés ; un numéro sans compte passe."""
+    if account is None:
+        return
+    if _is_staff_account(account):
+        trace(AdminOtpIssue.Outcome.REFUSED_STAFF)
+        raise AdminOtpRefusedError()
+    if not account.is_active:
+        trace(AdminOtpIssue.Outcome.REFUSED_DISABLED)
+        raise AdminOtpRefusedError()
+
+
+def _reserve_number(actor: User, phone_hash: str, trace: AdminOtpTrace) -> None:
+    """Réserve le numéro au membre (`SET NX`, atomique) ; un autre membre est refusé."""
+    client = get_redis()
+    key = f"otp:admin:number:{phone_hash}"
+    owner = str(actor.pk)
+    if client.set(key, owner, nx=True, ex=ADMIN_OTP_RESERVATION_SECONDS):
+        return
+    if client.get(key) == owner:
+        client.expire(key, ADMIN_OTP_RESERVATION_SECONDS)
+        return
+    trace(AdminOtpIssue.Outcome.REFUSED_BUSY)
+    raise AdminOtpBusyError(retry_after=max(int(client.ttl(key)), 1))
+
+
+@sensitive_variables("code")
+def _store_admin_code(phone_hash: str, trace: AdminOtpTrace) -> tuple[str, bool]:
+    """Trace puis stocke un nouveau code ; renvoie (code, un code admin a été remplacé)."""
+    code = otp.generate_code()
+    replaced = otp.has_admin_code(phone_hash)
+    # La trace est validée avant que le code ne soit rendu à l'appelant.
+    with transaction.atomic():
+        trace(AdminOtpIssue.Outcome.GENERATED)
+        otp.store_code(phone_hash, code, admin_issued=True)
+    return code, replaced
+
+
 @sensitive_variables("code")
 def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
     """Génère un code OTP sans SMS, pour qu'un membre du staff le transmette à la personne.
@@ -254,8 +326,8 @@ def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
     Même stockage que le code SMS (`otp.store_code`) : il remplace le précédent et se vérifie par
     `verify_otp`. Quota propre à chaque membre ; les quotas du numéro ne sont ni lus ni modifiés.
     Toute tentative sur un numéro valide est tracée (`AdminOtpIssue`), refus compris. Lève
-    `PermissionDenied`, `InvalidPhoneError`, `RateLimitedError`, `AdminOtpRefusedError` ou
-    `OtpUnavailableError`. `reason` vide : `ValueError`.
+    `PermissionDenied`, `InvalidPhoneError`, `RateLimitedError`, `AdminOtpRefusedError`,
+    `AdminOtpBusyError` ou `OtpUnavailableError`. `reason` vide : `ValueError`.
     """
     if not can_issue_admin_otp(actor):
         raise PermissionDenied
@@ -268,49 +340,18 @@ def issue_admin_otp(actor: User, raw_phone: str, reason: str) -> AdminIssuedOtp:
         raise InvalidPhoneError() from None
     phone_hash = blind_index(phone)
     account = User.objects.filter(phone_hash=phone_hash).first()
-
-    def trace(outcome: AdminOtpIssue.Outcome) -> None:
-        AdminOtpIssue.objects.create(
-            actor=actor,
-            recipient_hash=phone_hash,
-            recipient_hint=f"**{phone[-2:]}",
-            account_id=account.pk if account else None,
-            outcome=outcome,
-            reason=reason,
-        )
-
+    trace = _admin_trace(actor, phone, account, reason)
     try:
-        _enforce_quota(
-            f"otp:admin:quota:{actor.pk}",
-            limit=int(settings.ADMIN_OTP_LIMIT),
-            window_seconds=int(settings.ADMIN_OTP_WINDOW_SECONDS),
-        )
-    except RateLimitedError:
-        trace(AdminOtpIssue.Outcome.REFUSED_QUOTA)
-        raise
+        _enforce_admin_quota(actor, trace)
+        _refuse_ineligible_account(account, trace)
+        _reserve_number(actor, phone_hash, trace)
+        code, replaced = _store_admin_code(phone_hash, trace)
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
         trace(AdminOtpIssue.Outcome.UNAVAILABLE)
         raise OtpUnavailableError() from None
-
-    if account is not None and _is_staff_account(account):
-        trace(AdminOtpIssue.Outcome.REFUSED_STAFF)
-        raise AdminOtpRefusedError()
-    if account is not None and not account.is_active:
-        trace(AdminOtpIssue.Outcome.REFUSED_DISABLED)
-        raise AdminOtpRefusedError()
-
-    code = otp.generate_code()
-    try:
-        # La trace est validée avant que le code ne soit rendu à l'appelant.
-        with transaction.atomic():
-            trace(AdminOtpIssue.Outcome.GENERATED)
-            otp.store_code(phone_hash, code, admin_issued=True)
-    except redis.RedisError:
-        logger.error("otp_redis_unavailable")
-        trace(AdminOtpIssue.Outcome.UNAVAILABLE)
-        raise OtpUnavailableError() from None
-    return AdminIssuedOtp(code=code, phone=phone, ttl_seconds=int(settings.OTP_TTL_SECONDS))
+    ttl = int(settings.OTP_TTL_SECONDS)
+    return AdminIssuedOtp(code=code, phone=phone, ttl_seconds=ttl, replaced=replaced)
 
 
 # ------------------------------------------------- conservation des traces (BE-014-b)
