@@ -225,6 +225,19 @@ def test_only_ready_media_are_regenerated(status):
     put.assert_not_called()
 
 
+@pytest.mark.parametrize("status", ["pending", "uploaded", "failed", "deleted"])
+def test_a_not_ready_media_is_never_regenerated_even_with_a_master_copy(status):
+    """m2 : le filtre de statut doit tenir seul, même si une copie maîtresse existe."""
+    media = Media.objects.create(
+        owner=owner(), content_type="image/jpeg", declared_size=5, status=status
+    )
+    storage.get_storage().put(
+        master_key(media), make_image_bytes("JPEG", (800, 600)), content_type="image/webp"
+    )
+    assert services.regenerate_variants(media.pk) is False
+    assert not exists(variant_key(media, 200))
+
+
 def test_a_media_without_master_is_skipped_without_error():
     media = ready(make_image_bytes())
     storage.get_storage().delete(master_key(media))
