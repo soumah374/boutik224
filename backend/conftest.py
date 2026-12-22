@@ -8,6 +8,14 @@ def api_client() -> APIClient:
 
 
 @pytest.fixture(autouse=True)
+def _no_external_network(monkeypatch):
+    """Aucune sortie réseau vers l'extérieur (voir apps/core/tests/network_guard.py)."""
+    from apps.core.tests import network_guard
+
+    network_guard.install(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_redis_and_sms():
     """Chaque test repart d'un Redis vide et d'une boîte d'envoi SMS vide."""
     from apps.core.sms_providers import InMemorySmsSender
