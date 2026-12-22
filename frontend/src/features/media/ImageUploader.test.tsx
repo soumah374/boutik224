@@ -6,6 +6,7 @@ import '../../i18n';
 import { renderWithServices } from '../../test/render';
 import { API, apiError, server } from '../../test/server';
 import ImageUploader from './ImageUploader';
+import type { UploadOptions } from './uploadToStorage';
 import {
   MEDIA_ID,
   STORAGE_URL,
@@ -122,13 +123,11 @@ describe('ImageUploader', () => {
 
   it('annonce la progression (aria-live) et permet d’annuler', async () => {
     let signal: AbortSignal | undefined;
-    const uploader = vi.fn(
-      (_u: unknown, _f: File, o: { onProgress?: (n: number) => void; signal?: AbortSignal }) => {
-        signal = o.signal;
-        o.onProgress?.(40);
-        return new Promise<void>(() => undefined);
-      },
-    );
+    const uploader = vi.fn((_u: unknown, _f: File, o?: UploadOptions) => {
+      signal = o?.signal;
+      o?.onProgress?.(40);
+      return new Promise<void>(() => undefined);
+    });
     const { user } = setup({ options: { timing: TIMING, compress: identity, uploader } });
     await pick(user, photo());
     const status = await screen.findByText(/Envoi en cours : 40 %/);

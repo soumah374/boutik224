@@ -53,3 +53,48 @@ button:disabled {
   border-radius: 0.25rem;
   background: #e6e6e6;
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+.file-button {
+  display: block;
+  margin: 1rem 0 0;
+  padding: 1rem;
+  text-align: center;
+  font-size: 1.1rem;
+  border: 2px solid #0b6b3a;
+  border-radius: 0.5rem;
+  color: #0b6b3a;
+  cursor: pointer;
+}
+.file-button:focus-within {
+  outline: 3px solid #1a1a1a;
+  outline-offset: 2px;
+}
+.progress {
+  height: 0.75rem;
+  margin-top: 0.5rem;
+  border-radius: 0.5rem;
+  background: #e6e6e6;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  background: #0b6b3a;
+  transition: width 0.2s;
+}
+.uploaded-photo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 1rem;
+  border-radius: 0.5rem;
+}

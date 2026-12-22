@@ -38,5 +38,38 @@
       "moderator": "Modérateur",
       "admin": "Administrateur"
     }
+  },
+  "media": {
+    "title": "Envoi d'une photo",
+    "choose": "Choisir une photo",
+    "capture": "Prendre une photo",
+    "cancel": "Annuler",
+    "another": "Choisir une autre photo",
+    "change": "Changer de photo",
+    "alt": "Photo envoyée",
+    "progressLabel": "Progression de l'envoi",
+    "status": {
+      "prepare": "Préparation de la photo…",
+      "request": "Préparation de l'envoi…",
+      "upload": "Envoi en cours…",
+      "uploadingPercent": "Envoi en cours : {{percent}} %",
+      "complete": "Vérification de la photo…",
+      "process": "Création des miniatures…",
+      "ready": "Photo prête."
+    },
+    "errors": {
+      "empty": "Cette photo est vide. Choisissez-en une autre.",
+      "type": "Cette photo n'est pas acceptée. Choisissez une image JPEG, PNG ou WebP.",
+      "heic": "Le format HEIC n'est pas pris en charge. Choisissez une photo JPEG, PNG ou WebP.",
+      "size": "La photo dépasse 5 Mo. Choisissez une photo plus légère.",
+      "not_professional": "L'envoi de photos est réservé aux comptes professionnels.",
+      "file_too_large": "La photo dépasse 5 Mo. Choisissez une photo plus légère.",
+      "invalid_image": "Ce fichier n'est pas une image valide. Choisissez une autre photo.",
+      "upload_missing": "La photo n'est pas arrivée sur le serveur. Réessayez.",
+      "storage": "L'envoi a échoué. Vérifiez votre réseau et réessayez.",
+      "processing_failed": "Le traitement de la photo a échoué. Réessayez.",
+      "processing_timeout": "Le traitement de la photo prend trop de temps. Réessayez.",
+      "api": "Une erreur est survenue. Réessayez."
+    }
   }
 }
