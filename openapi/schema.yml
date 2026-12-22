@@ -652,6 +652,191 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/media/{media_id}/:
+    get:
+      operationId: media_detail
+      summary: État d'un média et URL des miniatures
+      parameters:
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Médias
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Media'
+              examples:
+                Prêt:
+                  value:
+                    id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                    status: ready
+                    width: 1600
+                    height: 1200
+                    variants:
+                      '200': https://media.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                      '600': https://media.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                      '1200': https://media.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Média inconnu ou d'un autre compte.
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/media/{media_id}/complete/:
+    post:
+      operationId: media_complete
+      description: À appeler une fois le fichier déposé. Contrôle le fichier (taille,
+        type réel) puis lance le traitement asynchrone (miniatures WebP 200/600/1200
+        px, sans EXIF). Idempotent. Suivre l'avancement avec `GET /media/{id}/` jusqu'à
+        `status = ready`.
+      summary: Confirmer l'envoi et lancer les miniatures
+      parameters:
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Médias
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Media'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Fichier trop gros (`file_too_large`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Média inconnu ou d'un autre compte.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Fichier pas encore déposé (`upload_missing`).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Le fichier n'est pas une image valide (`invalid_image`).
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/media/upload-url/:
+    post:
+      operationId: media_upload_url
+      description: 'Étape 1 : le client demande un envoi. Étape 2 : il fait un `POST
+        multipart/form-data` vers `upload.url` avec TOUS les champs de `upload.fields`
+        puis, en dernier, le champ `file`. Étape 3 : `POST /media/{id}/complete/`.
+        Types : JPEG, PNG, WebP ; 5 Mo maximum (imposés aussi par le stockage). L''URL
+        expire après `expires_in` secondes.'
+      summary: Obtenir une URL d'envoi direct (présignée, 10 min)
+      tags:
+      - Médias
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequestRequest'
+            examples:
+              Requête:
+                value:
+                  content_type: image/jpeg
+                  size: 204800
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrlResponse'
+              examples:
+                Réponse:
+                  value:
+                    media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                    upload:
+                      url: https://s3.example/boutik224-media
+                      fields:
+                        key: uploads/7/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                        Content-Type: image/jpeg
+                    expires_in: 600
+                    max_bytes: 5242880
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Type non image ou taille > 5 Mo (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Non authentifié.
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de demandes (`rate_limited`).
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list
@@ -1518,6 +1703,16 @@ components:
       required:
       - marketing
       - marketing_updated_at
+    ContentTypeEnum:
+      enum:
+      - image/jpeg
+      - image/png
+      - image/webp
+      type: string
+      description: |-
+        * `image/jpeg` - image/jpeg
+        * `image/png` - image/png
+        * `image/webp` - image/webp
     Device:
       type: object
       properties:
@@ -1581,6 +1776,50 @@ components:
       - fr
       type: string
       description: '* `fr` - Français'
+    Media:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MediaStatusEnum'
+          readOnly: true
+        width:
+          type: integer
+          readOnly: true
+          nullable: true
+        height:
+          type: integer
+          readOnly: true
+          nullable: true
+        variants:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+          description: URL publiques par largeur (200, 600, 1200) ; vide tant que
+            `status` != ready.
+      required:
+      - height
+      - id
+      - status
+      - variants
+      - width
+    MediaStatusEnum:
+      enum:
+      - pending
+      - uploaded
+      - ready
+      - failed
+      type: string
+      description: |-
+        * `pending` - En attente d'envoi
+        * `uploaded` - Envoyé
+        * `ready` - Prêt
+        * `failed` - Échec
     OtpExpiry:
       type: object
       properties:
@@ -1819,6 +2058,18 @@ components:
           maxLength: 200
       required:
       - key
+    PresignedPost:
+      type: object
+      properties:
+        url:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - fields
+      - url
     Profile:
       type: object
       description: Lecture du profil. Le numéro n'est jamais renvoyé en clair (masqué).
@@ -2188,6 +2439,43 @@ components:
       required:
       - code
       - name
+    UploadUrlRequestRequest:
+      type: object
+      properties:
+        content_type:
+          allOf:
+          - $ref: '#/components/schemas/ContentTypeEnum'
+          description: |-
+            Type MIME exact : image/jpeg, image/png, image/webp.
+
+            * `image/jpeg` - image/jpeg
+            * `image/png` - image/png
+            * `image/webp` - image/webp
+        size:
+          type: integer
+          minimum: 1
+          description: Taille en octets (5 Mo maximum).
+      required:
+      - content_type
+      - size
+    UploadUrlResponse:
+      type: object
+      properties:
+        media_id:
+          type: string
+          format: uuid
+        upload:
+          $ref: '#/components/schemas/PresignedPost'
+        expires_in:
+          type: integer
+          description: Validité de l'URL, en secondes.
+        max_bytes:
+          type: integer
+      required:
+      - expires_in
+      - max_bytes
+      - media_id
+      - upload
     _Ref:
       type: object
       properties:
