@@ -3,10 +3,42 @@ from django.core.exceptions import ImproperlyConfigured
 from apps.shops.qr import validate_public_base_url
 
 from .base import *  # noqa: F403
-from .base import PUBLIC_BASE_URL, env
+from .base import (
+    BLIND_INDEX_KEY,
+    FIELD_ENCRYPTION_KEYS,
+    JWT_SIGNING_KEY,
+    OTP_HASH_KEY,
+    PUBLIC_BASE_URL,
+    SECRET_KEY,
+    SHOP_QR_SIGNING_KEY,
+    env,
+)
+from .prod_checks import (
+    validate_allowed_hosts,
+    validate_production_keys,
+    validate_trusted_proxy_count,
+)
 
-DEBUG = False
+DEBUG = False  # jamais lu depuis l'environnement ; verrouillé par un test
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
+validate_allowed_hosts(ALLOWED_HOSTS)
+
+# Clés : longueur, entropie, ni clé de dev/test ni gabarit, toutes distinctes (BE-001-a).
+validate_production_keys(
+    SECRET_KEY,
+    {
+        "BLIND_INDEX_KEY": BLIND_INDEX_KEY,
+        "OTP_HASH_KEY": OTP_HASH_KEY,
+        "JWT_SIGNING_KEY": JWT_SIGNING_KEY,
+        "SHOP_QR_SIGNING_KEY": SHOP_QR_SIGNING_KEY,
+    },
+    FIELD_ENCRYPTION_KEYS,
+)
+
+# Reverse-proxies de confiance : choix EXPLICITE en production (sans valeur par défaut). Avec 0
+# derrière un ingress, tous les clients partagent l'adresse du proxy, donc les mêmes quotas par IP ;
+# trop élevé, X-Forwarded-For devient falsifiable.
+TRUSTED_PROXY_COUNT = validate_trusted_proxy_count(env("TRUSTED_PROXY_COUNT"))
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
 validate_public_base_url(str(PUBLIC_BASE_URL), require_https=True)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
