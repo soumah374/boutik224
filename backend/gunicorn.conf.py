@@ -18,9 +18,14 @@ import os
 import re
 import tempfile
 
-from prometheus_client import multiprocess
-
-from apps.core import prom_multiproc
+# Doit être défini dans le processus maître, avant le fork ET AVANT tout import de
+# `prometheus_client` (ici ou via `apps.core.prom_multiproc`) : le paquet choisit son mode
+# (mémoire ou fichiers) à son premier import et ne le change plus. Les imports ci-dessous sont
+# donc différés dans les fonctions.
+_METRICS_DIR_VAR = "PROMETHEUS_MULTIPROC_DIR"
+os.environ.setdefault(
+    _METRICS_DIR_VAR, os.path.join(tempfile.gettempdir(), "boutik-prometheus-multiproc")
+)
 
 bind = "0.0.0.0:8000"
 worker_class = "gthread"
@@ -50,18 +55,16 @@ workers = _bounded_int("GUNICORN_WORKERS", "WEB_CONCURRENCY", default=3, maximum
 threads = _bounded_int("GUNICORN_THREADS", default=2, maximum=MAX_THREADS)
 timeout = _bounded_int("GUNICORN_TIMEOUT", default=30, maximum=MAX_TIMEOUT)
 
-# Doit être défini dans le processus maître, avant le fork : les workers héritent de la variable
-# et `prometheus_client` choisit son mode à l'import de la première métrique.
-os.environ.setdefault(
-    prom_multiproc.ENV_VAR, os.path.join(tempfile.gettempdir(), "boutik-prometheus-multiproc")
-)
-
 
 def on_starting(server) -> None:
     """Maître démarré, aucun worker encore lancé : repart d'un dossier de métriques vide."""
-    prom_multiproc.prepare_directory(os.environ[prom_multiproc.ENV_VAR])
+    from apps.core import prom_multiproc
+
+    prom_multiproc.prepare_directory(os.environ[_METRICS_DIR_VAR])
 
 
 def child_exit(server, worker) -> None:
     """Un worker se termine : ses jauges « live » sont retirées (ses compteurs restent cumulés)."""
+    from prometheus_client import multiprocess
+
     multiprocess.mark_process_dead(worker.pid)
