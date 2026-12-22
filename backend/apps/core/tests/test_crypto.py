@@ -91,3 +91,36 @@ def test_check_configuration_rejects_bad_settings(keys, blind):
 
 def test_check_configuration_accepts_test_settings():
     crypto.check_configuration()
+
+
+# ------------------------------------------------------------------ BE-011-b : TTL du jeton
+
+
+def test_decrypt_with_ttl_accepts_a_fresh_token():
+    from freezegun import freeze_time
+
+    with freeze_time("2026-03-01 10:00:00") as clock:
+        token = crypto.encrypt("secret")
+        clock.tick(59)
+        assert crypto.decrypt(token, ttl=60) == "secret"
+
+
+def test_decrypt_with_ttl_rejects_an_old_token_with_a_specific_error():
+    from freezegun import freeze_time
+
+    with freeze_time("2026-03-01 10:00:00") as clock:
+        token = crypto.encrypt("secret")
+        clock.tick(61)
+        with pytest.raises(crypto.TokenExpiredError):
+            crypto.decrypt(token, ttl=60)
+        assert crypto.decrypt(token) == "secret"  # sans ttl : toujours lisible
+
+
+def test_expired_token_error_is_a_decryption_error():
+    assert issubclass(crypto.TokenExpiredError, crypto.DecryptionError)
+
+
+def test_decrypt_with_ttl_reports_a_tampered_token_as_unreadable_not_expired():
+    with pytest.raises(crypto.DecryptionError) as raised:
+        crypto.decrypt("n'importe quoi", ttl=60)
+    assert not isinstance(raised.value, crypto.TokenExpiredError)
