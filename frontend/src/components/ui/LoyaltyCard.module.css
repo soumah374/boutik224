@@ -1,0 +1,81 @@
+.card {
+  position: relative;
+  padding: 1rem;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+.motif {
+  position: absolute;
+  inset: 0;
+}
+.panel,
+.plain {
+  position: relative;
+  padding: 1rem;
+  background: var(--surface);
+  border-radius: var(--radius-field);
+}
+.plain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid var(--border);
+}
+.title,
+.progress {
+  margin: 0;
+}
+.progress {
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 3rem));
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.filled,
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+/* L'or est pâle sur fond clair : contour foncé et coche. */
+.filled {
+  background: var(--accent);
+  border: 2px solid var(--text);
+  color: var(--on-accent);
+}
+.empty {
+  border: 2px dashed var(--border-input);
+  color: var(--text-muted);
+}
+.filled[data-new='true'] {
+  animation: stamp 0.2s ease-out;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-20deg);
+  }
+}
+.reward {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0;
+}
+.reward svg {
+  flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .filled[data-new='true'] {
+    animation: none;
+  }
+}

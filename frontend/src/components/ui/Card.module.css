@@ -1,0 +1,58 @@
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.card:has(a):hover {
+  border-color: var(--brand);
+}
+/* Le focus du lien entoure toute la carte, qui est la zone tactile. */
+.card:has(a:focus-visible) {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.body > [role='status'] {
+  align-self: stretch;
+}
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.link:focus-visible {
+  outline: none;
+}
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.price {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.place {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}

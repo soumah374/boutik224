@@ -1,0 +1,21 @@
+.review {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.author {
+  margin: 0;
+  font-weight: 600;
+}
+.date {
+  color: var(--text-muted);
+}
+.text {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}

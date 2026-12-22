@@ -18,6 +18,14 @@
   --on-accent: #1c1512;
   --success: #1e6b45;
   --danger: #b3261e;
+  /* Motif : fond indigo foncé dans les deux thèmes pour que les formes ressortent. */
+  --motif-ground: #1f2a5c;
+  --motif-lozenge: #f2a91c;
+  --motif-chevron: #fbf5ea;
+  --motif-stroke: #f08a5d;
+  /* QR code : toujours sombre sur clair, sinon certains lecteurs échouent. */
+  --qr-fg: #1c1512;
+  --qr-bg: #ffffff;
   /* Bordure décorative (cartes, séparateurs) : jamais seule porteuse d'information. */
   --border: #e0cfb4;
   /* Voile derrière une fenêtre ou un panneau. */
@@ -44,6 +52,12 @@
     --on-accent: #171110;
     --success: #7ccba0;
     --danger: #ff9c92;
+    --motif-ground: #2a3670;
+    --motif-lozenge: #f7be4f;
+    --motif-chevron: #f7ede0;
+    --motif-stroke: #f08a5d;
+    --qr-fg: #1c1512;
+    --qr-bg: #ffffff;
     --border: #4a3a30;
     --scrim: rgb(0 0 0 / 70%);
   }
@@ -64,6 +78,12 @@
   --on-accent: #171110;
   --success: #7ccba0;
   --danger: #ff9c92;
+  --motif-ground: #2a3670;
+  --motif-lozenge: #f7be4f;
+  --motif-chevron: #f7ede0;
+  --motif-stroke: #f08a5d;
+  --qr-fg: #1c1512;
+  --qr-bg: #ffffff;
   --border: #4a3a30;
   --scrim: rgb(0 0 0 / 70%);
 }

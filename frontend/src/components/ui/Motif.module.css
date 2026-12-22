@@ -9,18 +9,18 @@
   height: 100%;
 }
 .ground {
-  fill: var(--brand);
+  fill: var(--motif-ground);
 }
 .lozenge {
-  fill: var(--accent);
+  fill: var(--motif-lozenge);
 }
 .chevron {
   fill: none;
-  stroke: var(--bg);
+  stroke: var(--motif-chevron);
   stroke-width: 1.5;
 }
 .stroke {
   fill: none;
-  stroke: var(--primary);
+  stroke: var(--motif-stroke);
   stroke-width: 2;
 }

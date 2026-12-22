@@ -35,12 +35,12 @@ button {
   color: var(--on-primary);
   cursor: pointer;
 }
-button[type='button'] {
+button:where([type='button']) {
   background: var(--surface);
   color: var(--brand);
   border-color: var(--brand);
 }
-button:disabled {
+button:where(:disabled) {
   opacity: 0.6;
   cursor: default;
 }
@@ -74,8 +74,8 @@ button:disabled {
   border-radius: 0.25rem;
   background: var(--surface-2);
 }
-input[type='checkbox'],
-input[type='radio'] {
+input:where([type='checkbox']),
+input:where([type='radio']) {
   width: 1.75rem;
   height: 1.75rem;
   min-height: 0;

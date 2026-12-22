@@ -272,5 +272,52 @@
       "created": "Votre vitrine est créée.",
       "saved": "Vos modifications sont enregistrées."
     }
+  },
+  "ui": {
+    "loading": "Chargement",
+    "checking": "Vérification…",
+    "working": "En cours…",
+    "close": "Fermer",
+    "loadMore": "Charger plus",
+    "loadingMore": "Chargement…",
+    "phonePrefix": "Indicatif +224",
+    "badge": {
+      "phone": "Numéro vérifié",
+      "pro": "Pro",
+      "field": "Vérifié terrain",
+      "sponsored": "Sponsorisé"
+    },
+    "rating": {
+      "value": "{{value}} sur 5",
+      "count_one": "{{count}} avis",
+      "count_other": "{{count}} avis",
+      "none": "Pas encore de note",
+      "choice_one": "{{count}} étoile sur 5",
+      "choice_other": "{{count}} étoiles sur 5"
+    },
+    "review": {
+      "report": "Signaler"
+    },
+    "loyalty": {
+      "progress": "{{stamps}} sur {{total}} tampons",
+      "left_one": "Encore {{count}} tampon",
+      "left_other": "Encore {{count}} tampons",
+      "ready": "Récompense disponible"
+    },
+    "qr": {
+      "error": "QR code indisponible. Réessayez."
+    },
+    "nav": {
+      "main": "Navigation principale"
+    },
+    "filters": {
+      "title": "Filtres",
+      "apply": "Voir les résultats",
+      "reset": "Effacer"
+    },
+    "offline": "Hors ligne. Certaines actions attendent le retour du réseau.",
+    "table": {
+      "empty": "Aucune ligne à afficher."
+    }
   }
 }

@@ -1,0 +1,59 @@
+.wrapper {
+  position: relative;
+  max-width: 21rem;
+}
+.input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 1.25rem;
+}
+.input::selection {
+  background: transparent;
+}
+.input:focus-visible {
+  outline: none;
+}
+.cells {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.375rem;
+}
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 3.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface);
+  border: 2px solid var(--border-input);
+  border-radius: var(--radius-field);
+}
+.wrapper:hover .cell {
+  border-color: var(--brand);
+}
+.input:focus + .cells .current {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.input[aria-invalid='true'] + .cells .cell {
+  border-color: var(--danger);
+}
+.input:disabled + .cells .cell {
+  background: var(--surface-2);
+  border-style: dashed;
+}
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
