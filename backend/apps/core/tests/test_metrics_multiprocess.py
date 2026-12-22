@@ -414,3 +414,38 @@ def test_compose_beat_has_its_own_cleared_directory_and_is_not_exposed(compose):
         _env(compose["worker"])[ENV_VAR],
     }
     assert "apps.core.prom_multiproc" in beat["command"]
+
+
+# ------------------------------------------------ mêmes règles, en processus (couverture mesurée)
+
+
+def test_prepare_directory_in_process(tmp_path):
+    from apps.core import prom_multiproc
+
+    target = tmp_path / "m"
+    prom_multiproc.prepare_directory(str(target))
+    (target / "counter_1.db").write_bytes(b"x")
+    prom_multiproc.prepare_directory(str(target))
+    assert list(target.iterdir()) == []
+    for bad in ("/", "relatif", "/opt/a/../b"):
+        with pytest.raises(ValueError, match=ENV_VAR):
+            prom_multiproc.prepare_directory(bad)
+
+
+def test_main_in_process(monkeypatch, tmp_path, capsys):
+    from apps.core import prom_multiproc
+
+    monkeypatch.delenv(ENV_VAR, raising=False)
+    assert prom_multiproc.main() == 1
+    monkeypatch.setenv(ENV_VAR, "/")
+    assert prom_multiproc.main() == 1
+    monkeypatch.setenv(ENV_VAR, str(tmp_path / "ok"))
+    assert prom_multiproc.main() == 0
+    assert ENV_VAR in capsys.readouterr().err
+
+
+def test_collector_skips_missing_directories(tmp_path):
+    from apps.core import prom_multiproc
+
+    collector = prom_multiproc.MultiDirectoryCollector([str(tmp_path / "absent"), ""])
+    assert list(collector.collect()) == []
