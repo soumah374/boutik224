@@ -13,7 +13,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-004 | Contrat OpenAPI | En revue QA | — | — | `docs/handoffs/BE-004.md` (fusionné, pas de rapport QA) |
 | BE-005 | Outbox, bus d'événements et Celery | En revue QA | — | — | `docs/handoffs/BE-005.md` (fusionné, pas de rapport QA) |
 | BE-005-a | Correctif : câblage RabbitMQ/beat/file `events` et reprise des traitements en échec | Terminé | APPROUVÉ | 2026-12-22 | `docs/handoffs/BE-005-a.md` · `docs/qa/BE-005-a-backend.md` (seconde revue ; suivi : journaux Celery, test instable) |
-| BE-005-b | Correctif : arguments des tâches Celery absents des logs (M4) et test de masquage stable (M5) | En revue QA | — | — | `docs/handoffs/BE-005-b.md` (branche empilée sur BE-005-a) |
+| BE-005-b | Correctif : arguments des tâches Celery absents des logs (M4) et test de masquage stable (M5) | Terminé | APPROUVÉ | 2026-12-22 | `docs/handoffs/BE-005-b.md` · `docs/qa/BE-005-b-backend.md` (0 bloquant, 3 majeurs, 2 mineurs ; suivi : tâche non enregistrée, get_task_logger) |
 | BE-006 | Référentiels : communes, quartiers, catégories, métiers | En revue QA | — | — | `docs/handoffs/BE-006.md` (fusionné, pas de rapport QA) |
 | BE-007 | Observabilité | En revue QA | — | — | `docs/handoffs/BE-007.md` (fusionné, pas de rapport QA) |
 | BE-008 | Pipeline CI GitLab (partie backend) | En revue QA | — | — | `docs/handoffs/BE-008.md` (fusionné, pas de rapport QA) |
