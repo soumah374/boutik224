@@ -38,7 +38,8 @@ def _canonical_id(media_id: uuid.UUID | str) -> str:
         canonical = str(uuid.UUID(value))
     except ValueError:
         canonical = ""
-    if not canonical or canonical != value:  # forme canonique en minuscules exigée : aucun caractère inattendu
+    # Forme canonique en minuscules exigée : aucun caractère inattendu dans une clé de stockage.
+    if not canonical or canonical != value:
         raise ValueError("Média : identifiant invalide.")
     return value
 
