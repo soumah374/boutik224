@@ -449,3 +449,25 @@ def test_collector_skips_missing_directories(tmp_path):
 
     collector = prom_multiproc.MultiDirectoryCollector([str(tmp_path / "absent"), ""])
     assert list(collector.collect()) == []
+
+
+# ------------------------------------------- BE-011-b (reprise QA) : histogrammes entre processus
+
+HISTOGRAM_WRITER = """
+import sys
+from prometheus_client import Histogram
+histogram = Histogram("boutik_probe_seconds", "Sonde.", buckets=(0.1, 1.0))
+for value in sys.argv[1:]:
+    histogram.observe(float(value))
+"""
+
+
+def test_histogram_buckets_are_cumulative_and_summed_across_processes(api_client, api_dir):
+    run_python(HISTOGRAM_WRITER, "0.05", "0.5", directory=api_dir)
+    run_python(HISTOGRAM_WRITER, "0.05", "0.05", "5", directory=api_dir)
+    body = fetch(api_client)
+    assert sample(body, "boutik_probe_seconds_bucket", '{le="0.1"}') == 3.0
+    assert sample(body, "boutik_probe_seconds_bucket", '{le="1.0"}') == 4.0  # cumulé : 3 + 1
+    assert sample(body, "boutik_probe_seconds_bucket", '{le="+Inf"}') == 5.0
+    assert sample(body, "boutik_probe_seconds_count") == 5.0
+    assert sample(body, "boutik_probe_seconds_sum") == pytest.approx(5.65)
