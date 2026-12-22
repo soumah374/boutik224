@@ -9,7 +9,7 @@ import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 
 beforeEach(() => server.use(...referentialHandlers));
 
-const mine = (body: unknown, status = 200) =>
+const mine = (body: object, status = 200) =>
   http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(body, { status }));
 
 describe('Ma vitrine', () => {

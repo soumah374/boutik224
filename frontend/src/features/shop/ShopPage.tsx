@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
 import { DAYS, hoursFromApi } from './hours';
@@ -80,6 +80,7 @@ function ShopDetails({ shop }: { shop: Shop }) {
 export default function ShopPage() {
   const { t } = useTranslation();
   const mine = useMyShop();
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
 
   if (mine.isPending) {
     return (
@@ -114,6 +115,7 @@ export default function ShopPage() {
   }
   return (
     <main>
+      {notice && <p role="status">{t(`shop.notice.${notice}`)}</p>}
       <ShopDetails shop={mine.data} />
     </main>
   );

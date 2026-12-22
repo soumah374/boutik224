@@ -74,6 +74,83 @@
       "fri": "Vendredi",
       "sat": "Samedi",
       "sun": "Dimanche"
+    },
+    "form": {
+      "loading": "Chargement du formulaire",
+      "createTitle": "Créer ma vitrine",
+      "editTitle": "Modifier ma vitrine",
+      "create": "Créer ma vitrine",
+      "creating": "Création en cours…",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "back": "Retour à ma vitrine",
+      "unchanged": "Aucune modification à enregistrer.",
+      "closed": "Cette vitrine est fermée et ne peut plus être modifiée.",
+      "incomplete": "Une vitrine active doit garder : {{missing}}.",
+      "missing": {
+        "name": "le nom",
+        "trades": "les métiers",
+        "quartier": "le quartier",
+        "photo": "une photo"
+      },
+      "name": {
+        "label": "Nom de la vitrine",
+        "required": "Saisissez le nom de votre vitrine.",
+        "tooLong": "Le nom compte 100 caractères au plus."
+      },
+      "trades": {
+        "legend": "Métiers ({{max}} au plus)",
+        "tooMany": "Choisissez 5 métiers au plus."
+      },
+      "commune": {
+        "label": "Commune",
+        "placeholder": "Choisir une commune"
+      },
+      "quartier": {
+        "label": "Quartier",
+        "placeholder": "Choisir un quartier"
+      },
+      "position": "Position",
+      "lat": {
+        "label": "Latitude",
+        "number": "Saisissez un nombre, par exemple 9.5092.",
+        "range": "La latitude doit être comprise entre 7 et 12,8 (Guinée).",
+        "both": "Renseignez aussi la latitude."
+      },
+      "lng": {
+        "label": "Longitude",
+        "number": "Saisissez un nombre, par exemple -13.7122.",
+        "range": "La longitude doit être comprise entre -15,2 et -7,5 (Guinée).",
+        "both": "Renseignez aussi la longitude."
+      },
+      "geo": {
+        "use": "Utiliser ma position",
+        "denied": "Accès à la position refusé. Autorisez-le dans votre navigateur ou saisissez les coordonnées.",
+        "failed": "Position introuvable. Réessayez ou saisissez les coordonnées."
+      },
+      "hours": {
+        "open": "{{day}}, plage {{n}}, ouverture",
+        "close": "{{day}}, plage {{n}}, fermeture",
+        "add": "Ajouter une plage le {{day}}",
+        "remove": "Supprimer la plage {{n}} du {{day}}",
+        "errors": {
+          "incomplete": "{{day}} : renseignez les heures d'ouverture et de fermeture.",
+          "order": "{{day}} : l'heure de fermeture doit suivre celle d'ouverture.",
+          "overlap": "{{day}} : les plages ne doivent pas se chevaucher.",
+          "tooMany": "{{day}} : 3 plages au plus."
+        }
+      },
+      "phone": {
+        "label": "Téléphone"
+      },
+      "whatsapp": {
+        "label": "WhatsApp"
+      }
+    },
+    "notice": {
+      "exists": "Vous avez déjà une vitrine : la voici.",
+      "created": "Votre vitrine est créée.",
+      "saved": "Vos modifications sont enregistrées."
     }
   }
 }

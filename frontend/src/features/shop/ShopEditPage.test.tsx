@@ -9,7 +9,7 @@ import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 
 const activeShop = { ...exampleShop, status: 'active' };
 
-function useShop(shop: object | null) {
+function mockMine(shop: object | null) {
   server.use(
     ...referentialHandlers,
     http.get(`${API}/api/v1/shops/mine/`, () =>
@@ -21,7 +21,7 @@ function useShop(shop: object | null) {
 }
 
 async function openForm(shop: object | null = exampleShop) {
-  useShop(shop);
+  mockMine(shop);
   const view = renderApp('/vitrine/modifier', { withSession: true });
   if (shop) await screen.findByLabelText('Nom de la vitrine');
   return { ...view, user: userEvent.setup() };
@@ -131,7 +131,7 @@ describe('Modification de la vitrine', () => {
   });
 
   it('ne propose pas le formulaire pour une vitrine fermée', async () => {
-    useShop({ ...exampleShop, status: 'closed' });
+    mockMine({ ...exampleShop, status: 'closed' });
     renderApp('/vitrine/modifier', { withSession: true });
     expect(await screen.findByRole('alert')).toHaveTextContent('fermée');
     expect(screen.queryByLabelText('Nom de la vitrine')).not.toBeInTheDocument();

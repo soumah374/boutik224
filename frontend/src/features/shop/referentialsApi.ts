@@ -1,5 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import type { components } from '../../api/generated/schema';
 import { useServices } from '../../app/ServicesContext';
+
+export type Commune = components['schemas']['Commune'];
+export type Trade = components['schemas']['Trade'];
 
 /**
  * Les référentiels changent rarement : cache mémoire d'une heure partagé par tout

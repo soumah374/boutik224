@@ -92,6 +92,13 @@ const MESSAGES: Record<string, string> = {
   [CLIENT_ERROR_CODES.timeout]: 'Le réseau met trop de temps à répondre. Réessayez.',
 };
 
+/** Vitrines (FE-003). */
+const SHOP_MESSAGES: Record<string, string> = {
+  not_professional: 'Seuls les comptes professionnels peuvent créer une vitrine.',
+  shop_exists: 'Vous avez déjà une vitrine.',
+  not_owner: "Vous n'êtes pas le propriétaire de cette vitrine.",
+};
+
 const GENERIC = 'Une erreur est survenue. Réessayez.';
 
 /** Message en français, adapté à l'affichage, pour n'importe quelle erreur. */
@@ -100,7 +107,7 @@ export function messageFor(error: unknown): string {
   if (error.code === 'rate_limited') {
     return `Trop de tentatives. Réessayez dans ${waitText(error.retryAfter)}.`;
   }
-  const known = MESSAGES[error.code];
+  const known = MESSAGES[error.code] ?? SHOP_MESSAGES[error.code];
   if (known) return known;
   if (error.status >= 500) return 'Le service rencontre un problème. Réessayez plus tard.';
   return error.code === CLIENT_ERROR_CODES.http || !error.message ? GENERIC : error.message;
