@@ -19,7 +19,8 @@ def decode(data: bytes) -> Image.Image:
 
 
 def pixel(data: bytes) -> tuple[int, ...]:
-    return tuple(decode(data).convert("RGB").getpixel((3, 3)))
+    r, g, b = decode(data).convert("RGB").tobytes()[:3]
+    return (r, g, b)
 
 
 def close(actual: tuple[int, ...], expected: tuple[int, ...], tolerance: int = 6) -> bool:
