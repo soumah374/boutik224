@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProviders } from '../app/AppProviders';
@@ -31,4 +32,18 @@ export function renderApp(route = '/', options: { storage?: Storage; withSession
     </MemoryRouter>,
   );
   return { ...view, services, storage };
+}
+
+/** Rend un composant isolé avec les services (client API simulé par MSW) et une session. */
+export function renderWithServices(ui: ReactNode, options: { withSession?: boolean } = {}) {
+  const services = createServices({ baseUrl: API, storage: memoryStorage(), timeoutMs: 2000 });
+  if (options.withSession !== false) {
+    services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
+  }
+  const view = render(
+    <MemoryRouter>
+      <AppProviders services={services}>{ui}</AppProviders>
+    </MemoryRouter>,
+  );
+  return { ...view, services };
 }
