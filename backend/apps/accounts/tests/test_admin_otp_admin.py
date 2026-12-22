@@ -282,3 +282,17 @@ def test_changelist_has_no_n_plus_one(staff, issuer, django_assert_max_num_queri
 
     with django_assert_max_num_queries(10):
         assert staff.get(changelist_url()).status_code == 200
+
+
+def test_outage_before_the_form_is_claimed_is_reported(staff, monkeypatch):
+    import redis
+
+    def broken(*args, **kwargs):
+        raise redis.ConnectionError("down")
+
+    monkeypatch.setattr("apps.accounts.services.hit", broken)
+
+    body = submit(staff).content.decode()
+
+    assert "momentanément impossible" in body and not _SHOWN_CODE.search(body)
+    assert stored_entry() == {}

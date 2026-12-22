@@ -1,6 +1,9 @@
 """Origine d'un code OTP (BE-014-b) et suppression limitée à son propre code."""
 
+from unittest import mock
+
 import pytest
+import redis
 
 from apps.accounts import otp
 from apps.core.crypto import blind_index
@@ -68,3 +71,16 @@ def test_failed_sms_does_not_delete_a_code_generated_meanwhile(api_client, monke
 
     assert request_otp(api_client).status_code == 503
     assert otp.consume(phone_hash, "424242").matched is True
+
+
+def test_endless_contention_on_discard_raises_redis_error():
+    client = mock.MagicMock()
+    pipe = client.pipeline.return_value.__enter__.return_value
+    pipe.hget.return_value = otp.code_hash(PHONE_HASH, "123456")
+    pipe.execute.side_effect = redis.WatchError()
+    with (
+        mock.patch("apps.accounts.otp.get_redis", return_value=client),
+        pytest.raises(redis.RedisError),
+    ):
+        otp.discard_code(PHONE_HASH, "123456")
+    assert pipe.execute.call_count == otp.MAX_WATCH_RETRIES
