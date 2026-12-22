@@ -33,7 +33,10 @@ describe('couleurs', () => {
 function rulesFor(selector: string): string {
   return styleSheets
     .flatMap((path) => [...withoutComments(read(path)).matchAll(/([^{}]+){([^{}]*)}/g)])
-    .filter((m) => m[1]!.split(',').some((s) => s.trim() === selector))
+    .filter((m) =>
+      // Les virgules entre parenthèses (`:is(h1, h2)`) ne séparent pas des sélecteurs.
+      m[1]!.split(/,(?![^()]*\))/).some((s) => s.trim() === selector),
+    )
     .map((m) => m[2])
     .join(';');
 }
