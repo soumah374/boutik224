@@ -110,3 +110,23 @@ def test_admin_change_form_resets_verification(client, verified_user):
     assert response.status_code in (200, 302)
     assert reload(verified_user).phone == "+224655000001"
     assert reload(verified_user).phone_verified_at is None
+
+
+@pytest.mark.django_db
+def test_queryset_update_refuses_explicit_fingerprint_or_verification_with_phone(verified_user):
+    with pytest.raises(ValueError, match="phone_hash"):
+        User.objects.filter(pk=verified_user.pk).update(phone=NEW, phone_hash="x" * 64)
+    with pytest.raises(ValueError, match="phone_hash"):
+        User.objects.filter(pk=verified_user.pk).update(phone=NEW, phone_verified_at=None)
+
+
+@pytest.mark.django_db
+def test_queryset_update_refuses_empty_phone(verified_user):
+    with pytest.raises(ValueError, match="anonymisation"):
+        User.objects.filter(pk=verified_user.pk).update(phone=None)
+
+
+@pytest.mark.django_db
+def test_bulk_update_of_other_fields_still_works(verified_user):
+    verified_user.full_name = "Mariama"
+    assert User.objects.bulk_update([verified_user], ["full_name"]) == 1

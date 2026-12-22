@@ -19,6 +19,7 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Case, F, When
 from django.utils import timezone
 
 from apps.core.crypto import blind_index
@@ -33,8 +34,46 @@ def phone_taken_error() -> ValidationError:
     return ValidationError(PHONE_TAKEN_MESSAGE, code="phone_taken")
 
 
+class UserQuerySet(models.QuerySet["User"]):
+    """Les écritures en masse du numéro gardent l'empreinte et la vérification cohérentes."""
+
+    def _guarded(self) -> bool:
+        # Les modèles historiques des migrations (sans cet attribut) restent inchangés.
+        return bool(getattr(self.model, "enforces_phone_integrity", False))
+
+    def update(self, **kwargs: Any) -> int:
+        if not self._guarded():
+            return super().update(**kwargs)
+        if "phone" in kwargs and ({"phone_hash", "phone_verified_at"} & kwargs.keys()):
+            raise ValueError("phone_hash et phone_verified_at se déduisent de phone.")
+        if "phone" in kwargs and kwargs["phone"] is not None:
+            normalized = normalize_phone(kwargs["phone"])
+            new_hash = blind_index(normalized)
+            kwargs["phone"] = normalized
+            kwargs["phone_hash"] = new_hash
+            # Un numéro réellement modifié n'est plus vérifié ; le même numéro garde sa preuve.
+            kwargs["phone_verified_at"] = Case(
+                When(phone_hash=new_hash, then=F("phone_verified_at")),
+                default=None,
+                output_field=models.DateTimeField(null=True),
+            )
+        elif "phone" in kwargs:
+            raise ValueError("Un numéro vide ne s'écrit que par l'anonymisation du compte.")
+        return super().update(**kwargs)
+
+    def bulk_update(self, objs: Any, fields: Any, *args: Any, **kwargs: Any) -> int:
+        if self._guarded() and {"phone", "phone_hash"} & set(fields):
+            raise ValueError(
+                "bulk_update ne peut pas modifier phone : utiliser save() ou update(phone=...)."
+            )
+        return super().bulk_update(objs, fields, *args, **kwargs)
+
+
 class UserManager(BaseUserManager["User"]):
     use_in_migrations = True
+
+    def get_queryset(self) -> UserQuerySet:
+        return UserQuerySet(self.model, using=self._db)
 
     def get_by_natural_key(self, phone: str | None) -> User:
         """Recherche par empreinte ; un numéro invalide équivaut à un compte inconnu."""
@@ -87,6 +126,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         FR = "fr", "Français"
 
     STAFF_ROLES = (Role.MODERATOR, Role.ADMIN)
+    enforces_phone_integrity = True
 
     # `phone` est NULL uniquement pour un compte anonymisé (`services.anonymize_account`).
     phone = EncryptedPhoneField("téléphone", null=True)
@@ -177,8 +217,17 @@ class User(AbstractBaseUser, PermissionsMixin):
             return
         self.phone = normalize_phone(self.phone)
         self.phone_hash = blind_index(self.phone)
-        if self._persisted_phone_hash and self._persisted_phone_hash != self.phone_hash:
+        if self._stored_phone_hash() not in ("", self.phone_hash):
             self.phone_verified_at = None
+
+    def _stored_phone_hash(self) -> str:
+        """Empreinte actuellement en base ; relue si l'instance a été chargée partiellement."""
+        if self._persisted_phone_hash or self.pk is None:
+            return self._persisted_phone_hash
+        return (
+            type(self)._base_manager.filter(pk=self.pk).values_list("phone_hash", flat=True).first()
+            or ""
+        )
 
 
 class Device(models.Model):

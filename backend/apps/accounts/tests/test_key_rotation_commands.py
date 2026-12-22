@@ -101,9 +101,11 @@ def test_rotation_reports_unreadable_rows_and_fails(users_with_old_key):
     with connection.cursor() as cursor:
         cursor.execute("UPDATE accounts_user SET phone = 'garbage' WHERE id = %s", [victim.pk])
     out = StringIO()
-    with override_settings(FIELD_ENCRYPTION_KEYS=[KEY_NEW, KEY_OLD]):
-        with pytest.raises(CommandError, match="illisible"):
-            call_command("rotate_encryption_keys", stdout=out)
+    with (
+        override_settings(FIELD_ENCRYPTION_KEYS=[KEY_NEW, KEY_OLD]),
+        pytest.raises(CommandError, match="illisible"),
+    ):
+        call_command("rotate_encryption_keys", stdout=out)
     assert "illisibles : 1" in out.getvalue()
     assert "rechiffrés : 2" in out.getvalue()
     assert raw(victim.pk)[0] == "garbage"
@@ -235,3 +237,42 @@ def test_rebuild_works_in_small_batches(users_with_old_blind_key):
         out = run("rebuild_phone_hashes", "--batch-size", "1")
         assert "recalculées : 3" in out
         assert User.objects.get_by_natural_key(PHONES[2]).pk == users_with_old_blind_key[2].pk
+
+
+@pytest.mark.django_db
+def test_rebuild_reports_unreadable_numbers_and_leaves_them_untouched(users_with_old_blind_key):
+    victim = users_with_old_blind_key[0]
+    before = raw(victim.pk)[1]
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE accounts_user SET phone = 'garbage' WHERE id = %s", [victim.pk])
+    out = StringIO()
+    with (
+        override_settings(BLIND_INDEX_KEY=NEW_BLIND),
+        pytest.raises(CommandError, match="illisible"),
+    ):
+        call_command("rebuild_phone_hashes", stdout=out)
+    assert "illisibles : 1" in out.getvalue()
+    assert raw(victim.pk)[1] == before
+
+
+@pytest.mark.django_db
+def test_rebuild_dry_run_announces_collisions(users_with_old_blind_key):
+    other = users_with_old_blind_key[1]
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE accounts_user SET phone = %s WHERE id = %s",
+            [crypto.encrypt("+224622123456"), other.pk],
+        )
+    out = StringIO()
+    with override_settings(BLIND_INDEX_KEY=NEW_BLIND):
+        # le premier compte garde l'empreinte ancienne : la collision n'apparaît qu'une fois
+        # l'un des deux recalculé ; on recalcule d'abord le premier pour la simuler.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE accounts_user SET phone_hash = %s WHERE id = %s",
+                [crypto.blind_index("+224622123456"), users_with_old_blind_key[0].pk],
+            )
+        with pytest.raises(CommandError, match="collision"):
+            call_command("rebuild_phone_hashes", "--dry-run", stdout=out)
+    assert "collisions : 1" in out.getvalue()
+    assert raw(other.pk)[1] != crypto.blind_index("+224622123456")
