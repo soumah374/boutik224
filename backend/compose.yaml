@@ -67,6 +67,10 @@ services:
         {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$${S3_BUCKET}/media/*"]}]}
         EOF
         mc anonymous set-json /tmp/public-media.json "local/$${S3_BUCKET}"
+        # Cycle de vie : les originaux déposés sous uploads/ (EXIF/GPS) sont purgés après 24 h, même
+        # si un worker ou une purge RGPD les a manqués. Ajoutée une seule fois (init relançable).
+        # Ni media/ (miniatures) ni masters/ (copies maîtresses privées) n'expirent.
+        mc ilm rule ls "local/$${S3_BUCKET}" 2>/dev/null | grep -q uploads/ || mc ilm rule add --prefix uploads/ --expire-days 1 "local/$${S3_BUCKET}"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-dev-only-insecure-minio}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-dev-only-insecure-minio-secret}
