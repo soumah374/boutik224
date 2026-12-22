@@ -30,3 +30,12 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 # Aucun Redis ni SMS réel en test : faux Redis en mémoire et faux fournisseur SMS.
 REDIS_CLIENT_FACTORY = "apps.core.tests.fake_redis.factory"
 SMS_PROVIDERS = ["memory"]
+
+# S3 simulé (moto) : valeurs factices, aucun accès réseau. Les tests de prod.py fournissent les leurs.
+S3_ENDPOINT_URL = ""
+S3_PUBLIC_ENDPOINT_URL = ""
+S3_BUCKET = "boutik224-test"
+S3_REGION = "eu-west-1"
+S3_ACCESS_KEY_ID = "testing"
+S3_SECRET_ACCESS_KEY = "testing"  # noqa: S105 - valeur factice de test
+MEDIA_PUBLIC_BASE_URL = "https://media.boutik224.test"

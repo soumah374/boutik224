@@ -61,3 +61,16 @@ def sms_http(settings):
     settings.SMS_OPERATOR_READ_TIMEOUT = 3.0
     settings.SMS_CIRCUIT_THRESHOLD = 0  # coupe-circuit testé à part
     return settings
+
+
+@pytest.fixture(autouse=True)
+def _production_s3_env(monkeypatch):
+    """Les tests qui importent config.settings.prod doivent trouver une configuration S3 complète.
+
+    Valeurs factices (aucun appel : seuls les réglages sont lus).
+    """
+    monkeypatch.setenv("S3_BUCKET", "boutik224-media")
+    monkeypatch.setenv("S3_REGION", "eu-west-3")
+    monkeypatch.setenv("S3_ACCESS_KEY_ID", "AKIAEXAMPLEPROD")
+    monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "prod-secret-not-a-real-secret")
+    monkeypatch.setenv("MEDIA_PUBLIC_BASE_URL", "https://media.boutik224.example")

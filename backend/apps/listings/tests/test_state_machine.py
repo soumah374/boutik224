@@ -1,0 +1,45 @@
+"""Machine d'états du média : une seule méthode de transition."""
+
+import itertools
+
+import pytest
+
+from apps.listings.errors import InvalidMediaTransitionError
+from apps.listings.models import Media
+from apps.listings.tests.helpers import make_user
+
+pytestmark = pytest.mark.django_db
+
+S = Media.Status
+ALLOWED = {
+    (S.PENDING, S.UPLOADED),
+    (S.PENDING, S.FAILED),
+    (S.UPLOADED, S.READY),
+    (S.UPLOADED, S.FAILED),
+}
+
+
+def make_media(status: str) -> Media:
+    return Media.objects.create(
+        owner=make_user(), content_type="image/jpeg", declared_size=10, status=status
+    )
+
+
+@pytest.mark.parametrize(("source", "target"), sorted(ALLOWED))
+def test_allowed_transitions(source, target):
+    media = make_media(source)
+    media.transition_to(target)
+    media.refresh_from_db()
+    assert media.status == target
+
+
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [pair for pair in itertools.product(S.values, repeat=2) if pair not in ALLOWED],
+)
+def test_forbidden_transitions(source, target):
+    media = make_media(source)
+    with pytest.raises(InvalidMediaTransitionError):
+        media.transition_to(target)
+    media.refresh_from_db()
+    assert media.status == source
