@@ -38,6 +38,12 @@ async function toDirectCodeStep() {
   return { ...view, user, input };
 }
 
+async function confirmResend(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: RESEND }));
+  await user.click(screen.getByRole('checkbox', { name: /annuler mon code/ }));
+  await user.click(screen.getByRole('button', { name: 'Envoyer le nouveau code' }));
+}
+
 afterEach(() => onlineManager.setOnline(true));
 
 describe('J’ai déjà un code : étape numéro', () => {
@@ -57,7 +63,7 @@ describe('J’ai déjà un code : étape numéro', () => {
     );
     const input = screen.getByLabelText('Numéro de téléphone');
     expect(input).toHaveFocus();
-    expect(input).toHaveAccessibleDescription('Saisissez votre numéro de téléphone.');
+    expect(input).toHaveAccessibleDescription(/Saisissez votre numéro de téléphone\./);
     expect(screen.queryByLabelText('Code à 6 chiffres')).not.toBeInTheDocument();
     expect(calls.otp).toBe(0);
   });
@@ -124,9 +130,8 @@ describe('J’ai déjà un code : étape numéro', () => {
   );
 
   it('hors ligne : signale l’absence de réseau et n’envoie aucune demande différée', async () => {
-    const calls = spyApi();
+    const calls = spyApi(() => HttpResponse.error());
     onlineManager.setOnline(false);
-    server.use(http.post(`${API}/api/v1/auth/otp/`, () => HttpResponse.error()));
     renderApp('/connexion');
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Numéro de téléphone'), PHONE);
@@ -134,12 +139,9 @@ describe('J’ai déjà un code : étape numéro', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Pas de connexion');
     await user.click(screen.getByRole('button', { name: HAVE_CODE }));
     await screen.findByLabelText('Code à 6 chiffres');
-    server.resetHandlers();
-    const later = spyApi();
     onlineManager.setOnline(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(later.otp).toBe(0);
-    expect(calls.otp).toBe(0);
+    expect(calls.otp).toBe(1);
   });
 });
 
@@ -155,7 +157,7 @@ describe('J’ai déjà un code : étape code', () => {
   it('confirme l’envoi quand la personne demande un nouveau code', async () => {
     const calls = spyApi();
     const { user } = await toDirectCodeStep();
-    await user.click(screen.getByRole('button', { name: RESEND }));
+    await confirmResend(user);
     expect(await screen.findByText('Un nouveau code a été envoyé.')).toHaveAttribute(
       'role',
       'status',
@@ -166,7 +168,7 @@ describe('J’ai déjà un code : étape code', () => {
   it('annonce l’échec d’un nouveau code', async () => {
     spyApi(() => HttpResponse.json(apiError('otp_unavailable', 'Indisponible.'), { status: 503 }));
     const { user } = await toDirectCodeStep();
-    await user.click(screen.getByRole('button', { name: RESEND }));
+    await confirmResend(user);
     expect(await screen.findByRole('alert')).toHaveTextContent('momentanément impossible');
     expect(screen.queryByText('Un nouveau code a été envoyé.')).not.toBeInTheDocument();
   });

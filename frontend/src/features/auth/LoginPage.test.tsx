@@ -64,7 +64,7 @@ describe('Connexion par code SMS : étape numéro', () => {
       ),
     );
     renderApp('/connexion');
-    await askCode('12');
+    await askCode('111 11 11 11');
     expect(await screen.findByRole('alert')).toHaveTextContent('Numéro de téléphone invalide : 12');
     expect(screen.queryByLabelText('Code reçu par SMS')).not.toBeInTheDocument();
   });
