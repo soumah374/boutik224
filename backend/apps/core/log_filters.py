@@ -6,8 +6,9 @@ Le masquage est appliqué à trois niveaux, tous idempotents :
 
 Limites connues (voir docs/handoffs/BE-007.md) : un numéro local de 9 chiffres commençant par 6
 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un identifiant ou un montant ;
-les numéros écrits avec des séparateurs inhabituels ou fragmentés dans plusieurs champs ne
-sont pas détectés.
+les numéros écrits avec des séparateurs inhabituels (« 6 21 23 45 67 », « 621.234.567 ») ou
+fragmentés dans plusieurs champs ne sont pas détectés. Les formes percent-encodées d'URL
+(%2B224…, %20, %2E, %2D, double encodage) sont reconnues SANS décoder le texte.
 """
 
 from __future__ import annotations
@@ -22,13 +23,30 @@ REDACTED = "[REDACTED]"
 PHONE_MASK = "[PHONE]"
 _MAX_DEPTH = 6
 
-_SEP = r"[\s.-]?"
+# Caractères d'URL encodés (%XX, éventuellement doublement : %252B) : on ne décode JAMAIS le texte
+# (un %0A décodé injecterait des lignes dans les logs), on reconnaît seulement les formes encodées.
+_PCT = r"%(?:25)?"
+_PLUS = rf"(?:\+|{_PCT}2[Bb])"
+_LPAREN = rf"(?:\(|{_PCT}28)"
+_RPAREN = rf"(?:\)|{_PCT}29)"
+# Séparateurs : espace, point, tiret, « + » ou %20/%2E/%2D de query string, plus « _ », « / » et
+# les caractères de largeur nulle (indicatif collé à un séparateur inhabituel).
+_SEP = rf"(?:[\s.\-_/\u200b-\u200d\ufeff+]|{_PCT}(?:20|2[EeDd]))?"
+# Début de numéro : pas au milieu d'un mot, mais permis juste après un caractère encodé (%20, %3D…).
+_AFTER_ENCODED = r"(?<=%[0-9A-Fa-f]{2})"
+_START = rf"(?:(?<!\w)|{_AFTER_ENCODED})"
+_START_LOCAL = rf"(?:(?<![\w+.])|{_AFTER_ENCODED})"
 # +224 / 00224 puis 9 chiffres, séparateurs libres : l'indicatif limite les faux positifs.
-_PHONE_INTL = re.compile(rf"(?<!\w)(?:\(?\+224\)?|00224){_SEP}\d(?:{_SEP}\d){{8}}(?!\d)")
-# 224 sans « + » : on exige la forme mobile (6XX XX XX XX) pour limiter les faux positifs.
-_PHONE_224 = re.compile(rf"(?<![\w+.])224{_SEP}6\d{{2}}(?:{_SEP}\d{{2}}){{3}}(?!\d)")
+_PHONE_INTL = re.compile(
+    rf"{_START}(?:{_LPAREN}?{_PLUS}224{_RPAREN}?|00224){_SEP}\d(?:{_SEP}\d){{8}}(?!\d)"
+)
+# 224 sans « + » : on exige la forme mobile (6XX XX XX XX ou 6XX XXX XXX) pour limiter les
+# faux positifs.
+_PHONE_224 = re.compile(
+    rf"{_START_LOCAL}224{_SEP}6\d{{2}}(?:(?:{_SEP}\d{{2}}){{3}}|(?:{_SEP}\d{{3}}){{2}})(?!\d)"
+)
 # Numéro local : 6XX XX XX XX (9 chiffres, commence par 6).
-_PHONE_LOCAL = re.compile(rf"(?<![\w+.])6\d{{2}}(?:{_SEP}\d{{2}}){{3}}(?!\d)")
+_PHONE_LOCAL = re.compile(rf"{_START_LOCAL}6\d{{2}}(?:{_SEP}\d{{2}}){{3}}(?!\d)")
 
 _KEY = (
     r"(?:[A-Za-z0-9]+[_-])*"
