@@ -18,4 +18,4 @@ RUN uv sync --frozen --no-install-project
 
 COPY . .
 EXPOSE 8000
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
+CMD ["gunicorn", "-c", "gunicorn.conf.py", "config.wsgi:application"]

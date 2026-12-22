@@ -287,16 +287,17 @@ def test_request_does_not_create_or_modify_accounts(api_client):
 # ---------------------------------------------------------------- pannes
 
 
-def test_sms_provider_failure_is_503_and_discards_code(api_client, monkeypatch):
+def test_sms_provider_failure_is_202_and_discards_code_after_the_retries(api_client, monkeypatch):
+    """BE-011-a : l'envoi est en arrière-plan, la réponse ne dépend plus du fournisseur."""
+
     class Failing:
         def send(self, to, message, *, purpose):
             raise SmsDeliveryError("fournisseur indisponible")
 
     monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     response = request_otp(api_client)
-    assert response.status_code == 503
-    assert response.json()["code"] == "otp_unavailable"
-    assert set(response.json()) == {"code", "message", "details"}
+    assert response.status_code == 202
+    assert response.json() == {"expires_in": 300}
     from apps.core.redis_client import get_redis
 
     assert list(get_redis().keys("otp:code:*")) == []
@@ -309,7 +310,7 @@ def test_failed_send_still_consumes_quota(api_client, monkeypatch):
 
     monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     for _ in range(3):
-        assert request_otp(api_client).status_code == 503
+        assert request_otp(api_client).status_code == 202
     assert request_otp(api_client).status_code == 429
 
 
@@ -334,14 +335,16 @@ def test_response_body_is_json(api_client):
     json.loads(response.content)
 
 
-def test_failure_to_discard_code_after_sms_failure_still_returns_503(api_client, monkeypatch):
+def test_failure_to_discard_code_after_sms_failure_does_not_break_the_response(
+    api_client, monkeypatch
+):
     class Failing:
         def send(self, to, message, *, purpose):
             raise SmsDeliveryError("x")
 
-    def broken_discard(phone_hash):
+    def broken_discard(phone_hash, code):
         raise redis.ConnectionError("down")
 
     monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
-    monkeypatch.setattr("apps.accounts.services.otp.discard_code", broken_discard)
-    assert request_otp(api_client).status_code == 503
+    monkeypatch.setattr("apps.accounts.services.otp.discard_if_current", broken_discard)
+    assert request_otp(api_client).status_code == 202

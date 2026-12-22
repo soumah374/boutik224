@@ -3,7 +3,8 @@
 `send_sms` est le point d'entrée des autres modules : il envoie par le fournisseur composite
 (bascule automatique), puis écrit UNE ligne `SmsLog` (succès comme échec) : finalité, fournisseur
 retenu, tentatives, statut, empreinte du destinataire. Ni le texte ni le code ni le numéro en clair
-ne sont conservés ou journalisés. L'envoi est SYNCHRONE (le code OTP ne transite pas par le broker).
+ne sont conservés ou journalisés. `send_sms` est synchrone : l'OTP l'appelle depuis une tâche Celery
+(`accounts.tasks.send_otp_sms`), jamais depuis la requête HTTP (BE-011-a).
 """
 
 from __future__ import annotations

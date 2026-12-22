@@ -130,6 +130,10 @@ OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=3)
 OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
 OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
 OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
+# Envoi du SMS en arrière-plan (tâche Celery) : nombre total d'essais (premier compris, avec les
+# redélivrances du broker) et attente `base * 2^(essai-1)` en secondes entre deux essais.
+OTP_SMS_MAX_ATTEMPTS = env.int("OTP_SMS_MAX_ATTEMPTS", default=3)
+OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 
 # Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
 # restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.

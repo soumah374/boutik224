@@ -11,7 +11,7 @@ from apps.accounts import services, tasks
 from apps.accounts.tests.otp_helpers import PHONE, code_in, request_otp, stored_entry
 from apps.core.crypto import blind_index, encrypt
 from apps.core.redis_client import get_redis
-from apps.core.sms import SmsDeliveryError
+from apps.core.sms import SmsDeliveryError, SmsPermanentError
 from apps.core.sms_providers import InMemorySmsSender
 
 pytestmark = pytest.mark.django_db
@@ -179,6 +179,21 @@ def test_a_later_attempt_succeeds_and_keeps_the_code(api_client, monkeypatch, sm
     assert stored_entry()
 
 
+def test_permanent_refusal_is_not_retried(api_client, monkeypatch, settings):
+    settings.OTP_SMS_MAX_ATTEMPTS = 3
+    calls: list[str] = []
+
+    class Refusing:
+        def send(self, to, message, *, purpose):
+            calls.append(to)
+            raise SmsPermanentError("refus définitif")
+
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Refusing())
+    assert request_otp(api_client).status_code == 202
+    assert len(calls) == 1  # un autre essai serait refusé aussi : inutile (et coûteux)
+    assert list(get_redis().keys("otp:code:*")) == []
+
+
 def test_retry_delay_grows_and_is_configurable(monkeypatch, settings):
     settings.OTP_SMS_RETRY_DELAY = 4.0
     settings.OTP_SMS_MAX_ATTEMPTS = 4
@@ -216,11 +231,51 @@ def test_final_failure_does_not_discard_a_newer_code(api_client, queue, monkeypa
     settings.OTP_SMS_MAX_ATTEMPTS = 1
     request_otp(api_client)
     first = queue.calls[0]
-    request_otp(api_client)  # nouvelle demande : remplace le code
-    newer = dict(stored_entry())
-    failing_provider(monkeypatch)
+    newer: dict = {}
+
+    class ReplacedDuringSend:
+        def send(self, to, message, *, purpose):
+            request_otp(api_client)  # nouvelle demande pendant l'envoi : remplace le code
+            newer.update(stored_entry())
+            raise SmsDeliveryError("indisponible")
+
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: ReplacedDuringSend())
     deliver(first)  # l'ancien message échoue : le nouveau code ne doit pas être touché
+    assert newer
     assert stored_entry() == newer
+
+
+def test_discard_if_current_retries_on_conflict_then_gives_up():
+    from apps.accounts import otp
+
+    _store("123456")
+    phone_hash = blind_index(PHONE)
+    pipe = mock.MagicMock()
+    pipe.__enter__.return_value = pipe
+    pipe.hget.return_value = otp.code_hash(phone_hash, "123456")
+    pipe.execute.side_effect = redis.WatchError()
+    client = mock.Mock()
+    client.pipeline.return_value = pipe
+    with (
+        mock.patch("apps.accounts.otp.get_redis", return_value=client),
+        pytest.raises(redis.WatchError),
+    ):
+        otp.discard_if_current(phone_hash, "123456")
+    assert pipe.execute.call_count == otp.MAX_WATCH_RETRIES
+
+
+def test_abandoned_redelivery_is_reported_and_counted(monkeypatch):
+    from prometheus_client import REGISTRY
+
+    _store("123456")
+    monkeypatch.setattr(
+        services, "deliver_otp_sms", lambda *args, **kwargs: services.OtpSmsOutcome.ABANDONED
+    )
+    before = REGISTRY.get_sample_value("boutik_otp_sms_failed_total") or 0.0
+    result = tasks.send_otp_sms.apply(args=[DELIVERY, _token(PHONE, "123456")])
+    assert result.result == "abandoned"
+    assert (REGISTRY.get_sample_value("boutik_otp_sms_failed_total") or 0.0) == before + 1
+    assert list(get_redis().keys("otp:code:*")) == []
 
 
 # -------------------------------------------------------- idempotence et code périmé
