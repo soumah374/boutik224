@@ -10,7 +10,7 @@ ok() { printf '  OK   %s\n' "$1"; }
 
 CFG="$ROOT/.pre-commit-config.yaml"
 if [ -f "$CFG" ]; then ok ".pre-commit-config.yaml présent"; else ko ".pre-commit-config.yaml absent"; fi
-for hook in ruff ruff-format mypy bandit gitleaks detect-private-key; do
+for hook in ruff-check ruff-format mypy bandit gitleaks detect-private-key; do
   if [ -f "$CFG" ] && grep -Eq "^\s*-?\s*id:\s*$hook\s*$" "$CFG"; then ok "hook $hook"; else ko "hook $hook absent"; fi
 done
 
