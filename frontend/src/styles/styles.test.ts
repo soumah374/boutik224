@@ -1,29 +1,26 @@
 // @vitest-environment node
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, ROOT, sourceFiles, withoutComments } from '../test/sources';
+import { findColors, usesAccentAsText } from '../test/findColors';
+import { publicFiles, read, ROOT, sourceFiles, withoutComments } from '../test/sources';
 
 const styleSheets = sourceFiles(/\.css$/);
 const coloured = [
-  ...sourceFiles(/\.(css|tsx?)$/).filter((path) => path !== 'src/styles/tokens.css'),
+  ...sourceFiles(/\.(css|tsx?|svg)$/).filter((path) => path !== 'src/styles/tokens.css'),
+  ...publicFiles(/\.(css|svg|html)$/),
   'index.html',
   'vite.config.ts',
 ];
-const NAMED = 'white|black|red|green|blue|gray|grey|orange|yellow|gold|silver|purple|brown|pink';
 
 describe('couleurs', () => {
   it.each(coloured)('aucune couleur en dur dans %s', (path) => {
-    const source = withoutComments(read(path));
-    expect(source.match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(/g)).toBeNull();
-    if (path.endsWith('.css')) {
-      expect(source.match(new RegExp(`:[^;{}]*\\b(?:${NAMED})\\b(?!-)`, 'gi'))).toBeNull();
-    }
+    expect(findColors(path, read(path))).toEqual([]);
   });
 
   it('toute variable utilisée est définie', () => {
     const all = styleSheets.map((path) => read(path)).join('\n');
     const defined = new Set([...all.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
-    const used = [...all.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]!);
+    const used = [...all.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter((name) => !defined.has(name))).toEqual([]);
   });
@@ -48,9 +45,7 @@ describe('règles d’usage des couleurs', () => {
   });
 
   it('l’or n’est jamais une couleur de texte', () => {
-    for (const path of styleSheets) {
-      expect(read(path)).not.toMatch(/(^|[\s;{])color:\s*var\(--accent\)/);
-    }
+    expect(coloured.filter((path) => usesAccentAsText(path, read(path)))).toEqual([]);
   });
 
   it('le bouton danger est en contour', () => {
