@@ -34,8 +34,21 @@ step_bandit() {
   bandit -r apps config -x "*/tests/*" -q
 }
 
+# pip-audit interroge PyPI : sans réseau, on échoue avec un message clair (jamais un succès).
+audit_network_probe() {
+  local py url="${PIP_AUDIT_PROBE_URL:-https://pypi.org/simple/}"
+  py="$(command -v python3 || command -v python)" || return 1
+  "$py" -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=float(sys.argv[2]))' \
+    "$url" "${PIP_AUDIT_PROBE_TIMEOUT:-10}" >/dev/null 2>&1
+}
+
 step_audit() {
   local reqs ignore_args=() id rc=0
+  if ! audit_network_probe; then
+    echo "ERREUR : réseau indisponible (PyPI injoignable) : audit NON effectué." >&2
+    echo "pip-audit a besoin d'Internet ; ce n'est PAS un succès. Réessayez en ligne." >&2
+    return 1
+  fi
   reqs="$(mktemp)"
   uv export --frozen --no-hashes --no-emit-project --output-file "$reqs" >/dev/null
   # Exceptions documentées (voir ci/pip-audit-ignore.txt) : une par ligne, « ID  # justification ».
