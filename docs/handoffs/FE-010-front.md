@@ -217,7 +217,7 @@ Tests des décisions écrits avant le code : 14 échecs, 213 réussites (fichier
 10. Défauts non repris : « common.neuf », restauration chez la couturière, bouton soleil invisible, thème à moitié appliqué, tuiles « Restauration » collées aux bords.
 11. Désaccord entre images : quatre artisans (clair) ou cinq (sombre et code) ; cinq retenus.
 12. Bouton en chargement : la maquette le grise, l'accessibilité l'emporte.
-13. « Ses annonces » : la maquette montre « Voir la vitrine » sur la vitrine elle-même ; retiré.
+13. « Ses annonces » : la maquette montre « Voir la vitrine » sur la vitrine elle-même ; retiré, puis rétabli (voir « Seconde reprise »).
 14. « Madina, Matam » au lieu de « Madina, Dixinn ».
 
 ## Limites à connaître
@@ -309,6 +309,13 @@ Le test a changé après le rouge : à 360 px, le titre et le prix d'annonce ne 
 Preuve rouge : `PublicShopPage.test.tsx` 1 échec, `vitrine-maquette.spec.ts` 2 échecs. Deux repères du test d'en-tête ont été corrigés ensuite : bord du lien et non du mot (475), thème sombre comme sur l'image.
 
 `vitrine-desktop.png` est une capture prise pendant un changement de thème (nom illisible, couleurs mêlées, texte brut `common.neuf`, plat du jour chez une couturière) : ces défauts ne sont pas repris. Référence de couleurs : `vitrine-desktop (1).png`.
+
+### Après la troisième revue QA
+
+- Débordement horizontal avec une police agrandie : le seuil de l'icône « Profil » passe de 1280 px à 80rem. Test Playwright à 18, 20 et 24 px, 4 échecs sur 5 avant le correctif (12 à 21 px d'excès).
+- Clic modifié et absence de navigation avec `onOpen` : tests ajoutés après le code, vérifiés en retirant chaque garde.
+- Résultats : `npm test` 1055 verts, Playwright 148 verts, `lint` et `typecheck` sans erreur.
+- Reste : après « Voir la vitrine » au clavier, le focus va sur le contenu, sans contour visible ; la tabulation suivante montre « Retour ».
 
 ## Demandes au backend
 
