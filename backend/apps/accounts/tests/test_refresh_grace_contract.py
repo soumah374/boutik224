@@ -1,8 +1,11 @@
 """BE-013-b : migration compatible avec l'ancien code et contrat OpenAPI."""
 
 import uuid
+from pathlib import Path
 
 import pytest
+import yaml
+from django.conf import settings
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from drf_spectacular.generators import SchemaGenerator
@@ -12,7 +15,7 @@ from apps.accounts.models import Device
 from .factories import UserFactory
 
 BEFORE = [("accounts", "0008_admin_otp_refused_busy")]
-AFTER = [("accounts", "0009_device_refresh_grace")]
+AFTER = [("accounts", "0010_device_last_seen_published")]
 
 
 def _insert_like_the_previous_release(user_pk: int, device_id: uuid.UUID) -> None:
@@ -34,6 +37,7 @@ def test_the_previous_release_can_still_create_devices():
     assert device.previous_refresh_jti == ""
     assert device.rotated_refresh_jti == ""
     assert device.refresh_rotated_at is None
+    assert device.last_seen_published_at is None
 
 
 @pytest.mark.django_db(transaction=True)
@@ -44,7 +48,9 @@ def test_migration_is_reversible_and_keeps_existing_devices():
         MigrationExecutor(connection).migrate(BEFORE)
         _insert_like_the_previous_release(user_pk, device_id)
         MigrationExecutor(connection).migrate(AFTER)
-        assert Device.objects.get(device_id=device_id).refresh_jti == "b" * 32
+        device = Device.objects.get(device_id=device_id)
+        assert device.refresh_jti == "b" * 32
+        assert device.last_seen_published_at is None
     finally:
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
@@ -55,3 +61,11 @@ def test_contract_documents_the_grace_delay():
     description = schema["paths"]["/api/v1/auth/refresh/"]["post"]["description"]
     assert "délai de grâce" in description
     assert "60 s" in description
+    assert "0 à 60" in description
+
+
+def test_development_compose_forwards_the_setting():
+    compose = yaml.safe_load((Path(settings.BASE_DIR) / "compose.yaml").read_text())
+    for service in ("api", "worker", "beat"):
+        environment = compose["services"][service]["environment"]
+        assert environment["REFRESH_REUSE_GRACE_SECONDS"] == "${REFRESH_REUSE_GRACE_SECONDS:-60}"

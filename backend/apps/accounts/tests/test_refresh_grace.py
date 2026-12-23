@@ -12,7 +12,7 @@ import pytest
 from django.apps import apps
 from django.core.exceptions import ImproperlyConfigured
 from freezegun import freeze_time
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts import services
 from apps.accounts.models import Device, User
@@ -68,6 +68,15 @@ def test_replay_within_the_delay_returns_the_current_token(api_client, sms_outbo
     assert device.last_seen_at == T0 + timedelta(seconds=30)
 
 
+def test_the_access_token_of_a_replay_is_issued_at_the_replay(api_client, sms_outbox):
+    """Sans cela, l'access reprendrait l'`iat` du refresh reconstruit, donc de la rotation."""
+    r1, _ = _rotated(api_client, sms_outbox)
+    with at(30):
+        access = refresh(api_client, r1).json()["access"]
+    claims = AccessToken(access, verify=False)
+    assert claims["iat"] == int((T0 + timedelta(seconds=30)).timestamp())
+
+
 def test_replay_extends_neither_the_window_nor_the_expiry(api_client, sms_outbox):
     r1, second = _rotated(api_client, sms_outbox)
     exp = RefreshToken(second["refresh"], verify=False)["exp"]
@@ -82,7 +91,7 @@ def test_replay_extends_neither_the_window_nor_the_expiry(api_client, sms_outbox
     assert _device().is_revoked
 
 
-@pytest.mark.parametrize("grace", [1, GRACE_DEFAULT, 120])
+@pytest.mark.parametrize("grace", [1, 30, GRACE_DEFAULT])
 def test_replay_just_before_the_end_of_the_delay_is_accepted(
     api_client, sms_outbox, settings, grace
 ):
@@ -93,7 +102,7 @@ def test_replay_just_before_the_end_of_the_delay_is_accepted(
     assert not _device().is_revoked
 
 
-@pytest.mark.parametrize("grace", [1, GRACE_DEFAULT, 120])
+@pytest.mark.parametrize("grace", [1, 30, GRACE_DEFAULT])
 def test_replay_at_the_end_of_the_delay_revokes(api_client, sms_outbox, settings, grace):
     settings.REFRESH_REUSE_GRACE_SECONDS = grace
     r1, second = _rotated(api_client, sms_outbox)
@@ -259,14 +268,14 @@ def test_default_delay_is_sixty_seconds(settings):
     assert settings.REFRESH_REUSE_GRACE_SECONDS == GRACE_DEFAULT
 
 
-@pytest.mark.parametrize("value", [-1, 121, 3600])
+@pytest.mark.parametrize("value", [-1, 61, 120, 3600])
 def test_delay_out_of_bounds_is_refused_at_startup(settings, value):
     settings.REFRESH_REUSE_GRACE_SECONDS = value
     with pytest.raises(ImproperlyConfigured, match="REFRESH_REUSE_GRACE_SECONDS"):
         apps.get_app_config("accounts").ready()
 
 
-@pytest.mark.parametrize("value", [0, 1, 60, 120])
+@pytest.mark.parametrize("value", [0, 1, 30, 60])
 def test_delay_within_bounds_is_accepted(settings, value):
     settings.REFRESH_REUSE_GRACE_SECONDS = value
     apps.get_app_config("accounts").ready()
