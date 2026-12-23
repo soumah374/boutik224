@@ -36,7 +36,7 @@ function renderProduction(path = '/shops/7', storage = memoryStorage(), timeoutM
     <MemoryRouter initialEntries={[path]}>
       <AppProviders services={services}>
         <Routes>
-          <Route path="/shops/:shopId" element={<PublicShopPage demo={null} />} />
+          <Route path="/shops/:shopId" element={<PublicShopPage demo={null} demoShop={null} />} />
         </Routes>
       </AppProviders>
     </MemoryRouter>,
@@ -411,12 +411,14 @@ describe('ce que l’API ne fournit pas', () => {
     expect(document.querySelector('img')).toBeNull();
   });
 
-  it('démonstration : réalisations, avis et badges signalés comme fictifs', async () => {
+  it('démonstration : réalisations, avis et badges, dits fictifs par le pied de page', async () => {
     const { container } = renderApp('/shops/7');
     await title();
-    expect(await screen.findByText('Données de démonstration')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Réalisations' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Avis' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Réalisations' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Avis de démonstration' })).toBeInTheDocument();
+    expect(await screen.findByText(/Données de démonstration ·/)).toBeInTheDocument();
+    // Une vitrine de l'API n'a pas d'annonces : on n'en invente pas.
+    expect(screen.queryByRole('heading', { name: 'Ses annonces' })).not.toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -424,12 +426,13 @@ describe('ce que l’API ne fournit pas', () => {
 describe('emplacement de la photo', () => {
   const slot = () => document.querySelector('[data-photo-slot]')!;
 
-  it('sans photo : le pictogramme du métier, décoratif, sans rien qui semble charger', async () => {
+  it('sans photo : motif et pictogramme du métier, décoratifs, rien qui semble charger', async () => {
     renderProduction();
     await title();
     expect(slot()).toHaveAttribute('aria-hidden', 'true');
     expect(slot().querySelector('.lucide-scissors')).not.toBeNull();
-    expect(slot().querySelector('img, pattern, .skeleton, [role="status"]')).toBeNull();
+    expect(slot().querySelector('pattern')).not.toBeNull();
+    expect(slot().querySelector('img, .skeleton, [role="status"]')).toBeNull();
     expect(slot()).toHaveTextContent('');
   });
 
@@ -444,7 +447,7 @@ describe('emplacement de la photo', () => {
     renderApp('/shops/7', {});
     await title();
     await screen.findByText(/Données de démonstration ·/);
-    expect(document.querySelectorAll('svg pattern')).toHaveLength(0);
+    expect(document.querySelectorAll('svg pattern')).toHaveLength(1);
   });
 });
 
@@ -559,5 +562,91 @@ describe('gardes', () => {
     act(() => void vi.advanceTimersByTime(200));
     expect(screen.getByText(/Réseau lent/)).toBeInTheDocument();
     vi.useRealTimers();
+  });
+});
+
+describe('retour', () => {
+  it('arrivé par un lien direct, « Retour » mène à l’accueil', async () => {
+    const user = userEvent.setup();
+    renderApp('/shops/7');
+    await title();
+    await user.click(screen.getByRole('button', { name: 'Retour' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Trouvez les bonnes mains/ }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('vitrine d’exemple de la maquette', () => {
+  const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+  const section = (name: string) => screen.getByRole('region', { name });
+
+  it('la fiche : métier, note, badges, description, quartier, horaires, sans appel à l’API', async () => {
+    let calls = 0;
+    server.use(http.get(`${API}/api/v1/shops/:id/`, () => (calls++, HttpResponse.json({}))));
+    const { container } = renderApp('/shops/demo-aissatou');
+    await heading('Aissatou Diallo');
+    const main = screen.getByRole('main');
+    for (const text of [
+      'Couture',
+      '4,8/5',
+      '32 avis',
+      'Numéro vérifié',
+      'Pro',
+      'Vérifié terrain',
+      'Madina, Dixinn',
+      'Lun–Sam · 09:00–18:00',
+      'Le numéro est fictif. Les boutons montrent le parcours de contact.',
+    ])
+      expect(main).toHaveTextContent(text);
+    expect(main).toHaveTextContent('Couture sur mesure et retouches');
+    expect(document.title).toBe(`Aissatou Diallo – ${BRAND_NAME}`);
+    expect(calls).toBe(0);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('réalisations, ses annonces et avis ; rien d’un autre métier', async () => {
+    renderApp('/shops/demo-aissatou');
+    await heading('Aissatou Diallo');
+    expect(within(section('Réalisations')).getAllByRole('listitem')).toHaveLength(3);
+    expect(section('Réalisations')).toHaveTextContent('Emplacement photo · démonstration · 3');
+    const listings = within(section('Ses annonces')).getAllByRole('article');
+    expect(listings.map((a) => within(a).getByRole('heading').textContent)).toEqual([
+      'Robe sur mesure, tissu au choix',
+      'Retouche express en 24 heures',
+    ]);
+    const reviews = within(section('Avis de démonstration')).getAllByRole('article');
+    expect(reviews).toHaveLength(2);
+    expect(reviews[0]).toHaveTextContent('Clientèle de démonstration');
+    expect(reviews[0]).toHaveTextContent('12 décembre 2026');
+    expect(screen.queryByText(/Plat du jour/)).not.toBeInTheDocument();
+  });
+
+  it('sans avis, on le dit', async () => {
+    renderApp('/shops/demo-mamadou');
+    await heading('Mamadou Barry');
+    expect(section('Avis de démonstration')).toHaveTextContent('Aucun avis pour le moment.');
+  });
+
+  it('« Appeler » ne compose aucun numéro et le dit', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp('/shops/demo-aissatou');
+    await heading('Aissatou Diallo');
+    await user.click(screen.getByRole('button', { name: 'Appeler' }));
+    expect(
+      screen.getByText('Numéro fictif : aucun appel dans cette version d’essai.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/tel:|wa\.me/);
+  });
+
+  it('artisan d’exemple inconnu : introuvable', async () => {
+    renderApp('/shops/demo-personne');
+    expect(await heading('Vitrine introuvable')).toBeInTheDocument();
+  });
+
+  it('production : une adresse d’exemple est introuvable', async () => {
+    renderProduction('/shops/demo-aissatou');
+    expect(await heading('Vitrine introuvable')).toBeInTheDocument();
   });
 });
