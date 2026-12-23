@@ -105,8 +105,9 @@
     padding: 0 1.5rem;
   }
 }
-/* Grand écran : le profil, absent de la maquette, sort de la rangée pour ne rien y décaler. */
-@media (min-width: 1280px) {
+/* Grand écran : le profil, absent de la maquette, sort de la rangée pour ne rien y décaler.
+   Seuil en rem, comme la largeur de la rangée : il suit la taille de police du navigateur. */
+@media (min-width: 80rem) {
   .sign {
     position: relative;
   }
