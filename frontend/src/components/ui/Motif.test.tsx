@@ -14,8 +14,17 @@ describe('Motif', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('répète des losanges, des chevrons et des traits', () => {
+  it('bande de l’en-tête : des chevrons répétés sur toute la largeur', () => {
     const { container } = render(<Motif />);
+    const svg = container.querySelector('svg')!;
+    expect(svg).toHaveAttribute('preserveAspectRatio', 'none');
+    expect(svg.querySelectorAll("pattern [data-shape='chevron']")).toHaveLength(6);
+    expect(container.querySelector('rect[fill^="url(#"]')).not.toBeNull();
+  });
+
+  it('grand format : chevrons, losanges emboîtés et traits, centrés et jamais déformés', () => {
+    const { container } = render(<Motif variant="fill" />);
+    expect(container.querySelector('svg')).toHaveAttribute('preserveAspectRatio', 'xMidYMid slice');
     const pattern = container.querySelector('pattern')!;
     for (const shape of ['lozenge', 'chevron', 'stroke']) {
       expect(pattern.querySelector(`[data-shape='${shape}']`)).not.toBeNull();

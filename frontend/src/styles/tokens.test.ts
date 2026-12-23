@@ -37,7 +37,6 @@ function contrast(theme: ThemeName, a: string, b: string): number {
 
 const SURFACES = ['bg', 'surface', 'surface-2'];
 const TEXT_PAIRS: [string, string][] = [
-  ['header-fg', 'header-bg'],
   ...['text', 'text-muted', 'brand'].flatMap((fg) =>
     SURFACES.map((bg): [string, string] => [fg, bg]),
   ),
@@ -88,13 +87,24 @@ describe('variables de couleur', () => {
     });
   });
 
-  describe.each(['light', 'dark'] as const)('motif lisible en thème %s', (theme) => {
-    it.each(['motif-lozenge', 'motif-chevron', 'motif-stroke'])(
-      '--%s ressort sur le fond du motif (≥ 3)',
-      (shape) => {
-        expect(contrast(theme, shape, 'motif-ground')).toBeGreaterThanOrEqual(3);
-      },
-    );
+  describe.each(['light', 'dark'] as const)('maquette en thème %s', (theme) => {
+    it('motif : or sur fond couleur de marque (décor seul, sans exigence de contraste)', () => {
+      expect(tokens[theme]['motif-ground']).toBe(tokens[theme].brand);
+      expect(tokens[theme]['motif-shape']).toBe(tokens[theme].accent);
+    });
+
+    it('les contours de carte ont la teinte des champs', () => {
+      expect(tokens[theme].border).toBe(tokens[theme]['border-input']);
+    });
+
+    it('texte sur un aplat de marque ≥ 4,5', () => {
+      expect(contrast(theme, 'on-brand', 'brand')).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+
+  it('un thème peut se poser sur un bloc seul (page /style, côte à côte)', () => {
+    expect(css).toMatch(/:root,\s*\[data-theme='light'\]\s*{/);
+    expect(css).toMatch(/\n\[data-theme='dark'\]\s*{/);
   });
 
   it('le QR code reste sombre sur clair dans les deux thèmes (lecture par un appareil)', () => {

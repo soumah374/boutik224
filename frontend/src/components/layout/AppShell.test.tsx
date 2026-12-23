@@ -1,54 +1,93 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { AppProviders } from '../../app/AppProviders';
+import { createServices } from '../../app/services';
 import { BRAND_NAME } from '../../config/brand';
-import { renderApp } from '../../test/render';
-import { server } from '../../test/server';
+import { memoryStorage, renderApp } from '../../test/render';
+import { API, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
+import { AppShell } from './AppShell';
 
 beforeEach(() => server.use(...referentialHandlers));
+afterEach(() => Reflect.deleteProperty(window, 'matchMedia'));
 
 const nav = () => screen.getByRole('navigation', { name: 'Navigation principale' });
 const link = (name: string) => within(nav()).getByRole('link', { name });
-const headerBand = () => screen.getByRole('banner').querySelector('svg pattern');
+const names = () =>
+  within(nav())
+    .getAllByRole('link')
+    .map((l) => l.textContent);
+const header = () => screen.getByRole('banner');
+const headerBand = () => header().querySelector('svg pattern');
 const patterns = () => document.querySelectorAll('svg pattern');
+const FOOTER = 'Données de démonstration · Prix, notes et numéros sont fictifs.';
 
-describe('coquille', () => {
-  it('en-tête de marque, bande de motif et quatre destinations', async () => {
+/** Ordinateur : la navigation passe dans l'en-tête. */
+function wide() {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(min-width: 768px)',
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+}
+
+/** La coquille telle que la version de production la construit. */
+function production(path = '/', withSession = false) {
+  const services = createServices({ baseUrl: API, storage: memoryStorage(), timeoutMs: 2000 });
+  if (withSession) services.tokens.set({ access: 'a', refresh: 'r' });
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppProviders services={services}>
+        <Routes>
+          <Route element={<AppShell demo={null} />}>
+            <Route path="*" element={<main>page</main>} />
+          </Route>
+        </Routes>
+      </AppProviders>
+    </MemoryRouter>,
+  );
+}
+
+describe('coquille sur téléphone', () => {
+  it('en-tête de marque avec son losange, profil, thème, et trois destinations en bas', async () => {
     const { container } = renderApp('/');
-    expect(
-      within(screen.getByRole('banner')).getByRole('link', { name: BRAND_NAME }),
-    ).toBeVisible();
-    expect(headerBand()).not.toBeNull();
-    expect(
-      within(nav())
-        .getAllByRole('link')
-        .map((l) => l.textContent),
-    ).toEqual(['Accueil', 'Recherche', 'Cartes', 'Profil']);
+    const brand = within(header()).getByRole('link', { name: BRAND_NAME });
+    expect(brand.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(header()).getByRole('link', { name: 'Profil' })).toHaveAttribute(
+      'href',
+      '/profil',
+    );
+    expect(within(header()).getByRole('button', { name: 'Sombre' })).toBeInTheDocument();
+    expect(header()).not.toContainElement(nav());
+    expect(names()).toEqual(['Accueil', 'Mes cartes', 'Vitrine']);
+    for (const item of within(nav()).getAllByRole('link'))
+      expect(item.querySelector('svg')).not.toBeNull();
     expect(link('Accueil')).toHaveAttribute('aria-current', 'page');
-    await screen.findByText('Couture et stylisme');
-    expect(patterns()).toHaveLength(1);
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it.each([['Recherche', 'La recherche arrive bientôt']])(
-    '« %s » : écran « Bientôt disponible », un seul motif',
-    async (name, title) => {
-      const { container } = renderApp('/');
-      await userEvent.click(link(name));
-      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-      expect(screen.getByText('Bientôt disponible')).toBeInTheDocument();
-      expect(link(name)).toHaveAttribute('aria-current', 'page');
-      // Le grand motif de l'écran remplace la bande de l'en-tête.
-      await waitFor(() => expect(headerBand()).toBeNull());
-      expect(patterns()).toHaveLength(1);
-      expect(await axe(container)).toHaveNoViolations();
-      await userEvent.click(screen.getByRole('link', { name: 'Retour à l’accueil' }));
-      await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' });
-      await waitFor(() => expect(headerBand()).not.toBeNull());
-    },
-  );
+  it('la bande de motif est sur l’accueil, et là seulement', async () => {
+    renderApp('/');
+    await screen.findByRole('heading', { level: 1 });
+    expect(headerBand()).not.toBeNull();
+    await userEvent.click(link('Mes cartes'));
+    await screen.findByRole('heading', { level: 1, name: 'Mes cartes de fidélité' });
+    expect(headerBand()).toBeNull();
+    await userEvent.click(link('Accueil'));
+    await waitFor(() => expect(headerBand()).not.toBeNull());
+  });
+
+  it('/recherche : « Bientôt disponible », un seul motif, pas d’entrée de navigation', async () => {
+    const { container } = renderApp('/recherche');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'La recherche arrive bientôt' }),
+    ).toBeInTheDocument();
+    expect(patterns()).toHaveLength(1);
+    expect(await axe(container)).toHaveNoViolations();
+  });
 
   it.each([['/annonces/demo-1', 'Le détail des annonces arrive bientôt']])(
     '%s : « bientôt », pas une erreur',
@@ -61,9 +100,7 @@ describe('coquille', () => {
 
   it('une adresse inconnue mène à l’accueil', async () => {
     renderApp('/nimporte-quoi');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' }),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
   });
 
   it('bandeau « Hors ligne » sur tous les écrans', async () => {
@@ -81,26 +118,88 @@ describe('coquille', () => {
   });
 });
 
-describe('profil, depuis la navigation', () => {
-  it('sans session : connexion, puis retour sur le profil', async () => {
-    renderApp('/');
-    await userEvent.click(link('Profil'));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
-  });
-
-  it('les pages de la vitrine restent rangées sous « Profil »', async () => {
-    renderApp('/vitrine/photos', { withSession: true });
-    expect(link('Profil')).toHaveAttribute('aria-current', 'page');
+describe('coquille sur ordinateur', () => {
+  it('une seule navigation, dans l’en-tête, avec « Composants » en démonstration', async () => {
+    wide();
+    const { container } = renderApp('/cartes');
+    await screen.findByRole('heading', { level: 1 });
+    expect(header()).toContainElement(nav());
+    expect(names()).toEqual(['Accueil', 'Mes cartes', 'Vitrine', 'Composants']);
+    expect(link('Mes cartes')).toHaveAttribute('aria-current', 'page');
+    expect(link('Composants')).toHaveAttribute('href', '/style');
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
 
-describe('après un départ volontaire', () => {
+describe('démonstration et production', () => {
+  it('démonstration : pied de page qui dit que tout est fictif', async () => {
+    renderApp('/');
+    expect(await screen.findByText(FOOTER)).toBeInTheDocument();
+  });
+
+  it('production : ni « Composants » ni pied de page de démonstration', () => {
+    wide();
+    production();
+    expect(names()).toEqual(['Accueil', 'Mes cartes', 'Vitrine']);
+    expect(screen.queryByText(/démonstration/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+  });
+});
+
+describe('entrée « Vitrine » : jamais d’impasse', () => {
+  it('démonstration : la vitrine d’exemple', () => {
+    renderApp('/');
+    expect(link('Vitrine')).toHaveAttribute('href', '/shops/demo-aissatou');
+  });
+
+  it('production, visiteur : une page publique qui explique, sans connexion forcée', () => {
+    production();
+    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
+  });
+
+  it('production, connecté : son espace « Ma vitrine »', () => {
+    production('/', true);
+    expect(link('Vitrine')).toHaveAttribute('href', '/vitrine');
+  });
+
+  it('la page publique dit comment voir une vitrine, et où gérer la sienne', async () => {
+    const { container } = renderApp('/vitrines');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Vitrines des artisans' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/son lien ou son QR code/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retour à l’accueil' })).toHaveAttribute('href', '/');
+    expect(await axe(container)).toHaveNoViolations();
+    await userEvent.click(screen.getByRole('link', { name: 'Se connecter' }));
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+  });
+
+  it('connecté, la page publique mène directement à « Ma vitrine »', async () => {
+    renderApp('/vitrines', { withSession: true });
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+  });
+});
+
+describe('profil, depuis l’en-tête', () => {
+  const profile = () => within(header()).getByRole('link', { name: 'Profil' });
+
+  it('sans session : connexion', async () => {
+    renderApp('/');
+    await userEvent.click(profile());
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+  });
+
+  it('les pages de gestion de la vitrine sont rangées sous « Vitrine »', async () => {
+    renderApp('/vitrine/photos', { withSession: true });
+    expect(link('Vitrine')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('déconnexion, puis « Profil » : la connexion est de nouveau proposée', async () => {
     const user = userEvent.setup();
     renderApp('/profil', { withSession: true });
     await user.click(await screen.findByRole('button', { name: 'Se déconnecter' }));
-    await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' });
-    await user.click(link('Profil'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+    await user.click(profile());
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
   });
 });
