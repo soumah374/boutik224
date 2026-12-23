@@ -13,6 +13,7 @@ const card = (patch: Partial<CardView> = {}): CardView => ({
   id: 'c1',
   shopName: 'Salon Fanta',
   trade: 'coiffure',
+  tradeName: 'Coiffure',
   quartier: 'Taouyah',
   stamps: 6,
   total: 10,
@@ -71,7 +72,8 @@ describe('liste des cartes', () => {
     expect(rows[0]).toHaveTextContent('Encore 4 tampons');
     expect(rows[1]).toHaveTextContent('3 sur 12 tampons');
     expect(patterns()).toHaveLength(1);
-    expect(screen.getByText('1 récompense disponible')).toBeInTheDocument();
+    // Une seule récompense : la carte en grand le dit déjà, pas de résumé au-dessus.
+    expect(screen.queryByText(/^\d+ récompenses? disponibles?$/)).not.toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -85,6 +87,13 @@ describe('liste des cartes', () => {
     expect(screen.getByRole('link', { name: /Salon Fanta/ })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(await title('Salon Fanta')).toBeInTheDocument();
+  });
+
+  it('deux récompenses : la seconde est dite dans sa ligne, avec un mot', async () => {
+    show(source([card({ stamps: 10 }), card({ id: 'c2', shopName: 'Atelier', stamps: 10 })]));
+    const list = await screen.findByRole('list', { name: 'Mes autres cartes' });
+    expect(within(list).getByRole('link')).toHaveTextContent('Récompense disponible');
+    expect(screen.getByText('2 récompenses disponibles')).toBeInTheDocument();
   });
 
   it('une seule carte : pas de liste vide', async () => {
@@ -121,7 +130,7 @@ describe('détail d’une carte', () => {
     const { container } = show(source([card()]), '/cartes/c1');
     await title('Salon Fanta');
     expect(screen.getByRole('article')).toHaveTextContent('6 sur 10 tampons');
-    expect(screen.getByText('Coiffure', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Coiffure · Taouyah')).toBeInTheDocument();
     expect(screen.getByText('20 décembre')).toBeInTheDocument();
     expect(
       screen.getByText('À chaque passage confirmé, le commerçant ajoute un tampon.'),

@@ -18,7 +18,7 @@ const shop = {
   quartier: { code: 'matam-madina', name: 'Madina' },
   commune: { code: 'matam', name: 'Matam' },
   location: { lat: 9.5412, lng: -13.6701 },
-  opening_hours: all('00:00', '23:59'),
+  opening_hours: all('08:00', '19:00'),
   phone: '+224622123456',
   whatsapp_url: 'https://wa.me/224622123456',
   photos: [{ id: 3, key: 'shops/7/facade.jpg' }],
@@ -34,6 +34,8 @@ async function mockApi(page: Page) {
 }
 
 async function open(page: Page, url: string) {
+  // Un mercredi matin à Conakry : les captures montrent une boutique ouverte.
+  await page.clock.setFixedTime('2026-12-23T10:00:00Z');
   await mockApi(page);
   await page.goto(url);
   await page.getByRole('heading', { level: 1, name: shop.name }).waitFor();
@@ -70,10 +72,10 @@ for (const [mode, base] of [
         await contactVisible(page);
         if (SHOTS && width !== 768) {
           const name = `${SHOTS}/vitrine-${mode}-${theme}-${width}`;
-          await page.screenshot({ path: `${name}.png` });
+          await page.screenshot({ path: `${name}.png`, animations: 'disabled' });
           const full = await page.evaluate(() => document.documentElement.scrollHeight);
           await page.setViewportSize({ width, height: full });
-          await page.screenshot({ path: `${name}-entier.png` });
+          await page.screenshot({ path: `${name}-entier.png`, animations: 'disabled' });
         }
         const height = await page.evaluate(() => document.documentElement.scrollHeight);
         await page.setViewportSize({ width, height });
@@ -117,7 +119,7 @@ test('service worker actif : hors ligne, la vitrine consultée se rouvre', async
   );
   if (SHOTS) {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.screenshot({ path: `${SHOTS}/vitrine-hors-ligne-360.png` });
+    await page.screenshot({ path: `${SHOTS}/vitrine-hors-ligne-360.png`, animations: 'disabled' });
   }
 });
 
@@ -177,7 +179,8 @@ test('téléphone couché : contacts et navigation côte à côte, le contenu re
   expect(bar.x + bar.width).toBeLessThanOrEqual(nav.x + 0.5);
   expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
   expect(await smallTargets(page)).toEqual([]);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/vitrine-paysage-640.png` });
+  if (SHOTS)
+    await page.screenshot({ path: `${SHOTS}/vitrine-paysage-640.png`, animations: 'disabled' });
 });
 
 test('démonstration : numéro fictif, aucun lien d’appel', async ({ page }) => {

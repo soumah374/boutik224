@@ -58,11 +58,11 @@ for (const [mode, base] of [
         });
         if (SHOTS && width !== 768) {
           const name = `${SHOTS}/accueil-${mode}-${theme}-${width}`;
-          await page.screenshot({ path: `${name}.png` });
+          await page.screenshot({ path: `${name}.png`, animations: 'disabled' });
           // Page entière, fenêtre agrandie : la navigation collée en bas est alors à la fin.
           const full = await page.evaluate(() => document.documentElement.scrollHeight);
           await page.setViewportSize({ width, height: full });
-          await page.screenshot({ path: `${name}-entier.png` });
+          await page.screenshot({ path: `${name}-entier.png`, animations: 'disabled' });
         }
         // Axe sur la page entière déployée : un bouton à moitié sous la barre collée, à un
         // défilement donné, serait sinon signalé comme une cible trop petite.
@@ -150,7 +150,7 @@ test('hors ligne : l’accueil se recharge avec les derniers quartiers et métie
   await expect(page.getByLabel('Commune', { exact: true })).toBeEnabled();
   if (SHOTS) {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.screenshot({ path: `${SHOTS}/accueil-hors-ligne-360.png` });
+    await page.screenshot({ path: `${SHOTS}/accueil-hors-ligne-360.png`, animations: 'disabled' });
   }
 });
 

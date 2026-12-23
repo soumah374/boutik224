@@ -24,12 +24,19 @@ async function check(page: Page, width: number) {
   expect(await violations(page)).toEqual([]);
 }
 
+/** L'action principale est entière au-dessus de la navigation collée, qui ne la cache pas. */
+async function actionVisible(page: Page) {
+  const link = (await page.getByRole('link', { name: /^Voir la carte/ }).boundingBox())!;
+  const nav = (await page.getByRole('navigation').boundingBox())!;
+  expect(link.y + link.height).toBeLessThanOrEqual(nav.y);
+}
+
 async function shoot(page: Page, name: string, width: number) {
   if (!SHOTS || width === 768) return;
-  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width, height });
-  await page.screenshot({ path: `${SHOTS}/${name}-entier.png` });
+  await page.screenshot({ path: `${SHOTS}/${name}-entier.png`, animations: 'disabled' });
   await page.setViewportSize({ width, height: width === 360 ? 740 : 800 });
 }
 
@@ -57,9 +64,7 @@ for (const theme of ['light', 'dark'] as const) {
         await open(page, `${DEMO}/cartes`);
         await page.getByRole('article').waitFor();
         // L'action principale se voit sans défiler.
-        await expect(page.getByRole('link', { name: /^Voir la carte/ })).toBeInViewport({
-          ratio: 1,
-        });
+        await actionVisible(page);
         await shoot(page, `cartes-demonstration-${theme}-${width}`, width);
         await check(page, width);
       });
@@ -111,7 +116,13 @@ test('service worker actif : la démonstration des cartes s’ouvre sans réseau
   await page.reload();
   await expect(page.getByRole('article')).toBeVisible();
   await expect(page.getByText('Vos cartes restent consultables sans réseau.')).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/cartes-hors-ligne-demonstration-360.png` });
+  // Même avec le bandeau, l'action principale se voit sans défiler.
+  await actionVisible(page);
+  if (SHOTS)
+    await page.screenshot({
+      path: `${SHOTS}/cartes-hors-ligne-demonstration-360.png`,
+      animations: 'disabled',
+    });
   await page.getByRole('list', { name: 'Mes autres cartes' }).getByRole('link').first().click();
   await expect(page.getByRole('link', { name: 'Toutes mes cartes' })).toBeVisible();
 });
