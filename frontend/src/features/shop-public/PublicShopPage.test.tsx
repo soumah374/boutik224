@@ -622,6 +622,15 @@ describe('vitrine d’exemple de la maquette', () => {
     expect(screen.queryByText(/Plat du jour/)).not.toBeInTheDocument();
   });
 
+  it('ses annonces, sur sa propre vitrine : aucun lien vers la page déjà ouverte', async () => {
+    renderApp('/shops/demo-aissatou');
+    await heading('Aissatou Diallo');
+    const listings = section('Ses annonces');
+    expect(within(listings).queryByRole('link')).not.toBeInTheDocument();
+    expect(listings).not.toHaveTextContent('Voir la vitrine');
+    expect(listings).toHaveTextContent('Robe sur mesure, tissu au choix');
+  });
+
   it('sans avis, on le dit', async () => {
     renderApp('/shops/demo-mamadou');
     await heading('Mamadou Barry');

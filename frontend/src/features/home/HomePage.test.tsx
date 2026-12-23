@@ -596,4 +596,13 @@ describe('démonstration', () => {
     await ready();
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it('« Charger plus » : le focus va sur la première annonce ajoutée, pas en tête de page', async () => {
+    const user = userEvent.setup();
+    renderApp('/');
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Charger plus' }));
+    const added = within(section('Annonces récentes')).getAllByRole('article')[6]!;
+    expect(within(added).getByRole('link')).toHaveFocus();
+  });
 });
