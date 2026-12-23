@@ -46,6 +46,8 @@ describe('choix du thème', () => {
 
   it('« Sombre » bascule toute la page par un seul attribut, et le choix est mémorisé', async () => {
     const [light, dark] = metas();
+    // jsdom ne lit pas la feuille de style : la couleur du thème est posée à la main.
+    root.style.setProperty('--bg', 'fond-choisi');
     renderApp('/');
     await userEvent.click(await screen.findByRole('button', { name: 'Sombre' }));
     expect(root).toHaveAttribute('data-theme', 'dark');
@@ -55,7 +57,8 @@ describe('choix du thème', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clair' }));
     expect(root).toHaveAttribute('data-theme', 'light');
     expect(localStorage.getItem(KEY)).toBe('light');
-    expect(light!.content).toBe(dark!.content);
+    expect([light!.content, dark!.content]).toEqual(['fond-choisi', 'fond-choisi']);
+    root.style.removeProperty('--bg');
   });
 
   it('le choix survit à la visite suivante, posé avant le premier affichage', async () => {

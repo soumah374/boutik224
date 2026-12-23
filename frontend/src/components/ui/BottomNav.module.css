@@ -1,4 +1,4 @@
-.nav {
+.bottom {
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
@@ -17,23 +17,36 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.125rem;
-  min-height: 56px;
-  padding: 0.375rem 0.125rem;
+  justify-content: center;
+  min-height: 64px;
   border-top: 4px solid transparent;
   color: var(--text-muted);
   font-size: 1rem;
+  font-weight: 600;
   text-decoration: none;
 }
 .link:hover {
-  background: var(--surface-2);
   text-decoration: underline;
 }
 .link:focus-visible {
   outline-offset: -3px;
 }
 .link[aria-current='page'] {
+  background: var(--surface-2);
   border-top-color: var(--brand);
   color: var(--brand);
-  font-weight: 600;
+}
+.top .list {
+  gap: 0.5rem;
+}
+.top .item {
+  flex: none;
+}
+.top .link {
+  min-height: var(--touch);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-field);
+  color: var(--brand);
+  white-space: nowrap;
 }

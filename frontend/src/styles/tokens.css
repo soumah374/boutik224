@@ -1,9 +1,11 @@
 /**
  * Couleurs et formes : seul fichier où une couleur est écrite en dur.
- * Le thème suit le réglage du téléphone ; `data-theme="light|dark"` sur <html> le force
- * (future page /style). Les deux blocs sombres doivent rester identiques (testé).
+ * Le thème suit le réglage du téléphone ; `data-theme="light|dark"` le force, sur <html> (bouton
+ * de l'en-tête) ou sur un bloc seul (page /style). Les deux blocs sombres doivent rester
+ * identiques (testé).
  */
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
   --bg: #fbf5ea;
   --surface: #ffffff;
@@ -14,23 +16,18 @@
   --primary: #a63d1e;
   --on-primary: #ffffff;
   --brand: #1f2a5c;
+  --on-brand: #ffffff;
   --accent: #f2a91c;
   --on-accent: #1c1512;
   --success: #1e6b45;
   --danger: #b3261e;
-  /* En-tête : enseigne indigo, texte crème. */
-  --header-bg: #1f2a5c;
-  --header-fg: #fbf5ea;
-  /* Motif : fond indigo foncé dans les deux thèmes pour que les formes ressortent. */
   --motif-ground: #1f2a5c;
-  --motif-lozenge: #f2a91c;
-  --motif-chevron: #fbf5ea;
-  --motif-stroke: #f08a5d;
+  --motif-shape: #f2a91c;
   /* QR code : toujours sombre sur clair, sinon certains lecteurs échouent. */
   --qr-fg: #1c1512;
   --qr-bg: #ffffff;
-  /* Bordure décorative (cartes, séparateurs) : jamais seule porteuse d'information. */
-  --border: #e0cfb4;
+  /* Contour des cartes et séparateurs : la teinte des champs, comme sur la maquette. */
+  --border: #8a7768;
   /* Voile derrière une fenêtre ou un panneau. */
   --scrim: rgb(28 21 18 / 60%);
 
@@ -51,24 +48,21 @@
     --primary: #f08a5d;
     --on-primary: #171110;
     --brand: #a9b4f0;
+    --on-brand: #171110;
     --accent: #f7be4f;
     --on-accent: #171110;
     --success: #7ccba0;
     --danger: #ff9c92;
-    --header-bg: #251c18;
-    --header-fg: #f7ede0;
-    --motif-ground: #2a3670;
-    --motif-lozenge: #f7be4f;
-    --motif-chevron: #f7ede0;
-    --motif-stroke: #f08a5d;
+    --motif-ground: #a9b4f0;
+    --motif-shape: #f7be4f;
     --qr-fg: #1c1512;
     --qr-bg: #ffffff;
-    --border: #4a3a30;
+    --border: #a08c7c;
     --scrim: rgb(0 0 0 / 70%);
   }
 }
 
-:root[data-theme='dark'] {
+[data-theme='dark'] {
   color-scheme: dark;
   --bg: #171110;
   --surface: #251c18;
@@ -79,18 +73,15 @@
   --primary: #f08a5d;
   --on-primary: #171110;
   --brand: #a9b4f0;
+  --on-brand: #171110;
   --accent: #f7be4f;
   --on-accent: #171110;
   --success: #7ccba0;
   --danger: #ff9c92;
-  --header-bg: #251c18;
-  --header-fg: #f7ede0;
-  --motif-ground: #2a3670;
-  --motif-lozenge: #f7be4f;
-  --motif-chevron: #f7ede0;
-  --motif-stroke: #f08a5d;
+  --motif-ground: #a9b4f0;
+  --motif-shape: #f7be4f;
   --qr-fg: #1c1512;
   --qr-bg: #ffffff;
-  --border: #4a3a30;
+  --border: #a08c7c;
   --scrim: rgb(0 0 0 / 70%);
 }

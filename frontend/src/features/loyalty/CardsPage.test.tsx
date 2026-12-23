@@ -250,14 +250,14 @@ describe('démonstration, dans l’application', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('l’onglet « Cartes » reste actif dans le détail', async () => {
+  it('l’onglet « Mes cartes » reste actif dans le détail', async () => {
     renderApp('/cartes');
     const row = (await screen.findByRole('list', { name: 'Mes autres cartes' })).querySelector(
       'a',
     )!;
     await userEvent.click(row);
     await screen.findByRole('link', { name: 'Toutes mes cartes' });
-    expect(within(nav()).getByRole('link', { name: 'Cartes' })).toHaveAttribute(
+    expect(within(nav()).getByRole('link', { name: 'Mes cartes' })).toHaveAttribute(
       'aria-current',
       'page',
     );

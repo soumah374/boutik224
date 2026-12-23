@@ -11,16 +11,30 @@
 .ground {
   fill: var(--motif-ground);
 }
-.lozenge {
-  fill: var(--motif-lozenge);
+/* Un seul or, posé à trois forces sur la couleur de marque. */
+.strong,
+.soft,
+.faint {
+  fill: var(--motif-shape);
 }
-.chevron {
-  fill: none;
-  stroke: var(--motif-chevron);
-  stroke-width: 1.5;
+.strong {
+  fill-opacity: 0.9;
 }
-.stroke {
+.soft {
+  fill-opacity: 0.65;
+}
+.faint {
+  fill-opacity: 0.55;
+}
+.strongLine,
+.softLine {
   fill: none;
-  stroke: var(--motif-stroke);
-  stroke-width: 2;
+  stroke: var(--motif-shape);
+  stroke-width: 6;
+}
+.strongLine {
+  stroke-opacity: 0.9;
+}
+.softLine {
+  stroke-opacity: 0.65;
 }

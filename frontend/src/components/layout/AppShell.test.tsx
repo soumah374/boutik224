@@ -74,7 +74,7 @@ describe('coquille sur téléphone', () => {
     await screen.findByRole('heading', { level: 1 });
     expect(headerBand()).not.toBeNull();
     await userEvent.click(link('Mes cartes'));
-    await screen.findByRole('heading', { level: 1, name: 'Mes cartes de fidélité' });
+    await screen.findByRole('heading', { level: 1, name: /^Mes cartes/ });
     expect(headerBand()).toBeNull();
     await userEvent.click(link('Accueil'));
     await waitFor(() => expect(headerBand()).not.toBeNull());

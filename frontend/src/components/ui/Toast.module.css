@@ -42,3 +42,9 @@
 .error > svg {
   color: var(--danger);
 }
+/* Plus de barre en bas sur ordinateur : le message descend. */
+@media (min-width: 768px) {
+  .region {
+    bottom: 1rem;
+  }
+}

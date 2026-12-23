@@ -443,8 +443,8 @@ describe('emplacement de la photo', () => {
   it('un seul motif sur l’écran, dans l’application', async () => {
     renderApp('/shops/7', {});
     await title();
-    await screen.findByText('Données de démonstration');
-    expect(document.querySelectorAll('svg pattern')).toHaveLength(1);
+    await screen.findByText(/Données de démonstration ·/);
+    expect(document.querySelectorAll('svg pattern')).toHaveLength(0);
   });
 });
 

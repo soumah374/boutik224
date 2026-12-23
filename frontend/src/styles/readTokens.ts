@@ -15,14 +15,14 @@ function block(css: string, selector: string): Palette {
 }
 
 export function readTokens(css: string): Record<ThemeName | 'systemDark', Palette> {
-  const light = block(css, '\n:root');
+  const light = block(css, "\n[data-theme='light']");
   // Formes (rayons, tailles) communes aux deux thèmes : héritées du bloc clair.
   const shapes = Object.fromEntries(
     Object.entries(light).filter(([name]) => /^(radius|touch)/.test(name)),
   );
   return {
     light,
-    dark: { ...shapes, ...block(css, "\n:root[data-theme='dark']") },
+    dark: { ...shapes, ...block(css, "\n[data-theme='dark']") },
     systemDark: { ...shapes, ...block(css, ":root:not([data-theme='light'])") },
   };
 }

@@ -335,8 +335,9 @@
   },
   "nav": {
     "home": "Accueil",
-    "search": "Recherche",
-    "cards": "Cartes",
+    "cards": "Mes cartes",
+    "shop": "Vitrine",
+    "components": "Composants",
     "profile": "Profil"
   },
   "soon": {
@@ -437,5 +438,15 @@
     "stepReward": "Carte pleine : vous recevez la récompense.",
     "soonOffline": "Vous pourrez les consulter sans réseau.",
     "soonDocument": "Cartes de fidélité"
+  },
+  "theme": {
+    "dark": "Sombre",
+    "light": "Clair"
+  },
+  "vitrines": {
+    "title": "Vitrines des artisans",
+    "how": "La vitrine d’un commerçant s’ouvre avec son lien ou son QR code.",
+    "mine": "Vous avez déjà une vitrine ?",
+    "signIn": "Se connecter"
   }
 }

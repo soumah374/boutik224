@@ -14,7 +14,7 @@
   min-height: var(--touch);
   padding-right: 0.5rem;
   background: var(--surface);
-  border: 2px solid var(--border-input);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-field);
 }
 .box:hover {
@@ -30,6 +30,7 @@
 }
 .invalid,
 .invalid:hover {
+  border-width: 2px;
   border-color: var(--danger);
 }
 .prefix {
@@ -39,7 +40,7 @@
   padding: 0 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  border-right: 2px solid var(--border);
+  border-right: 1px solid var(--border);
 }
 .input {
   flex: 1;
@@ -49,7 +50,7 @@
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 1.125rem;
+  font-size: 1rem;
 }
 .input:focus-visible {
   outline: none;
