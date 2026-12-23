@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { hiddenByNav, motifs, overflow, smallTargets, smallText, violations } from './helpers';
 
 const DEMO = 'http://localhost:4174';
@@ -216,3 +216,16 @@ test('démonstration : la vitrine d’exemple s’ouvre sans appel à l’API', 
   expect(await violations(page)).toEqual([]);
   expect(calls).toEqual([]);
 });
+
+for (const width of [360, 1280]) {
+  test(`« Retour » s’aligne sur le bord du contenu à ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('http://localhost:4174/shops/demo-aissatou');
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    const left = async (locator: Locator) => (await locator.boundingBox())!.x;
+    const icon = page.getByRole('button', { name: 'Retour' }).locator('svg');
+    // Le bord gauche de la fiche, sous le bouton.
+    const card = page.getByRole('heading', { level: 1 }).locator('xpath=ancestor::main/div[2]');
+    expect(Math.abs((await left(icon)) - (await left(card)))).toBeLessThanOrEqual(1);
+  });
+}

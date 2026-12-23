@@ -219,3 +219,14 @@ test('un visiteur va au profil, se connecte et revient à l’accueil en se déc
     page.getByRole('heading', { level: 1, name: 'Artisans et commerces de Conakry' }),
   ).toBeVisible();
 });
+
+for (const width of [360, 1280]) {
+  test(`« Tous les métiers » s’aligne sur le titre des métiers à ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, `${PROD}/`);
+    const all = page.getByRole('button', { name: /^Tous les métiers/ }).locator('svg');
+    const title = page.getByRole('heading', { level: 2, name: 'Métiers' });
+    const left = (await title.boundingBox())!.x;
+    expect(Math.abs((await all.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
+  });
+}
