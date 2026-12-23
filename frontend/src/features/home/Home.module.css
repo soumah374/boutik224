@@ -133,6 +133,11 @@ button.trade[aria-pressed='true'] {
   hyphens: auto;
 }
 /* Production, petit écran : resserré pour que « Tous les métiers » se voie sans défiler. */
+/* Un bouton discret n'a ni fond ni bordure visibles : son mot s'aligne sur le bord du contenu. */
+.all {
+  padding-left: 0;
+}
+
 @media (max-width: 767px) {
   .plain .lead {
     margin-bottom: 0;

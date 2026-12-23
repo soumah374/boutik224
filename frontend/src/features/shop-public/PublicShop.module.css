@@ -216,6 +216,11 @@ main.page {
 :global(html):has([data-contact-bar]) {
   scroll-padding-bottom: 10rem;
 }
+/* Un bouton discret n'a ni fond ni bordure visibles : son mot s'aligne sur le bord du contenu. */
+.back {
+  padding-left: 0;
+}
+
 @media (min-width: 900px) {
   main.page {
     padding-top: 2rem;

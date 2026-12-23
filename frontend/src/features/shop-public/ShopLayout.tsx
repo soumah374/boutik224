@@ -14,6 +14,7 @@ function Back() {
   return (
     <Button
       variant="quiet"
+      className={styles.back}
       icon={ArrowLeft}
       onClick={() => void (key === 'default' ? navigate('/') : navigate(-1))}
     >

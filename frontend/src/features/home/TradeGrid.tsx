@@ -79,6 +79,7 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
       {trades.length > count && (
         <Button
           variant="quiet"
+          className={styles.all}
           icon={expanded ? ChevronUp : ChevronDown}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
