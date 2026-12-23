@@ -1,0 +1,207 @@
+/**
+ * La vitrine aux cotes de la maquette (`vitrine-mobile.png` 360x1200, `vitrine-desktop (1).png`
+ * 1280x1800) : valeurs relevées sur les images, à 2 px près.
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const DEMO = 'http://localhost:4174';
+test.use({ deviceScaleFactor: 1 });
+
+async function box(locator: Locator) {
+  const b = (await locator.boundingBox())!;
+  const round = Math.round;
+  return {
+    x: round(b.x),
+    y: round(b.y),
+    w: round(b.width),
+    h: round(b.height),
+    right: round(b.x + b.width),
+    bottom: round(b.y + b.height),
+    middle: round(b.y + b.height / 2),
+  };
+}
+
+/** Compare des mesures, et les montre toutes en cas d'écart. */
+function near(measured: Record<string, number>, expected: Record<string, number>) {
+  const off = Object.entries(expected)
+    .filter(([key, value]) => Math.abs(measured[key]! - value) > 2)
+    .map(([key, value]) => `${key} : ${measured[key]} au lieu de ${value}`);
+  expect(off).toEqual([]);
+}
+
+async function openDemo(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto(`${DEMO}/shops/demo-aissatou`);
+  await page.getByRole('heading', { name: 'Avis de démonstration' }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** Les repères de la fiche et des sections. */
+async function measure(page: Page) {
+  const main = page.locator('main');
+  const h1 = main.getByRole('heading', { level: 1 });
+  const card = h1.locator('xpath=../..');
+  const section = (name: string) => main.getByRole('region', { name });
+  const work = section('Réalisations').getByRole('listitem').first();
+  const listing = section('Ses annonces').getByRole('article').first();
+  const media = listing.locator('> div').first();
+  const tag = listing.getByText('Couture', { exact: true }).locator('xpath=..');
+  const title = listing.getByRole('heading');
+  const price = listing.getByText(/GNF/);
+  const place = listing.getByText('Madina · Service');
+  const c = await box(card);
+  const t = await box(tag);
+  return {
+    backIcon: (await box(page.getByRole('button', { name: 'Retour' }).locator('svg'))).w,
+    backTop: (await box(page.getByRole('button', { name: 'Retour' }))).y,
+    cardX: c.x,
+    cardTop: c.y,
+    cardWidth: c.w,
+    cardBottom: c.bottom,
+    photoWidth: (await box(card.locator('> div').first())).w,
+    photoHeight: (await box(card.locator('> div').first())).h,
+    nameSize: await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    nameMiddle: (await box(h1)).middle,
+    ratingValueX: (await box(main.getByText('4,8/5'))).x,
+    ratingCountX: (await box(main.getByText('(32 avis)'))).x,
+    badgesTop: (await box(main.getByText('Numéro vérifié'))).y,
+    descriptionTop: (await box(main.getByText(/^Couture sur mesure/))).y,
+    placeMiddle: (await box(main.getByText('Madina, Matam'))).middle,
+    hoursMiddle: (await box(main.getByText('Lun–Sam · 09:00–18:00'))).middle,
+    noteTop: (await box(main.getByText(/^Le numéro est fictif/))).y,
+    workTitleAfterCard:
+      (await box(main.getByRole('heading', { name: 'Réalisations' }))).middle - c.bottom,
+    workHeight: (await box(work)).h,
+    workMedia: (await box(work.locator('> div').first())).h,
+    listingTagAfterMedia: t.middle - (await box(media)).bottom,
+    listingTagWidth: t.w,
+    listingTitleAfterTag: (await box(title)).middle - t.middle,
+    listingPriceAfterTitle: (await box(price)).middle - (await box(title)).middle,
+    listingPlaceAfterPrice: (await box(place)).middle - (await box(price)).middle,
+  };
+}
+
+test('téléphone 360 x 1200 : la fiche et les sections aux cotes de la maquette', async ({
+  page,
+}) => {
+  await openDemo(page, 360, 1200);
+  near(await measure(page), {
+    backIcon: 20,
+    backTop: 97,
+    cardX: 16,
+    cardTop: 161,
+    cardWidth: 328,
+    cardBottom: 918,
+    photoHeight: 240,
+    nameSize: 28,
+    nameMiddle: 481,
+    badgesTop: 548,
+    descriptionTop: 629,
+    placeMiddle: 757,
+    hoursMiddle: 793,
+    noteTop: 825,
+    workTitleAfterCard: 45,
+    workHeight: 230,
+    workMedia: 180,
+    listingTagAfterMedia: 33,
+    listingTagWidth: 107,
+    listingTitleAfterTag: 39,
+    listingPriceAfterTitle: 34,
+    listingPlaceAfterPrice: 40,
+  });
+
+  // Contacts puis navigation, chacun sous son filet.
+  const bar = page.getByRole('region', { name: 'Contacter' });
+  near(await box(bar), { x: 0, y: 1071, w: 360, h: 65 });
+  await expect(bar).toHaveCSS('border-top-width', '1px');
+  near(await box(page.getByRole('navigation')), { y: 1135, bottom: 1200 });
+  near(await box(page.getByRole('link', { name: 'Boutik224' })), { x: 16, right: 170 });
+});
+
+test('ordinateur 1280 x 1800 : la fiche et les sections aux cotes de la maquette', async ({
+  page,
+}) => {
+  await openDemo(page, 1280, 1800);
+  near(await measure(page), {
+    backIcon: 20,
+    backTop: 105,
+    cardX: 56,
+    cardTop: 169,
+    cardWidth: 1168,
+    cardBottom: 611,
+    photoWidth: 424,
+    nameSize: 36,
+    nameMiddle: 265,
+    ratingValueX: 619,
+    ratingCountX: 665,
+    badgesTop: 337,
+    descriptionTop: 382,
+    placeMiddle: 462,
+    hoursMiddle: 498,
+    noteTop: 530,
+    workTitleAfterCard: 48,
+    workHeight: 230,
+    workMedia: 180,
+    listingTagAfterMedia: 33,
+    listingTagWidth: 107,
+    listingTitleAfterTag: 39,
+    listingPriceAfterTitle: 34,
+    listingPlaceAfterPrice: 40,
+  });
+
+  const bar = page.getByRole('region', { name: 'Contacter' });
+  near(await box(bar.getByRole('button', { name: 'Appeler' })), { x: 829, y: 1715, w: 203, h: 48 });
+  near(await box(bar.getByRole('button', { name: 'WhatsApp' })), { x: 1040, w: 203 });
+});
+
+test('les réalisations n’ont pas de filet entre la photo et la légende', async ({ page }) => {
+  await openDemo(page, 360, 1200);
+  const media = page.getByRole('region', { name: 'Réalisations' }).locator('li > div').first();
+  await expect(media).toHaveCSS('border-bottom-width', '0px');
+});
+
+const all = Object.fromEntries(
+  ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => [day, [['08:00', '19:00']]]),
+);
+
+test('la vitrine nourrie par l’API reprend la même mise en page', async ({ page }) => {
+  await page.route('**/api/v1/ref/trades/', (r) =>
+    r.fulfill({ json: [{ code: 'couture', name: 'Couture' }] }),
+  );
+  await page.route('**/api/v1/shops/7/', (r) =>
+    r.fulfill({
+      json: {
+        id: 7,
+        name: 'Atelier Mariama',
+        status: 'active',
+        trades: ['couture'],
+        quartier: { code: 'matam-madina', name: 'Madina' },
+        commune: { code: 'matam', name: 'Matam' },
+        location: null,
+        opening_hours: all,
+        phone: '+224622123456',
+        whatsapp_url: null,
+        photos: [],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 1200 });
+  await page.clock.setFixedTime('2026-12-23T10:00:00Z');
+  await page.goto('http://localhost:4173/shops/7');
+  const main = page.locator('main');
+  const trade = main.getByRole('listitem').filter({ hasText: 'Couture' });
+  await trade.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const h1 = main.getByRole('heading', { level: 1 });
+  const tag = await box(trade);
+  const name = await box(h1);
+  near(
+    {
+      tagHeight: tag.h,
+      tagToName: name.y - tag.bottom,
+      nameSize: await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      nameToStatus: (await box(main.getByText('Ouvert maintenant'))).y - name.bottom,
+    },
+    { tagHeight: 32, tagToName: 12, nameSize: 28, nameToStatus: 20 },
+  );
+});
