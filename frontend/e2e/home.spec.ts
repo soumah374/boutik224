@@ -107,7 +107,7 @@ test('production : aucune donnée de démonstration livrée', async ({ page, req
   for (const url of new Set([...scripts, ...assets])) {
     const source = await (await request.get(url)).text();
     expect(source, url).not.toMatch(
-      /démonstration|Boubou brodé|HomeDemo|ShopDemo|DemoShopPage|DemoFooter|CardsDemo|cliente d’exemple|Aissatou|Salon Mariam/i,
+      /démonstration|Boubou brodé|HomeDemo|ShopDemo|DemoShopPage|DemoFooter|CardsDemo|cliente d’exemple|Aissatou|Salon Mariam|Numéro fictif|6XX XX XX|Composants/i,
     );
   }
 });
