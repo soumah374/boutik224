@@ -334,10 +334,11 @@ class DeviceListView(ListAPIView):
         description=(
             "Appareils de l'utilisateur (révoqués compris), du plus récent au plus ancien, "
             "paginés par curseur. `id` est l'identifiant d'installation envoyé à la connexion. "
-            "`last_seen_at` est volontairement imprécis : arrondi à l'heure inférieure (UTC). Une "
-            "connexion par code y apparaît aussitôt ; un renouvellement de session seulement une "
-            "fois son heure terminée (et 60 s de plus), pour qu'on ne puisse pas déduire de "
-            "cette liste l'instant d'une rotation. L'afficher comme une heure approximative. "
+            "`last_login_at` est la dernière connexion par code de l'appareil, pas sa dernière "
+            "activité : un renouvellement de session ne la change pas, pour qu'on ne puisse pas "
+            "déduire de cette liste l'instant d'une rotation. Quand la connexion est antérieure à "
+            "ce champ, c'est la date de création de l'appareil. `last_seen_at`, obsolète, porte la "
+            "même valeur. "
             "Aucun jeton ni identifiant de jeton n'est jamais exposé."
         ),
         responses={200: serializers.DeviceSerializer(many=True)},
@@ -348,7 +349,8 @@ class DeviceListView(ListAPIView):
                     "id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11",
                     "name": "Tecno Spark",
                     "created_at": "2026-12-01T09:00:00Z",
-                    "last_seen_at": "2026-12-20T18:00:00Z",
+                    "last_login_at": "2026-12-20T18:42:07Z",
+                    "last_seen_at": "2026-12-20T18:42:07Z",
                     "revoked": False,
                     "is_current": True,
                 },
@@ -361,7 +363,8 @@ class DeviceListView(ListAPIView):
                     "id": "7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b",
                     "name": "",
                     "created_at": "2026-11-02T09:00:00Z",
-                    "last_seen_at": "2026-11-20T08:00:00Z",
+                    "last_login_at": "2026-11-20T08:15:31Z",
+                    "last_seen_at": "2026-11-20T08:15:31Z",
                     "revoked": True,
                     "is_current": False,
                 },

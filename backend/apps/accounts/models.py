@@ -13,7 +13,7 @@ Les autres rôles (client, pro, ambassador) ne sont jamais staff par défaut.
 from __future__ import annotations
 
 import hmac
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, ClassVar
 
 from django.conf import settings
@@ -29,17 +29,13 @@ from apps.core.crypto import blind_index
 from .fields import EncryptedPhoneField
 from .phone import PhoneNumberError, mask_phone, normalize_phone
 
-# Plafond du délai de grâce au renouvellement : aussi la marge avant de publier l'heure d'activité.
+# Plafond du délai de grâce au renouvellement de session (BE-013-b).
 MAX_REFRESH_REUSE_GRACE_SECONDS = 60
 PHONE_TAKEN_MESSAGE = "Un compte existe déjà avec ce numéro de téléphone."
 
 
 def phone_taken_error() -> ValidationError:
     return ValidationError(PHONE_TAKEN_MESSAGE, code="phone_taken")
-
-
-def _floor_to_hour(moment: datetime) -> datetime:
-    return moment.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
 
 
 class UserQuerySet(models.QuerySet["User"]):
@@ -261,12 +257,12 @@ class Device(models.Model):
     rotated_refresh_jti = models.CharField(max_length=64, blank=True, default="", db_default="")
     refresh_rotated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+    # Dernière activité exacte (connexion, rotation, rejeu) : jamais montrée à l'utilisateur.
     last_seen_at = models.DateTimeField(default=timezone.now)
+    # Dernière connexion par code. NULL : appareil antérieur à la colonne ou créé par l'ancien code.
+    last_login_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
-    # Heure (arrondie) montrée à l'utilisateur tant que celle de `last_seen_at` n'est pas close.
-    last_seen_published_at = models.DateTimeField(null=True, blank=True)
-
-    SEEN_FIELDS = ("last_seen_at", "last_seen_published_at")
+    LOGIN_FIELDS = ("last_login_at", "last_seen_at")
     ROTATION_FIELDS = ("previous_refresh_jti", "rotated_refresh_jti", "refresh_rotated_at")
 
     class Meta:
@@ -281,28 +277,19 @@ class Device(models.Model):
     def is_revoked(self) -> bool:
         return self.revoked_at is not None
 
-    def published_last_seen(self, *, at: datetime | None = None) -> datetime:
-        """Dernière activité montrée à l'utilisateur ; la valeur exacte ne sort pas de la base.
+    @property
+    def shown_last_login_at(self) -> datetime:
+        """Seule date d'activité montrée à l'utilisateur.
 
-        Arrondie à l'heure inférieure (UTC), et publiée seulement quand cette heure est terminée
-        et le plus long délai de grâce écoulé : relire la liste en boucle ne dit pas quand un
-        jeton a été renouvelé, donc pas quand rejouer l'ancien.
+        Un renouvellement de session ne la change jamais : la liste des appareils ne dit pas quand
+        un jeton a été remplacé, donc pas quand rejouer l'ancien. Connexion inconnue : la
+        création de l'appareil, qui était elle-même une connexion par code.
         """
-        hour = _floor_to_hour(self.last_seen_at)
-        settled_at = hour + timedelta(hours=1, seconds=MAX_REFRESH_REUSE_GRACE_SECONDS)
-        if (at or timezone.now()) >= settled_at:
-            return hour
-        return self.last_seen_published_at or _floor_to_hour(self.created_at)
-
-    def record_activity(self, at: datetime) -> None:
-        """Renouvellement (sans enregistrer) : la valeur montrée ne change pas à cet instant."""
-        self.last_seen_published_at = self.published_last_seen(at=at)
-        self.last_seen_at = at
+        return self.last_login_at or self.created_at
 
     def record_login(self, at: datetime) -> None:
-        """Connexion par code (sans enregistrer) : montrée aussitôt, rien n'est à rejouer."""
-        self.last_seen_at = at
-        self.last_seen_published_at = _floor_to_hour(at)
+        """Connexion par code (sans enregistrer)."""
+        self.last_login_at = self.last_seen_at = at
 
     def revoke(self) -> None:
         """Révoque l'appareil : son jeton de rafraîchissement n'est plus reconnu. Idempotent."""
@@ -323,8 +310,8 @@ class Device(models.Model):
         self.previous_refresh_jti = self.refresh_jti
         self.refresh_jti = self.rotated_refresh_jti = jti
         self.refresh_rotated_at = at
-        self.record_activity(at)
-        self.save(update_fields=["refresh_jti", *self.SEEN_FIELDS, *self.ROTATION_FIELDS])
+        self.last_seen_at = at
+        self.save(update_fields=["refresh_jti", "last_seen_at", *self.ROTATION_FIELDS])
 
     def accepts_replay(self, jti: str, *, at: datetime, grace: timedelta) -> bool:
         """`jti` est-il le dernier jeton remplacé, présenté dans le délai de grâce ?

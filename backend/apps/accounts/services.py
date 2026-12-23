@@ -292,7 +292,7 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
         device.name = name
     device.record_login(timezone.now())
     device.revoked_at = None
-    device.save(update_fields=["name", "revoked_at", *Device.SEEN_FIELDS])
+    device.save(update_fields=["name", "revoked_at", *Device.LOGIN_FIELDS])
     return device
 
 
@@ -622,8 +622,8 @@ def _reissue_current_tokens(device: Device, now: datetime) -> tokens.IssuedToken
     issued = tokens.reissue_tokens(
         device.user, device, jti=device.refresh_jti, issued_at=rotated_at
     )
-    device.record_activity(now)
-    device.save(update_fields=list(Device.SEEN_FIELDS))
+    device.last_seen_at = now
+    device.save(update_fields=["last_seen_at"])
     return issued
 
 

@@ -7,7 +7,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="device",
-            name="last_seen_published_at",
+            name="last_login_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
     ]
