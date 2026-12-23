@@ -5,6 +5,21 @@ import { axe } from 'vitest-axe';
 import '../../i18n';
 import { API, apiError, server } from '../../test/server';
 import { renderApp } from '../../test/render';
+import { referentialHandlers } from '../../test/shopMocks';
+
+// Après un départ, l'accueil charge les référentiels.
+beforeEach(() => server.use(...referentialHandlers));
+
+// Modules différés chargés d'avance : React les obtient aussitôt, au lieu de les recevoir après la
+// fin du test qui les a demandés (avertissement act(...) dans le test suivant).
+beforeAll(() =>
+  Promise.all([
+    import('../../demo/DemoFooter'),
+    import('../../demo/HomeDemo'),
+    import('../home/HomePage'),
+    import('./ProfilePage'),
+  ]),
+);
 
 async function openConfirmation() {
   const user = userEvent.setup();
@@ -45,7 +60,7 @@ describe('Suppression du compte', () => {
     expect(calls).toBe(0);
   });
 
-  it('supprime après case cochée, purge les jetons et revient à la connexion', async () => {
+  it('supprime après case cochée, purge les jetons et revient à l’accueil', async () => {
     let calls = 0;
     server.use(
       http.delete(`${API}/api/v1/me/`, () => {
@@ -56,7 +71,10 @@ describe('Suppression du compte', () => {
     const { user, dialog } = await renderThenOpen();
     await user.click(within(dialog).getByRole('checkbox', { name: /Je comprends/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer définitivement' }));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Trouvez les bonnes mains, près de chez vous.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Connexion' })).not.toBeInTheDocument();
     expect(calls).toBe(1);
     expect(servicesRef.tokens.hasSession()).toBe(false);
     expect(servicesRef.storage?.getItem('boutik224.refresh')).toBeNull();
@@ -84,5 +102,7 @@ describe('Suppression du compte', () => {
 let servicesRef: ReturnType<typeof renderApp>['services'];
 async function renderThenOpen() {
   servicesRef = renderApp('/profil', { withSession: true }).services;
+  // Le pied de page d'essai est chargé à la demande : attendu avant toute analyse.
+  await screen.findByText(/Données de démonstration ·/);
   return openConfirmation();
 }

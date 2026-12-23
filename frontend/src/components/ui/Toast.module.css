@@ -1,0 +1,50 @@
+.region {
+  /* Neutralise la règle globale des alertes : la couleur vient du message lui-même. */
+  color: var(--text);
+  font-weight: 400;
+  /* Toujours à l'écran, au-dessus de la navigation basse. */
+  position: fixed;
+  right: 1rem;
+  bottom: 4.5rem;
+  left: 1rem;
+  z-index: 20;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  background: var(--surface);
+  border: 2px solid var(--brand);
+  border-radius: var(--radius-card);
+}
+.toast > svg {
+  flex: none;
+}
+.message {
+  flex: 1;
+  margin: 0;
+}
+.success {
+  border-color: var(--success);
+}
+.success > svg {
+  color: var(--success);
+}
+.info > svg {
+  color: var(--brand);
+}
+.error {
+  border-color: var(--danger);
+}
+.error > svg {
+  color: var(--danger);
+}
+/* Plus de barre en bas sur ordinateur : le message descend. */
+@media (min-width: 768px) {
+  .region {
+    bottom: 1rem;
+  }
+}

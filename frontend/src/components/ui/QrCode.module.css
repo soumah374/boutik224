@@ -1,0 +1,17 @@
+.frame,
+.code {
+  width: 100%;
+  max-width: 15rem;
+}
+.code {
+  display: block;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+}
+.ground {
+  fill: var(--qr-bg);
+}
+.modules {
+  fill: var(--qr-fg);
+}

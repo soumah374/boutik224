@@ -387,3 +387,20 @@ describe('ImageUploader', () => {
     expect(readyMedia.id).toBe(MEDIA_ID);
   });
 });
+
+describe('ImageUploader, session à renouveler', () => {
+  it('refresh coupé : propose de se reconnecter, pas de réessayer', async () => {
+    server.use(
+      http.post(`${API}/api/v1/media/upload-url/`, () =>
+        HttpResponse.json(apiError('token_not_valid', 'Expiré.'), { status: 401 }),
+      ),
+      http.post(`${API}/api/v1/auth/refresh/`, () => HttpResponse.error()),
+      ...allMediaHandlers(),
+    );
+    const { user } = setup();
+    await pick(user, photo());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/reconnecter/);
+    expect(screen.getByRole('button', { name: 'Se reconnecter' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument();
+  });
+});

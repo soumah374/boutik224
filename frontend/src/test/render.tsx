@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, type MemoryRouterProps, useLocation } from 'react-router-dom';
 import { AppProviders } from '../app/AppProviders';
 import { createServices } from '../app/services';
 import { AppRoutes } from '../routes/AppRoutes';
@@ -20,7 +20,16 @@ export function memoryStorage(initial: Record<string, string> = {}): Storage {
   };
 }
 
-export function renderApp(route = '/', options: { storage?: Storage; withSession?: boolean } = {}) {
+/** Adresse courante, lisible par les tests. */
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="location" hidden>{`${pathname}${search}${hash}`}</output>;
+}
+
+export function renderApp(
+  route: NonNullable<MemoryRouterProps['initialEntries']>[number] = '/',
+  options: { storage?: Storage; withSession?: boolean } = {},
+) {
   const storage = options.storage ?? memoryStorage();
   const services = createServices({ baseUrl: API, storage, timeoutMs: 2000 });
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
@@ -28,6 +37,7 @@ export function renderApp(route = '/', options: { storage?: Storage; withSession
     <MemoryRouter initialEntries={[route]}>
       <AppProviders services={services}>
         <AppRoutes />
+        <LocationProbe />
       </AppProviders>
     </MemoryRouter>,
   );

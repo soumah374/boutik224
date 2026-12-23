@@ -21,6 +21,7 @@ from .prod_checks import (
 )
 
 DEBUG = False  # jamais lu depuis l'environnement ; verrouillé par un test
+OTP_DEV_LOG_FILE = ""  # codes OTP en clair : jamais en production, quel que soit l'environnement
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
 validate_allowed_hosts(ALLOWED_HOSTS)
 

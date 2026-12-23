@@ -11,3 +11,9 @@ __pycache__/
 htmlcov/
 node_modules/
 .qodo/
+# Codes OTP en clair (développement)
+backend/logs/
+# Cache de Vite et worktrees des agents
+.vite/
+.claude/worktrees/
+maquettes

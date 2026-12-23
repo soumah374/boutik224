@@ -1,0 +1,180 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.header > svg {
+  border-top: 1px solid var(--border);
+  margin-bottom: -1px;
+  transform: translateY(1px);
+}
+.skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  padding: 0.75rem;
+  background: var(--surface);
+  border-radius: var(--radius-field);
+  font-weight: 600;
+}
+.skip:focus {
+  transform: none;
+}
+.content:focus {
+  outline: none;
+}
+.sign {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 75rem;
+  min-height: 72px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--touch);
+  color: var(--brand);
+  font-family: var(--font-title);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+.brand svg {
+  flex: none;
+}
+.tools {
+  display: flex;
+  align-items: center;
+}
+.tools .tool {
+  padding-inline: 0.5rem;
+  gap: 0.25rem;
+}
+.tool svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.profile {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border-radius: var(--radius-field);
+  color: var(--brand);
+}
+.profile:hover,
+.profile[aria-current='page'] {
+  background: var(--surface-2);
+}
+.offline {
+  max-width: 73rem;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+.offline p {
+  margin-top: 0.75rem;
+}
+.content {
+  flex: 1;
+}
+.footer {
+  padding: 2.25rem 1rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .sign {
+    padding: 0 1.5rem;
+  }
+}
+/* Grand écran : le profil, absent de la maquette, sort de la rangée pour ne rien y décaler.
+   Seuil en rem, comme la largeur de la rangée : il suit la taille de police du navigateur. */
+@media (min-width: 80rem) {
+  .sign {
+    position: relative;
+  }
+  .profile {
+    position: absolute;
+    top: calc(50% - var(--touch) / 2);
+    left: calc(100% - 1.5rem);
+  }
+}
+/* Très petit écran : le bouton de thème garde son nom pour les lecteurs, pas à l'écran. */
+@media (max-width: 339px) {
+  .tool span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tool {
+    width: var(--touch);
+    justify-content: center;
+  }
+}
+/* Collée en bas sans être retirée du flux : elle ne recouvre jamais la fin de la page. */
+.bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* Ordinateur : il ne reste en bas que les actions de l'écran, flottantes à droite. */
+@media (min-width: 768px) {
+  .bottom {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    background: none;
+  }
+  /* Une boîte à part, lisible au-dessus de la page. */
+  .bottom:has([data-contact-bar]) {
+    box-sizing: border-box;
+    width: 27.5rem;
+    padding: 0.25rem 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
+  /* La fin de page peut passer au-dessus des actions flottantes. */
+  .shell:has([data-contact-bar]) {
+    padding-bottom: 6rem;
+  }
+}
+/* Téléphone couché : les actions de l'écran et la navigation sur une seule ligne. */
+@media (max-height: 500px) and (min-width: 600px) and (max-width: 767px) {
+  .bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .slot {
+    flex: 1 1 19rem;
+  }
+  .slot:empty {
+    display: none;
+  }
+  .bottom > nav {
+    flex: 1 1 20rem;
+  }
+}

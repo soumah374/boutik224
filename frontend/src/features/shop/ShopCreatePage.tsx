@@ -1,42 +1,96 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
-import { ApiError } from '../../api/errors';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { ApiError, messageFor, needsReconnect } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
+import { useOnline } from '../../components/ui/useOnline';
+import { useProfile } from '../profile/profileApi';
+import { NotProfessional } from './NotProfessional';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
-import { useCreateShop } from './shopApi';
+import { useCreateShop, useMyShop } from './shopApi';
 import { createPayload, emptyValues } from './formModel';
+
+/** Signale que son contenu a été affiché. */
+function OnShown({ run }: { run: () => void }) {
+  useEffect(run, [run]);
+  return null;
+}
 
 export default function ShopCreatePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const create = useCreateShop();
   const initial = useMemo(emptyValues, []);
+  // Les référentiels sont publics : ces appels révèlent une session à renouveler, un compte qui
+  // ne peut pas créer de vitrine ou une vitrine déjà là, avant que la personne remplisse.
+  const mine = useMyShop();
+  const profile = useProfile();
+  const online = useOnline();
+  // Une fois ouvert, plus rien ne retire le formulaire (coupure, relecture) : la saisie serait
+  // perdue. Le serveur tranche à l'envoi.
+  const [opened, setOpened] = useState(false);
+  const markOpened = useCallback(() => setOpened(true), []);
+
+  if (!opened) {
+    const titled = (content: ReactNode) => (
+      <main>
+        <h1>{t('shop.form.createTitle')}</h1>
+        {content}
+      </main>
+    );
+    if (profile.data && profile.data.role !== 'pro') return titled(<NotProfessional />);
+    if (mine.data) return <Navigate to="/vitrine" replace state={{ notice: 'exists' }} />;
+    if ((mine.data === undefined || !profile.data) && !online) {
+      return titled(<p role="status">{t('shop.form.offline')}</p>);
+    }
+    const lost = [mine, profile].find((query) => needsReconnect(query.error));
+    const failed = lost ?? (!profile.data && profile.isError ? profile : undefined);
+    if (failed) {
+      return titled(
+        <>
+          <p role="alert">{messageFor(failed.error)}</p>
+          <RetryButton error={failed.error} onRetry={() => void failed.refetch()} />
+        </>,
+      );
+    }
+    if (!profile.data) {
+      return titled(
+        <div role="status" aria-label={t('shop.form.loading')} aria-busy="true">
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>,
+      );
+    }
+  }
 
   return (
     <main>
       <h1>{t('shop.form.createTitle')}</h1>
-      <ReferentialsGate>
+      <ReferentialsGate extraPending={!opened && mine.isPending}>
         {({ communes, trades }) => (
-          <ShopForm
-            initial={initial}
-            communes={communes}
-            trades={trades}
-            submitLabel={t('shop.form.create')}
-            pendingLabel={t('shop.form.creating')}
-            onSubmit={async (values) => {
-              try {
-                await create.mutateAsync(createPayload(values));
-              } catch (error) {
-                if (error instanceof ApiError && error.code === 'shop_exists') {
-                  navigate('/vitrine', { replace: true, state: { notice: 'exists' } });
-                  return;
+          <>
+            <OnShown run={markOpened} />
+            <ShopForm
+              initial={initial}
+              communes={communes}
+              trades={trades}
+              submitLabel={t('shop.form.create')}
+              pendingLabel={t('shop.form.creating')}
+              onSubmit={async (values) => {
+                try {
+                  await create.mutateAsync(createPayload(values));
+                } catch (error) {
+                  if (error instanceof ApiError && error.code === 'shop_exists') {
+                    navigate('/vitrine', { replace: true, state: { notice: 'exists' } });
+                    return;
+                  }
+                  throw error;
                 }
-                throw error;
-              }
-              navigate('/vitrine', { replace: true, state: { notice: 'created' } });
-            }}
-          />
+                navigate('/vitrine', { replace: true, state: { notice: 'created' } });
+              }}
+            />
+          </>
         )}
       </ReferentialsGate>
     </main>

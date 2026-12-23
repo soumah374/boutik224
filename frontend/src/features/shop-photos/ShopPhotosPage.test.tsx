@@ -40,7 +40,7 @@ describe('Photos de ma vitrine', () => {
     expect(
       await screen.findByRole('heading', { name: 'Photos de ma vitrine' }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(within(screen.getByRole('main')).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('2 photos sur 10')).toBeInTheDocument();
     expect(screen.getByLabelText('Choisir une photo')).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
@@ -100,7 +100,7 @@ describe('Photos de ma vitrine', () => {
       await user.click(await screen.findByRole('button', { name: 'Retirer la photo 1' }));
       await user.click(screen.getByRole('button', { name: 'Non' }));
       expect(screen.queryByText('Retirer cette photo ?')).not.toBeInTheDocument();
-      expect(screen.getAllByRole('listitem')).toHaveLength(2);
+      expect(within(screen.getByRole('main')).getAllByRole('listitem')).toHaveLength(2);
     });
 
     it('explique le refus 422 pour la dernière photo d’une vitrine active', async () => {
@@ -119,7 +119,7 @@ describe('Photos de ma vitrine', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         /dernière photo d’une vitrine active|dernière photo d'une vitrine active/,
       );
-      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      expect(within(screen.getByRole('main')).getAllByRole('listitem')).toHaveLength(1);
     });
 
     it('signale une coupure réseau', async () => {

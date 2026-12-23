@@ -1,14 +1,18 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { renderApp } from '../../test/render';
-import { API, apiError, server } from '../../test/server';
+import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
+
+const me = (role: string) =>
+  http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role }));
 
 beforeEach(() => {
   server.use(
+    me('pro'),
     ...referentialHandlers,
     http.get(`${API}/api/v1/shops/mine/`, () =>
       HttpResponse.json(apiError('not_found', 'Aucune vitrine.'), { status: 404 }),
@@ -331,8 +335,9 @@ describe('Création de la vitrine', () => {
 
     it('redirige vers la vitrine existante (409 shop_exists)', async () => {
       failWith(409, apiError('shop_exists', 'Déjà une vitrine.'));
-      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
       const { user } = await openForm();
+      // Créée depuis un autre appareil pendant la saisie.
+      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
       await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
       await submit(user);
       expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
@@ -382,5 +387,179 @@ describe('Création de la vitrine', () => {
       await screen.findByRole('heading', { name: 'Atelier Mariama' });
       expect(calls).toBe(1);
     });
+  });
+});
+
+describe('réseau', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+  const offline = () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+  };
+
+  it('hors ligne : dit qu’il faut le réseau, sans squelette sans fin', async () => {
+    server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.error()));
+    offline();
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    expect(
+      await screen.findByText('Il faut le réseau pour créer votre vitrine.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
+  });
+
+  it('lecture en échec puis coupure : le formulaire ouvert et la saisie restent', async () => {
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Mon atelier');
+    offline();
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await act(() => delay(50));
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
+  });
+
+  it('une relecture qui exige de se reconnecter n’efface pas la saisie en cours', async () => {
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Atelier');
+    let refreshes = 0;
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('token_not_valid', 'x'), { status: 401 }),
+      ),
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        refreshes++;
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+    // Retour du réseau, longtemps après : la vitrine est relue.
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    offline();
+    vi.restoreAllMocks();
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(refreshes).toBe(1));
+    await delay(50);
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier');
+  });
+});
+
+const name = () => screen.queryByLabelText('Nom de la vitrine');
+const noShop = () =>
+  http.get(`${API}/api/v1/shops/mine/`, () =>
+    HttpResponse.json(apiError('not_found', 'Aucune vitrine.'), { status: 404 }),
+  );
+const never = () => new Promise<never>(() => undefined);
+
+describe('compte non professionnel : expliqué avant toute saisie', () => {
+  it.each(['client', 'ambassador'])('rôle %s : ni formulaire ni envoi', async (role) => {
+    server.use(me(role));
+    const { container } = renderApp('/vitrine/nouvelle', { withSession: true });
+    expect(
+      await screen.findByText('Seuls les comptes professionnels peuvent créer une vitrine.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('L’application ne permet pas encore de passer en compte professionnel.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retour à l’accueil' })).toHaveAttribute('href', '/');
+    expect(name()).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('tant que le profil n’est pas connu : pas de champ à remplir', async () => {
+    server.use(http.get(`${API}/api/v1/me/`, never));
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    expect(
+      await screen.findByRole('status', { name: 'Chargement du formulaire' }),
+    ).toBeInTheDocument();
+    await act(() => delay(50));
+    expect(name()).not.toBeInTheDocument();
+  });
+
+  it('profil illisible : on le dit, puis « Réessayer » ouvre le formulaire', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Le service rencontre un problème');
+    expect(name()).not.toBeInTheDocument();
+    server.use(me('pro'));
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(await screen.findByLabelText('Nom de la vitrine')).toBeInTheDocument();
+  });
+});
+
+describe('professionnel qui a déjà une vitrine', () => {
+  it('est conduit vers elle, sans formulaire vide', async () => {
+    server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/);
+    expect(screen.getByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
+    expect(name()).not.toBeInTheDocument();
+  });
+
+  it('tant que la réponse n’est pas là : pas de champ à remplir', async () => {
+    server.use(http.get(`${API}/api/v1/shops/mine/`, never));
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    await screen.findByRole('status', { name: 'Chargement du formulaire' });
+    await act(() => delay(100));
+    expect(name()).not.toBeInTheDocument();
+  });
+
+  it('vitrine découverte après l’ouverture du formulaire : la saisie reste', async () => {
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Mon atelier');
+    let reads = 0;
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () => {
+        reads++;
+        return HttpResponse.json(exampleShop);
+      }),
+    );
+    act(() => void window.dispatchEvent(new Event('offline')));
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(reads).toBe(1));
+    await delay(50);
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
+  });
+
+  it('une relecture lente après l’ouverture ne remet pas le formulaire à zéro', async () => {
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Mon atelier');
+    let reads = 0;
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () => {
+        reads++;
+        return never();
+      }),
+    );
+    act(() => void window.dispatchEvent(new Event('offline')));
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(reads).toBe(1));
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
+    server.use(noShop());
   });
 });

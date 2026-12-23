@@ -4,6 +4,9 @@ import * as axeMatchers from 'vitest-axe/matchers';
 
 expect.extend(axeMatchers);
 
+// Le stockage du navigateur (dernière copie des référentiels) ne passe pas d'un test à l'autre.
+afterEach(() => globalThis.localStorage?.clear());
+
 // jsdom n'implémente pas canvas ; axe-core le sonde et journalise une erreur sans conséquence.
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = (() =>

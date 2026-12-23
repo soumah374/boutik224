@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '../../api/generated/schema';
 import { useServices } from '../../app/ServicesContext';
+import { isCommune, isTrade, readRefs, writeRefs } from './refCache';
 
 export type Commune = components['schemas']['Commune'];
 export type Trade = components['schemas']['Trade'];
@@ -14,30 +15,43 @@ const REF_STALE_MS = 60 * 60 * 1000;
 const REF_GC_MS = 24 * 60 * 60 * 1000;
 const options = { staleTime: REF_STALE_MS, gcTime: REF_GC_MS } as const;
 
-export function useCommunes() {
-  const { api } = useServices();
+/** Communes et métiers : la dernière réponse est gardée pour la consultation hors ligne. */
+function useStoredRef<T>(
+  name: 'communes' | 'trades',
+  isItem: (value: unknown) => value is T,
+  load: () => Promise<T[] | undefined>,
+) {
+  const { storage } = useServices();
   return useQuery({
-    queryKey: ['ref', 'communes'],
+    queryKey: ['ref', name],
     ...options,
+    initialData: () => readRefs(storage, name, isItem)?.data,
+    initialDataUpdatedAt: () => readRefs(storage, name, isItem)?.at,
     queryFn: async () => {
-      const { data } = await api.GET('/api/v1/ref/communes/');
+      const data = await load();
       if (!data) throw new Error('Réponse vide.');
+      writeRefs(storage, name, data);
       return data;
     },
   });
 }
 
+export function useCommunes() {
+  const { api } = useServices();
+  return useStoredRef<Commune>(
+    'communes',
+    isCommune,
+    async () => (await api.GET('/api/v1/ref/communes/')).data,
+  );
+}
+
 export function useTrades() {
   const { api } = useServices();
-  return useQuery({
-    queryKey: ['ref', 'trades'],
-    ...options,
-    queryFn: async () => {
-      const { data } = await api.GET('/api/v1/ref/trades/');
-      if (!data) throw new Error('Réponse vide.');
-      return data;
-    },
-  });
+  return useStoredRef<Trade>(
+    'trades',
+    isTrade,
+    async () => (await api.GET('/api/v1/ref/trades/')).data,
+  );
 }
 
 export function useCategories() {

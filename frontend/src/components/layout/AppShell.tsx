@@ -1,0 +1,116 @@
+import { House, Store, WalletCards } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Outlet, useLocation } from 'react-router-dom';
+import { useServices } from '../../app/ServicesContext';
+import { useSession } from '../../features/auth/useSession';
+import { useProfile } from '../../features/profile/profileApi';
+import { BottomNav } from '../ui/BottomNav';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
+import { OfflineBanner } from '../ui/OfflineBanner';
+import { useMediaQuery } from '../ui/useMediaQuery';
+import { AppHeader } from './AppHeader';
+import styles from './AppShell.module.css';
+import { ContactSlotContext } from './contactSlot';
+import { MotifSlotContext } from './motifSlot';
+
+export interface ShellDemo {
+  /** La vitrine d'exemple. */
+  vitrine: string;
+  Footer: ComponentType;
+}
+
+// Développement et `build:demo` seulement. La condition est écrite ici pour que la version de
+// production n'embarque ni le pied de page ni les entrées de démonstration.
+const DEMO: ShellDemo | null =
+  import.meta.env.DEV || import.meta.env.MODE === 'demo'
+    ? { vitrine: '/shops/demo-aissatou', Footer: lazy(() => import('../../demo/DemoFooter')) }
+    : null;
+
+export function PageSkeleton() {
+  const { t } = useTranslation();
+  return <div role="status" aria-label={t('common.loading')} className="skeleton" />;
+}
+
+/** En-tête, bandeau « Hors ligne », page courante et navigation. */
+export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const { leaving } = useServices();
+  const { isAuthenticated } = useSession();
+  const wide = useMediaQuery('(min-width: 768px)');
+  const [motifs, setMotifs] = useState(0);
+  const [contactSlot, setContactSlot] = useState<HTMLElement | null>(null);
+  // Arrivé à l'accueil, le départ volontaire est terminé.
+  useEffect(() => {
+    if (pathname === '/') leaving.set(false);
+  }, [pathname, leaving]);
+  const claim = useCallback(() => {
+    setMotifs((n) => n + 1);
+    return () => setMotifs((n) => n - 1);
+  }, []);
+
+  // Jamais d'impasse : connecté, « Ma vitrine » au professionnel seul, la page publique aux autres
+  // et tant que le rôle est inconnu ; sans session, la vitrine d'exemple ou la page publique.
+  // Le rôle est lu dans le cache, jamais demandé ici : consulter une page publique n'envoie rien
+  // de la session. Les pages qui le lisent (profil, vitrines) le font connaître.
+  const role = useProfile({ enabled: false }).data?.role;
+  const visitor = demo?.vitrine ?? '/vitrines';
+  const mine = role === 'pro' ? '/vitrine' : '/vitrines';
+  const vitrine = isAuthenticated ? mine : visitor;
+  const items = [
+    { to: '/', label: t('nav.home'), icon: House },
+    { to: '/cartes', label: t('nav.cards'), icon: WalletCards },
+    { to: vitrine, label: t('nav.shop'), icon: Store },
+  ];
+  // La fiche d'un autre commerçant (/shops/:id) n'est pas « Vitrine ».
+  const current = /^\/vitrines?(\/|$)/.test(pathname)
+    ? vitrine
+    : pathname.startsWith('/cartes')
+      ? '/cartes'
+      : pathname;
+
+  return (
+    <MotifSlotContext.Provider value={claim}>
+      <div className={styles.shell}>
+        <a className={styles.skip} href="#contenu">
+          {t('nav.skip')}
+        </a>
+        <AppHeader band={pathname === '/' && motifs === 0}>
+          {wide && (
+            <BottomNav
+              variant="top"
+              current={current}
+              items={
+                demo ? [...items, { to: '/style', label: t('nav.components'), icon: Store }] : items
+              }
+            />
+          )}
+        </AppHeader>
+        <div className={styles.offline}>
+          <OfflineBanner global />
+        </div>
+        <div id="contenu" className={styles.content} tabIndex={-1}>
+          <ContactSlotContext.Provider value={contactSlot}>
+            <ErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<PageSkeleton />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
+          </ContactSlotContext.Provider>
+        </div>
+        {demo && (
+          <footer className={styles.footer}>
+            <Suspense fallback={null}>
+              <demo.Footer />
+            </Suspense>
+          </footer>
+        )}
+        <div className={styles.bottom}>
+          <div ref={setContactSlot} className={styles.slot} />
+          {!wide && <BottomNav items={items} current={current} />}
+        </div>
+      </div>
+    </MotifSlotContext.Provider>
+  );
+}

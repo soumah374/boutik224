@@ -20,6 +20,8 @@ export interface ApiErrorInit {
   details?: Record<string, unknown>;
   /** Secondes à attendre avant de réessayer (429). */
   retryAfter?: number;
+  /** Session au sort inconnu : réessayer la fermerait, il faut se reconnecter. */
+  reconnect?: boolean;
 }
 
 export class ApiError extends Error {
@@ -27,6 +29,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly details: Record<string, unknown>;
   readonly retryAfter?: number;
+  readonly reconnect: boolean;
 
   constructor(init: ApiErrorInit) {
     super(init.message);
@@ -34,6 +37,7 @@ export class ApiError extends Error {
     this.status = init.status;
     this.code = init.code;
     this.details = init.details ?? {};
+    this.reconnect = init.reconnect ?? false;
     if (init.retryAfter !== undefined) this.retryAfter = init.retryAfter;
   }
 }
@@ -101,10 +105,17 @@ const SHOP_MESSAGES: Record<string, string> = {
 };
 
 const GENERIC = 'Une erreur est survenue. Réessayez.';
+const RECONNECT =
+  "Votre session n'a pas pu être renouvelée. Par sécurité, il faut vous reconnecter avec un nouveau code.";
+
+/** Vrai quand « Réessayer » ne peut plus aboutir (voir `refreshOnce` dans client.ts). */
+export const needsReconnect = (error: unknown): boolean =>
+  error instanceof ApiError && error.reconnect;
 
 /** Message en français, adapté à l'affichage, pour n'importe quelle erreur. */
 export function messageFor(error: unknown): string {
   if (!(error instanceof ApiError)) return GENERIC;
+  if (error.reconnect) return RECONNECT;
   if (error.code === 'rate_limited') {
     return `Trop de tentatives. Réessayez dans ${waitText(error.retryAfter)}.`;
   }

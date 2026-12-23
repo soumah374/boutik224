@@ -1,0 +1,15 @@
+{
+  "demoShop": {
+    "note": "Le numéro est fictif. Les boutons montrent le parcours de contact.",
+    "work": "Réalisations",
+    "workLead": "Les photos autorisées remplaceront ces emplacements.",
+    "caption": "Emplacement photo · démonstration · {{n}}",
+    "seeShop": "Voir la vitrine",
+    "listings": "Ses annonces",
+    "reviews": "Avis de démonstration",
+    "noReviews": "Aucun avis pour le moment.",
+    "author": "Clientèle de démonstration",
+    "reviewOne": "Exemple d’avis : les mesures sont claires et la retouche est prête à l’heure convenue.",
+    "reviewTwo": "Exemple d’avis : bon accueil et explications simples sur le choix de la coupe."
+  }
+}

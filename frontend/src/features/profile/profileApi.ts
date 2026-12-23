@@ -9,10 +9,11 @@ export type Consents = components['schemas']['Consents'];
 export const PROFILE_KEY = ['me'] as const;
 export const CONSENTS_KEY = ['me', 'consents'] as const;
 
-export function useProfile() {
+export function useProfile({ enabled = true }: { enabled?: boolean } = {}) {
   const { api } = useServices();
   return useQuery({
     queryKey: PROFILE_KEY,
+    enabled,
     queryFn: async () => {
       const { data } = await api.GET('/api/v1/me/');
       if (!data) throw new Error('Réponse vide.');
