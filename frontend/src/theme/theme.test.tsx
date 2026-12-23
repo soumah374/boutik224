@@ -79,6 +79,26 @@ describe('choix du thème', () => {
     expect(() => act(prePaint)).not.toThrow();
   });
 
+  /** Ce que reçoit un onglet quand un autre écrit dans le stockage. */
+  const fromOtherTab = (key: string | null, newValue: string | null) =>
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key, newValue })));
+
+  it('un choix fait dans un autre onglet s’applique ici aussi', async () => {
+    renderApp('/');
+    await screen.findByRole('button', { name: 'Sombre' });
+    fromOtherTab(KEY, 'dark');
+    expect(root).toHaveAttribute('data-theme', 'dark');
+    expect(await screen.findByRole('button', { name: 'Clair' })).toBeInTheDocument();
+    // Ni une autre clé ni une valeur inconnue ne changent le thème.
+    fromOtherTab('autre', 'light');
+    fromOtherTab(KEY, '<script>');
+    expect(root).toHaveAttribute('data-theme', 'dark');
+    // Choix effacé ailleurs (ou stockage vidé) : on revient au système.
+    fromOtherTab(null, null);
+    expect(root).not.toHaveAttribute('data-theme');
+    expect(await screen.findByRole('button', { name: 'Sombre' })).toBeInTheDocument();
+  });
+
   it('script externe, dans l’en-tête, avant l’application : compatible avec une CSP stricte', () => {
     const html = read('index.html');
     const head = html.slice(0, html.indexOf('</head>'));
