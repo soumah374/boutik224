@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
+import { useOnline } from '../../components/ui/useOnline';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
 import { useCreateShop, useMyShop } from './shopApi';
@@ -16,8 +17,19 @@ export default function ShopCreatePage() {
   // Les référentiels sont publics : c'est cet appel qui révèle une session à renouveler, avant
   // que la personne remplisse un formulaire qu'elle ne pourrait pas envoyer.
   const mine = useMyShop();
+  const online = useOnline();
+  // Une relecture en échec ne retire jamais un formulaire déjà ouvert.
+  const unknown = mine.data === undefined;
 
-  if (needsReconnect(mine.error)) {
+  if (unknown && !online) {
+    return (
+      <main>
+        <h1>{t('shop.form.createTitle')}</h1>
+        <p role="status">{t('shop.form.offline')}</p>
+      </main>
+    );
+  }
+  if (unknown && needsReconnect(mine.error)) {
     return (
       <main>
         <p role="alert">{messageFor(mine.error)}</p>

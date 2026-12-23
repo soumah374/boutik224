@@ -35,7 +35,9 @@ export function readRefs<T>(
     const stored: unknown = JSON.parse(storage?.getItem(PREFIX + name) ?? 'null');
     if (!isObject(stored) || typeof stored.at !== 'number') return undefined;
     const { at, data } = stored;
-    return Array.isArray(data) && data.every(isItem) ? { at, data } : undefined;
+    if (!Array.isArray(data) || !data.every(isItem)) return undefined;
+    // Datée du futur (horloge du téléphone corrigée depuis) : à redemander, pas fraîche.
+    return { at: at > Date.now() ? 0 : at, data };
   } catch {
     return undefined;
   }

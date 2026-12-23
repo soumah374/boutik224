@@ -21,8 +21,10 @@ export function useVerifyOtp() {
   const { api, tokens, sessionExpired, storage } = useServices();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: unknown } | null)?.from;
-  // Un chemin de l'application seulement.
-  const destination = typeof from === 'string' && /^\/(?!\/)/.test(from) ? from : '/profil';
+  // Un chemin de l'application seulement : ni adresse externe, ni antibarre, ni caractère de
+  // contrôle (que les navigateurs ignorent ou lisent comme un « / »).
+  const destination =
+    typeof from === 'string' && /^\/(?![/\\])[^\\\p{Cc}]*$/u.test(from) ? from : '/profil';
   return useMutation({
     networkMode: 'always',
     mutationFn: async (input: { phone: string; code: string }) => {

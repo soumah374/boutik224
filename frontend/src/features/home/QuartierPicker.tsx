@@ -23,6 +23,7 @@ export function QuartierPicker({ communes }: { communes: Commune[] }) {
     if (state.kind === 'failed') return t('home.geo.failed');
     if (state.kind === 'unsupported') return t('home.geo.unsupported');
     if (state.kind === 'far') return t('home.geo.far');
+    if (state.kind === 'imprecise') return t('home.geo.imprecise');
     return chosen ? t('home.chosen', chosen) : '';
   };
 
@@ -34,7 +35,10 @@ export function QuartierPicker({ communes }: { communes: Commune[] }) {
           <select
             id="home-commune"
             value={commune?.code ?? ''}
-            onChange={(e) => filters.update({ commune: e.target.value, quartier: '' })}
+            onChange={(e) => {
+              near.cancel();
+              filters.update({ commune: e.target.value, quartier: '' });
+            }}
           >
             <option value="">{t('home.anyCommune')}</option>
             {communes.map((c) => (
@@ -50,7 +54,10 @@ export function QuartierPicker({ communes }: { communes: Commune[] }) {
             id="home-quartier"
             value={quartier?.code ?? ''}
             disabled={!commune}
-            onChange={(e) => filters.update({ quartier: e.target.value })}
+            onChange={(e) => {
+              near.cancel();
+              filters.update({ quartier: e.target.value });
+            }}
           >
             <option value="">{t('home.anyQuartier')}</option>
             {commune?.quartiers.map((q) => (

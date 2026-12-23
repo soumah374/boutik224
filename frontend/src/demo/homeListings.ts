@@ -6,6 +6,7 @@ export interface DemoHomeListing {
   place: string;
   /** Codes du référentiel, pour que les choix de l'accueil les filtrent. */
   commune: string;
+  quartier: string;
   trades: string[];
 }
 
@@ -16,6 +17,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 150000,
     place: 'Madina',
     commune: 'matam',
+    quartier: 'matam-madina',
     trades: ['couture'],
   },
   {
@@ -24,6 +26,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 85000,
     place: 'Matoto',
     commune: 'matoto',
+    quartier: 'matoto-centre',
     trades: ['mecanique-moto', 'mecanique'],
   },
   {
@@ -32,6 +35,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 60000,
     place: 'Ratoma',
     commune: 'ratoma',
+    quartier: 'ratoma-kipe',
     trades: ['electricite-batiment'],
   },
   {
@@ -40,6 +44,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 75000,
     place: 'Taouyah',
     commune: 'ratoma',
+    quartier: 'ratoma-taouyah',
     trades: ['coiffure'],
   },
   {
@@ -48,6 +53,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 450000,
     place: 'Matoto',
     commune: 'matoto',
+    quartier: 'matoto-centre',
     trades: ['menuiserie'],
   },
   {
@@ -56,6 +62,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 200000,
     place: 'Camayenne',
     commune: 'dixinn',
+    quartier: 'dixinn-camayenne',
     trades: ['restauration-traiteur'],
   },
   {
@@ -64,6 +71,7 @@ export const demoHomeListings: DemoHomeListing[] = [
     price: 120000,
     place: 'Madina',
     commune: 'matam',
+    quartier: 'matam-madina',
     trades: ['reparation-telephone'],
   },
 ];

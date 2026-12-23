@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ListingCard } from '../components/ui/ListingCard';
 import { useHomeFilters } from '../features/home/useHomeFilters';
+import { useCommunes } from '../features/shop/referentialsApi';
 import { TradeIcon } from '../features/home/tradeIcons';
 import i18n from '../i18n';
 import texts from './home.json';
@@ -58,13 +59,18 @@ export function DemoSearch() {
 
 export function DemoListings() {
   const { t } = useTranslation();
-  const { q, metier, commune, update } = useHomeFilters();
+  const { q, metier, update, ...chosen } = useHomeFilters();
+  // Comme les listes : une commune ou un quartier inconnus valent « Toute la ville ».
+  const communes = useCommunes().data;
+  const commune = communes?.find((c) => c.code === chosen.commune);
+  const quartier = commune?.quartiers.find((item) => item.code === chosen.quartier);
   const [pages, setPages] = useState(1);
   const matching = demoHomeListings.filter(
     (item) =>
       (!q || plain(`${item.title} ${item.place}`).includes(plain(q))) &&
       (!metier || item.trades.includes(metier)) &&
-      (!commune || item.commune === commune),
+      (!commune || item.commune === commune.code) &&
+      (!quartier || item.quartier === quartier.code),
   );
   const shown = matching.slice(0, pages * PAGE);
 

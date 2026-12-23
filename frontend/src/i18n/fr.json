@@ -266,7 +266,8 @@
       },
       "whatsapp": {
         "label": "WhatsApp"
-      }
+      },
+      "offline": "Il faut le réseau pour créer votre vitrine."
     },
     "notice": {
       "exists": "Vous avez déjà une vitrine : la voici.",
@@ -343,8 +344,6 @@
     "where": "Votre quartier",
     "trades": "Métiers",
     "listings": "Annonces récentes",
-    "searchSoon": "La recherche arrive bientôt.",
-    "listingsSoon": "Les annonces arrivent bientôt. En attendant, repérez votre quartier et les métiers.",
     "commune": "Commune",
     "quartier": "Quartier",
     "anyCommune": "Toute la ville",
@@ -358,7 +357,8 @@
       "denied": "Position refusée. Choisissez votre quartier dans la liste.",
       "failed": "Position introuvable. Choisissez votre quartier dans la liste.",
       "unsupported": "Ce téléphone ne donne pas la position. Choisissez votre quartier dans la liste.",
-      "far": "Vous semblez loin des quartiers de Conakry. Choisissez dans la liste."
+      "far": "Vous semblez loin des quartiers de Conakry. Choisissez dans la liste.",
+      "imprecise": "Position trop imprécise pour trouver votre quartier. Choisissez-le dans la liste."
     },
     "moreTrades": "Tous les métiers ({{count}})",
     "lessTrades": "Moins de métiers",
@@ -368,6 +368,8 @@
     "communesEmpty": "Aucun quartier disponible pour le moment.",
     "tradesEmpty": "Aucun métier disponible pour le moment.",
     "communesOffline": "Hors ligne. Les quartiers s’afficheront au retour du réseau.",
-    "tradesOffline": "Hors ligne. Les métiers s’afficheront au retour du réseau."
+    "tradesOffline": "Hors ligne. Les métiers s’afficheront au retour du réseau.",
+    "titleNoSearch": "Artisans et commerces de Conakry",
+    "soon": "La recherche par métier et les annonces arrivent bientôt."
   }
 }

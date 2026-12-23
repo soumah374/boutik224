@@ -1,4 +1,3 @@
-import { Clock, Search } from 'lucide-react';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -34,48 +33,43 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
 
   return (
     <main className={styles.home}>
-      <h1 className={styles.title}>{t('home.title')}</h1>
-      {demo ? (
-        <Suspense fallback={<Skeleton lines={2} />}>
-          <demo.Search />
-        </Suspense>
-      ) : (
-        <p className={styles.searchSoon}>
-          <Search size={24} />
-          <span>{t('home.searchSoon')}</span>
-        </p>
-      )}
-      <section aria-labelledby="home-where" className={styles.section}>
-        <h2 id="home-where">{t('home.where')}</h2>
-        <RefZone zone="communes" query={communes}>
-          {(data) => <QuartierPicker communes={data} />}
-        </RefZone>
-      </section>
-      <section aria-labelledby="home-trades" className={styles.section}>
-        <h2 id="home-trades">{t('home.trades')}</h2>
-        <RefZone zone="trades" query={trades}>
-          {(data) => (
-            <TradeGrid
-              trades={data}
-              selected={demo ? filters.metier : ''}
-              onSelect={demo ? (metier) => filters.update({ metier }) : undefined}
-            />
-          )}
-        </RefZone>
-      </section>
-      <section aria-labelledby="home-listings" className={styles.section}>
-        <h2 id="home-listings">{t('home.listings')}</h2>
-        {demo ? (
-          <Suspense fallback={<Skeleton lines={4} />}>
-            <demo.Listings />
+      <div className={styles.intro}>
+        <h1 className={styles.title}>{t(demo ? 'home.title' : 'home.titleNoSearch')}</h1>
+        {demo && (
+          <Suspense fallback={<Skeleton lines={2} />}>
+            <demo.Search />
           </Suspense>
-        ) : (
-          <p className={styles.listingsSoon}>
-            <Clock size={32} />
-            <span>{t('home.listingsSoon')}</span>
-          </p>
         )}
-      </section>
+        <section aria-labelledby="home-where" className={styles.section}>
+          <h2 id="home-where">{t('home.where')}</h2>
+          <RefZone zone="communes" query={communes}>
+            {(data) => <QuartierPicker communes={data} />}
+          </RefZone>
+        </section>
+      </div>
+      <div className={styles.feed}>
+        <section aria-labelledby="home-trades" className={styles.section}>
+          <h2 id="home-trades">{t('home.trades')}</h2>
+          {!demo && <p className={styles.soon}>{t('home.soon')}</p>}
+          <RefZone zone="trades" query={trades}>
+            {(data) => (
+              <TradeGrid
+                trades={data}
+                selected={demo ? filters.metier : ''}
+                onSelect={demo ? (metier) => filters.update({ metier }) : undefined}
+              />
+            )}
+          </RefZone>
+        </section>
+        {demo && (
+          <section aria-labelledby="home-listings" className={styles.section}>
+            <h2 id="home-listings">{t('home.listings')}</h2>
+            <Suspense fallback={<Skeleton lines={4} />}>
+              <demo.Listings />
+            </Suspense>
+          </section>
+        )}
+      </div>
     </main>
   );
 }

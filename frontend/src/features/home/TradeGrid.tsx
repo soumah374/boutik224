@@ -24,7 +24,12 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
 
   return (
     <>
-      <ul className={styles.trades} aria-label={t('home.trades')}>
+      {/* Sans rien à toucher, une liste et non des cartes : rien ne doit ressembler à un bouton. */}
+      <ul
+        className={onSelect ? styles.trades : styles.tradeList}
+        aria-label={t('home.trades')}
+        data-clickable={Boolean(onSelect)}
+      >
         {shown.map(({ code, name }) => {
           const content = (
             <>
@@ -47,7 +52,7 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
                   {code === selected && <Check className={styles.check} size={20} />}
                 </button>
               ) : (
-                <span className={styles.trade}>{content}</span>
+                <span className={styles.tradeItem}>{content}</span>
               )}
             </li>
           );
