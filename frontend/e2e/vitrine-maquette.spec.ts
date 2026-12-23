@@ -176,6 +176,25 @@ test('ordinateur : en-tête, hauteur des annonces et avis aux cotes de la maquet
   near(await box(page.getByRole('heading', { name: 'Avis de démonstration' })), { middle: 1469 });
 });
 
+for (const [size, width] of [
+  [18, 1280],
+  [20, 1280],
+  [24, 1280],
+  [20, 1440],
+  [20, 1600],
+] as const)
+  test(`police du navigateur à ${size} px, fenêtre de ${width} px : aucun débordement`, async ({
+    page,
+  }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: size } });
+    await openDemo(page, width, 900);
+    const root = page.locator('html');
+    await expect(root).toHaveCSS('font-size', `${size}px`);
+    expect(await root.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await expect(page.getByRole('link', { name: 'Profil' })).toBeInViewport({ ratio: 1 });
+  });
+
 test('les pastilles des pictogrammes font 64 px, filet compris', async ({ page }) => {
   await openDemo(page, 1280, 1800);
   const main = page.locator('main');

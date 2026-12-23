@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { ArtisanCard } from './ArtisanCard';
@@ -123,6 +123,30 @@ describe('ListingCard', () => {
     expect(screen.getByText('Voir la vitrine')).toBeInTheDocument();
     expect(screen.getByRole('link')).toHaveAccessibleName('Robe en bazin');
   });
+
+  it('`onOpen` remplace la navigation', () => {
+    const onOpen = vi.fn();
+    const Path = () => <output>{useLocation().pathname}</output>;
+    inRouter(
+      <>
+        <ListingCard {...props} onOpen={onOpen} />
+        <Path />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('link'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent(/^\/$/);
+  });
+
+  it.each(['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])(
+    'clic avec %s : laissé au navigateur, sans `onOpen`',
+    (key) => {
+      const onOpen = vi.fn();
+      inRouter(<ListingCard {...props} onOpen={onOpen} />);
+      fireEvent.click(screen.getByRole('link'), { [key]: true });
+      expect(onOpen).not.toHaveBeenCalled();
+    },
+  );
 
   it('chargement : squelette annoncé, sans lien', () => {
     inRouter(<ListingCard loading />);
