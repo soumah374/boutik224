@@ -1,4 +1,4 @@
-import { BadgeCheck, Briefcase, Megaphone, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BriefcaseBusiness, MapPinCheck, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import styles from './Badge.module.css';
 import { cx } from './cx';
@@ -7,9 +7,9 @@ export type BadgeKind = 'phone' | 'pro' | 'field' | 'sponsored';
 
 const ICONS: Record<BadgeKind, LucideIcon> = {
   phone: BadgeCheck,
-  pro: Briefcase,
-  field: ShieldCheck,
-  sponsored: Megaphone,
+  pro: BriefcaseBusiness,
+  field: MapPinCheck,
+  sponsored: Zap,
 };
 
 export function Badge({ kind }: { kind: BadgeKind }) {

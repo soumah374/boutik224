@@ -19,7 +19,7 @@
   align-items: center;
   justify-content: center;
   min-height: 64px;
-  border-top: 4px solid transparent;
+  border-top: 3px solid transparent;
   color: var(--text-muted);
   font-size: 1rem;
   font-weight: 600;

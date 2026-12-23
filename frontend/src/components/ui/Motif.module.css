@@ -12,29 +12,19 @@
   fill: var(--motif-ground);
 }
 /* Un seul or, posé à trois forces sur la couleur de marque. */
-.strong,
-.soft,
-.faint {
-  fill: var(--motif-shape);
-}
-.strong {
-  fill-opacity: 0.9;
-}
-.soft {
-  fill-opacity: 0.65;
-}
-.faint {
-  fill-opacity: 0.55;
-}
-.strongLine,
-.softLine {
+.lozenge,
+.chevron,
+.stroke {
   fill: none;
   stroke: var(--motif-shape);
-  stroke-width: 6;
+  stroke-width: 2;
 }
-.strongLine {
+.lozenge {
+  stroke-opacity: 0.65;
+}
+.chevron {
   stroke-opacity: 0.9;
 }
-.softLine {
-  stroke-opacity: 0.65;
+.stroke {
+  stroke-opacity: 0.55;
 }

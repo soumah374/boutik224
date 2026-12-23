@@ -65,6 +65,9 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   return (
     <MotifSlotContext.Provider value={claim}>
       <div className={styles.shell}>
+        <a className={styles.skip} href="#contenu">
+          {t('nav.skip')}
+        </a>
         <AppHeader band={pathname === '/' && motifs === 0}>
           {wide && (
             <BottomNav
@@ -79,7 +82,7 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
         <div className={styles.offline}>
           <OfflineBanner global />
         </div>
-        <div className={styles.content}>
+        <div id="contenu" className={styles.content} tabIndex={-1}>
           <ContactSlotContext.Provider value={contactSlot}>
             <ErrorBoundary resetKey={pathname}>
               <Suspense fallback={<PageSkeleton />}>

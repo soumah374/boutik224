@@ -1,4 +1,4 @@
-import { MapPin } from 'lucide-react';
+import { ArrowRight, MapPin } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatGnf } from '../../lib/money';
@@ -16,6 +16,10 @@ export interface ListingCardContent {
   image?: PhotoSource;
   sponsored?: boolean;
   placeholderIcon?: ReactNode;
+  /** Étiquette du métier. */
+  tag?: ReactNode;
+  /** Mot d'action sous la carte ; le lien reste le titre, qui couvre toute la carte. */
+  action?: string;
 }
 
 type Props = ({ loading: true } | ({ loading?: false } & ListingCardContent)) & {
@@ -35,6 +39,7 @@ export function ListingCard(props: Props) {
     );
   }
   const { href, title, price, place, image, sponsored, placeholderIcon, headingLevel = 3 } = props;
+  const { tag, action } = props;
   const Heading = `h${headingLevel}` as const;
   return (
     <article className={styles.card}>
@@ -45,6 +50,7 @@ export function ListingCard(props: Props) {
       />
       <div className={styles.body}>
         {sponsored && <Badge kind="sponsored" />}
+        {tag}
         <Heading className={styles.title}>
           <Link className={styles.link} to={href}>
             {title}
@@ -55,6 +61,12 @@ export function ListingCard(props: Props) {
           <MapPin size={18} />
           {place}
         </p>
+        {action && (
+          <span className={styles.action}>
+            {action}
+            <ArrowRight size={20} />
+          </span>
+        )}
       </div>
     </article>
   );

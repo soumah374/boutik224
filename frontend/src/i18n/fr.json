@@ -298,7 +298,7 @@
       "sponsored": "Sponsorisé"
     },
     "rating": {
-      "value": "{{value}} sur 5",
+      "value": "{{value}}/5",
       "count_one": "{{count}} avis",
       "count_other": "{{count}} avis",
       "none": "Pas encore de note",
@@ -338,7 +338,8 @@
     "cards": "Mes cartes",
     "shop": "Vitrine",
     "components": "Composants",
-    "profile": "Profil"
+    "profile": "Profil",
+    "skip": "Aller au contenu"
   },
   "soon": {
     "label": "Bientôt disponible",
@@ -347,14 +348,10 @@
     "listing": "Le détail des annonces arrive bientôt"
   },
   "home": {
-    "title": "Que cherchez-vous ?",
+    "title": "Trouvez les bonnes mains, près de chez vous.",
     "where": "Votre quartier",
     "trades": "Métiers",
-    "listings": "Annonces récentes",
-    "commune": "Commune",
-    "quartier": "Quartier",
-    "anyCommune": "Toute la ville",
-    "anyQuartier": "Tous",
+    "anyCommune": "Tout Conakry",
     "chosen": "Quartier choisi : {{quartier}}, {{commune}}.",
     "nearMe": "Près de chez moi",
     "locating": "Recherche de votre position…",
@@ -378,7 +375,22 @@
     "tradesOffline": "Hors ligne. Les métiers s’afficheront au retour du réseau.",
     "titleNoSearch": "Artisans et commerces de Conakry",
     "soon": "La recherche par métier et les annonces arrivent bientôt.",
-    "nearUse": "Il choisit seulement votre quartier. La recherche n’est pas encore ouverte."
+    "nearUse": "Il choisit seulement votre quartier. La recherche n’est pas encore ouverte.",
+    "city": "Conakry, Guinée",
+    "lead": "Des commerçants et artisans de Conakry, leur savoir-faire et leurs offres.",
+    "leadNoSearch": "Des commerçants et artisans de Conakry et leur savoir-faire.",
+    "wholeCommune": "Tout {{commune}}",
+    "chooseTrade": "Choisissez un métier",
+    "chooseTradeLead": "Allez droit au but avec un pictogramme.",
+    "short": {
+      "couture": "Couture",
+      "coiffure": "Coiffure",
+      "mecanique": "Mécanique",
+      "mecanique-auto": "Mécanique",
+      "electricite-batiment": "Électricité",
+      "restauration-traiteur": "Restauration",
+      "reparation-telephone": "Téléphonie"
+    }
   },
   "publicShop": {
     "unnamed": "Vitrine",

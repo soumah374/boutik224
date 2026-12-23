@@ -302,7 +302,7 @@ describe('référentiels hors ligne', () => {
     );
     renderProduction(storage);
     expect(await screen.findByText('Couture')).toBeInTheDocument();
-    expect(within(await area()).getByRole('option', { name: 'Matam' })).toBeInTheDocument();
+    expect(within(await area()).getByRole('group', { name: 'Matam' })).toBeInTheDocument();
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)!);
     expect(keys.sort()).toEqual(['boutik224.ref.communes', 'boutik224.ref.trades']);
   });
@@ -447,7 +447,7 @@ describe('« Près de chez moi » : précision et choix faits pendant l’attent
     await user.click(await nearMe());
     await user.type(await screen.findByRole('searchbox'), 'boubou{Enter}');
     give();
-    expect(await area()).toHaveValue('kaloum');
+    expect(await area()).toHaveValue('kaloum/kaloum-boulbinet');
     expect(screen.getByTestId('location')).toHaveTextContent('q=boubou');
   });
 
@@ -490,7 +490,7 @@ describe('copie gardée des référentiels', () => {
   it('datée du futur (horloge corrigée depuis) : la liste est redemandée', async () => {
     const old = [{ code: 'ancienne', name: 'Ancienne', centroid: null, quartiers: [] }];
     renderProduction(stored(Date.now() + 86_400_000, old));
-    expect(await screen.findByRole('option', { name: 'Kaloum' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Kaloum' })).toBeInTheDocument();
   });
 
   it('centre au mauvais type : la copie est ignorée', async () => {
@@ -526,7 +526,6 @@ describe('démonstration', () => {
       'Mamadou Barry',
       'Ibrahima Sow',
       'Mariam Camara',
-      'Fatoumata Keita',
     ]);
     const first = within(section('Des savoir-faire à découvrir')).getAllByRole('article')[0]!;
     expect(first).toHaveTextContent('Madina · 1,2 km');
@@ -553,7 +552,7 @@ describe('démonstration', () => {
     renderApp('/');
     await ready();
     await user.selectOptions(await area(), 'matam/matam-hamdallaye');
-    expect(await screen.findByText('Aucune annonce ici')).toBeInTheDocument();
+    expect(await screen.findByText('Aucune annonce pour cette recherche')).toBeInTheDocument();
     expect(artisans()).toEqual([]);
     expect(screen.getByText('Aucun artisan d’exemple pour ce choix.')).toBeInTheDocument();
   });
@@ -588,11 +587,11 @@ describe('démonstration', () => {
     await user.click(coiffure);
     expect(coiffure).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(artisans()).toEqual(['Mariam Camara']));
-    expect(listings()).toEqual(['Tresses et soins à domicile']);
+    expect(listings()).toEqual(['Tresses collées et soin du cuir chevelu']);
 
     await user.selectOptions(await area(), 'kaloum');
-    expect(await screen.findByText('Aucune annonce ici')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Tout afficher' }));
+    expect(await screen.findByText('Aucune annonce pour cette recherche')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Effacer les filtres' }));
     await ready();
     expect(await axe(container)).toHaveNoViolations();
   });

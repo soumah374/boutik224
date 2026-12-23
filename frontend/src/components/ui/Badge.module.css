@@ -13,13 +13,14 @@
 }
 .phone,
 .field {
+  background: color-mix(in srgb, var(--success) 9%, var(--surface));
   color: var(--success);
 }
 .pro {
   color: var(--brand);
 }
 .sponsored {
-  border-color: var(--on-accent);
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
 }

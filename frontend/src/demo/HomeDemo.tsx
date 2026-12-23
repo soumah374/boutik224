@@ -1,21 +1,22 @@
-/** Recherche et annonces d'exemple de l'accueil. Jamais livrées en production. */
-import { ChevronDown, Info, RotateCcw, Search, SearchX } from 'lucide-react';
-import { useEffect, useState } from 'react';
+/** Recherche, artisans et annonces d'exemple de l'accueil. Jamais livrés en production. */
+import { ChevronDown, Phone, RotateCcw, Search, SearchX, Store } from 'lucide-react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ArtisanCard } from '../components/ui/ArtisanCard';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
-import { ListingCard } from '../components/ui/ListingCard';
 import { useHomeFilters } from '../features/home/useHomeFilters';
 import { useCommunes } from '../features/shop/referentialsApi';
-import { TradeIcon } from '../features/home/tradeIcons';
 import i18n from '../i18n';
+import { demoArtisan, demoArtisans, demoShopPath, type DemoArtisan } from './artisans';
 import texts from './home.json';
 import styles from './HomeDemo.module.css';
 import { demoHomeListings } from './homeListings';
+import { ListingItem } from './ListingItem';
 
 i18n.addResourceBundle('fr', 'translation', texts, true, true);
 
-const PAGE = 4;
+const PAGE = 6;
 
 /** Comparaison sans majuscules ni accents. */
 const plain = (text: string) =>
@@ -23,6 +24,23 @@ const plain = (text: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
+
+/** Les choix de l'accueil, appliqués à un artisan et au texte qui le présente. */
+function useMatches() {
+  const { q, metier, ...chosen } = useHomeFilters();
+  // Comme la liste : une commune ou un quartier inconnus valent « Tout Conakry ».
+  const communes = useCommunes().data;
+  const commune = communes?.find((c) => c.code === chosen.commune);
+  const quartier = commune?.quartiers.find((item) => item.code === chosen.quartier);
+  return (artisan: DemoArtisan, title = '') =>
+    (!q ||
+      plain(`${title} ${artisan.name} ${artisan.tradeLabel} ${artisan.place}`).includes(
+        plain(q),
+      )) &&
+    (!metier || artisan.trades.includes(metier)) &&
+    (!commune || artisan.commune === commune.code) &&
+    (!quartier || artisan.quartier === quartier.code);
+}
 
 export function DemoSearch() {
   const { t } = useTranslation();
@@ -39,48 +57,110 @@ export function DemoSearch() {
         update({ q: text.trim() });
       }}
     >
-      <label htmlFor="home-search" className="sr-only">
-        {t('demoHome.search')}
-      </label>
-      <input
-        id="home-search"
-        type="search"
-        className={styles.input}
-        value={text}
-        placeholder={t('demoHome.searchHint')}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <Button type="submit" variant="secondary" icon={Search} className={styles.submit}>
-        {t('demoHome.search')}
-      </Button>
+      <label htmlFor="home-search">{t('demoHome.searchLabel')}</label>
+      <div className={styles.row}>
+        <input
+          id="home-search"
+          type="search"
+          value={text}
+          placeholder={t('demoHome.searchHint')}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <Button type="submit" icon={Search} className={styles.submit}>
+          {t('demoHome.search')}
+        </Button>
+      </div>
     </form>
+  );
+}
+
+/** Les trois gestes, en image : un rappel, rien à toucher. */
+export function DemoPanel() {
+  const { t } = useTranslation();
+  const steps = [
+    ['demoHome.stepSearch', Search],
+    ['demoHome.stepShop', Store],
+    ['demoHome.stepCall', Phone],
+  ] as const;
+  return (
+    <aside className={styles.panel}>
+      <h2>{t('demoHome.panel')}</h2>
+      <ul>
+        {steps.map(([key, Icon]) => (
+          <li key={key}>
+            <span className={styles.step} aria-hidden="true">
+              <Icon size={20} />
+            </span>
+            {t(key)}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
+/** `action` : le bouton « Près de chez moi », à droite du titre. */
+export function DemoArtisans({ action }: { action: ReactNode }) {
+  const { t } = useTranslation();
+  const matches = useMatches();
+  const id = useId();
+  const found = demoArtisans.filter((artisan) => matches(artisan));
+  // La maquette en montre quatre ; un filtre ou la recherche donne accès à tous.
+  const shown = found.length === demoArtisans.length ? found.slice(0, 4) : found;
+
+  return (
+    <section aria-labelledby={id} className={styles.section}>
+      <div className={styles.head}>
+        <div>
+          <h2 id={id}>{t('demoHome.artisans')}</h2>
+          <p>{t('demoHome.artisansLead')}</p>
+        </div>
+        {action}
+      </div>
+      {shown.length === 0 ? (
+        <p>{t('demoHome.noArtisan')}</p>
+      ) : (
+        <ul className={styles.artisans}>
+          {shown.map((artisan) => (
+            <li key={artisan.slug}>
+              <ArtisanCard
+                href={demoShopPath(artisan.slug)}
+                name={artisan.name}
+                trades={[{ trade: artisan.trade, label: artisan.tradeLabel }]}
+                place={`${artisan.place} · ${artisan.distance}`}
+                rating={artisan.rating}
+                reviewCount={artisan.reviews}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
 export function DemoListings() {
   const { t } = useTranslation();
-  const { q, metier, update, ...chosen } = useHomeFilters();
-  // Comme les listes : une commune ou un quartier inconnus valent « Toute la ville ».
-  const communes = useCommunes().data;
-  const commune = communes?.find((c) => c.code === chosen.commune);
-  const quartier = commune?.quartiers.find((item) => item.code === chosen.quartier);
+  const { update } = useHomeFilters();
+  const matches = useMatches();
+  const id = useId();
   const [pages, setPages] = useState(1);
-  const matching = demoHomeListings.filter(
-    (item) =>
-      (!q || plain(`${item.title} ${item.place}`).includes(plain(q))) &&
-      (!metier || item.trades.includes(metier)) &&
-      (!commune || item.commune === commune.code) &&
-      (!quartier || item.quartier === quartier.code),
+  const matching = demoHomeListings.filter((item) =>
+    matches(demoArtisan(item.artisan)!, item.title),
   );
   const shown = matching.slice(0, pages * PAGE);
 
   return (
-    <>
-      <p className={styles.marker}>
-        <Info size={22} />
-        <strong>{t('demoHome.marker')}</strong>
-        <span>{t('demoHome.explain')}</span>
-      </p>
+    <section aria-labelledby={id} className={styles.section}>
+      <div className={styles.head}>
+        <div>
+          <h2 id={id}>{t('demoHome.listings')}</h2>
+          <p>{t('demoHome.listingsLead')}</p>
+        </div>
+        <p role="status" className={styles.count}>
+          {t('demoHome.count', { count: shown.length })}
+        </p>
+      </div>
       {matching.length === 0 ? (
         <EmptyState
           icon={SearchX}
@@ -90,20 +170,17 @@ export function DemoListings() {
           action={{
             label: t('demoHome.showAll'),
             icon: RotateCcw,
-            onClick: () => update({ q: '', metier: '', commune: '', quartier: '' }),
+            onClick: () => {
+              setPages(1);
+              update({ q: '', metier: '', commune: '', quartier: '' });
+            },
           }}
         />
       ) : (
-        <ul className={styles.list}>
+        <ul className={styles.listings}>
           {shown.map((item) => (
             <li key={item.id}>
-              <ListingCard
-                href={`/annonces/demo-${item.id}`}
-                title={item.title}
-                price={item.price}
-                place={item.place}
-                placeholderIcon={<TradeIcon code={item.trades[0]!} />}
-              />
+              <ListingItem item={item} action={t('demoHome.seeShop')} />
             </li>
           ))}
         </ul>
@@ -118,6 +195,6 @@ export function DemoListings() {
           {t('ui.loadMore')}
         </Button>
       )}
-    </>
+    </section>
   );
 }

@@ -2,13 +2,21 @@ import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
-import { useMediaQuery } from '../../components/ui/useMediaQuery';
 import type { Trade } from '../shop/referentialsApi';
 import styles from './Home.module.css';
 import { TradeIcon } from './tradeIcons';
 
-/** Trois rangées à 360 px. */
-const FIRST = 9;
+/** Les six métiers de la maquette, dans son ordre, avec leur nom court. */
+const FEATURED = [
+  'couture',
+  'coiffure',
+  'mecanique-auto',
+  'mecanique',
+  'electricite-batiment',
+  'restauration-traiteur',
+  'reparation-telephone',
+];
+const FIRST = 6;
 
 interface Props {
   trades: Trade[];
@@ -17,14 +25,22 @@ interface Props {
   onSelect?: (code: string) => void;
 }
 
+/** Les métiers vedettes d'abord ; un référentiel qui ne les a pas montre ses premiers. */
+function split(trades: Trade[]) {
+  const featured = FEATURED.flatMap((code) => trades.filter((t) => t.code === code));
+  const ordered = [...featured, ...trades.filter((t) => !featured.includes(t))];
+  const count = featured.length || FIRST;
+  return { ordered, count: Math.min(count, FIRST) };
+}
+
 export function TradeGrid({ trades, selected, onSelect }: Props) {
-  const { t } = useTranslation();
-  const hidden = trades.findIndex((trade) => trade.code === selected) >= FIRST;
+  const { t, i18n } = useTranslation();
+  const { ordered, count } = split(trades);
+  const hidden = ordered.findIndex((trade) => trade.code === selected) >= count;
   const [expanded, setExpanded] = useState(hidden);
-  // Grand écran et rien d'autre à montrer : toute la liste, sans bouton à toucher.
-  const wide = useMediaQuery('(min-width: 1024px)');
-  const all = wide && !onSelect;
-  const shown = expanded || all ? trades : trades.slice(0, FIRST);
+  const shown = expanded ? ordered : ordered.slice(0, count);
+  const short = (code: string, name: string) =>
+    FEATURED.includes(code) && i18n.exists(`home.short.${code}`) ? t(`home.short.${code}`) : name;
 
   return (
     <>
@@ -37,10 +53,8 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
         {shown.map(({ code, name }) => {
           const content = (
             <>
-              <span className={styles.disc}>
-                <TradeIcon code={code} />
-              </span>
-              <span className={styles.tradeName}>{name}</span>
+              <TradeIcon code={code} size={30} />
+              <span className={styles.tradeName}>{short(code, name)}</span>
             </>
           );
           return (
@@ -62,7 +76,7 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
           );
         })}
       </ul>
-      {trades.length > FIRST && !all && (
+      {trades.length > count && (
         <Button
           variant="quiet"
           icon={expanded ? ChevronUp : ChevronDown}

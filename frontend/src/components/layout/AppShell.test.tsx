@@ -69,6 +69,13 @@ describe('coquille sur téléphone', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('un lien permet de sauter l’en-tête', async () => {
+    renderApp('/');
+    const skip = screen.getByRole('link', { name: 'Aller au contenu' });
+    expect(skip).toHaveAttribute('href', '#contenu');
+    expect(document.getElementById('contenu')).toContainElement(await screen.findByRole('main'));
+  });
+
   it('la bande de motif est sur l’accueil, et là seulement', async () => {
     renderApp('/');
     await screen.findByRole('heading', { level: 1 });

@@ -23,23 +23,28 @@
   aspect-ratio: 4 / 3;
   background: var(--surface-2);
 }
-/* Sans photo, l'emplacement reste discret : le titre et le prix passent devant. */
+/* Sans photo : un aplat sable et le pictogramme du métier dans son rond. */
 .frame:has(.featured) {
-  aspect-ratio: 2 / 1;
+  aspect-ratio: auto;
+  height: 9.75rem;
+  border-bottom: 1px solid var(--border);
 }
 .featured {
   display: grid;
   place-items: center;
   height: 100%;
-  color: var(--text-muted);
+  color: var(--brand);
 }
 .disc {
   display: grid;
   place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 4rem;
+  height: 4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
 }
 .disc svg {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
 }

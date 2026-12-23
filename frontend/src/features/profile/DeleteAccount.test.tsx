@@ -60,7 +60,9 @@ describe('Suppression du compte', () => {
     const { user, dialog } = await renderThenOpen();
     await user.click(within(dialog).getByRole('checkbox', { name: /Je comprends/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer définitivement' }));
-    expect(await screen.findByRole('heading', { name: 'Que cherchez-vous ?' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Trouvez les bonnes mains, près de chez vous.' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Connexion' })).not.toBeInTheDocument();
     expect(calls).toBe(1);
     expect(servicesRef.tokens.hasSession()).toBe(false);

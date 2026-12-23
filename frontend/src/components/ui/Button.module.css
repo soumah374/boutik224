@@ -8,8 +8,8 @@
   min-width: var(--touch);
   min-height: var(--touch);
   margin: 0;
-  padding: 0.5rem 1rem;
-  border: 2px solid transparent;
+  padding: 0.5rem 1.125rem;
+  border: 1px solid transparent;
   border-radius: var(--radius-field);
   font-size: 1rem;
   font-weight: 600;
@@ -20,7 +20,10 @@
   filter: brightness(0.92);
 }
 .button:disabled {
-  opacity: 0.55;
+  background: var(--surface-2);
+  border-color: var(--border-input);
+  color: var(--text-muted);
+  opacity: 0.72;
   filter: none;
   cursor: not-allowed;
 }

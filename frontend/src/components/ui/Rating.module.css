@@ -15,7 +15,7 @@
   white-space: nowrap;
 }
 .empty {
-  color: var(--border-input);
+  stroke: var(--accent);
 }
 .clip {
   position: absolute;
@@ -23,13 +23,10 @@
   left: 0;
   overflow: hidden;
 }
-/* L'or ne se voit pas seul sur fond clair : contour foncé. */
-.full {
-  color: var(--text);
-  fill: var(--accent);
-}
+/* Étoiles d'or, décoratives : la note est toujours écrite à côté. */
 .full svg {
   flex: none;
+  stroke: var(--accent);
   fill: var(--accent);
 }
 .value {

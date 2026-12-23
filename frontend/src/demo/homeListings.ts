@@ -1,77 +1,48 @@
-/** Annonces fictives de l'accueil : noms, prix et lieux d'exemple. */
+/** Annonces fictives : titres et prix d'exemple, rattachées aux artisans fictifs. */
 export interface DemoHomeListing {
   id: number;
   title: string;
   price: number;
-  place: string;
-  /** Codes du référentiel, pour que les choix de l'accueil les filtrent. */
-  commune: string;
-  quartier: string;
-  trades: string[];
+  kind: 'Service' | 'Neuf';
+  artisan: string;
 }
 
 export const demoHomeListings: DemoHomeListing[] = [
   {
     id: 1,
-    title: 'Boubou brodé sur mesure',
-    price: 150000,
-    place: 'Madina',
-    commune: 'matam',
-    quartier: 'matam-madina',
-    trades: ['couture'],
+    artisan: 'aissatou',
+    title: 'Robe sur mesure, tissu au choix',
+    price: 250000,
+    kind: 'Service',
   },
   {
     id: 2,
-    title: 'Révision complète de moto',
-    price: 85000,
-    place: 'Matoto',
-    commune: 'matoto',
-    quartier: 'matoto-centre',
-    trades: ['mecanique-moto', 'mecanique'],
+    artisan: 'aissatou',
+    title: 'Retouche express en 24 heures',
+    price: 35000,
+    kind: 'Service',
   },
   {
     id: 3,
-    title: 'Installation de prises électriques',
-    price: 60000,
-    place: 'Ratoma',
-    commune: 'ratoma',
-    quartier: 'ratoma-kipe',
-    trades: ['electricite-batiment'],
+    artisan: 'mamadou',
+    title: 'Vidange complète et contrôle',
+    price: 180000,
+    kind: 'Service',
   },
   {
     id: 4,
-    title: 'Tresses et soins à domicile',
-    price: 75000,
-    place: 'Taouyah',
-    commune: 'ratoma',
-    quartier: 'ratoma-taouyah',
-    trades: ['coiffure'],
+    artisan: 'ibrahima',
+    title: 'Installation d’un tableau électrique',
+    price: 400000,
+    kind: 'Service',
   },
   {
     id: 5,
-    title: 'Table en bois sur mesure',
-    price: 450000,
-    place: 'Matoto',
-    commune: 'matoto',
-    quartier: 'matoto-centre',
-    trades: ['menuiserie'],
+    artisan: 'mariam',
+    title: 'Tresses collées et soin du cuir chevelu',
+    price: 150000,
+    kind: 'Service',
   },
-  {
-    id: 6,
-    title: 'Riz gras pour dix personnes',
-    price: 200000,
-    place: 'Camayenne',
-    commune: 'dixinn',
-    quartier: 'dixinn-camayenne',
-    trades: ['restauration-traiteur'],
-  },
-  {
-    id: 7,
-    title: 'Réparation d’écran de téléphone',
-    price: 120000,
-    place: 'Madina',
-    commune: 'matam',
-    quartier: 'matam-madina',
-    trades: ['reparation-telephone'],
-  },
+  { id: 6, artisan: 'fatoumata', title: 'Plat du jour à emporter', price: 45000, kind: 'Neuf' },
+  { id: 7, artisan: 'mamadou', title: 'Réparation des freins', price: 120000, kind: 'Service' },
 ];

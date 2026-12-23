@@ -13,12 +13,30 @@
   margin-bottom: -1px;
   transform: translateY(1px);
 }
+.skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  padding: 0.75rem;
+  background: var(--surface);
+  border-radius: var(--radius-field);
+  font-weight: 600;
+}
+.skip:focus {
+  transform: none;
+}
+.content:focus {
+  outline: none;
+}
 .sign {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  max-width: 73rem;
+  box-sizing: border-box;
+  max-width: 75rem;
   min-height: 72px;
   margin: 0 auto;
   padding: 0 1rem;
@@ -76,6 +94,11 @@
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   text-align: center;
+}
+@media (min-width: 768px) {
+  .sign {
+    padding: 0 1.5rem;
+  }
 }
 /* Collée en bas sans être retirée du flux : elle ne recouvre jamais la fin de la page. */
 .bottom {

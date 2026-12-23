@@ -22,7 +22,8 @@ h2,
 h3 {
   font-family: var(--font-title);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
 }
 
 h1 {
