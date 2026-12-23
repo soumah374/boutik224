@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
@@ -30,11 +30,11 @@ const at = (latitude: number, longitude: number) =>
 
 function goOffline() {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  window.dispatchEvent(new Event('offline'));
+  act(() => void window.dispatchEvent(new Event('offline')));
 }
 function goOnline() {
   vi.restoreAllMocks();
-  window.dispatchEvent(new Event('online'));
+  act(() => void window.dispatchEvent(new Event('online')));
 }
 
 const commune = () => screen.findByRole('combobox', { name: 'Commune' });

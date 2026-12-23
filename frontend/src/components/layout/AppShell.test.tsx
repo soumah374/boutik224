@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 import '../../i18n';
@@ -71,10 +71,10 @@ describe('coquille', () => {
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByText(/^Hors ligne\. Certaines/)).not.toBeInTheDocument();
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    window.dispatchEvent(new Event('offline'));
+    act(() => void window.dispatchEvent(new Event('offline')));
     expect(await screen.findByText(/^Hors ligne\. Certaines/)).toBeInTheDocument();
     vi.restoreAllMocks();
-    window.dispatchEvent(new Event('online'));
+    act(() => void window.dispatchEvent(new Event('online')));
     await waitFor(() =>
       expect(screen.queryByText(/^Hors ligne\. Certaines/)).not.toBeInTheDocument(),
     );

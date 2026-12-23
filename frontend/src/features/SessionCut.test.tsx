@@ -5,11 +5,14 @@ import { axe } from 'vitest-axe';
 import '../i18n';
 import { memoryStorage, renderApp } from '../test/render';
 import { API, server } from '../test/server';
+import { referentialHandlers } from '../test/shopMocks';
 
 /** Rechargement d'un écran, refresh coupé : on ne propose jamais un « Réessayer » qui déconnecte. */
 function cutRefresh(route: string) {
   const sent: unknown[] = [];
+  // Publics : ils répondent même quand la session ne peut plus être renouvelée.
   server.use(
+    ...referentialHandlers,
     http.post(`${API}/api/v1/auth/refresh/`, async ({ request }) => {
       sent.push(await request.json());
       return HttpResponse.error();
