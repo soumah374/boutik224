@@ -166,6 +166,9 @@ VERIFY_IP_WINDOW_SECONDS = env.int("VERIFY_IP_WINDOW_SECONDS", default=900)
 # Quota de rafraîchissement par IP (un appareil rafraîchit au plus toutes les 15 min).
 REFRESH_IP_LIMIT = env.int("REFRESH_IP_LIMIT", default=60)
 REFRESH_IP_WINDOW_SECONDS = env.int("REFRESH_IP_WINDOW_SECONDS", default=900)
+# Délai de grâce (secondes, 0 à 120) pendant lequel le DERNIER jeton de rafraîchissement remplacé
+# reste accepté (réponse perdue sur réseau instable). 0 : tout jeton remplacé révoque l'appareil.
+REFRESH_REUSE_GRACE_SECONDS = env.int("REFRESH_REUSE_GRACE_SECONDS", default=60)
 
 # Fournisseurs SMS (BE-014) : alias, dans l'ordre de priorité (le premier est le principal ; en cas
 # d'erreur temporaire, l'envoi passe au suivant). Alias : aggregator, operator (réels), dev_file

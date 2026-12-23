@@ -305,14 +305,18 @@ paths:
       operationId: auth_refresh
       description: 'Échange un jeton de rafraîchissement contre un NOUVEAU couple
         access + refresh. L''ancien refresh cesse d''être valable : le client doit
-        enregistrer le nouveau avant de l''utiliser. Présenter un refresh déjà remplacé
+        enregistrer le nouveau avant de l''utiliser. Réponse perdue (réseau) : un
+        délai de grâce (60 s par défaut, réglable de 0 à 120 s par l''exploitation)
+        court à partir de la rotation. Pendant ce délai, renvoyer le DERNIER refresh
+        remplacé répond 200 avec le refresh COURANT (sans nouvelle rotation ; `refresh_expires_in`
+        est la durée restante) et un access neuf ; le délai n''est pas prolongé. Toute
+        autre présentation d''un refresh remplacé (délai dépassé, jeton plus ancien)
         est une RÉUTILISATION (vol possible) : 401 `invalid_token` ET révocation de
         toute la session de l''appareil (le refresh obtenu par rotation ne marche
-        plus non plus) ; l''utilisateur doit se reconnecter par OTP. Attention aux
-        nouvelles tentatives après un délai dépassé : si la première requête a abouti
-        côté serveur, la seconde est une réutilisation. Jeton forgé, expiré, appareil
-        révoqué, compte désactivé : MÊME 401 `invalid_token` (sans révocation pour
-        un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par IP.'
+        plus non plus) ; l''utilisateur doit se reconnecter par OTP. Jeton forgé,
+        expiré, appareil révoqué, compte désactivé : MÊME 401 `invalid_token` (sans
+        révocation pour un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par
+        IP.'
       summary: Renouveler les jetons (rotation du jeton de rafraîchissement)
       tags:
       - Authentification

@@ -12,6 +12,8 @@ Les autres rôles (client, pro, ambassador) ne sont jamais staff par défaut.
 
 from __future__ import annotations
 
+import hmac
+from datetime import datetime, timedelta
 from typing import Any, ClassVar
 
 from django.conf import settings
@@ -235,6 +237,10 @@ class Device(models.Model):
 
     `refresh_jti` est le `jti` du SEUL jeton de rafraîchissement valide de l'appareil : une
     reconnexion le remplace (l'ancien jeton cesse d'être reconnu), `revoke()` l'efface.
+
+    Délai de grâce (BE-013-b) : la dernière rotation garde le `jti` remplacé, le `jti` émis à sa
+    place et son instant. Aucun jeton n'est stocké. Toute écriture de `refresh_jti` passe par
+    `start_session`, `rotate_refresh` ou `revoke`.
     """
 
     user = models.ForeignKey(
@@ -243,9 +249,16 @@ class Device(models.Model):
     device_id = models.UUIDField()
     name = models.CharField(max_length=100, blank=True)
     refresh_jti = models.CharField(max_length=64, blank=True)
+    # `db_default` / `null` : le code de la version précédente, encore en service pendant un
+    # déploiement progressif, insère des appareils sans connaître ces colonnes.
+    previous_refresh_jti = models.CharField(max_length=64, blank=True, default="", db_default="")
+    rotated_refresh_jti = models.CharField(max_length=64, blank=True, default="", db_default="")
+    refresh_rotated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     last_seen_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)
+
+    ROTATION_FIELDS = ("previous_refresh_jti", "rotated_refresh_jti", "refresh_rotated_at")
 
     class Meta:
         constraints = [
@@ -264,7 +277,41 @@ class Device(models.Model):
         if self.revoked_at is None:
             self.revoked_at = timezone.now()
         self.refresh_jti = ""
-        self.save(update_fields=["revoked_at", "refresh_jti"])
+        self._forget_rotation()
+        self.save(update_fields=["revoked_at", "refresh_jti", *self.ROTATION_FIELDS])
+
+    def start_session(self, jti: str) -> None:
+        """Nouvelle connexion : remplace le jeton courant, aucun jeton antérieur n'est repris."""
+        self.refresh_jti = jti
+        self._forget_rotation()
+        self.save(update_fields=["refresh_jti", *self.ROTATION_FIELDS])
+
+    def rotate_refresh(self, jti: str, *, at: datetime) -> None:
+        """Rotation : le jeton courant devient le précédent."""
+        self.previous_refresh_jti = self.refresh_jti
+        self.refresh_jti = self.rotated_refresh_jti = jti
+        self.refresh_rotated_at = self.last_seen_at = at
+        self.save(update_fields=["refresh_jti", "last_seen_at", *self.ROTATION_FIELDS])
+
+    def accepts_replay(self, jti: str, *, at: datetime, grace: timedelta) -> bool:
+        """`jti` est-il le dernier jeton remplacé, présenté dans le délai de grâce ?
+
+        `rotated_refresh_jti` doit encore être le courant : la version précédente du code remplace
+        `refresh_jti` sans toucher à l'historique, qui a alors une génération de retard.
+        L'écart est pris en valeur absolue : entre serveurs, une horloge en retard reste bornée.
+        """
+        if self.refresh_rotated_at is None or not self.previous_refresh_jti:
+            return False
+        return (
+            self.rotated_refresh_jti == self.refresh_jti
+            and hmac.compare_digest(jti, self.previous_refresh_jti)
+            and abs(at - self.refresh_rotated_at) < grace
+        )
+
+    def _forget_rotation(self) -> None:
+        self.previous_refresh_jti = ""
+        self.rotated_refresh_jti = ""
+        self.refresh_rotated_at = None
 
 
 class AdminOtpIssue(models.Model):

@@ -11,12 +11,15 @@ est `Device.revoke()`. Algorithme HS256, clé dédiée `JWT_SIGNING_KEY` (jamais
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.utils import timezone
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.utils import datetime_to_epoch
 
 if TYPE_CHECKING:
     from .models import Device, User
@@ -53,14 +56,41 @@ def check_configuration() -> None:
         raise ImproperlyConfigured("SIMPLE_JWT['ALGORITHM'] doit être HS256, HS384 ou HS512.")
 
 
-def issue_tokens(user: User, device: Device) -> IssuedTokens:
-    """Émet un couple access/refresh pour l'appareil ; l'appelant enregistre `refresh_jti`."""
+def issue_tokens(user: User, device: Device, *, at: datetime | None = None) -> IssuedTokens:
+    """Émet un couple access/refresh pour l'appareil ; l'appelant enregistre `refresh_jti`.
+
+    `at` est l'instant d'émission du refresh (`iat`, expiration) : à la rotation, celui qui est
+    enregistré sur l'appareil, pour pouvoir reconstruire le même jeton.
+    """
+    moment = at or timezone.now()
+    return _serialize(_build_refresh(user, device, issued_at=moment), now=moment)
+
+
+def reissue_tokens(user: User, device: Device, *, jti: str, issued_at: datetime) -> IssuedTokens:
+    """Reconstruit le refresh COURANT (mêmes claims, même expiration) avec un access neuf.
+
+    Aucun jeton n'est stocké : `jti` et instant de la rotation suffisent.
+    """
+    refresh = _build_refresh(user, device, issued_at=issued_at)
+    refresh[api_settings.JTI_CLAIM] = jti
+    return _serialize(refresh, now=timezone.now())
+
+
+def _build_refresh(user: User, device: Device, *, issued_at: datetime) -> RefreshToken:
     refresh = RefreshToken.for_user(user)
+    refresh.set_iat(at_time=issued_at)
+    refresh.set_exp(from_time=issued_at)
     refresh[DEVICE_CLAIM] = device.pk
+    return refresh
+
+
+def _serialize(refresh: RefreshToken, *, now: datetime) -> IssuedTokens:
+    access = refresh.access_token
+    access.set_iat()  # sinon repris du refresh, donc antidaté lors d'un rejeu
     return IssuedTokens(
-        access=str(refresh.access_token),
+        access=str(access),
         refresh=str(refresh),
-        refresh_jti=str(refresh["jti"]),
+        refresh_jti=str(refresh[api_settings.JTI_CLAIM]),
         access_expires_in=int(api_settings.ACCESS_TOKEN_LIFETIME.total_seconds()),
-        refresh_expires_in=int(api_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
+        refresh_expires_in=int(refresh["exp"]) - datetime_to_epoch(now),
     )
