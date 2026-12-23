@@ -71,7 +71,7 @@ describe('Badge', () => {
 describe('Rating', () => {
   it('écrit la note et le nombre d’avis', async () => {
     const { container } = render(<Rating value={4.5} count={12} />);
-    expect(container).toHaveTextContent('4,5 sur 5');
+    expect(container).toHaveTextContent('4,5/5');
     expect(container).toHaveTextContent('12 avis');
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -115,6 +115,15 @@ describe('ListingCard', () => {
     expect(container.querySelector('pattern')).not.toBeNull();
   });
 
+  it('métier et « Voir la vitrine » : montrés, sans second lien', () => {
+    const { container } = inRouter(
+      <ListingCard {...props} tag={<span>Couture</span>} action="Voir la vitrine" />,
+    );
+    expect(container).toHaveTextContent('Couture');
+    expect(screen.getByText('Voir la vitrine')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAccessibleName('Robe en bazin');
+  });
+
   it('chargement : squelette annoncé, sans lien', () => {
     inRouter(<ListingCard loading />);
     expect(screen.getByRole('status', { name: 'Chargement' })).toBeInTheDocument();
@@ -139,9 +148,12 @@ describe('ArtisanCard', () => {
       'href',
       '/shops/1',
     );
-    for (const text of ['Couture', 'Madina', '4,5 sur 5', 'Numéro vérifié', 'Vérifié terrain']) {
+    for (const text of ['Couture', 'Madina', '4,5/5', 'Numéro vérifié', 'Vérifié terrain']) {
       expect(container).toHaveTextContent(text);
     }
+    // Sans photo, le pictogramme du métier ; la note est écrite, sans étoiles.
+    expect(container.querySelector('[data-thumb] .lucide-scissors')).not.toBeNull();
+    expect(container.querySelector('.lucide-star')).toBeNull();
     expect(await axe(container)).toHaveNoViolations();
   });
 

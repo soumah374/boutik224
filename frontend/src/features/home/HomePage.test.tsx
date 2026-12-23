@@ -45,7 +45,7 @@ function goOnline() {
   act(() => void window.dispatchEvent(new Event('online')));
 }
 
-const commune = () => screen.findByRole('combobox', { name: 'Commune' });
+const area = () => screen.findByRole('combobox', { name: 'Votre quartier' });
 const nearMe = () => screen.findByRole('button', { name: 'Près de chez moi' });
 
 /** L'accueil tel que la version de production le construit : sans module de démonstration. */
@@ -70,14 +70,19 @@ describe('accueil d’un visiteur sans session', () => {
   it('s’affiche sur « / » sans compte, avec quartiers et métiers de l’API', async () => {
     const { container } = renderApp('/');
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Trouvez les bonnes mains, près de chez vous.',
+      }),
     ).toBeInTheDocument();
-    const select = await commune();
-    expect(within(select).getByRole('option', { name: 'Kaloum' })).toBeInTheDocument();
-    const trades = await screen.findByRole('list', { name: 'Métiers' });
-    for (const { name } of exampleTrades)
-      expect(within(trades).getByText(name)).toBeInTheDocument();
+    expect(screen.getByText('Conakry, Guinée')).toBeInTheDocument();
+    const select = await area();
+    expect(within(select).getByRole('option', { name: 'Tout Conakry' })).toBeInTheDocument();
+    expect(within(select).getByRole('group', { name: 'Kaloum' })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: 'Boulbinet' })).toBeInTheDocument();
+    await screen.findByRole('list', { name: 'Métiers' });
     expect(screen.queryByRole('heading', { name: 'Connexion' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Annonces récentes' });
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -90,51 +95,76 @@ describe('accueil d’un visiteur sans session', () => {
       }),
     );
     renderApp('/', { withSession: true });
-    await screen.findByText('Couture et stylisme');
+    await screen.findByRole('list', { name: 'Métiers' });
     expect(sent).toEqual([null]);
   });
 
-  it('choisir une commune propose ses quartiers ; changer de commune efface le quartier', async () => {
+  it('un seul choix : toute la ville, toute une commune ou un quartier', async () => {
     const user = userEvent.setup();
     renderProduction();
-    const quartier = await screen.findByRole('combobox', { name: 'Quartier' });
-    expect(quartier).toBeDisabled();
-    await user.selectOptions(await commune(), 'kaloum');
-    await user.selectOptions(quartier, 'kaloum-boulbinet');
+    const select = await area();
+    await user.selectOptions(select, 'kaloum/kaloum-boulbinet');
     expect(screen.getByText(/Quartier choisi : Boulbinet, Kaloum/)).toBeInTheDocument();
-    await user.selectOptions(await commune(), 'matam');
-    expect(quartier).toHaveValue('');
+    await user.selectOptions(select, within(select).getByRole('option', { name: 'Tout Matam' }));
+    expect(select).toHaveValue('matam');
+    expect(screen.queryByText(/Quartier choisi/)).not.toBeInTheDocument();
+    await user.selectOptions(select, '');
+    expect(select).toHaveValue('');
   });
 
-  it('au clavier : recherche, commune, quartier, puis « Près de chez moi »', async () => {
+  it('au clavier : recherche, bouton « Rechercher », quartier', async () => {
     const user = userEvent.setup();
     renderApp('/');
-    const search = await screen.findByRole('searchbox', { name: 'Chercher' });
-    await commune();
+    const search = await screen.findByRole('searchbox', { name: 'Que cherchez-vous ?' });
+    await area();
     search.focus();
     await user.tab();
-    expect(screen.getByRole('button', { name: 'Chercher' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Rechercher' })).toHaveFocus();
     await user.tab();
-    expect(await commune()).toHaveFocus();
-    await user.tab();
-    // Sans commune, le quartier est désactivé et sauté.
-    expect(await nearMe()).toHaveFocus();
+    expect(await area()).toHaveFocus();
   });
+});
 
-  it('montre huit ou neuf métiers, puis tous à la demande', async () => {
-    const many = Array.from({ length: 12 }, (_, i) => ({ code: `m${i}`, name: `Métier ${i}` }));
-    server.use(http.get(TRADES, () => HttpResponse.json(many)));
-    renderProduction();
+describe('métiers : les six de la maquette, puis tous', () => {
+  const referential = [
+    ['maconnerie', 'Maçonnerie'],
+    ['reparation-telephone', 'Réparation de téléphones'],
+    ['couture', 'Couture et stylisme'],
+    ['restauration-traiteur', 'Restauration et traiteur'],
+    ['mecanique-auto', 'Mécanique automobile'],
+    ['electricite-batiment', 'Électricité du bâtiment'],
+    ['coiffure', 'Coiffure'],
+    ['menuiserie', 'Menuiserie'],
+  ].map(([code, name]) => ({ code, name }));
+  const shown = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+  const SIX = ['Couture', 'Coiffure', 'Mécanique', 'Électricité', 'Restauration', 'Téléphonie'];
+
+  it.each(['démonstration', 'production'])('%s : noms courts, puis les autres', async (mode) => {
+    server.use(http.get(TRADES, () => HttpResponse.json(referential)));
+    if (mode === 'production') renderProduction();
+    else renderApp('/');
     const list = await screen.findByRole('list', { name: 'Métiers' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(9);
-    const more = screen.getByRole('button', { name: 'Tous les métiers (12)' });
+    expect(shown(list)).toEqual(SIX);
+    const more = screen.getByRole('button', { name: 'Tous les métiers (8)' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(more);
-    expect(within(list).getAllByRole('listitem')).toHaveLength(12);
+    expect(shown(list)).toEqual([...SIX, 'Maçonnerie', 'Menuiserie']);
     expect(screen.getByRole('button', { name: 'Moins de métiers' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
+  });
+
+  it('référentiel sans les six : on montre ce qu’il sert, six au plus d’abord', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ code: `m${i}`, name: `Métier ${i}` }));
+    server.use(http.get(TRADES, () => HttpResponse.json(many)));
+    renderProduction();
+    const list = await screen.findByRole('list', { name: 'Métiers' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(6);
+    expect(screen.getByRole('button', { name: 'Tous les métiers (12)' })).toBeInTheDocument();
   });
 });
 
@@ -146,8 +176,7 @@ describe('« Près de chez moi »', () => {
     expect(geo).not.toHaveBeenCalled();
     await userEvent.click(button);
     expect(geo).toHaveBeenCalledTimes(1);
-    expect(await commune()).toHaveValue('kaloum');
-    expect(screen.getByRole('combobox', { name: 'Quartier' })).toHaveValue('kaloum-boulbinet');
+    expect(await area()).toHaveValue('kaloum/kaloum-boulbinet');
     expect(screen.getByText(/Quartier le plus proche : Boulbinet, Kaloum/)).toBeInTheDocument();
   });
 
@@ -175,7 +204,7 @@ describe('« Près de chez moi »', () => {
     expect(
       await screen.findByText('Position refusée. Choisissez votre quartier dans la liste.'),
     ).toBeInTheDocument();
-    expect(await commune()).toBeEnabled();
+    expect(await area()).toBeEnabled();
     expect(await nearMe()).not.toHaveAttribute('aria-busy');
   });
 
@@ -188,7 +217,7 @@ describe('« Près de chez moi »', () => {
     renderProduction();
     await userEvent.click(await nearMe());
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(await commune()).toHaveValue('');
+    expect(await area()).toHaveValue('');
   });
 
   it('montre qu’elle cherche, sans second appel', async () => {
@@ -254,7 +283,7 @@ describe.each([
     await waitFor(() =>
       expect(screen.queryByText(/s’afficheront au retour/)).not.toBeInTheDocument(),
     );
-    expect(await screen.findByRole('combobox', { name: 'Commune' })).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Votre quartier' })).toBeInTheDocument();
   });
 });
 
@@ -262,8 +291,8 @@ describe('référentiels hors ligne', () => {
   it('garde les dernières données, et elles seules, pour la visite suivante', async () => {
     const storage = memoryStorage();
     const first = renderProduction(storage);
-    await screen.findByText('Couture et stylisme');
-    await commune();
+    await screen.findByText('Couture');
+    await area();
     first.unmount();
 
     goOffline();
@@ -272,8 +301,8 @@ describe('référentiels hors ligne', () => {
       http.get(TRADES, () => HttpResponse.error()),
     );
     renderProduction(storage);
-    expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
-    expect(within(await commune()).getByRole('option', { name: 'Matam' })).toBeInTheDocument();
+    expect(await screen.findByText('Couture')).toBeInTheDocument();
+    expect(within(await area()).getByRole('option', { name: 'Matam' })).toBeInTheDocument();
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)!);
     expect(keys.sort()).toEqual(['boutik224.ref.communes', 'boutik224.ref.trades']);
   });
@@ -292,7 +321,7 @@ describe('référentiels hors ligne', () => {
     );
     renderProduction(storage);
     await waitFor(() => expect(calls).toBe(1));
-    expect(screen.getByText('Couture et stylisme')).toBeInTheDocument();
+    expect(screen.getByText('Couture')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -300,7 +329,7 @@ describe('référentiels hors ligne', () => {
     'ignore une donnée gardée illisible : %s',
     async (stored) => {
       renderProduction(memoryStorage({ 'boutik224.ref.trades': stored }));
-      expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
+      expect(await screen.findByText('Couture')).toBeInTheDocument();
     },
   );
 });
@@ -308,7 +337,7 @@ describe('référentiels hors ligne', () => {
 describe('production : ni démonstration ni bouton sans suite', () => {
   it('un seul « bientôt », dans la section des métiers, sans faux champ ni section vide', async () => {
     const { container } = renderProduction();
-    await screen.findByText('Couture et stylisme');
+    await screen.findByRole('list', { name: 'Métiers' });
     expect(
       screen.getByRole('heading', { level: 1, name: 'Artisans et commerces de Conakry' }),
     ).toBeInTheDocument();
@@ -317,9 +346,11 @@ describe('production : ni démonstration ni bouton sans suite', () => {
       'La recherche par métier et les annonces arrivent bientôt.',
     );
     expect(screen.queryByRole('heading', { name: 'Annonces récentes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /savoir-faire/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Un produit\. Un métier/)).not.toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/démonstration/i)).not.toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/GNF/);
+    expect(container.textContent).not.toMatch(/GNF|offres/);
     // Les métiers se lisent mais ne se touchent pas : une liste, pas des cartes-boutons.
     const trades = screen.getByRole('list', { name: 'Métiers' });
     expect(within(trades).queryByRole('button')).not.toBeInTheDocument();
@@ -329,9 +360,6 @@ describe('production : ni démonstration ni bouton sans suite', () => {
 });
 
 describe('production : ce qu’on peut vraiment faire', () => {
-  const many = Array.from({ length: 20 }, (_, i) => ({ code: `m${i}`, name: `Métier ${i}` }));
-  afterEach(() => Reflect.deleteProperty(window, 'matchMedia'));
-
   it('les métiers d’abord, puis le quartier ; aucun bouton principal ni parcours sans issue', async () => {
     renderProduction();
     const button = await nearMe();
@@ -345,22 +373,13 @@ describe('production : ce qu’on peut vraiment faire', () => {
     ).toEqual(['Métiers', 'Votre quartier']);
   });
 
-  it('démonstration : « Près de chez moi » reste l’action principale', async () => {
+  it('démonstration : « Rechercher » est l’action principale, « Près de chez moi » en contour', async () => {
     renderApp('/');
-    expect(await nearMe()).toHaveAttribute('data-variant', 'primary');
-  });
-
-  it('grand écran : tous les métiers sont là, sans bouton pour les déplier', async () => {
-    window.matchMedia = vi.fn((query: string) => ({
-      matches: query === '(min-width: 1024px)',
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    })) as unknown as typeof window.matchMedia;
-    server.use(http.get(TRADES, () => HttpResponse.json(many)));
-    renderProduction();
-    const list = await screen.findByRole('list', { name: 'Métiers' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(20);
-    expect(screen.queryByRole('button', { name: /métiers/i })).not.toBeInTheDocument();
+    expect(await nearMe()).toHaveAttribute('data-variant', 'secondary');
+    expect(screen.getByRole('button', { name: 'Rechercher' })).toHaveAttribute(
+      'data-variant',
+      'primary',
+    );
   });
 
   it('choisir un quartier n’ajoute pas d’étape à l’historique', async () => {
@@ -383,7 +402,7 @@ describe('production : ce qu’on peut vraiment faire', () => {
         </AppProviders>
       </MemoryRouter>,
     );
-    await userEvent.selectOptions(await commune(), 'kaloum');
+    await userEvent.selectOptions(await area(), 'kaloum');
     await userEvent.click(screen.getByRole('button', { name: 'retour' }));
     expect(screen.getByTestId('path')).toHaveTextContent('/avant');
   });
@@ -398,8 +417,8 @@ describe('« Près de chez moi » : précision et choix faits pendant l’attent
       await userEvent.click(await nearMe());
       expect(await screen.findByText(/Position trop imprécise/)).toBeInTheDocument();
       expect(screen.queryByText(/Quartier le plus proche/)).not.toBeInTheDocument();
-      expect(await commune()).toHaveValue('');
-      expect(await commune()).toBeEnabled();
+      expect(await area()).toHaveValue('');
+      expect(await area()).toBeEnabled();
     },
   );
 
@@ -414,9 +433,9 @@ describe('« Près de chez moi » : précision et choix faits pendant l’attent
     const { give } = later();
     renderProduction();
     await userEvent.click(await nearMe());
-    await userEvent.selectOptions(await commune(), 'matam');
+    await userEvent.selectOptions(await area(), 'matam');
     give();
-    expect(await commune()).toHaveValue('matam');
+    expect(await area()).toHaveValue('matam');
     expect(screen.queryByText(/Quartier le plus proche/)).not.toBeInTheDocument();
     expect(await nearMe()).not.toHaveAttribute('aria-busy');
   });
@@ -428,7 +447,7 @@ describe('« Près de chez moi » : précision et choix faits pendant l’attent
     await user.click(await nearMe());
     await user.type(await screen.findByRole('searchbox'), 'boubou{Enter}');
     give();
-    expect(await commune()).toHaveValue('kaloum');
+    expect(await area()).toHaveValue('kaloum');
     expect(screen.getByTestId('location')).toHaveTextContent('q=boubou');
   });
 
@@ -458,10 +477,7 @@ describe('« Près de chez moi » : précision et choix faits pendant l’attent
     renderProduction();
     await userEvent.click(await nearMe());
     await screen.findByText(/Quartier le plus proche/);
-    await userEvent.selectOptions(
-      screen.getByRole('combobox', { name: 'Quartier' }),
-      'kaloum-almamya',
-    );
+    await userEvent.selectOptions(await area(), 'kaloum/kaloum-almamya');
     expect(screen.queryByText(/Quartier le plus proche/)).not.toBeInTheDocument();
     expect(screen.getByText(/Quartier choisi : Almamya, Kaloum/)).toBeInTheDocument();
   });
@@ -488,24 +504,61 @@ describe('copie gardée des référentiels', () => {
 });
 
 describe('démonstration', () => {
+  const titles = () =>
+    screen.queryAllByRole('article').map((a) => within(a).getByRole('link').textContent);
+  const section = (name: string) => screen.getByRole('region', { name });
+  const listings = () =>
+    within(section('Annonces récentes'))
+      .queryAllByRole('article')
+      .map((a) => within(a).getByRole('link').textContent);
+  const artisans = () =>
+    within(section('Des savoir-faire à découvrir'))
+      .queryAllByRole('article')
+      .map((a) => within(a).getByRole('link').textContent);
+  const ready = () => waitFor(() => expect(listings()).toHaveLength(6));
+
+  it('la maquette : panneau, artisans avec note, annonces avec prix et compte', async () => {
+    renderApp('/');
+    await ready();
+    expect(screen.getByText('Un produit. Un métier. Une adresse.')).toBeInTheDocument();
+    expect(artisans()).toEqual([
+      'Aissatou Diallo',
+      'Mamadou Barry',
+      'Ibrahima Sow',
+      'Mariam Camara',
+      'Fatoumata Keita',
+    ]);
+    const first = within(section('Des savoir-faire à découvrir')).getAllByRole('article')[0]!;
+    expect(first).toHaveTextContent('Madina · 1,2 km');
+    expect(first).toHaveTextContent('4,8/5');
+    expect(first).toHaveTextContent('32 avis');
+    expect(within(first).getByRole('link')).toHaveAttribute('href', '/shops/demo-aissatou');
+    expect(screen.getByText('6 annonces affichées')).toBeInTheDocument();
+    expect(listings()[0]).toBe('Robe sur mesure, tissu au choix');
+    const listing = within(section('Annonces récentes')).getAllByRole('article')[0]!;
+    expect(listing).toHaveTextContent('Madina · Service');
+    expect(listing).toHaveTextContent('Voir la vitrine');
+    expect(within(listing).getByRole('link')).toHaveAttribute('href', '/shops/demo-aissatou');
+    expect(screen.queryByText(/common\./)).not.toBeInTheDocument();
+  });
+
   it('commune inconnue dans l’adresse : toute la ville, comme l’affiche la liste', async () => {
     renderApp('/?commune=nimporte');
-    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(4));
-    expect(await commune()).toHaveValue('');
+    await ready();
+    expect(await area()).toHaveValue('');
   });
 
-  it('le quartier choisi filtre aussi les annonces', async () => {
+  it('le quartier choisi filtre les artisans et les annonces', async () => {
     const user = userEvent.setup();
     renderApp('/');
-    await user.selectOptions(await commune(), 'matam');
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Quartier' }),
-      'matam-hamdallaye',
-    );
+    await ready();
+    await user.selectOptions(await area(), 'matam/matam-hamdallaye');
     expect(await screen.findByText('Aucune annonce ici')).toBeInTheDocument();
+    expect(artisans()).toEqual([]);
+    expect(screen.getByText('Aucun artisan d’exemple pour ce choix.')).toBeInTheDocument();
   });
 
-  it('un métier choisi au-delà des neuf premiers reste visible', async () => {
+  it('un métier choisi au-delà des six premiers reste visible', async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ code: `m${i}`, name: `Métier ${i}` }));
     server.use(http.get(TRADES, () => HttpResponse.json(many)));
     renderApp('/?metier=m11');
@@ -515,31 +568,32 @@ describe('démonstration', () => {
     );
   });
 
-  it('signale les données, puis filtre par recherche, métier et commune', async () => {
+  it('filtre par recherche, métier et commune, et charge la suite', async () => {
     const user = userEvent.setup();
     const { container } = renderApp('/');
-    expect(await screen.findByText('Données de démonstration')).toBeInTheDocument();
-    const titles = () =>
-      screen.queryAllByRole('article').map((a) => within(a).getByRole('link').textContent);
-    await waitFor(() => expect(titles()).toHaveLength(4));
+    await ready();
     await user.click(screen.getByRole('button', { name: 'Charger plus' }));
-    expect(titles().length).toBeGreaterThan(4);
+    expect(listings()).toHaveLength(7);
+    expect(screen.getByText('7 annonces affichées')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('searchbox', { name: 'Chercher' }), 'boubou{Enter}');
-    await waitFor(() => expect(titles()).toEqual(['Boubou brodé sur mesure']));
-    await user.clear(screen.getByRole('searchbox', { name: 'Chercher' }));
-    await user.click(screen.getByRole('button', { name: 'Chercher' }));
-    await waitFor(() => expect(titles().length).toBeGreaterThan(1));
+    const search = screen.getByRole('searchbox', { name: 'Que cherchez-vous ?' });
+    await user.type(search, 'vidange{Enter}');
+    await waitFor(() => expect(listings()).toEqual(['Vidange complète et contrôle']));
+    expect(artisans()).toEqual([]);
+    await user.clear(search);
+    await user.click(screen.getByRole('button', { name: 'Rechercher' }));
+    await waitFor(() => expect(titles().length).toBeGreaterThan(6));
 
     const coiffure = await screen.findByRole('button', { name: 'Coiffure' });
     await user.click(coiffure);
     expect(coiffure).toHaveAttribute('aria-pressed', 'true');
-    await waitFor(() => expect(titles()).toEqual(['Tresses et soins à domicile']));
+    await waitFor(() => expect(artisans()).toEqual(['Mariam Camara']));
+    expect(listings()).toEqual(['Tresses et soins à domicile']);
 
-    await user.selectOptions(await commune(), 'kaloum');
+    await user.selectOptions(await area(), 'kaloum');
     expect(await screen.findByText('Aucune annonce ici')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tout afficher' }));
-    await waitFor(() => expect(titles().length).toBeGreaterThan(1));
+    await ready();
     expect(await axe(container)).toHaveNoViolations();
   });
 });
