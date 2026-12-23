@@ -82,7 +82,6 @@ Rien n'est écrit sur le téléphone aujourd'hui : stocker des cartes fictives s
 
 ## 10. Points d'attention / dette connue
 - En développement (`npm run dev`), les cartes d'exemple s'affichent aussi face à un vrai backend.
-- À l'ouverture d'un détail, le focus clavier n'est pas déplacé sur le titre.
 - La version de production précache les fragments des cartes, petits (5,3 Ko gzip pour l'écran).
 - Non vérifié : Node 22, vrai téléphone Android, vraie 3G, Firefox, Safari, lecteur d'écran réel, plein soleil, Lighthouse, fluidité de l'animation sur un appareil d'entrée de gamme. Aucune revue par un agent de relecture.
 
@@ -91,3 +90,16 @@ Rien n'est écrit sur le téléphone aujourd'hui : stocker des cartes fictives s
 - test(cartes): action visible au-dessus de la navigation, captures stables, résumé à deux récompenses
 - feat(cartes): écran « Mes cartes de fidélité »
 - docs(front): handoff FE-009
+
+## 12. Corrections après le rapport QA (approuvé avec réserves)
+
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| MAJEUR 1, focus et annonce | Détail : focus sur le titre `h1` (l'annonce vient de ce focus, sans région d'annonce). Retour (« Toutes mes cartes » ou retour du téléphone) : focus sur la ligne ou « Voir la carte » d'origine. Une arrivée par la navigation ne déplace rien | `CardsPage.test.tsx`, `cards.spec.ts` |
+| MAJEUR 2, « Charger plus » oublié | Nombre de cartes et hauteur gardés en mémoire (rien sur le téléphone, perdus au rechargement) ; quand le bouton disparaît, focus sur la première carte ajoutée | idem |
+| MINEUR 1, titre du document | « Mes cartes », nom de la boutique, « Carte introuvable » ou « Cartes de fidélité », suivis de la marque | `CardsPage.test.tsx` |
+| MINEUR 2, écrans bas | Hauteur 600 px au plus : « Voir la carte » passe au-dessus des tampons (ordre visuel seulement, unique élément touchable de la carte) | `cards.spec.ts` (320 x 568, 640 x 360) |
+| MINEUR 3, gardes | Tests ajoutés ; mutants tués : `networkMode`, `justStamped`, borne des tampons, remontée en haut | `CardsPage.test.tsx` |
+
+Limite : à 640 x 360, l'action est visible mais aucun tampon ne l'est sans défiler.
+Non vérifié : lecteur d'écran réel. MAJEUR 3 (Node 22) non levé. Résultats : `FE-007-front.md` §13.

@@ -74,7 +74,9 @@ Le client n'envoie plus de jeton et ne lance plus de rafraîchissement pour `/re
 Captures : `/private/tmp/claude-501/s/974462269373/scratchpad/shots/fe007/` (dossier temporaire ; `SHOTS_DIR=<dossier> npx playwright test home` les régénère).
 
 ## 7. Demandes au backend
-Aucune nouvelle. Attendus, déjà prévus : recherche (BE-030), annonces (BE-024).
+Attendus, déjà prévus : recherche (BE-030), annonces (BE-024).
+
+**Nouvelle demande : un moyen de devenir professionnel** (choix du profil client, commerçant ou artisan, §6.5 du prompt UI). Absent du contrat : un compte créé par OTP a le rôle `client`, `PATCH /me/` refuse `role` (400), et `POST /shops/` répond alors 403 `not_professional`. Aucune tâche de `taches-backend.md` ne le couvre : BE-064 prévoit l'inscription d'un professionnel par un ambassadeur, sans dire comment un compte existant change de rôle ; BE-067 ne traite que les rôles internes. À créer et à rattacher (CdC F-02). Forme à proposer par le backend ; l'écran a besoin d'un appel authentifié pour choisir le profil, avec la liste des profils autorisés, les codes d'erreur `{code, message, details}` et le `role` à jour dans `GET /me/`. Tant qu'il n'existe pas, l'application ne propose pas de créer une vitrine à un non-professionnel.
 
 ## 8. Choix faits par défaut (réversibles, à confirmer)
 1. « Près de chez moi » choisit le quartier au centre le plus proche (calcul sur le téléphone, 15 km au plus). Rien n'est envoyé ni enregistré. Les centres du référentiel sont approximatifs.
@@ -143,3 +145,37 @@ Non fait : MAJEUR 4 (Node 22 absent, pas de CI) ; MINEUR 8 (message temporaire i
 **Choix par défaut, réversible** : l'accueil de production reçoit un bloc « Commerçant ou artisan ? » avec « Créer ma vitrine » (seule action principale), qui mène à l'écran existant `/vitrine/nouvelle` (connexion demandée à ce moment-là). Sans lui, l'écran n'avait plus aucune action utile. À retirer quand la recherche arrivera, ou à la demande.
 
 Non fait : Node 22 ; au retour du réseau, une page en échec attend toujours l'appui sur « Réessayer ».
+
+## 13. Corrections après la troisième revue QA (accueil rejeté)
+Remplace le « choix par défaut » du §12 : le bloc « Commerçant ou artisan ? » est retiré.
+
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| BLOQUANT, parcours sans issue | Bloc retiré. `/vitrine/nouvelle` lit `GET /me/` avant tout : `role` autre que `pro` = explication à la place du formulaire, sans démarche ni contact inventés. Même explication sur `/vitrine` et `/vitrine/modifier` sans vitrine (plus de lien « Créer ma vitrine ») | `ShopCreatePage`, `ShopPage`, `ShopEditPage`, `HomePage` |
+| MAJEUR 1, formulaire vide pour qui a une vitrine | Redirection vers `/vitrine` (« Vous avez déjà une vitrine ») tant que le formulaire n'est pas ouvert ; une fois ouvert, rien ne le retire | `ShopCreatePage.test.tsx` |
+| Trouvé en corrigeant : après un 409 `shop_exists`, `/vitrine` pouvait relire « pas de vitrine » en mémoire | La lecture gardée est invalidée avant la redirection | `ShopCreatePage.test.tsx` (409) |
+| MAJEUR 2, rien d'utile dans le premier écran | Production : titre, métiers, puis quartier. Aucun bouton principal (aucun n'aurait d'effet utile) ; l'action visible à 360 x 740 est « Tous les métiers (20) » | `HomePage.test.tsx`, `home.spec.ts` |
+| Bas de page vide à 1280 px | Production : une colonne, les 20 métiers déployés (sans bouton), quartier dessous. La démonstration garde deux colonnes | idem |
+| MINEUR 1, `extraPending` sans test | Test d'une relecture lente après ouverture | `ShopCreatePage.test.tsx` |
+| MINEUR 2, connexion muette | « Première fois ? Votre compte est créé à la première connexion. » (contrat : `/auth/verify/`, `is_new_user`) | `LoginPage.test.tsx` |
+| Gardes citées | `replace: true`, attente de `/shops/mine/`, apparence non cliquable des métiers (style calculé) ; `initialDataUpdatedAt` était déjà tué par un test existant | `HomePage`, `ShopCreatePage`, `home.spec.ts` |
+
+Choix réversibles : à 360 px, « Votre quartier » passe sous le premier écran ; à 1280 x 800, « Près de chez moi » aussi.
+
+Preuve du rouge : `c242b65`, `b644e54`, `6e1ad91` (vitest 18 échecs, 943 verts ; Playwright 9 échecs, 34 verts sur `home` et `cards`). Mutations rejouées, toutes tuées : `extraPending`, garde `opened`, contrôle du rôle, `replace`, `initialDataUpdatedAt`.
+
+Résultats (Node 21.0.0) : `api:check`, lint, typage, `build`, `build:demo` : OK ; vitest 51 fichiers, 966 tests ; 98,97 % lignes, 93,97 % branches ; Playwright complet 125 tests ; JS initial 103,8 Ko gzip -9 (limite 200) ; précache 26 entrées, 434 Kio bruts ; première visite, service worker actif et précache terminé : `/` 204,2 Ko, `/shops/7` 203,6 Ko, `/cartes` 202,7 Ko (limite 300, `vite preview` compressé).
+
+Captures refaites dans `/private/tmp/claude-501/s/974462269373/scratchpad/shots/validation/`.
+
+Non fait : Node 22 (absent, pas de CI) ; message temporaire inerte sous une fenêtre. Non vérifié : backend réel (403 et rôles lus dans le contrat et simulés), vrai téléphone, 3G, Firefox, Safari, lecteur d'écran. Aucune revue par un agent de relecture.
+
+### Commits de ces corrections (FE-007 à FE-009)
+- c242b65 test(accueil): aucun parcours sans issue, rôle expliqué avant saisie, vitrine existante (rouge)
+- b644e54 test(cartes): focus, annonce, place gardée, titre, petits écrans et gardes (rouge)
+- 6e1ad91 test(connexion): la création du compte à la première connexion est dite (rouge)
+- a8934ab test: parcours ajustés au contrôle du rôle, gardes hors ligne et borne de tampons rendues efficaces
+- 86bc394 fix(accueil): plus de parcours sans issue, rôle et vitrine existante contrôlés avant la saisie
+- b67b363 fix(cartes): focus annoncé, liste retrouvée au retour, titre et écrans bas
+- 0ba357b fix(connexion): dire que le compte est créé à la première connexion
+- docs(front): handoffs FE-007 à FE-009

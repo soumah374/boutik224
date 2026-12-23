@@ -115,3 +115,8 @@ Preuve du rouge : `ee80fb6` (28 échecs, 876 verts), `4a4272c` (Playwright : 320
 `api:check`, lint, typage, build : OK ; vitest 49 fichiers, 905 tests ; 98,85 % lignes, 93,56 % branches ; Playwright 105 tests ; JS initial 103,2 Ko gzip ; précache 19 entrées ; première visite, précache terminé : `/` 194,3 Ko, `/shops/7` 193,8 Ko.
 
 Non vérifié : Node 22, vrai téléphone, vraie 3G, Firefox, Safari, lecteur d'écran réel, Lighthouse.
+
+## 12. Après la seconde revue QA (vitrine approuvée)
+- MINEUR 2 : « Ouvre mercredi prochain » a son test à l'écran (`PublicShopPage.test.tsx` ; mutant `inDays === 99` tué).
+- Toujours ouverts : l'exception `localStorage` à trancher par l'utilisateur (MAJEUR 1), Node 22 (MAJEUR 2). Le MINEUR 1 (test et code dans un même commit) reste dans l'historique.
+- Écran non modifié. Résultats du lot et corrections de l'accueil : `FE-007-front.md` §13.
