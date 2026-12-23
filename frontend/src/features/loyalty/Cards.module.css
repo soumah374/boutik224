@@ -156,3 +156,24 @@ main.page {
     margin-top: 0;
   }
 }
+/*
+ * Écran bas (petit téléphone, téléphone couché) : l'action de la grande carte passe au-dessus des
+ * tampons pour rester hors de la navigation collée. C'est le seul élément qu'on y touche.
+ */
+@media (max-height: 600px) {
+  .heading {
+    font-size: 1.25rem;
+    margin-bottom: 0.25rem;
+  }
+  .featured article > div:last-child {
+    display: flex;
+    flex-direction: column;
+  }
+  .featured article > div:last-child > :first-child {
+    order: -2;
+  }
+  .featured article > div:last-child > a {
+    order: -1;
+    margin: 0 0 0.5rem;
+  }
+}

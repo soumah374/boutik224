@@ -1,6 +1,7 @@
 import { CreditCard, Gift, Stamp, Store } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { HomeLink } from './CardList';
 import styles from './Cards.module.css';
 
@@ -13,6 +14,7 @@ const STEPS = [
 /** Production : pas encore de fidélité. On dit à quoi elle servira, sans montrer de fausse carte. */
 export function ComingCards() {
   const { t } = useTranslation();
+  useDocumentTitle(t('loyalty.soonDocument'));
   return (
     <main className={styles.page}>
       <div className={styles.detail}>

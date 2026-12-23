@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { LoyaltyCard } from '../../components/ui/LoyaltyCard';
 import { useOnline } from '../../components/ui/useOnline';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { CardDetail } from './CardDetail';
 import { CardList } from './CardList';
 import type { CardView } from './cards';
@@ -55,8 +56,7 @@ function Cards({ source: { load, Notice } }: { source: CardsSource }) {
   };
 
   return (
-    <main className={styles.page}>
-      <h1 className={styles.heading}>{t('loyalty.title')}</h1>
+    <ListScreen>
       {notice}
       {data && !online && (
         <p role="status" className={styles.offline}>
@@ -64,6 +64,17 @@ function Cards({ source: { load, Notice } }: { source: CardsSource }) {
         </p>
       )}
       {content()}
+    </ListScreen>
+  );
+}
+
+function ListScreen({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  useDocumentTitle(t('loyalty.title'));
+  return (
+    <main className={styles.page}>
+      <h1 className={styles.heading}>{t('loyalty.title')}</h1>
+      {children}
     </main>
   );
 }
