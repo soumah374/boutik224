@@ -43,6 +43,12 @@ const PUBLIC_PATHS = [
   '/api/v1/ref/trades/',
 ];
 
+/**
+ * La vitrine publique se lit comme un visiteur : une session périmée ne doit ni l'empêcher ni se
+ * perdre à cette occasion. La modification (PATCH) garde son jeton.
+ */
+const PUBLIC_SHOP = /\/api\/v1\/shops\/\d+\/$/;
+
 /** Refus prononcés avant toute rotation (corps invalide, quota) : le jeton reste valable. */
 const REFRESH_REFUSED_UNUSED = new Set([400, 429]);
 
@@ -229,7 +235,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   async function handle(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
-    const isPublic = PUBLIC_PATHS.some((p) => pathname.endsWith(p));
+    const isPublic =
+      PUBLIC_PATHS.some((p) => pathname.endsWith(p)) ||
+      (request.method === 'GET' && PUBLIC_SHOP.test(pathname));
     if (isPublic) {
       const response = await send(request, null);
       if (!response.ok) throw await parseErrorResponse(response);
