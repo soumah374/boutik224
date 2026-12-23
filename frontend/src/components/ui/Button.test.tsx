@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Phone } from 'lucide-react';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { read, withoutComments } from '../../test/sources';
 import { Button } from './Button';
 
 describe('Button', () => {
@@ -63,5 +64,13 @@ describe('Button', () => {
     expect(button).toHaveFocus();
     await userEvent.click(button);
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  // axe ignore le contraste d'un bouton `aria-disabled` : la règle est vérifiée ici, le rapport
+  // réel dans e2e/style.spec.ts.
+  it('chargement : pas atténué comme un bouton désactivé, son texte reste lisible', () => {
+    const css = withoutComments(read('src/components/ui/Button.module.css'));
+    const dimmed = css.match(/[^{}]*(?=\{[^}]*opacity:)/)![0];
+    expect(dimmed).toContain("[aria-disabled='true']:not([aria-busy='true'])");
   });
 });
