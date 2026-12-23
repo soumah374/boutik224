@@ -29,3 +29,16 @@ def hit(key: str, *, limit: int, window_seconds: int) -> RateLimitResult:
     pipe.ttl(key)
     count, _, ttl = pipe.execute()
     return RateLimitResult(allowed=count <= limit, count=count, retry_after=max(int(ttl), 1))
+
+
+def refund(key: str, *, window_seconds: int) -> None:
+    """Rend une requête comptée par `hit` (ex. : elle a finalement réussi).
+
+    Compter d'abord puis rembourser garde la limite stricte sous concurrence : les requêtes en
+    cours sont comptées. La fenêtre n'est pas prolongée. Si elle s'est achevée entre-temps,
+    `SET … NX EX` évite un compteur négatif ou sans expiration.
+    """
+    pipe = get_redis().pipeline(transaction=True)
+    pipe.set(key, 1, nx=True, ex=window_seconds)
+    pipe.decr(key)
+    pipe.execute()

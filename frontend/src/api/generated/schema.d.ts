@@ -115,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Vérifier le code OTP et obtenir les jetons
-         * @description Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quota : 20 requêtes / 15 min par IP (429 `rate_limited`).
+         * @description Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les seules tentatives qui n'aboutissent pas à une connexion (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro (le code n'est alors pas lu).
          */
         post: operations["auth_otp_verify"];
         delete?: never;

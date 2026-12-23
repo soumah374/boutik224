@@ -85,3 +85,22 @@ def test_default_factory_builds_client_from_settings_url_without_connecting(sett
     assert client.connection_pool.connection_kwargs["db"] == 5
     assert client.get_connection_kwargs()["decode_responses"] is True
     redis_client._client_for.cache_clear()
+
+
+# ------------------------------------------------------------ remboursement (BE-012-a)
+def test_refund_gives_one_request_back_without_extending_the_window():
+    from apps.core.rate_limit import refund
+
+    hit("quota:refund", limit=2, window_seconds=900)
+    get_redis().expire("quota:refund", 100)
+    refund("quota:refund", window_seconds=900)
+    assert get_redis().get("quota:refund") == "0"
+    assert get_redis().ttl("quota:refund") <= 100
+
+
+def test_refund_after_the_window_ended_never_grants_extra_requests():
+    from apps.core.rate_limit import refund
+
+    refund("quota:gone", window_seconds=900)
+    assert get_redis().get("quota:gone") == "0"  # jamais négatif
+    assert 0 < get_redis().ttl("quota:gone") <= 900  # jamais de clé sans expiration
