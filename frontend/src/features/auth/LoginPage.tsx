@@ -70,6 +70,7 @@ function PhoneStep(props: PhoneStepProps) {
         request.mutate(phone, { onSuccess: () => onSent(phone) }),
       )}
     >
+      <p>{t('auth.phone.firstTime')}</p>
       <label htmlFor="phone">{t('auth.phone.label')}</label>
       <input
         id="phone"
