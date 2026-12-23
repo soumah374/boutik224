@@ -91,5 +91,7 @@ describe('Suppression du compte', () => {
 let servicesRef: ReturnType<typeof renderApp>['services'];
 async function renderThenOpen() {
   servicesRef = renderApp('/profil', { withSession: true }).services;
+  // Le pied de page d'essai est chargé à la demande : attendu avant toute analyse.
+  await screen.findByText(/Données de démonstration ·/);
   return openConfirmation();
 }

@@ -67,6 +67,11 @@ describe('coquille sur téléphone', () => {
     for (const item of within(nav()).getAllByRole('link'))
       expect(item.querySelector('svg')).not.toBeNull();
     expect(link('Accueil')).toHaveAttribute('aria-current', 'page');
+    // Accueil et pied de page sont chargés à la demande : attendus avant l'analyse.
+    await screen.findByText(FOOTER);
+    await screen.findAllByRole('article');
+    await screen.findByRole('button', { name: /^Couture/ });
+    await waitFor(() => expect(screen.queryByRole('status', { name: /^Chargement/ })).toBeNull());
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -86,6 +91,8 @@ describe('coquille sur téléphone', () => {
     expect(headerBand()).toBeNull();
     await userEvent.click(link('Accueil'));
     await waitFor(() => expect(headerBand()).not.toBeNull());
+    // Les exemples de l'accueil sont chargés à la demande : pas après la fin de ce test.
+    await screen.findAllByRole('article');
   });
 
   it('/recherche : « Bientôt disponible », un seul motif, pas d’entrée de navigation', async () => {
@@ -93,6 +100,7 @@ describe('coquille sur téléphone', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'La recherche arrive bientôt' }),
     ).toBeInTheDocument();
+    await screen.findByText(FOOTER);
     expect(patterns()).toHaveLength(1);
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -131,6 +139,10 @@ describe('coquille sur ordinateur', () => {
     wide();
     const { container } = renderApp('/cartes');
     await screen.findByRole('heading', { level: 1 });
+    // Les cartes d'exemple, leurs QR codes et le pied de page sont chargés à la demande.
+    await screen.findByText(FOOTER);
+    await waitFor(() => expect(screen.queryByRole('status', { name: /^Chargement/ })).toBeNull());
+    await screen.findAllByRole('img', { name: /QR code/ });
     expect(header()).toContainElement(nav());
     expect(names()).toEqual(['Accueil', 'Mes cartes', 'Vitrine', 'Composants']);
     expect(link('Mes cartes')).toHaveAttribute('aria-current', 'page');

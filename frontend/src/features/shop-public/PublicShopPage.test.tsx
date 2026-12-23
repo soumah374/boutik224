@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { AppProviders } from '../../app/AppProviders';
@@ -128,8 +128,12 @@ describe('vitrine publique', () => {
       commune: null,
       trades: [],
     });
-    const { container } = renderProduction();
+    const { container, storage } = renderProduction();
     await title();
+    // Les libellés des métiers arrivent après la vitrine, même quand elle n'en a aucun.
+    // La copie locale écrite, la page en est prévenue au tour d'horloge suivant.
+    await waitFor(() => expect(storage.length).toBeGreaterThan(0));
+    await act(() => delay(0));
     expect(call()).not.toBeInTheDocument();
     expect(whatsapp()).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();

@@ -422,7 +422,7 @@ describe('réseau', () => {
     expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
     vi.restoreAllMocks();
     act(() => void window.dispatchEvent(new Event('online')));
-    await delay(50);
+    await act(() => delay(50));
     expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
   });
 
@@ -482,7 +482,7 @@ describe('compte non professionnel : expliqué avant toute saisie', () => {
     expect(
       await screen.findByRole('status', { name: 'Chargement du formulaire' }),
     ).toBeInTheDocument();
-    await delay(50);
+    await act(() => delay(50));
     expect(name()).not.toBeInTheDocument();
   });
 
@@ -515,7 +515,7 @@ describe('professionnel qui a déjà une vitrine', () => {
     server.use(http.get(`${API}/api/v1/shops/mine/`, never));
     renderApp('/vitrine/nouvelle', { withSession: true });
     await screen.findByRole('status', { name: 'Chargement du formulaire' });
-    await delay(100);
+    await act(() => delay(100));
     expect(name()).not.toBeInTheDocument();
   });
 

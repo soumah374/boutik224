@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { read } from '../../test/sources';
@@ -17,7 +17,7 @@ describe('QrCode', () => {
     const { rerender } = render(<QrCode value="A" label="QR" />);
     const first = (await screen.findByRole('img')).querySelector('path')!.getAttribute('d');
     rerender(<QrCode value="B" label="QR" />);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(screen.getByRole('img').querySelector('path')!.getAttribute('d')).not.toBe(first),
     );
   });

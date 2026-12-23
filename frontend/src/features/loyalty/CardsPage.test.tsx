@@ -257,6 +257,7 @@ describe('démonstration, dans l’application', () => {
     expect(articles[1]).toHaveTextContent('Salon Mariam');
     expect(articles[1]).toHaveTextContent('3 tampons sur 8');
     expect(await screen.findByText(/Données de démonstration ·/)).toBeInTheDocument();
+    await screen.findAllByRole('img', { name: /QR code/ });
     expect(patterns()).toHaveLength(1);
     await waitFor(() => expect(screen.getByRole('banner').querySelector('pattern')).toBeNull());
     expect(storage.length).toBe(0);

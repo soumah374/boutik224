@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '../i18n';
 import { read } from '../test/sources';
@@ -28,6 +28,8 @@ const metas = () =>
 
 beforeEach(() => server.use(...referentialHandlers));
 afterEach(() => {
+  // Démonté d'abord : retirer l'attribut préviendrait sinon une page encore affichée.
+  cleanup();
   root.removeAttribute('data-theme');
   document.head.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.remove());
   Reflect.deleteProperty(window, 'matchMedia');
