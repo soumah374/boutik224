@@ -71,17 +71,6 @@ for (const [mode, base] of [
         expect(await violations(page)).toEqual([]);
       });
     }
-
-    test(`« bientôt » ${mode} ${theme} à 360 px`, async ({ page }) => {
-      await page.setViewportSize({ width: 360, height: 740 });
-      await page.emulateMedia({ colorScheme: theme });
-      await open(page, `${base}/cartes`);
-      expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
-      expect(await motifs(page)).toBe(1);
-      expect(await hiddenByNav(page)).toBe(0);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/bientot-${mode}-${theme}-360.png` });
-      expect(await violations(page)).toEqual([]);
-    });
   }
 }
 
@@ -97,7 +86,7 @@ test('production : aucune donnée de démonstration livrée', async ({ page, req
   for (const url of new Set([...scripts, ...assets])) {
     const source = await (await request.get(url)).text();
     expect(source, url).not.toMatch(
-      /démonstration|Boubou brodé|HomeDemo|ShopDemo|cliente d’exemple/i,
+      /démonstration|Boubou brodé|HomeDemo|ShopDemo|CardsDemo|Tresses d’or|cliente d’exemple/i,
     );
   }
 });

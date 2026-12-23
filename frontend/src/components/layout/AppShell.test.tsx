@@ -32,23 +32,23 @@ describe('coquille', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it.each([
-    ['Recherche', 'La recherche arrive bientôt'],
-    ['Cartes', 'Vos cartes de fidélité arrivent bientôt'],
-  ])('« %s » : écran « Bientôt disponible », un seul motif', async (name, title) => {
-    const { container } = renderApp('/');
-    await userEvent.click(link(name));
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByText('Bientôt disponible')).toBeInTheDocument();
-    expect(link(name)).toHaveAttribute('aria-current', 'page');
-    // Le grand motif de l'écran remplace la bande de l'en-tête.
-    await waitFor(() => expect(headerBand()).toBeNull());
-    expect(patterns()).toHaveLength(1);
-    expect(await axe(container)).toHaveNoViolations();
-    await userEvent.click(screen.getByRole('link', { name: 'Retour à l’accueil' }));
-    await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' });
-    await waitFor(() => expect(headerBand()).not.toBeNull());
-  });
+  it.each([['Recherche', 'La recherche arrive bientôt']])(
+    '« %s » : écran « Bientôt disponible », un seul motif',
+    async (name, title) => {
+      const { container } = renderApp('/');
+      await userEvent.click(link(name));
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+      expect(screen.getByText('Bientôt disponible')).toBeInTheDocument();
+      expect(link(name)).toHaveAttribute('aria-current', 'page');
+      // Le grand motif de l'écran remplace la bande de l'en-tête.
+      await waitFor(() => expect(headerBand()).toBeNull());
+      expect(patterns()).toHaveLength(1);
+      expect(await axe(container)).toHaveNoViolations();
+      await userEvent.click(screen.getByRole('link', { name: 'Retour à l’accueil' }));
+      await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' });
+      await waitFor(() => expect(headerBand()).not.toBeNull());
+    },
+  );
 
   it.each([['/annonces/demo-1', 'Le détail des annonces arrive bientôt']])(
     '%s : « bientôt », pas une erreur',

@@ -398,7 +398,7 @@ describe('« Près de chez moi » : précision et choix faits pendant l’attent
     renderApp('/');
     await userEvent.click(await nearMe());
     await userEvent.click(screen.getByRole('link', { name: 'Cartes' }));
-    await screen.findByRole('heading', { name: /cartes de fidélité/ });
+    await screen.findByRole('heading', { name: 'Mes cartes' });
     give();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/cartes$/);
   });

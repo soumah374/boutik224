@@ -24,7 +24,32 @@ describe('LoyaltyCard', () => {
   it('un tampon posé se distingue par sa coche, pas par sa seule couleur', () => {
     const { container } = render(<LoyaltyCard {...card} />);
     expect(container.querySelectorAll('[data-stamp="filled"] svg')).toHaveLength(6);
-    expect(container.querySelectorAll('[data-stamp="empty"] svg')).toHaveLength(0);
+    const empty = container.querySelectorAll('[data-stamp="empty"]');
+    // La dernière case libre montre le cadeau : le but se voit.
+    expect(empty[empty.length - 1]!.querySelector('.lucide-gift')).not.toBeNull();
+    expect(container.querySelectorAll('[data-stamp="empty"] svg')).toHaveLength(1);
+  });
+
+  it.each([
+    [5, '5'],
+    [10, '5'],
+    [12, '6'],
+  ])('programme de %i tampons : %s cases par rangée', (total, columns) => {
+    const { container } = render(<LoyaltyCard {...card} stamps={2} total={total} />);
+    expect(container.querySelectorAll('[data-stamp]')).toHaveLength(total);
+    expect(container.querySelector('[data-columns]')).toHaveAttribute('data-columns', columns);
+  });
+
+  it('lieu, pictogramme et action sous la carte, quand on les donne', () => {
+    render(
+      <LoyaltyCard {...card} subtitle="Taouyah" icon={<svg data-testid="trade" />} headingLevel={2}>
+        <a href="/x">Voir</a>
+      </LoyaltyCard>,
+    );
+    const article = screen.getByRole('article', { name: 'Coiffure Fanta' });
+    expect(article).toHaveTextContent('Taouyah');
+    expect(screen.getByTestId('trade').closest('[aria-hidden]')).not.toBeNull();
+    expect(article).toContainElement(screen.getByRole('link', { name: 'Voir' }));
   });
 
   it('carte pleine : récompense disponible', () => {
