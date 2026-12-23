@@ -102,3 +102,32 @@ Aucune nouvelle. Attendus, déjà prévus : recherche (BE-030), annonces (BE-024
 - dcc5258 feat(accueil): coquille de l'application et accueil public
 - test(accueil): référentiels publics simulés et changements de réseau sous act
 - docs(front): handoff FE-007
+
+## 11. Corrections après le rapport QA (`docs/qa/FE-007-front.md`, approuvé avec réserves)
+
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| MAJEUR 1, trois règles sans test | Aucun changement de ces règles | `LoginRedirect.test.tsx`, `client.test.ts`, `AppShell.test.tsx` |
+| MAJEUR 2, précision ignorée | Au-delà de 2 000 m (ou précision absente) : aucun quartier choisi, « Position trop imprécise… » | `HomePage.test.tsx`, `home.spec.ts` |
+| MAJEUR 3, métiers d'apparence cliquable | En production : liste sans carte ni bordure, et « La recherche par métier et les annonces arrivent bientôt. » | `HomePage.test.tsx` |
+| MINEUR 1, réponse tardive | Appliquée à l'adresse courante ; un choix manuel dans les listes l'annule | `HomePage.test.tsx` |
+| MINEUR 2, création hors ligne | « Il faut le réseau pour créer votre vitrine. » ; une relecture en échec ne retire plus le formulaire ouvert | `ShopCreatePage.test.tsx` |
+| MINEUR 3, filtre `from` | Antibarre et caractères de contrôle refusés | `LoginRedirect.test.tsx` |
+| MINEUR 4, copie datée du futur | Considérée comme périmée | `HomePage.test.tsx` |
+| MINEUR 5, filtres de démonstration | Commune inconnue = toute la ville ; le quartier filtre aussi | `HomePage.test.tsx` |
+| MINEUR 6, retour sans requête ni ancre | Gardées | `LoginRedirect.test.tsx` |
+| MINEUR 7, gardes sans test | Ajoutés : page quittée, délai de 10 s, message « trouvé » périmé, centre mal typé, métier caché déplié | `HomePage.test.tsx` |
+
+Mutations rejouées sur le MAJEUR 1, toutes tuées : filtre `from.length > 0` (7 échecs), retrait de `ref/communes`, `ref/categories` ou `ref/trades` des routes publiques (1 échec chacun), retrait de `leaving.set(false)` (1 échec). Rouge : commit e9187c4 (15 échecs vitest ; précache et position imprécise en échec sous Playwright).
+
+Non fait : MAJEUR 4 (Node 22 absent, pas de CI) ; MINEUR 8 (message temporaire inerte sous une fenêtre : il n'est utilisé que par `/style`) ; aucun test dédié pour `replace: true`, `initialDataUpdatedAt`, l'attente de `/shops/mine/`.
+
+### Avis visuel et précache
+- Production : titre « Artisans et commerces de Conakry » (il ne promet plus une recherche), plus de faux champ ni de section d'annonces vide, un seul « bientôt ». La section « Annonces récentes » n'existe qu'en démonstration : ceci remplace le choix §1 « “Bientôt” en production ».
+- Titre en enseigne peinte (cadre terre rouge, filet or), titres de section soulignés d'or, métiers sur fond sable. Aucun second motif.
+- Démonstration : emplacements sans photo plus bas et neutres (plus de grands disques dorés).
+- À partir de 1024 px : lieu à gauche, métiers et annonces à droite ; navigation basse bornée à 40 rem.
+- Précache : sortis `LoginPage`, `ProfilePage`, les quatre écrans de vitrine, `ShopForm` et `schemas`. Conséquence : hors ligne, un de ces écrans jamais ouvert affiche « Impossible d’afficher la page. » Première visite complète, service worker actif et précache terminé : **183,5 Ko** (proxy comptant les octets, devant `vite preview` compressé), contre environ 243 Ko mesurés par la QA.
+
+### Résultats (Node 21.0.0)
+`api:check`, lint, typage, build : OK ; vitest 46 fichiers, 758 tests ; Playwright 83 tests.
