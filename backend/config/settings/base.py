@@ -159,10 +159,14 @@ ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
 # Conservation des traces de ces générations, en mois civils (1 à 120) ; purge quotidienne.
 ADMIN_OTP_TRACE_RETENTION_MONTHS = env.int("ADMIN_OTP_TRACE_RETENTION_MONTHS", default=12)
 
-# Quota anti-force-brute de POST /api/v1/auth/verify/, par adresse IP (les 3 essais par code
-# restent la protection principale). Réglable : plusieurs abonnés mobiles partagent souvent une IP.
+# Quotas anti-force-brute de POST /api/v1/auth/verify/ (les 3 essais par code restent la protection
+# principale). Seules les tentatives sans connexion réussie restent comptées : plusieurs abonnés
+# mobiles partagent souvent une IP. Le premier vaut par IP, le second par IP ET numéro (il empêche
+# une même source de détruire sans fin les codes d'un tiers ; 6 = deux codes de 3 essais).
 VERIFY_IP_LIMIT = env.int("VERIFY_IP_LIMIT", default=20)
 VERIFY_IP_WINDOW_SECONDS = env.int("VERIFY_IP_WINDOW_SECONDS", default=900)
+VERIFY_NUMBER_IP_LIMIT = env.int("VERIFY_NUMBER_IP_LIMIT", default=6)
+VERIFY_NUMBER_IP_WINDOW_SECONDS = env.int("VERIFY_NUMBER_IP_WINDOW_SECONDS", default=900)
 # Quota de rafraîchissement par IP (un appareil rafraîchit au plus toutes les 15 min).
 REFRESH_IP_LIMIT = env.int("REFRESH_IP_LIMIT", default=60)
 REFRESH_IP_WINDOW_SECONDS = env.int("REFRESH_IP_WINDOW_SECONDS", default=900)
