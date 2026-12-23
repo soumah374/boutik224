@@ -49,8 +49,10 @@ export default defineConfig(({ mode }) => {
           // Coquille et polices latines disponibles hors ligne ; latin-ext reste à la demande.
           globPatterns: ['**/*.{js,css,html}', '**/*-latin-{400,600,700}-normal-*.woff2'],
           // Aucune réponse d'API n'est mise en cache ici (jetons, données personnelles) :
-          // le cache hors ligne des vitrines viendra avec les écrans concernés.
-          navigateFallbackDenylist: [/^\/api\//],
+          // la copie hors ligne des vitrines est tenue par l'application (`shopCache.ts`).
+          // `/s/` (lien court) et `/q/` (QR code) sont résolus par le serveur, jamais par
+          // l'application gardée en cache.
+          navigateFallbackDenylist: [/^\/api\//, /^\/[sq]\//],
           // Le guide de style (version de démonstration) ne pèse pas sur le téléphone.
           // Les écrans de connexion et professionnels, inutiles au visiteur hors ligne, restent à
           // la demande (`schemas` : la validation de leurs formulaires).
@@ -65,7 +67,13 @@ export default defineConfig(({ mode }) => {
     ],
     server: {
       // Le backend n'expose pas CORS : en développement, on passe par un proxy même origine.
-      proxy: { '/api': env.VITE_DEV_API_TARGET ?? 'http://localhost:8000' },
+      // `/s/` et `/q/` sont ses redirections vers les vitrines.
+      proxy: Object.fromEntries(
+        ['/api', '/s/', '/q/'].map((path) => [
+          path,
+          env.VITE_DEV_API_TARGET ?? 'http://localhost:8000',
+        ]),
+      ),
     },
     test: {
       environment: 'jsdom',
