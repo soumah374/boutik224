@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info } from 'lucide-react';
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
@@ -68,7 +68,7 @@ function Body({ kind, message, onClose, duration = 5000 }: Omit<Props, 'open'>) 
     >
       <Icon size={24} />
       <p className={styles.message}>{message}</p>
-      <Button variant="quiet" icon={X} onClick={dismiss}>
+      <Button variant="quiet" onClick={dismiss}>
         {t('ui.close')}
       </Button>
     </div>

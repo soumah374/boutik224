@@ -12,28 +12,40 @@ import { Review } from '../../components/ui/Review';
 import { TradeTag } from '../../components/ui/TradeTag';
 import {
   demoArtisan,
-  demoListing,
   demoLoyalty,
   demoQrValue,
   demoReview,
   demoSponsored,
   demoTrades,
 } from '../../demo/data';
+import { demoArtisans, demoShopPath } from '../../demo/artisans';
+import { demoHomeListings } from '../../demo/homeListings';
+import { ListingItem } from '../../demo/ListingItem';
 import { Section } from './Section';
 import styles from './StylePage.module.css';
 
 const nothing = () => undefined;
+const artisan = demoArtisans[0]!;
+const SEE_SHOP = 'Voir la vitrine';
 
 export function CardSamples() {
   return (
-    <Section name="cards" demo>
+    <Section name="cards">
       <div className={styles.grid}>
-        <ListingCard {...demoListing} />
+        <ListingItem item={demoHomeListings[0]!} action={SEE_SHOP} />
+        <ArtisanCard
+          href={demoShopPath(artisan.slug)}
+          name={artisan.name}
+          trades={[{ trade: artisan.trade, label: artisan.tradeLabel }]}
+          place={`${artisan.place} · ${artisan.distance}`}
+          rating={artisan.rating}
+          reviewCount={artisan.reviews}
+        />
+        <Review {...demoReview} onReport={nothing} />
         <ListingCard {...demoSponsored} />
         <ListingCard loading />
         <ArtisanCard {...demoArtisan} />
         <ArtisanCard loading />
-        <Review {...demoReview} onReport={nothing} />
       </div>
     </Section>
   );
@@ -43,7 +55,7 @@ export function TagSamples() {
   const { t } = useTranslation();
   const [chosen, setChosen] = useState<string[]>(['couture']);
   return (
-    <Section name="tags" demo>
+    <Section name="tags">
       <div className={styles.row}>
         {demoTrades.map(({ trade, label }) => (
           <TradeTag
@@ -60,7 +72,7 @@ export function TagSamples() {
         ))}
         <TradeTag
           trade="telephonie"
-          label={t('styleGuide.states.disabled')}
+          label={t('styleGuide.states.disabledTrade')}
           onToggle={nothing}
           disabled
         />
@@ -89,10 +101,15 @@ export function LoyaltySamples() {
   const [stamps, setStamps] = useState(demoLoyalty.stamps);
   const full = stamps >= demoLoyalty.total;
   return (
-    <Section name="loyalty" demo>
+    <Section name="loyalty">
       <div className={styles.grid}>
         <div className={styles.stack}>
-          <LoyaltyCard {...demoLoyalty} stamps={stamps} justStamped={stamps > demoLoyalty.stamps} />
+          <LoyaltyCard
+            {...demoLoyalty}
+            headingLevel={4}
+            stamps={stamps}
+            justStamped={stamps > demoLoyalty.stamps}
+          />
           <Button
             variant="secondary"
             icon={full ? RotateCcw : Plus}
@@ -101,7 +118,7 @@ export function LoyaltySamples() {
             {full ? t('styleGuide.actions.restart') : t('styleGuide.actions.stamp')}
           </Button>
         </div>
-        <LoyaltyCard {...demoLoyalty} stamps={demoLoyalty.total} />
+        <LoyaltyCard {...demoLoyalty} headingLevel={4} stamps={demoLoyalty.total} framed={false} />
         <LoyaltyCard loading />
         <LoyaltyCard error={t('styleGuide.loyaltyError')} onRetry={nothing} />
         <QrCode value={demoQrValue} label={t('styleGuide.qrLabel')} />

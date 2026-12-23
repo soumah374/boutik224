@@ -7,8 +7,8 @@ import { cx } from './cx';
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Obligatoire : un bouton montre toujours une icône et un mot (§4). */
-  icon: LucideIcon;
+  /** Pictogramme à côté du mot ; la maquette s'en passe sur les actions secondaires. */
+  icon?: LucideIcon;
   children: string;
   variant?: ButtonVariant;
   loading?: boolean;
@@ -43,7 +43,7 @@ export function Button({
       aria-disabled={loading || rest['aria-disabled'] || undefined}
       onClick={click}
     >
-      <Shown className={cx(styles.icon, loading && styles.spin)} size={22} />
+      {Shown && <Shown className={cx(styles.icon, loading && styles.spin)} size={22} />}
       <span>{loading ? (loadingLabel ?? t('ui.working')) : children}</span>
     </button>
   );

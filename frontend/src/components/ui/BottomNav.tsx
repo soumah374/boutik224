@@ -17,16 +17,19 @@ export function BottomNav({
   items,
   current,
   variant = 'bottom',
+  label,
 }: {
   items: NavItem[];
   current?: string;
   variant?: 'bottom' | 'top';
+  /** Nom du repère, quand ce n'est pas la navigation principale (guide de style). */
+  label?: string;
 }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const active = current ?? pathname;
   return (
-    <nav aria-label={t('ui.nav.main')} className={styles[variant]}>
+    <nav aria-label={label ?? t('ui.nav.main')} className={styles[variant]}>
       <ul className={styles.list}>
         {items.map(({ to, label, icon: Icon }) => (
           <li key={to} className={styles.item}>

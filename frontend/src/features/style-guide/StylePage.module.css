@@ -1,38 +1,47 @@
-/* Plus large que les écrans de l'application, pour comparer les composants côte à côte. */
 .page {
-  max-width: 72rem;
+  box-sizing: border-box;
+  max-width: 80rem;
+  padding-top: 2rem;
+  padding-bottom: 3rem;
 }
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+.lead {
+  margin: 0 0 2rem;
+  color: var(--text-muted);
 }
-.demo,
-.tag {
-  padding: 0.5rem 0.75rem;
-  border: 2px dashed var(--border-input);
-  border-radius: var(--radius-field);
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 2rem;
 }
-.tag {
-  display: inline-block;
+/* Chaque colonne porte son mode de couleur : fond et texte sont repris ici. */
+.panel {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text);
+}
+.panel > h2 {
   margin: 0;
-  font-weight: 600;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
 }
 .section {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 0.75rem;
-  margin-top: 2rem;
   min-width: 0;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--border);
 }
-.section > h2 {
+.section:last-child {
+  border-bottom: 0;
+}
+.section > h3 {
   margin: 0;
-}
-.section > .tag {
-  align-self: flex-start;
 }
 .row {
   display: flex;
@@ -42,7 +51,7 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
 }
@@ -50,4 +59,28 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+@media (min-width: 768px) {
+  .panel {
+    padding: 1.5rem;
+  }
+}
+@media (min-width: 1100px) {
+  .panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.panel > h2 {
+  font-size: 1.75rem;
+}
+.section > h3 {
+  font-size: 1.5rem;
+}
+@media (min-width: 768px) {
+  .page {
+    padding-inline: 1.5rem;
+  }
+  .page > h1 {
+    font-size: 2.25rem;
+  }
 }

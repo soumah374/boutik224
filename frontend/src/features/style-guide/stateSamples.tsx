@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Info, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BottomNav } from '../../components/ui/BottomNav';
 import { Button } from '../../components/ui/Button';
@@ -12,6 +12,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { Toast, type ToastKind } from '../../components/ui/Toast';
 import { demoCommunes, demoNav, demoRows, demoTrades, type DemoRow } from '../../demo/data';
 import { formatGnf } from '../../lib/money';
+import { PanelContext } from './panel';
 import { Section } from './Section';
 import styles from './StylePage.module.css';
 
@@ -61,8 +62,9 @@ export function OverlaySamples() {
   const [removed, setRemoved] = useState(false);
   const close = () => setSheet(undefined);
   const action = (key: string) => t(`styleGuide.actions.${key}`);
+  const { name } = useContext(PanelContext);
   return (
-    <Section name="navigation" demo>
+    <Section name="navigation">
       {/* Les liens de démonstration changent seulement l'ancre de la page. */}
       <div
         onClickCapture={(e) => {
@@ -71,7 +73,11 @@ export function OverlaySamples() {
         }}
         role="presentation"
       >
-        <BottomNav items={demoNav} current={current} />
+        <BottomNav
+          items={demoNav}
+          current={current}
+          label={t('styleGuide.nav', { panel: name.toLowerCase() })}
+        />
       </div>
       <div className={styles.row}>
         <Button variant="secondary" icon={SlidersHorizontal} onClick={() => setSheet('normal')}>
@@ -157,7 +163,7 @@ export function StateSamples() {
           icon={Search}
           title={t('styleGuide.empty.title')}
           text={t('styleGuide.empty.text')}
-          headingLevel={3}
+          headingLevel={4}
           action={{ label: t('styleGuide.empty.action'), icon: Search, onClick: nothing }}
         />
       </div>
@@ -168,7 +174,10 @@ export function StateSamples() {
 export function TableSamples() {
   const { t } = useTranslation();
   const [rows, setRows] = useState(demoRows.slice(0, 2));
+  const { name } = useContext(PanelContext);
   const text = (key: string) => t(`styleGuide.table.${key}`);
+  /** Les deux colonnes ont les mêmes tableaux : le nom dit laquelle. */
+  const caption = (key: string) => `${text(key)} · ${name.toLowerCase()}`;
   const columns: Column<DemoRow>[] = [
     { id: 'title', header: text('title'), render: (r) => r.title },
     { id: 'place', header: text('place'), render: (r) => r.place },
@@ -176,19 +185,19 @@ export function TableSamples() {
   ];
   const common = { columns, rowKey: (r: DemoRow) => r.id };
   return (
-    <Section name="table" demo>
+    <Section name="table">
       <DataTable
         {...common}
-        caption={text('rows')}
+        caption={caption('rows')}
         rows={rows}
         hasMore={rows.length < demoRows.length}
         onLoadMore={() => setRows(demoRows)}
       />
-      <DataTable {...common} caption={text('loading')} rows={[]} loading />
-      <DataTable {...common} caption={text('empty')} rows={[]} />
+      <DataTable {...common} caption={caption('loading')} rows={[]} loading />
+      <DataTable {...common} caption={caption('empty')} rows={[]} />
       <DataTable
         {...common}
-        caption={text('error')}
+        caption={caption('error')}
         rows={[]}
         error={text('errorText')}
         onRetry={nothing}

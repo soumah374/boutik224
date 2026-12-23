@@ -1,15 +1,11 @@
 {
   "styleGuide": {
-    "title": "Guide de style",
-    "demo": "Données de démonstration",
-    "demoNote": "Noms, prix, notes et numéros sont fictifs. Exemple de numéro : {{phone}}.",
-    "dark": "Thème sombre",
-    "light": "Thème clair",
+    "title": "La boîte à outils {{brand}}",
     "sections": {
       "buttons": "Boutons",
-      "fields": "Champs",
-      "cards": "Cartes",
-      "tags": "Étiquettes, badges et notes",
+      "fields": "Champs et saisie",
+      "cards": "Cartes et avis",
+      "tags": "Métiers et badges",
       "loyalty": "Fidélité et QR code",
       "navigation": "Navigation et fenêtres",
       "states": "Messages et états",
@@ -17,8 +13,6 @@
     },
     "actions": {
       "publish": "Publier",
-      "call": "Appeler",
-      "back": "Voir plus tard",
       "delete": "Supprimer",
       "filter": "Filtrer",
       "filterError": "Filtres en erreur",
@@ -27,11 +21,14 @@
       "info": "Message d’information",
       "error": "Message d’erreur",
       "stamp": "Ajouter un tampon",
-      "restart": "Recommencer"
+      "restart": "Recommencer",
+      "listings": "Voir les annonces",
+      "later": "Plus tard"
     },
     "states": {
-      "disabled": "Désactivé",
-      "loading": "Envoi…"
+      "disabled": "Indisponible",
+      "disabledTrade": "Métier indisponible",
+      "loading": "Chargement…"
     },
     "fields": {
       "name": "Nom de la vitrine",
@@ -42,14 +39,19 @@
       "nameChecking": "Nom en cours de vérification",
       "phone": "Numéro de téléphone",
       "phoneHint": "Exemple : {{phone}}",
-      "code": "Code reçu par SMS",
-      "codeError": "Code à vérifier",
-      "codeErrorText": "Code incorrect. Vérifiez les 6 chiffres.",
+      "code": "Code à 6 chiffres",
+      "codeError": "Code incomplet",
+      "codeErrorText": "Le code doit contenir 6 chiffres.",
       "codeDisabled": "Code indisponible",
       "note": "Votre note",
       "noteError": "Note obligatoire",
       "noteErrorText": "Choisissez une note.",
-      "noteDisabled": "Note fermée"
+      "noteDisabled": "Note fermée",
+      "fullName": "Nom complet",
+      "fullNameExample": "Ex. Aïcha Bah",
+      "phoneError": "Saisissez 9 chiffres après +224.",
+      "phoneWrong": "Numéro à corriger",
+      "codeHint": "Saisissez le code reçu par SMS."
     },
     "filters": {
       "commune": "Commune",
@@ -88,6 +90,12 @@
       "title": "Annonce",
       "place": "Quartier",
       "price": "Prix"
-    }
+    },
+    "lead": "Tous les composants, leurs états et les deux modes de couleur.",
+    "panels": {
+      "light": "Version claire",
+      "dark": "Version sombre"
+    },
+    "nav": "Navigation d’exemple, {{panel}}"
   }
 }

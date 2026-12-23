@@ -1,7 +1,7 @@
-import { Clock, Phone, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, type ButtonVariant } from '../../components/ui/Button';
+import { Button } from '../../components/ui/Button';
 import { OtpInput } from '../../components/ui/OtpInput';
 import { PhoneField } from '../../components/ui/PhoneField';
 import { RatingInput } from '../../components/ui/RatingInput';
@@ -10,35 +10,25 @@ import { DEMO_PHONE } from '../../demo/data';
 import { Section } from './Section';
 import styles from './StylePage.module.css';
 
-const BUTTONS = [
-  ['primary', 'publish', Plus],
-  ['secondary', 'call', Phone],
-  ['quiet', 'back', Clock],
-  ['danger', 'delete', Trash2],
-] as const satisfies readonly (readonly [ButtonVariant, string, unknown])[];
-
 export function ButtonSamples() {
   const { t } = useTranslation();
+  const action = (key: string) => t(`styleGuide.actions.${key}`);
   return (
     <Section name="buttons">
-      {BUTTONS.map(([variant, key, icon]) => (
-        <div key={variant} className={styles.row}>
-          <Button variant={variant} icon={icon}>
-            {t(`styleGuide.actions.${key}`)}
-          </Button>
-          <Button variant={variant} icon={icon} disabled>
-            {t('styleGuide.states.disabled')}
-          </Button>
-          <Button
-            variant={variant}
-            icon={icon}
-            loading
-            loadingLabel={t('styleGuide.states.loading')}
-          >
-            {t(`styleGuide.actions.${key}`)}
-          </Button>
-        </div>
-      ))}
+      <div className={styles.row}>
+        <Button icon={Plus}>{action('publish')}</Button>
+        <Button variant="secondary">{action('listings')}</Button>
+        <Button variant="quiet">{action('later')}</Button>
+        <Button variant="danger" icon={Trash2}>
+          {action('delete')}
+        </Button>
+        <Button variant="secondary" disabled>
+          {t('styleGuide.states.disabled')}
+        </Button>
+        <Button variant="secondary" loading loadingLabel={t('styleGuide.states.loading')}>
+          {t('styleGuide.states.loading')}
+        </Button>
+      </div>
     </Section>
   );
 }
@@ -53,6 +43,19 @@ export function FieldSamples() {
   return (
     <Section name="fields">
       <div className={styles.grid}>
+        <TextField label={text('fullName')} placeholder={text('fullNameExample')} />
+        <PhoneField
+          label={text('phoneWrong')}
+          value="612"
+          onChange={nothing}
+          error={text('phoneError')}
+        />
+        <OtpInput
+          label={text('codeError')}
+          value="12"
+          onChange={nothing}
+          error={text('codeErrorText')}
+        />
         <TextField label={text('name')} hint={text('nameHint')} />
         <TextField label={text('nameEmpty')} error={text('nameError')} />
         <TextField label={text('nameDisabled')} disabled defaultValue="Fil d’or" />
@@ -63,13 +66,7 @@ export function FieldSamples() {
           value={phone}
           onChange={setPhone}
         />
-        <OtpInput label={text('code')} value={code} onChange={setCode} />
-        <OtpInput
-          label={text('codeError')}
-          value="048210"
-          onChange={nothing}
-          error={text('codeErrorText')}
-        />
+        <OtpInput label={text('code')} hint={text('codeHint')} value={code} onChange={setCode} />
         <OtpInput label={text('codeDisabled')} value="" onChange={nothing} disabled />
         <RatingInput legend={text('note')} value={note} onChange={setNote} />
         <RatingInput

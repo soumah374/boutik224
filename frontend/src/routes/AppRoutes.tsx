@@ -25,8 +25,8 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<PageSkeleton />}>
       <Routes>
-        {StylePage && <Route path="/style" element={<StylePage />} />}
         <Route element={<AppShell />}>
+          {StylePage && <Route path="/style" element={<StylePage />} />}
           <Route path="/" element={<HomePage />} />
           <Route path="/recherche" element={<ComingSoon page="search" />} />
           <Route path="/cartes" element={<CardsPage />} />
