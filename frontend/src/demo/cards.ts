@@ -1,0 +1,50 @@
+/** Cartes fictives : boutiques, lieux, récompenses et dates d'exemple. */
+import type { CardView } from '../features/loyalty/cards';
+
+export const demoCards: CardView[] = [
+  {
+    id: 'demo-coiffure',
+    shopName: 'Salon Tresses d’or (exemple)',
+    trade: 'coiffure',
+    tradeName: 'Coiffure',
+    quartier: 'Taouyah',
+    stamps: 10,
+    total: 10,
+    reward: 'Une coiffure offerte',
+    lastVisit: '2026-12-22T16:00:00Z',
+    justStamped: true,
+  },
+  {
+    id: 'demo-couture',
+    shopName: 'Atelier Fil indigo (exemple)',
+    trade: 'couture',
+    tradeName: 'Couture',
+    quartier: 'Madina',
+    stamps: 4,
+    total: 5,
+    reward: 'Une retouche offerte',
+    lastVisit: '2026-12-18T11:00:00Z',
+  },
+  {
+    id: 'demo-mecanique',
+    shopName: 'Garage des motos (exemple)',
+    trade: 'mecanique-moto',
+    tradeName: 'Mécanique moto',
+    quartier: 'Matoto',
+    stamps: 6,
+    total: 10,
+    reward: 'Une vidange offerte',
+    lastVisit: '2026-12-10T09:00:00Z',
+  },
+  {
+    id: 'demo-cuisine',
+    shopName: 'Cuisine de la voisine, au grand marché de Matoto (exemple)',
+    trade: 'restauration-traiteur',
+    tradeName: 'Restauration',
+    quartier: 'Matoto',
+    stamps: 3,
+    total: 12,
+    reward: 'Un plat offert',
+    lastVisit: '2026-11-28T13:00:00Z',
+  },
+];

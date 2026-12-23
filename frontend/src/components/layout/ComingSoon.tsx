@@ -1,12 +1,9 @@
-import { CreditCard, Search, Tag, type LucideIcon } from 'lucide-react';
+import { Search, Tag, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../ui/EmptyState';
 
-const ICONS = { search: Search, cards: CreditCard, listing: Tag } satisfies Record<
-  string,
-  LucideIcon
->;
+const ICONS = { search: Search, listing: Tag } satisfies Record<string, LucideIcon>;
 
 /** Destination pas encore construite : on le dit, avec un seul chemin, vers l'accueil. */
 export function ComingSoon({ page }: { page: keyof typeof ICONS }) {

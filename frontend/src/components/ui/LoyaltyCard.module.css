@@ -1,6 +1,6 @@
 .card {
   position: relative;
-  padding: 1rem;
+  padding: 0.75rem;
   overflow: hidden;
   border-radius: var(--radius-card);
 }
@@ -11,7 +11,7 @@
 .panel,
 .plain {
   position: relative;
-  padding: 1rem;
+  padding: 0.875rem;
   background: var(--surface);
   border-radius: var(--radius-field);
 }
@@ -23,8 +23,34 @@
   border: 1px solid var(--border);
 }
 .title,
+.subtitle,
 .progress {
   margin: 0;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  background: var(--surface-2);
+  border-radius: 50%;
+}
+.names {
+  min-width: 0;
+}
+.title {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.subtitle {
+  color: var(--text-muted);
 }
 .progress {
   font-size: 1.25rem;
@@ -33,10 +59,13 @@
 }
 .slots {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 3rem));
+  grid-template-columns: repeat(5, minmax(0, 2.5rem));
   justify-content: space-between;
   gap: 0.5rem;
-  margin: 0.75rem 0;
+  margin: 0.5rem 0;
+}
+.slots[data-columns='6'] {
+  grid-template-columns: repeat(6, minmax(0, 2.5rem));
 }
 .filled,
 .empty {
@@ -46,6 +75,10 @@
   box-sizing: border-box;
   aspect-ratio: 1;
   border-radius: 50%;
+}
+.empty svg {
+  width: 60%;
+  height: 60%;
 }
 /* L'or est pâle sur fond clair : contour foncé et coche. */
 .filled {
@@ -57,13 +90,18 @@
   border: 2px dashed var(--border-input);
   color: var(--text-muted);
 }
+/* Seul moment festif : le tampon tombe, s'écrase à peine, se pose. Le temps de le voir venir. */
 .filled[data-new='true'] {
-  animation: stamp 0.2s ease-out;
+  animation: stamp 0.2s ease-in 0.25s backwards;
 }
 @keyframes stamp {
   from {
     opacity: 0;
-    transform: scale(1.6) rotate(-20deg);
+    transform: scale(2) rotate(-25deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.85) rotate(4deg);
   }
 }
 .reward {
@@ -73,6 +111,13 @@
 }
 .reward svg {
   flex: none;
+}
+/* Carte complète : un aplat d'or, avec le cadeau et les mots. */
+.reward[data-ready='true'] {
+  padding: 0.5rem 0.75rem;
+  background: var(--accent);
+  border-radius: var(--radius-field);
+  color: var(--on-accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .filled[data-new='true'] {

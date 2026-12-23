@@ -1,5 +1,5 @@
 import { Check, Gift } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FieldMessage } from './FieldMessage';
 import styles from './LoyaltyCard.module.css';
@@ -20,7 +20,15 @@ type Props = (
   | { loading: true }
   | { error: string; cause?: unknown; onRetry: () => void; loading?: false }
   | ({ loading?: false; error?: undefined } & LoyaltyCardContent)
-) & { headingLevel?: 2 | 3 | 4 };
+) & {
+  headingLevel?: 1 | 2 | 3 | 4;
+  /** Métier et quartier, sous le nom. */
+  subtitle?: string;
+  /** Pictogramme du métier, décoratif. */
+  icon?: ReactNode;
+  /** Action sous la récompense. */
+  children?: ReactNode;
+};
 
 export function LoyaltyCard(props: Props) {
   const { t } = useTranslation();
@@ -42,7 +50,7 @@ export function LoyaltyCard(props: Props) {
       </div>
     );
   }
-  const { shopName, total, reward, justStamped } = props;
+  const { shopName, total, reward, justStamped, subtitle, icon, children } = props;
   const stamps = Math.min(Math.max(props.stamps, 0), total);
   const Heading = `h${props.headingLevel ?? 3}` as const;
   return (
@@ -52,11 +60,22 @@ export function LoyaltyCard(props: Props) {
       </div>
       {/* Aplat : le motif ne passe jamais derrière le texte. */}
       <div className={styles.panel}>
-        <Heading id={titleId} className={styles.title}>
-          {shopName}
-        </Heading>
+        <div className={styles.head}>
+          {icon && (
+            <span className={styles.icon} aria-hidden="true">
+              {icon}
+            </span>
+          )}
+          <div className={styles.names}>
+            <Heading id={titleId} className={styles.title}>
+              {shopName}
+            </Heading>
+            {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
+          </div>
+        </div>
         <p className={styles.progress}>{t('ui.loyalty.progress', { stamps, total })}</p>
-        <div className={styles.slots} aria-hidden="true">
+        {/* 12 tampons se rangent par six, les autres programmes par cinq. */}
+        <div className={styles.slots} data-columns={total % 6 === 0 ? 6 : 5} aria-hidden="true">
           {Array.from({ length: total }, (_, i) =>
             i < stamps ? (
               <span
@@ -69,12 +88,12 @@ export function LoyaltyCard(props: Props) {
               </span>
             ) : (
               <span key={i} data-stamp="empty" className={styles.empty}>
-                {i + 1}
+                {i === total - 1 ? <Gift size={20} /> : i + 1}
               </span>
             ),
           )}
         </div>
-        <p className={styles.reward}>
+        <p className={styles.reward} data-ready={stamps === total}>
           <Gift size={24} />
           <span>
             <strong>
@@ -86,6 +105,7 @@ export function LoyaltyCard(props: Props) {
             {reward}
           </span>
         </p>
+        {children}
       </div>
     </article>
   );

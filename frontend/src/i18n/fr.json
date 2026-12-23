@@ -338,7 +338,6 @@
     "label": "Bientôt disponible",
     "home": "Retour à l’accueil",
     "search": "La recherche arrive bientôt",
-    "cards": "Vos cartes de fidélité arrivent bientôt",
     "listing": "Le détail des annonces arrive bientôt"
   },
   "home": {
@@ -413,5 +412,29 @@
     "hideHours": "Masquer les horaires",
     "fictitious": "Numéro fictif : aucun appel dans cette version d’essai.",
     "fictitiousPhone": "+224 6XX XX XX XX"
+  },
+  "loyalty": {
+    "title": "Mes cartes",
+    "others": "Mes autres cartes",
+    "open": "Voir la carte",
+    "back": "Toutes mes cartes",
+    "ready_one": "{{count}} récompense disponible",
+    "ready_other": "{{count}} récompenses disponibles",
+    "howTo": "À chaque passage confirmé, le commerçant ajoute un tampon.",
+    "useReward": "Montrez cette carte au commerçant : il valide votre récompense.",
+    "lastVisit": "Dernier passage :",
+    "notFound": "Carte introuvable",
+    "notFoundText": "Elle n’est pas sur ce téléphone.",
+    "emptyTitle": "Pas encore de carte",
+    "emptyText": "Une carte se crée quand un commerçant confirme votre passage.",
+    "error": "Impossible de lire vos cartes.",
+    "offlineKept": "Vos cartes restent consultables sans réseau.",
+    "offlineEmpty": "Hors ligne. Vos cartes s’afficheront au retour du réseau.",
+    "soonTitle": "Vos cartes de fidélité arrivent bientôt",
+    "use": "À quoi elles serviront",
+    "stepVisit": "Vous passez chez un commerçant.",
+    "stepStamp": "Il confirme votre passage : un tampon s’ajoute.",
+    "stepReward": "Carte pleine : vous recevez la récompense.",
+    "soonOffline": "Vous pourrez les consulter sans réseau."
   }
 }

@@ -11,8 +11,11 @@ import styles from './AppShell.module.css';
 import { ContactSlotContext } from './contactSlot';
 import { MotifSlotContext } from './motifSlot';
 
-/** La vitrine professionnelle est rangée sous « Profil ». */
-const sectionOf = (pathname: string) => (pathname.startsWith('/vitrine') ? '/profil' : pathname);
+/** La vitrine professionnelle est rangée sous « Profil », le détail d'une carte sous « Cartes ». */
+const sectionOf = (pathname: string) => {
+  if (pathname.startsWith('/vitrine')) return '/profil';
+  return pathname.startsWith('/cartes') ? '/cartes' : pathname;
+};
 
 export function PageSkeleton() {
   const { t } = useTranslation();

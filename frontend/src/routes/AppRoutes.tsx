@@ -11,6 +11,7 @@ const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage
 const ShopPage = lazy(() => import('../features/shop/ShopPage'));
 const ShopCreatePage = lazy(() => import('../features/shop/ShopCreatePage'));
 const ShopEditPage = lazy(() => import('../features/shop/ShopEditPage'));
+const CardsPage = lazy(() => import('../features/loyalty/CardsPage'));
 const PublicShopPage = lazy(() => import('../features/shop-public/PublicShopPage'));
 // Guide de style : développement et version de démonstration (`vite build --mode demo`) seulement.
 // La condition est écrite ici pour que la version de production n'embarque pas la page.
@@ -27,7 +28,8 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/recherche" element={<ComingSoon page="search" />} />
-          <Route path="/cartes" element={<ComingSoon page="cards" />} />
+          <Route path="/cartes" element={<CardsPage />} />
+          <Route path="/cartes/:cardId" element={<CardsPage />} />
           {/* Cible des liens courts et des QR codes : publique, sans compte. */}
           <Route path="/shops/:shopId" element={<PublicShopPage />} />
           <Route path="/annonces/:listingId" element={<ComingSoon page="listing" />} />
