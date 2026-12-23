@@ -319,3 +319,50 @@ Icône « Profil » conservée et « Madina, Matam » au lieu de Dixinn : consta
 ### Non vérifié
 
 Firefox, Safari, Windows, appareils réels, lecteur d'écran, Lighthouse (PWA : seuls des styles et un composant de démonstration ont changé), CSP du serveur réel, Node 22, backend réel, `stryker`. La vitrine alimentée par l'API n'a été contrôlée que par les tests commités. Comparaison à la maquette faite à l'œil et par les cotes des tests, pas au pixel.
+
+---
+
+## Contre-revue des corrections (`856ad60..301a47f`)
+
+**Date :** 2026-12-23
+**Commit examiné :** `301a47f`
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 (antérieur à ces corrections) · MINEUR : 2
+
+### Réserves de la troisième revue
+
+| Réserve | État | Vérification |
+|---|---|---|
+| MAJEUR 1, icône « Profil » hors écran (grand écran) | levée de 12 à 24 px de police | Aucun débordement de 1279 à 1936 px, dont 1366 et 1440, polices 16, 18, 20, 24, juste sous et au seuil (80rem). Voir MINEUR C1 à 9 px |
+| MAJEUR 2, clic modifié sans test | levée | Retirer chacune des quatre gardes fait échouer au moins un test |
+| MINEUR 1, handoff périmé | levée | Point 13 et résultats à jour |
+| MINEUR 3, `preventDefault` et cotes non vus en échec | levée | Retrait de `preventDefault` : 1 échec ; retrait de la marge de l'action : `bottom : 1414 au lieu de 1422` |
+| MINEUR 2, focus sans contour | reste | Non traité, noté dans le handoff |
+
+À 1280 px et 16 px, les positions de l'en-tête sont identiques à celles de `de2b4df`, dans les deux thèmes.
+
+TDD : `b003715` précède `61b7256`. Au rejeu de `b003715`, `vitrine-maquette.spec.ts` donne 4 échecs (21, 18, 12 et 19 px d'excès) et 7 réussites, comme annoncé. Les tests du clic modifié portent sur du code déjà écrit, ce que le handoff dit ; ils ont été validés par mutation.
+
+### Résultats (Node 21.0.0)
+
+`npm test` : 56 fichiers, 1055 verts, 0 avertissement `act` · `lint`, `typecheck`, `build` : sans erreur (bundle initial 109,95 + 3,32 Ko gzip) · `npx playwright test` : 148 verts.
+
+### Problèmes restants
+
+#### [MAJEUR, antérieur à ces corrections] En-tête trop large à petite largeur avec une grande police
+- **Où :** `frontend/src/components/layout/AppShell.module.css` (`.sign`, `.tools`), rangée sans retour à la ligne
+- **Observé :** police de 20 px : 29 px de trop à 360 px, 83 px à 768 px. Police de 24 px : 35 px à 320 px, 91 px à 360 px, 237 px à 768 px. Police de 18 px : 6 px à 768 px. « Profil » ou les outils sortent de l'écran. Mêmes valeurs sur `3d90bcd`, donc ces corrections n'en sont pas la cause ; `32f08c4` (avant FE-010) ne déborde pas. La troisième revue ne l'avait pas mesuré.
+- **Attendu :** aucun défilement horizontal.
+- **Reproduire :** Chrome, taille de police « Très grande », fenêtre de 360 px, `/`.
+
+#### [MINEUR C1] Débordement de 12 px au plus avec une police de 9 px
+- **Où :** `AppShell.module.css:110`
+- **Observé :** à 9 px de police (« Très petite »), entre 720 et 743 px de large, « Profil » dépasse de 12 px au plus et recouvre le bouton de thème. `3d90bcd` ne déborde pas : le seuil vaut alors 720 px et la cible de 48 px, fixe, ne tient plus dans la marge.
+- **Attendu :** aucun débordement. Piste non essayée : ajouter une condition `and (min-width: 768px)`.
+
+#### [MINEUR 2, inchangé] Focus sans contour après « Voir la vitrine »
+- **Où :** `frontend/src/demo/ShopDemo.tsx:31-34`
+
+### Non vérifié
+
+Firefox, Safari, Windows, barres de défilement classiques (le navigateur sans tête n'en réserve pas la place), zoom texte d'Android, appareils réels, lecteur d'écran.
