@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { hiddenByNav, motifs, overflow, smallTargets, smallText, violations } from './helpers';
 
 // Production (4173) et démonstration (4174). Référentiels simulés avec les données initiales
 // réelles du backend, mises à la forme de l'API.
 const DEMO = 'http://localhost:4174';
 const PROD = 'http://localhost:4173';
-const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const SHOTS = process.env.SHOTS_DIR;
 test.use({ deviceScaleFactor: 1 });
 
@@ -36,64 +35,6 @@ async function open(page: Page, url: string) {
   await expect(page.getByRole('status', { name: /^Chargement/ })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 }
-
-async function violations(page: Page) {
-  await page.addScriptTag({ path: axePath });
-  return page.evaluate(async () => {
-    const axe = (window as unknown as { axe: { run: (o: object) => Promise<unknown> } }).axe;
-    const result = (await axe.run({
-      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
-    })) as { violations: { id: string; nodes: { target: string[] }[] }[] };
-    return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' '))}`);
-  });
-}
-
-/** Débordement de la page, puis de chaque élément qui dépasse de son cadre. */
-const overflow = (page: Page) =>
-  page.evaluate(() => {
-    const width = document.documentElement.clientWidth;
-    const spilled = [...document.querySelectorAll<HTMLElement>('main *, header *, nav *')]
-      .filter(
-        (el) =>
-          el.getBoundingClientRect().right > width + 0.5 ||
-          (el.matches('li, li span, button, a, h1, h2, p') &&
-            el.scrollWidth > el.clientWidth + 1 &&
-            el.clientWidth > 0),
-      )
-      .map((el) => `${el.tagName} ${el.textContent?.slice(0, 40)}`);
-    return { page: document.documentElement.scrollWidth - width, spilled };
-  });
-
-const smallTargets = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('button, select, input, nav a, header a, main a')]
-      // Le lien d'une annonce couvre toute sa carte : c'est elle qu'on touche.
-      .filter((el) => (el.closest('article') ?? el).getBoundingClientRect().height < 47.5)
-      .map((el) => `${el.tagName} ${el.textContent}`),
-  );
-
-const smallText = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('p, label, button, li, a, span, input, select')]
-      .filter((el) => !el.closest('.sr-only'))
-      .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
-      .map((el) => `${el.tagName} ${el.textContent}`),
-  );
-
-/** Défilé jusqu'en bas, le dernier contenu reste au-dessus de la navigation. */
-const hiddenByNav = (page: Page) =>
-  page.evaluate(() => {
-    window.scrollTo(0, document.body.scrollHeight);
-    const top = document.querySelector('nav')!.getBoundingClientRect().top;
-    const bottom = Math.max(
-      ...[...document.querySelectorAll('main *')].map((el) => el.getBoundingClientRect().bottom),
-    );
-    window.scrollTo(0, 0);
-    return Math.max(0, Math.round(bottom - top));
-  });
-
-/** Nombre de motifs dessinés sur l'écran. */
-const motifs = (page: Page) => page.locator('svg pattern').count();
 
 for (const [mode, base] of [
   ['production', PROD],
@@ -155,7 +96,9 @@ test('production : aucune donnée de démonstration livrée', async ({ page, req
   expect(assets.length).toBeGreaterThan(3);
   for (const url of new Set([...scripts, ...assets])) {
     const source = await (await request.get(url)).text();
-    expect(source, url).not.toMatch(/démonstration|Boubou brodé|HomeDemo/i);
+    expect(source, url).not.toMatch(
+      /démonstration|Boubou brodé|HomeDemo|ShopDemo|cliente d’exemple/i,
+    );
   }
 });
 

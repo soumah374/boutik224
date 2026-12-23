@@ -1,0 +1,63 @@
+/** Contrôles de rendu communs aux écrans publics. */
+import type { Page } from '@playwright/test';
+import { createRequire } from 'node:module';
+
+const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+
+export async function violations(page: Page) {
+  await page.addScriptTag({ path: axePath });
+  return page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: (o: object) => Promise<unknown> } }).axe;
+    const result = (await axe.run({
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+    })) as { violations: { id: string; nodes: { target: string[] }[] }[] };
+    return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' '))}`);
+  });
+}
+
+/** Débordement de la page, puis de chaque élément qui dépasse de son cadre. */
+export const overflow = (page: Page) =>
+  page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const spilled = [...document.querySelectorAll<HTMLElement>('main *, header *, nav *')]
+      .filter(
+        (el) =>
+          el.getBoundingClientRect().right > width + 0.5 ||
+          (el.matches('li, li span, button, a, h1, h2, p') &&
+            el.scrollWidth > el.clientWidth + 1 &&
+            el.clientWidth > 0),
+      )
+      .map((el) => `${el.tagName} ${el.textContent?.slice(0, 40)}`);
+    return { page: document.documentElement.scrollWidth - width, spilled };
+  });
+
+export const smallTargets = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('button, select, input, nav a, header a, main a')]
+      // Le lien d'une annonce couvre toute sa carte : c'est elle qu'on touche.
+      .filter((el) => (el.closest('article') ?? el).getBoundingClientRect().height < 47.5)
+      .map((el) => `${el.tagName} ${el.textContent}`),
+  );
+
+export const smallText = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('p, label, button, li, a, span, input, select')]
+      .filter((el) => !el.closest('.sr-only'))
+      .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
+      .map((el) => `${el.tagName} ${el.textContent}`),
+  );
+
+/** Défilé jusqu'en bas, le dernier contenu reste au-dessus de la navigation. */
+export const hiddenByNav = (page: Page) =>
+  page.evaluate(() => {
+    window.scrollTo(0, document.body.scrollHeight);
+    const top = document.querySelector('nav')!.getBoundingClientRect().top;
+    const bottom = Math.max(
+      ...[...document.querySelectorAll('main *')].map((el) => el.getBoundingClientRect().bottom),
+    );
+    window.scrollTo(0, 0);
+    return Math.max(0, Math.round(bottom - top));
+  });
+
+/** Nombre de motifs dessinés sur l'écran. */
+export const motifs = (page: Page) => page.locator('svg pattern').count();

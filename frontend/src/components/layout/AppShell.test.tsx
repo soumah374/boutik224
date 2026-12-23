@@ -50,14 +50,14 @@ describe('coquille', () => {
     await waitFor(() => expect(headerBand()).not.toBeNull());
   });
 
-  it.each([
-    ['/shops/7', 'La vitrine arrive bientôt'],
-    ['/annonces/demo-1', 'Le détail des annonces arrive bientôt'],
-  ])('%s : « bientôt », pas une erreur', async (path, title) => {
-    renderApp(path);
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
+  it.each([['/annonces/demo-1', 'Le détail des annonces arrive bientôt']])(
+    '%s : « bientôt », pas une erreur',
+    async (path, title) => {
+      renderApp(path);
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
+  );
 
   it('une adresse inconnue mène à l’accueil', async () => {
     renderApp('/nimporte-quoi');

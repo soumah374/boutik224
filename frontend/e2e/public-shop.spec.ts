@@ -1,0 +1,153 @@
+import { expect, test, type Page } from '@playwright/test';
+import { hiddenByNav, motifs, overflow, smallTargets, smallText, violations } from './helpers';
+
+const DEMO = 'http://localhost:4174';
+const PROD = 'http://localhost:4173';
+const SHOTS = process.env.SHOTS_DIR;
+test.use({ deviceScaleFactor: 1 });
+
+const all = (from: string, to: string) =>
+  Object.fromEntries(
+    ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => [day, [[from, to]]]),
+  );
+const shop = {
+  id: 7,
+  name: 'Atelier de couture Mariama Diallo',
+  status: 'active',
+  trades: ['couture', 'teinturerie-blanchisserie'],
+  quartier: { code: 'matam-madina', name: 'Madina' },
+  commune: { code: 'matam', name: 'Matam' },
+  location: { lat: 9.5412, lng: -13.6701 },
+  opening_hours: all('00:00', '23:59'),
+  phone: '+224622123456',
+  whatsapp_url: 'https://wa.me/224622123456',
+  photos: [{ id: 3, key: 'shops/7/facade.jpg' }],
+};
+const trades = [
+  { code: 'couture', name: 'Couture et stylisme' },
+  { code: 'teinturerie-blanchisserie', name: 'Teinturerie et blanchisserie' },
+];
+
+async function mockApi(page: Page) {
+  await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
+  await page.route('**/api/v1/shops/7/', (r) => r.fulfill({ json: shop }));
+}
+
+async function open(page: Page, url: string) {
+  await mockApi(page);
+  await page.goto(url);
+  await page.getByRole('heading', { level: 1, name: shop.name }).waitFor();
+  await page.getByText('Couture et stylisme').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** La barre de contact est à l'écran, au-dessus de la navigation, sans la recouvrir. */
+async function contactVisible(page: Page) {
+  const bar = page.getByRole('region', { name: 'Contacter' });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  const barBox = (await bar.boundingBox())!;
+  const navBox = (await page.getByRole('navigation').boundingBox())!;
+  expect(barBox.y + barBox.height).toBeLessThanOrEqual(navBox.y + 0.5);
+}
+
+for (const [mode, base] of [
+  ['production', PROD],
+  ['demonstration', DEMO],
+] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const width of [360, 768, 1280]) {
+      test(`vitrine ${mode} ${theme} à ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 360 ? 740 : 800 });
+        await page.emulateMedia({ colorScheme: theme });
+        await open(page, `${base}/shops/7`);
+        if (mode === 'demonstration') await page.getByText('Données de démonstration').waitFor();
+        expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+        expect(await smallTargets(page)).toEqual([]);
+        expect(await smallText(page)).toEqual([]);
+        expect(await motifs(page)).toBe(1);
+        await contactVisible(page);
+        expect(await hiddenByNav(page)).toBe(0);
+        await contactVisible(page);
+        if (SHOTS && width !== 768) {
+          const name = `${SHOTS}/vitrine-${mode}-${theme}-${width}`;
+          await page.screenshot({ path: `${name}.png` });
+          const full = await page.evaluate(() => document.documentElement.scrollHeight);
+          await page.setViewportSize({ width, height: full });
+          await page.screenshot({ path: `${name}-entier.png` });
+        }
+        const height = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width, height });
+        expect(await violations(page)).toEqual([]);
+      });
+    }
+
+    test(`vitrine introuvable ${mode} ${theme} à 360 px`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.route('**/api/v1/shops/8/', (r) =>
+        r.fulfill({ status: 404, json: { code: 'not_found', message: 'x', details: {} } }),
+      );
+      await page.goto(`${base}/shops/8`);
+      await page.getByRole('heading', { name: 'Vitrine introuvable' }).waitFor();
+      expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+      expect(await motifs(page)).toBe(1);
+      expect(await violations(page)).toEqual([]);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/introuvable-${mode}-${theme}-360.png` });
+    });
+  }
+}
+
+test('service worker actif : hors ligne, la vitrine consultée se rouvre', async ({
+  page,
+  context,
+}) => {
+  await open(page, `${PROD}/shops/7`);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.getByText('Couture et stylisme').waitFor();
+  await page.unroute('**/api/v1/shops/7/');
+  await page.unroute('**/api/v1/ref/trades/');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: shop.name })).toBeVisible();
+  await expect(page.getByText(/^Version enregistrée sur ce téléphone/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Appeler' })).toHaveAttribute(
+    'href',
+    'tel:+224622123456',
+  );
+  if (SHOTS) {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.screenshot({ path: `${SHOTS}/vitrine-hors-ligne-360.png` });
+  }
+});
+
+test('service worker actif : les liens courts et les QR vont au serveur', async ({
+  page,
+  context,
+}) => {
+  await open(page, `${PROD}/shops/7`);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  for (const path of ['/s/k7m2xq9d/', '/q/7.1.abcdefghijklmnopqrstuv/']) {
+    await context.route(`${PROD}${path}`, (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<title>serveur</title>' }),
+    );
+    await page.goto(`${PROD}${path}`);
+    await expect(page).toHaveTitle('serveur');
+  }
+});
+
+test('une session périmée n’empêche rien et reste en place', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('boutik224.refresh', 'refresh-perime'));
+  let refreshes = 0;
+  await page.route('**/api/v1/auth/refresh/', (r) => {
+    refreshes++;
+    return r.fulfill({ status: 401, json: { code: 'invalid_token', message: 'x', details: {} } });
+  });
+  await open(page, `${PROD}/shops/7`);
+  expect(refreshes).toBe(0);
+  expect(await page.evaluate(() => localStorage.getItem('boutik224.refresh'))).toBe(
+    'refresh-perime',
+  );
+});

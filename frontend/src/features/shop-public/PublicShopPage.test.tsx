@@ -1,0 +1,394 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { axe } from 'vitest-axe';
+import { AppProviders } from '../../app/AppProviders';
+import { createServices } from '../../app/services';
+import { BRAND_NAME } from '../../config/brand';
+import '../../i18n';
+import { memoryStorage, renderApp } from '../../test/render';
+import { API, apiError, server } from '../../test/server';
+import { exampleShop, referentialHandlers } from '../../test/shopMocks';
+import PublicShopPage from './PublicShopPage';
+
+const SHOP = `${API}/api/v1/shops/7/`;
+const activeShop = {
+  ...exampleShop,
+  status: 'active',
+  opening_hours: {
+    wed: [['08:00', '18:00']],
+    thu: [['09:00', '13:00']],
+  },
+};
+const serveShop = (patch: object = {}) =>
+  server.use(http.get(SHOP, () => HttpResponse.json({ ...activeShop, ...patch })));
+const failShop = (status: number, code: string, details: object = {}) =>
+  server.use(http.get(SHOP, () => HttpResponse.json(apiError(code, 'x', details), { status })));
+
+/** Mercredi 23 décembre 2026, 10 h à Conakry. */
+const NOW = Date.parse('2026-12-23T10:00:00Z');
+
+/** La vitrine telle que la version de production la construit : sans module de démonstration. */
+function renderProduction(path = '/shops/7', storage = memoryStorage(), timeoutMs = 2000) {
+  const services = createServices({ baseUrl: API, storage, timeoutMs });
+  const view = render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppProviders services={services}>
+        <Routes>
+          <Route path="/shops/:shopId" element={<PublicShopPage demo={null} />} />
+        </Routes>
+      </AppProviders>
+    </MemoryRouter>,
+  );
+  return { ...view, services, storage };
+}
+
+const title = () => screen.findByRole('heading', { level: 1, name: 'Atelier Mariama' });
+const call = () => screen.queryByRole('link', { name: 'Appeler' });
+const whatsapp = () => screen.queryByRole('link', { name: 'WhatsApp' });
+
+function goOffline() {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  act(() => void window.dispatchEvent(new Event('offline')));
+}
+
+beforeEach(() => {
+  server.use(...referentialHandlers);
+  serveShop();
+  vi.spyOn(Date, 'now').mockReturnValue(NOW);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  act(() => void window.dispatchEvent(new Event('online')));
+  Reflect.deleteProperty(navigator, 'share');
+});
+
+describe('vitrine publique', () => {
+  it('nom, métiers, quartier, horaires, téléphone et contacts, sans compte', async () => {
+    const auth: (string | null)[] = [];
+    server.use(
+      http.get(SHOP, ({ request }) => {
+        auth.push(request.headers.get('Authorization'));
+        return HttpResponse.json(activeShop);
+      }),
+    );
+    const { container } = renderApp('/shops/7');
+    await title();
+    expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
+    expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
+    expect(screen.getByText('Ouvert maintenant')).toBeInTheDocument();
+    expect(screen.getByText('Ferme à 18:00')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Horaires' });
+    expect(within(table).getAllByRole('row')).toHaveLength(7);
+    expect(within(table).getByRole('row', { name: /Mercredi.*aujourd’hui.*08:00 – 18:00/ })).toBe(
+      within(table).getAllByRole('row')[2],
+    );
+    expect(within(table).getByRole('row', { name: /Lundi Fermé/ })).toBeInTheDocument();
+    expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
+    expect(call()).toHaveAttribute('href', 'tel:+224622123456');
+    expect(whatsapp()).toHaveAttribute('href', 'https://wa.me/224622123456');
+    expect(whatsapp()).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(document.title).toBe(`Atelier Mariama – ${BRAND_NAME}`);
+    expect(auth).toEqual([null]);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('une seule action principale : « Appeler », sinon « WhatsApp »', async () => {
+    const view = renderApp('/shops/7');
+    await title();
+    expect(call()).toHaveAttribute('data-primary', 'true');
+    expect(whatsapp()).toHaveAttribute('data-primary', 'false');
+    view.unmount();
+    serveShop({ phone: '' });
+    renderProduction();
+    await title();
+    expect(whatsapp()).toHaveAttribute('data-primary', 'true');
+    expect(call()).not.toBeInTheDocument();
+  });
+
+  it('les contacts sont rangés avec la navigation, hors du contenu défilant', async () => {
+    renderApp('/shops/7');
+    await title();
+    const contact = screen.getByRole('region', { name: 'Contacter' });
+    expect(screen.getByRole('main')).not.toContainElement(contact);
+    expect(contact.parentElement!.parentElement).toContainElement(
+      screen.getByRole('navigation', { name: 'Navigation principale' }),
+    );
+  });
+
+  it('champs absents : ni bouton mort ni section vide', async () => {
+    serveShop({
+      phone: '',
+      whatsapp_url: null,
+      location: null,
+      opening_hours: {},
+      quartier: null,
+      commune: null,
+      trades: [],
+    });
+    const { container } = renderProduction();
+    await title();
+    expect(call()).not.toBeInTheDocument();
+    expect(whatsapp()).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();
+    expect(screen.getByText('Aucun numéro de contact renseigné.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ouvert|Fermé maintenant/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Itinéraire' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Métiers' })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('itinéraire externe : un lien, rien de chargé avant l’appui, position dite approximative', async () => {
+    renderProduction();
+    await title();
+    const route = screen.getByRole('link', { name: 'Itinéraire' });
+    expect(route).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/dir/?api=1&destination=9.5092%2C-13.7122',
+    );
+    expect(route).toHaveAttribute('target', '_blank');
+    expect(route).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByText(/elle peut être approximative/)).toBeInTheDocument();
+    expect(document.querySelector('iframe, img')).toBeNull();
+  });
+
+  it.each([
+    ['2026-12-23T19:00:00Z', 'Ouvre demain à 09:00'],
+    ['2026-12-23T07:00:00Z', 'Ouvre à 08:00'],
+    ['2026-12-25T10:00:00Z', 'Ouvre mercredi à 08:00'],
+  ])('fermé le %s : « %s »', async (date, next) => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse(date));
+    renderProduction();
+    await title();
+    expect(screen.getByText('Fermé maintenant')).toBeInTheDocument();
+    expect(screen.getByText(next)).toBeInTheDocument();
+  });
+
+  it('au clavier : partage, itinéraire, appel puis WhatsApp', async () => {
+    const user = userEvent.setup();
+    renderApp('/shops/7');
+    await title();
+    const share = screen.getByRole('button', { name: 'Partager' });
+    share.focus();
+    await user.tab();
+    while (document.activeElement !== screen.getByRole('link', { name: 'Itinéraire' }))
+      await user.tab();
+    await user.tab();
+    while (document.activeElement !== call()) await user.tab();
+    await user.tab();
+    expect(whatsapp()).toHaveFocus();
+  });
+});
+
+describe('états', () => {
+  it('chargement, puis « réseau lent » quand la réponse tarde', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    server.use(http.get(SHOP, () => new Promise<never>(() => undefined)));
+    renderProduction('/shops/7', memoryStorage(), 60_000);
+    expect(screen.getByRole('status', { name: 'Chargement de la vitrine' })).toBeInTheDocument();
+    expect(screen.queryByText(/Réseau lent/)).not.toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(6000));
+    expect(screen.getByText('Réseau lent. La vitrine arrive…')).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it('404 : vitrine introuvable, un chemin vers l’accueil, aucun contact', async () => {
+    failShop(404, 'not_found');
+    const { container } = renderApp('/shops/7');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Vitrine introuvable' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retour à l’accueil' })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Partager' })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it.each(['abc', '0', '-1', '7.5', '1e3', '99999999999999999999'])(
+    'adresse « /shops/%s » : introuvable, sans appel à l’API',
+    async (id) => {
+      let calls = 0;
+      server.use(http.get(`${API}/api/v1/shops/:id/`, () => (calls++, HttpResponse.json({}))));
+      renderProduction(`/shops/${id}`);
+      expect(
+        await screen.findByRole('heading', { name: 'Vitrine introuvable' }),
+      ).toBeInTheDocument();
+      expect(calls).toBe(0);
+    },
+  );
+
+  it('429 : le délai est dit', async () => {
+    failShop(429, 'rate_limited', { retry_after: 30 });
+    renderProduction();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Réessayez dans 30 secondes');
+  });
+
+  it('500, puis « Réessayer » affiche la vitrine', async () => {
+    failShop(500, 'server_error');
+    renderProduction();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Le service rencontre un problème');
+    serveShop();
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await title();
+  });
+
+  it('réponse inexploitable : message, pas d’écran blanc', async () => {
+    server.use(http.get(SHOP, () => HttpResponse.json({ surprise: true })));
+    renderProduction();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Une erreur est survenue');
+  });
+
+  it('une vitrine qui ne serait pas active n’est ni montrée ni gardée', async () => {
+    serveShop({ status: 'suspended' });
+    const { storage } = renderProduction();
+    expect(await screen.findByRole('heading', { name: 'Vitrine introuvable' })).toBeInTheDocument();
+    expect(storage.getItem('boutik224.shops')).toBeNull();
+  });
+});
+
+describe('hors ligne et copie gardée', () => {
+  /** Une première visite, une heure plus tôt. */
+  async function visited() {
+    vi.mocked(Date.now).mockReturnValue(NOW - 3_600_000);
+    const first = renderProduction();
+    await title();
+    first.unmount();
+    vi.mocked(Date.now).mockReturnValue(NOW);
+    return first.storage;
+  }
+
+  it('sans réseau : la dernière version consultée, datée, contacts compris', async () => {
+    const storage = await visited();
+    goOffline();
+    server.use(http.get(SHOP, () => HttpResponse.error()));
+    renderProduction('/shops/7', storage);
+    await title();
+    expect(
+      screen.getByText('Version enregistrée sur ce téléphone le 23 décembre à 09:00.'),
+    ).toBeInTheDocument();
+    expect(call()).toHaveAttribute('href', 'tel:+224622123456');
+  });
+
+  it('erreur du service : la copie reste, avec la raison et « Réessayer »', async () => {
+    const storage = await visited();
+    failShop(500, 'server_error');
+    renderProduction('/shops/7', storage);
+    await title();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Le service rencontre un problème');
+    expect(screen.getByText(/Version enregistrée/)).toBeInTheDocument();
+    serveShop();
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await waitFor(() => expect(screen.queryByText(/Version enregistrée/)).not.toBeInTheDocument());
+  });
+
+  it('vitrine retirée depuis : « introuvable » et copie effacée', async () => {
+    const storage = await visited();
+    failShop(404, 'not_found');
+    renderProduction('/shops/7', storage);
+    expect(await screen.findByRole('heading', { name: 'Vitrine introuvable' })).toBeInTheDocument();
+    expect(call()).not.toBeInTheDocument();
+    expect(storage.getItem('boutik224.shops')).toBeNull();
+  });
+
+  it('jamais consultée et sans réseau : on le dit', async () => {
+    goOffline();
+    server.use(http.get(SHOP, () => HttpResponse.error()));
+    renderProduction();
+    expect(
+      await screen.findByText(
+        'Hors ligne. Ouvrez cette vitrine une fois avec le réseau pour la revoir sans.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('session périmée', () => {
+  it('la consultation n’envoie rien de la session et ne la perd pas', async () => {
+    let refreshes = 0;
+    server.use(
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        refreshes++;
+        return HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 });
+      }),
+    );
+    const storage = memoryStorage({ 'boutik224.refresh': 'refresh-perime' });
+    const { services } = renderApp('/shops/7', { storage });
+    await title();
+    expect(refreshes).toBe(0);
+    expect(services.tokens.getRefresh()).toBe('refresh-perime');
+  });
+});
+
+describe('partage', () => {
+  const share = () => screen.getByRole('button', { name: 'Partager' });
+  const url = `${window.location.origin}/shops/7`;
+  const define = (name: 'share' | 'clipboard', value: unknown) =>
+    Object.defineProperty(navigator, name, { configurable: true, value });
+
+  async function ready() {
+    const user = userEvent.setup();
+    renderProduction();
+    await title();
+    return user;
+  }
+
+  it('partage du téléphone quand il existe', async () => {
+    const native = vi.fn().mockResolvedValue(undefined);
+    const user = await ready();
+    define('share', native);
+    await user.click(share());
+    expect(native).toHaveBeenCalledWith({ title: 'Atelier Mariama', url });
+    expect(screen.queryByText('Lien copié.')).not.toBeInTheDocument();
+  });
+
+  it('partage abandonné : ni copie ni message', async () => {
+    const user = await ready();
+    const copy = vi.fn();
+    define('clipboard', { writeText: copy });
+    define('share', vi.fn().mockRejectedValue(new DOMException('x', 'AbortError')));
+    await user.click(share());
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['en échec', vi.fn().mockRejectedValue(new Error('x'))],
+  ])('partage %s : le lien est copié', async (_name, native) => {
+    const user = await ready();
+    const copy = vi.fn().mockResolvedValue(undefined);
+    define('clipboard', { writeText: copy });
+    define('share', native);
+    await user.click(share());
+    expect(copy).toHaveBeenCalledWith(url);
+    expect(await screen.findByText('Lien copié.')).toBeInTheDocument();
+  });
+
+  it('ni partage ni copie : le lien est affiché', async () => {
+    const user = await ready();
+    define('clipboard', undefined);
+    await user.click(share());
+    expect(await screen.findByText(`Copiez ce lien : ${url}`)).toBeInTheDocument();
+  });
+});
+
+describe('ce que l’API ne fournit pas', () => {
+  it('production : ni photo, ni avis, ni badge, ni « bientôt »', async () => {
+    const { container } = renderProduction();
+    await title();
+    expect(container.textContent).not.toMatch(/démonstration|bientôt|avis|réalisations|Pro\b/i);
+    expect(container.innerHTML).not.toContain('facade');
+    expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('démonstration : réalisations, avis et badges signalés comme fictifs', async () => {
+    const { container } = renderApp('/shops/7');
+    await title();
+    expect(await screen.findByText('Données de démonstration')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Réalisations' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Avis' })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

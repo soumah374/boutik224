@@ -109,3 +109,28 @@ describe('Ma vitrine', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('professionnel');
   });
 });
+
+describe('lien vers la vitrine publique', () => {
+  const name = 'Voir ma vitrine publique';
+
+  it('proposé quand la vitrine est active', async () => {
+    server.use(
+      ...referentialHandlers,
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json({ ...exampleShop, status: 'active' }),
+      ),
+    );
+    renderApp('/vitrine', { withSession: true });
+    expect(await screen.findByRole('link', { name })).toHaveAttribute('href', '/shops/7');
+  });
+
+  it('absent tant que le public ne peut pas la voir', async () => {
+    server.use(
+      ...referentialHandlers,
+      http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)),
+    );
+    renderApp('/vitrine', { withSession: true });
+    await screen.findByRole('heading', { name: 'Atelier Mariama' });
+    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+  });
+});

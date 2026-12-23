@@ -961,3 +961,44 @@ describe('référentiels publics', () => {
     },
   );
 });
+
+describe('vitrine publique', () => {
+  const shop = `${BASE}/api/v1/shops/7/`;
+  const staleSession = () => {
+    const storage = memoryStorage();
+    storage.setItem('boutik224.refresh', 'R0');
+    return createTokenStore(storage);
+  };
+
+  it('la lecture ne porte aucun jeton et ne renouvelle rien', async () => {
+    let auth: string | null = 'x';
+    server.use(
+      http.get(shop, ({ request }) => {
+        auth = request.headers.get('Authorization');
+        return HttpResponse.json({ id: 7 });
+      }),
+    );
+    const tokens = staleSession();
+    const { api } = setup({ tokens });
+    await api.GET('/api/v1/shops/{shop_id}/', { params: { path: { shop_id: 7 } } });
+    expect(auth).toBeNull();
+    expect(tokens.getRefresh()).toBe('R0');
+  });
+
+  it('la modification garde son jeton, comme « ma vitrine »', async () => {
+    const sent: (string | null)[] = [];
+    const seen = ({ request }: { request: Request }) => {
+      sent.push(request.headers.get('Authorization'));
+      return HttpResponse.json({ id: 7 });
+    };
+    server.use(http.patch(shop, seen), http.get(`${BASE}/api/v1/shops/mine/`, seen));
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    await api.PATCH('/api/v1/shops/{shop_id}/', {
+      params: { path: { shop_id: 7 } },
+      body: { name: 'x' },
+    });
+    await api.GET('/api/v1/shops/mine/');
+    expect(sent).toEqual(['Bearer A0', 'Bearer A0']);
+  });
+});
