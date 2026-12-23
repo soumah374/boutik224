@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { isNotFound, messageFor } from '../../api/errors';
+import button from '../../components/ui/Button.module.css';
+import { cx } from '../../components/ui/cx';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -11,6 +13,7 @@ import { BRAND_NAME } from '../../config/brand';
 import { useTrades } from '../shop/referentialsApi';
 import { TradeIcon } from '../home/tradeIcons';
 import { ContactBar } from './ContactBar';
+import { PhotoSlot } from './PhotoSlot';
 import styles from './PublicShop.module.css';
 import { directionsUrl, formatPhone, parseShopId, type PublicShop } from './publicShop';
 import { ShareButton } from './ShareButton';
@@ -87,8 +90,15 @@ function Trades({ codes }: { codes: string[] }) {
   );
 }
 
-function Details({ shop, demo: Demo }: { shop: PublicShop; demo: ComponentType | null }) {
+interface Options {
+  demo: ComponentType | null;
+  /** Démonstration : numéro au format fictif, aucun lien d'appel. */
+  fictitious: boolean;
+}
+
+function Details({ shop, demo: Demo, fictitious }: { shop: PublicShop } & Options) {
   const { t } = useTranslation();
+  const online = useOnline();
   const name = shop.name ?? t('publicShop.unnamed');
   const place = [shop.quartier, shop.commune].filter(Boolean).join(', ');
 
@@ -102,38 +112,49 @@ function Details({ shop, demo: Demo }: { shop: PublicShop; demo: ComponentType |
   return (
     <>
       <div className={styles.columns}>
-        <div className={styles.identity}>
-          <h1 className={styles.name}>{name}</h1>
-          <Trades codes={shop.trades} />
-          {place && (
-            <p className={styles.line}>
-              <MapPin size={22} />
-              <span>{place}</span>
-            </p>
-          )}
-          <ShopStatus hours={shop.hours} />
-          {shop.phone && <p className={styles.phone}>{formatPhone(shop.phone)}</p>}
-          {!shop.phone && !shop.whatsapp && <p>{t('publicShop.noContact')}</p>}
-          <ShareButton id={shop.id} title={name} />
+        <div>
+          <PhotoSlot trade={shop.trades[0]} />
+          {/* Une enseigne accrochée devant l'étal. */}
+          <div className={styles.sign}>
+            <h1 className={styles.name}>{name}</h1>
+            <Trades codes={shop.trades} />
+          </div>
         </div>
-        <div className={styles.hours}>
+        <div>
+          <div className={styles.counter}>
+            <ShopStatus hours={shop.hours} />
+            {place && (
+              <p className={styles.line}>
+                <MapPin size={22} />
+                <span>{place}</span>
+              </p>
+            )}
+            {shop.phone && (
+              <p className={styles.phone}>
+                {fictitious ? t('publicShop.fictitiousPhone') : formatPhone(shop.phone)}
+              </p>
+            )}
+            {!shop.phone && !shop.whatsapp && <p>{t('publicShop.noContact')}</p>}
+            <ShareButton id={shop.id} title={name} />
+          </div>
           <ShopWeek hours={shop.hours} />
+          {/* L'itinéraire ouvre un service en ligne : sans réseau, il ne mènerait à rien. */}
+          {shop.location && online && (
+            <section className={styles.position} aria-labelledby="shop-route">
+              <h2 id="shop-route">{t('publicShop.position')}</h2>
+              <p className={styles.note}>{t('publicShop.positionNote')}</p>
+              <a
+                className={cx(button.button, button.secondary, styles.route)}
+                href={directionsUrl(shop.location)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Navigation size={22} />
+                <span>{t('publicShop.directions')}</span>
+              </a>
+            </section>
+          )}
         </div>
-        {shop.location && (
-          <section className={styles.position} aria-labelledby="shop-route">
-            <h2 id="shop-route">{t('publicShop.position')}</h2>
-            <p className={styles.note}>{t('publicShop.positionNote')}</p>
-            <a
-              className={styles.route}
-              href={directionsUrl(shop.location)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Navigation size={22} />
-              {t('publicShop.directions')}
-            </a>
-          </section>
-        )}
       </div>
       {Demo && (
         <Suspense fallback={<Skeleton lines={3} />}>
@@ -143,12 +164,13 @@ function Details({ shop, demo: Demo }: { shop: PublicShop; demo: ComponentType |
       <ContactBar
         {...(shop.phone && { phone: shop.phone })}
         {...(shop.whatsapp && { whatsapp: shop.whatsapp })}
+        fictitious={fictitious}
       />
     </>
   );
 }
 
-function Shop({ id, demo }: { id: number; demo: ComponentType | null }) {
+function Shop({ id, demo, fictitious }: { id: number } & Options) {
   const { t } = useTranslation();
   const online = useOnline();
   const query = usePublicShop(id);
@@ -186,12 +208,21 @@ function Shop({ id, demo }: { id: number; demo: ComponentType | null }) {
           )}
         </div>
       )}
-      <Details shop={data} demo={demo} />
+      <Details shop={data} demo={demo} fictitious={fictitious} />
     </main>
   );
 }
 
-export default function PublicShopPage({ demo = DEMO }: { demo?: ComponentType | null }) {
+export default function PublicShopPage({
+  demo = DEMO,
+  // La version de démonstration ne fait appeler personne ; en développement, on appelle le
+  // backend local.
+  fictitious = import.meta.env.MODE === 'demo',
+}: Partial<Options>) {
   const id = parseShopId(useParams().shopId);
-  return id === undefined ? <NotFound /> : <Shop key={id} id={id} demo={demo} />;
+  return id === undefined ? (
+    <NotFound />
+  ) : (
+    <Shop key={id} id={id} demo={demo} fictitious={fictitious} />
+  );
 }

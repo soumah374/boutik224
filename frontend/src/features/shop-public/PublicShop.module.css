@@ -2,15 +2,54 @@ main.page {
   max-width: 64rem;
   padding-top: 0.75rem;
 }
+/* L'étal : la place de la photo, puis l'enseigne accrochée devant. */
+.photo {
+  display: grid;
+  place-items: center;
+  height: clamp(8.5rem, 34vw, 17rem);
+  background: var(--surface-2);
+  border-radius: var(--radius-card);
+}
+.medallion {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+  margin-bottom: 1rem;
+  background: var(--accent);
+  border: 3px solid var(--on-accent);
+  border-radius: 50%;
+  color: var(--on-accent);
+}
+.sign {
+  position: relative;
+  margin: -1.5rem 0.5rem 0;
+  padding: 0.875rem 0.75rem;
+  background: var(--surface);
+  border: 3px solid var(--primary);
+  border-radius: var(--radius-card);
+  box-shadow:
+    inset 0 0 0 3px var(--surface),
+    inset 0 0 0 5px var(--accent);
+  text-align: center;
+}
 .name {
-  margin: 0 0 0.75rem;
+  margin: 0.125rem 0 0;
   overflow-wrap: anywhere;
+}
+.counter {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
 }
 .trades {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
-  margin: 0 0 0.75rem;
+  margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
 }
@@ -32,6 +71,10 @@ main.page {
 .line svg {
   flex: none;
 }
+.line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .phone {
   margin: 0 0 0.25rem;
   font-size: 1.25rem;
@@ -46,28 +89,45 @@ main.page {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
 }
-.route,
+.route {
+  text-decoration: none;
+}
 .home {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
+  width: 100%;
   min-height: var(--touch);
+  margin-top: 1rem;
   font-weight: 600;
 }
-.home {
-  justify-content: center;
-  width: 100%;
-  margin-top: 1rem;
+.hours h2,
+.position h2 {
+  margin: 1.25rem 0 0.5rem;
 }
-.hours {
-  margin-top: 1rem;
+.hours h2::after,
+.position h2::after {
+  content: '';
+  display: block;
+  width: 2.5rem;
+  height: 4px;
+  margin-top: 0.25rem;
+  background: var(--accent);
+}
+.today {
+  margin: 0 0 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.allHours {
+  padding-inline: 0;
 }
 .status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.5rem;
-  margin: 0.25rem 0 0.5rem;
+  margin: 0 0 0.5rem;
 }
 .status[data-open='true'] svg,
 .status[data-open='true'] strong {
@@ -79,13 +139,6 @@ main.page {
   background: var(--surface);
   border: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
-}
-.week caption {
-  padding-bottom: 0.25rem;
-  font-family: var(--font-title);
-  font-size: 1.25rem;
-  font-weight: 700;
-  text-align: left;
 }
 .week th,
 .week td {
@@ -119,6 +172,7 @@ main.page {
 }
 .contact {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   box-sizing: border-box;
   max-width: 40rem;
@@ -129,6 +183,13 @@ main.page {
   flex: 1;
   text-decoration: none;
 }
+.told {
+  flex-basis: 100%;
+  margin: 0;
+}
+.told:empty {
+  display: none;
+}
 /* La barre de contact grandit la zone collée en bas : le focus ne doit pas passer dessous. */
 :global(html):has([data-contact-bar]) {
   scroll-padding-bottom: 10rem;
@@ -136,22 +197,49 @@ main.page {
 @media (min-width: 768px) {
   .columns {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      'identity hours'
-      'position hours';
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
     align-items: start;
     column-gap: 2rem;
   }
-  .identity {
-    grid-area: identity;
-  }
-  .hours {
-    grid-area: hours;
+  .counter {
     margin-top: 0;
   }
-  .position {
-    grid-area: position;
+}
+/* Téléphone couché : contacts à côté de la navigation (voir AppShell). */
+@media (max-height: 500px) and (min-width: 600px) {
+  .contact {
+    padding: 0.25rem 0.5rem;
+  }
+  .action {
+    padding-inline: 0.5rem;
+  }
+  /* Peu de hauteur : l'étal s'efface devant l'enseigne, à côté des informations. */
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 1rem;
+  }
+  .photo {
+    height: 5rem;
+  }
+  .medallion {
+    width: 3.5rem;
+    height: 3.5rem;
+    margin: 0 0 0.75rem;
+  }
+  .medallion svg {
+    width: 2rem;
+    height: 2rem;
+  }
+  .sign {
+    margin-top: -0.75rem;
+    padding: 0.5rem;
+  }
+  .counter {
+    margin-top: 0;
+  }
+  :global(html):has([data-contact-bar]) {
+    scroll-padding-bottom: 5rem;
   }
 }

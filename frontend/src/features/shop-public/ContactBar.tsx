@@ -1,5 +1,5 @@
-import { MessageCircle, Phone } from 'lucide-react';
-import { useContext } from 'react';
+import { MessageCircle, Phone, type LucideIcon } from 'lucide-react';
+import { useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ContactSlotContext } from '../../components/layout/contactSlot';
@@ -7,32 +7,71 @@ import button from '../../components/ui/Button.module.css';
 import { cx } from '../../components/ui/cx';
 import styles from './PublicShop.module.css';
 
+interface Contact {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  external?: boolean;
+}
+
 /**
  * « Appeler » et « WhatsApp », rangés avec la navigation basse : toujours visibles, sans rien
  * recouvrir. Un numéro absent ne laisse pas de bouton. Une seule action principale.
+ * `fictitious` (démonstration) : aucun lien vers un vrai numéro, et on le dit à l'appui.
  */
-export function ContactBar({ phone, whatsapp }: { phone?: string; whatsapp?: string }) {
+export function ContactBar({
+  phone,
+  whatsapp,
+  fictitious,
+}: {
+  phone?: string;
+  whatsapp?: string;
+  fictitious: boolean;
+}) {
   const { t } = useTranslation();
   const slot = useContext(ContactSlotContext);
+  const [told, setTold] = useState(false);
   if ((!phone && !whatsapp) || slot === null) return null;
 
-  const look = (primary: boolean) => ({
-    'data-primary': primary,
-    className: cx(button.button, primary ? button.primary : button.secondary, styles.action),
-  });
+  const contacts: Contact[] = [
+    ...(phone ? [{ href: `tel:${phone}`, label: t('publicShop.call'), icon: Phone }] : []),
+    ...(whatsapp
+      ? [{ href: whatsapp, label: 'WhatsApp', icon: MessageCircle, external: true }]
+      : []),
+  ];
   const bar = (
     <section className={styles.contact} aria-label={t('publicShop.contact')} data-contact-bar>
-      {phone && (
-        <a href={`tel:${phone}`} {...look(true)}>
-          <Phone size={22} />
-          <span>{t('publicShop.call')}</span>
-        </a>
-      )}
-      {whatsapp && (
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" {...look(!phone)}>
-          <MessageCircle size={22} />
-          <span>WhatsApp</span>
-        </a>
+      {contacts.map(({ href, label, icon: Icon, external }, index) => {
+        const primary = index === 0;
+        const look = {
+          'data-primary': primary,
+          className: cx(button.button, primary ? button.primary : button.secondary, styles.action),
+        };
+        const content = (
+          <>
+            <Icon size={22} />
+            <span>{label}</span>
+          </>
+        );
+        return fictitious ? (
+          <button key={label} type="button" onClick={() => setTold(true)} {...look}>
+            {content}
+          </button>
+        ) : (
+          <a
+            key={label}
+            href={href}
+            {...(external && { target: '_blank', rel: 'noopener noreferrer' })}
+            {...look}
+          >
+            {content}
+          </a>
+        );
+      })}
+      {fictitious && (
+        <p role="status" className={styles.told}>
+          {told ? t('publicShop.fictitious') : ''}
+        </p>
       )}
     </section>
   );

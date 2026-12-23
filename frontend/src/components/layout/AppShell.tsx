@@ -57,7 +57,7 @@ export function AppShell() {
           </ContactSlotContext.Provider>
         </div>
         <div className={styles.bottom}>
-          <div ref={setContactSlot} />
+          <div ref={setContactSlot} className={styles.slot} />
           <BottomNav items={items} current={sectionOf(pathname)} />
         </div>
       </div>

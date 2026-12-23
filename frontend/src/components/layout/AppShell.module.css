@@ -46,3 +46,20 @@
   background: var(--surface);
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* Téléphone couché : les actions de l'écran et la navigation sur une seule ligne. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .slot {
+    flex: 1 1 19rem;
+  }
+  .slot:empty {
+    display: none;
+  }
+  .bottom > nav {
+    flex: 1 1 20rem;
+  }
+}

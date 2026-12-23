@@ -465,7 +465,7 @@ describe('horaires repliés', () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-25T10:00:00Z'));
     renderProduction();
     await title();
-    expect(screen.getByText(/^Aujourd’hui : /)).toHaveTextContent('Aujourd’hui : Fermé');
+    expect(screen.getByText(/^Aujourd’hui :/)).toHaveTextContent('Aujourd’hui : Fermé');
   });
 
   it.each([
