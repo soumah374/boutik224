@@ -52,7 +52,14 @@ export default defineConfig(({ mode }) => {
           // le cache hors ligne des vitrines viendra avec les écrans concernés.
           navigateFallbackDenylist: [/^\/api\//],
           // Le guide de style (version de démonstration) ne pèse pas sur le téléphone.
-          globIgnores: ['**/node_modules/**', '**/StylePage-*'],
+          // Les écrans de connexion et professionnels, inutiles au visiteur hors ligne, restent à
+          // la demande (`schemas` : la validation de leurs formulaires).
+          globIgnores: [
+            '**/node_modules/**',
+            '**/StylePage-*',
+            '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage}-*',
+            '**/{ShopForm,schemas}-*',
+          ],
         },
       }),
     ],
