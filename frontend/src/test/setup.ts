@@ -4,6 +4,18 @@ import * as axeMatchers from 'vitest-axe/matchers';
 
 expect.extend(axeMatchers);
 
+// Une mise à jour ou un module différé arrivés après la fin du test ne vérifient rien : le test
+// attend l'état final, et l'avertissement de React le fait échouer.
+const actWarnings: string[] = [];
+const report = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  if (/not wrapped in act\(/.test(String(args[0]))) actWarnings.push(args.slice(0, 2).join(' '));
+  report(...args);
+};
+afterEach(() => {
+  expect(actWarnings.splice(0), 'avertissements act(...)').toEqual([]);
+});
+
 // Le stockage du navigateur (dernière copie des référentiels) ne passe pas d'un test à l'autre.
 afterEach(() => globalThis.localStorage?.clear());
 
