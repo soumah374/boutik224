@@ -29,6 +29,37 @@ const firstCard = (page: Page) => page.getByRole('article').first();
 const stamp = (page: Page) =>
   page.getByRole('button', { name: 'Recevoir un tampon de démonstration' });
 
+/**
+ * Ce que le bouton recouvre ou ce qui le recouvre, amené au milieu de l'écran : texte, titre, carte
+ * ou navigation qui se croisent avec lui, et points du bouton qu'un autre élément intercepte.
+ */
+const overlaps = (page: Page) =>
+  stamp(page).evaluate((button) => {
+    button.scrollIntoView({ block: 'center' });
+    const box = button.getBoundingClientRect();
+    const crossed = [...document.querySelectorAll('article, nav, h1, h2, h3, p, a, button, img')]
+      .filter((el) => el !== button && !el.contains(button) && !button.contains(el))
+      .filter((el) => !el.closest('.sr-only'))
+      .filter((el) => {
+        const other = el.getBoundingClientRect();
+        return (
+          other.width > 0 &&
+          other.height > 0 &&
+          Math.min(box.right, other.right) - Math.max(box.left, other.left) > 0.5 &&
+          Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 0.5
+        );
+      })
+      .map((el) => `${el.tagName} ${el.textContent?.slice(0, 40)}`);
+    const hidden = [
+      [box.left + box.width / 2, box.top + box.height / 2],
+      [box.left + 8, box.top + 8],
+      [box.right - 8, box.top + 8],
+      [box.left + 8, box.bottom - 8],
+      [box.right - 8, box.bottom - 8],
+    ].filter(([x, y]) => !button.contains(document.elementFromPoint(x!, y!))).length;
+    return { crossed, hidden };
+  });
+
 async function shoot(page: Page, name: string, width: number) {
   if (!SHOTS || width === 768) return;
   await page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' });
@@ -97,6 +128,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await open(page, `${DEMO}/cartes`);
     await firstCard(page).waitFor();
+    expect(await overlaps(page)).toEqual({ crossed: [], hidden: 0 });
     await stamp(page).click();
     await expect(page.getByText('Tampon ajouté. Votre carte est à jour.')).toBeInViewport({
       ratio: 1,
