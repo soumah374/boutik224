@@ -167,3 +167,17 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Pas de connexion.');
   });
 });
+
+describe('arrière-plan des fenêtres', () => {
+  it.each([
+    ['Filtrer', <Sheet key="s" />],
+    ['Retirer', <Confirm key="c" />],
+  ])('« %s » : inerte tant que la fenêtre est ouverte', async (trigger, element) => {
+    const { container } = render(element);
+    await userEvent.click(screen.getByRole('button', { name: trigger }));
+    expect(container).toHaveAttribute('inert');
+    await userEvent.keyboard('{Escape}');
+    expect(container).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: trigger })).toHaveFocus();
+  });
+});

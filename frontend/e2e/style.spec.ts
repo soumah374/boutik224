@@ -29,17 +29,23 @@ async function violations(page: Page) {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-/** Éléments à toucher qui mesurent moins de 48 px (cases et champs posés sur leur zone exclus). */
+/** Éléments à toucher qui mesurent moins de 48 px (les cases à cocher comptent par leur libellé). */
 const smallTargets = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('button, select, nav a, label:has(input[type=radio])')]
+    [
+      ...document.querySelectorAll(
+        'button, select, textarea, nav a, label:has(input[type=radio]), ' +
+          'input:not([type=radio]):not([type=checkbox])',
+      ),
+    ]
       .filter((el) => el.getBoundingClientRect().height < 47.5)
       .map((el) => `${el.tagName} ${el.textContent}`),
   );
 
 const smallText = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('p, td, th, label, button, li, a')]
+    [...document.querySelectorAll('p, td, th, label, button, li, a, span, input, select')]
+      .filter((el) => !el.closest('.sr-only'))
       .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
       .map((el) => `${el.tagName} ${el.textContent}`),
   );
@@ -135,4 +141,85 @@ test('le message temporaire reste à l’écran, où que l’on soit dans la pag
   await trigger.evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await trigger.click();
   await expect(page.getByText('Annonce publiée (démonstration).')).toBeInViewport({ ratio: 1 });
+});
+
+test.describe('au doigt', () => {
+  const code = (page: Page) =>
+    page.getByRole('textbox', { name: 'Code reçu par SMS', exact: true });
+  /** Les chiffres que l'on voit dans les six cases. */
+  const shown = (page: Page) => code(page).evaluate((el) => el.nextElementSibling!.textContent);
+  const tapAt = async (page: Page, position: number) => {
+    await code(page).scrollIntoViewIfNeeded();
+    const box = (await code(page).boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width * position, box.y + box.height / 2);
+  };
+  const expectCode = async (page: Page, value: string) => {
+    await expect(code(page)).toHaveValue(value);
+    expect(await shown(page)).toBe(value);
+  };
+
+  test('toucher une case du code puis taper ou effacer agit à la fin', async ({ page }) => {
+    await openStyle(page, 'light');
+    await tapAt(page, 0.5);
+    await page.keyboard.type('123');
+    await tapAt(page, 0.02);
+    await page.keyboard.type('4');
+    await expectCode(page, '1234');
+    await tapAt(page, 0.02);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expectCode(page, '12');
+    await page.keyboard.press('Home');
+    await page.keyboard.type('3');
+    await expectCode(page, '123');
+  });
+
+  test('code complet : toucher puis taper ne perd aucun chiffre', async ({ page }) => {
+    await openStyle(page, 'light');
+    await tapAt(page, 0.5);
+    await page.keyboard.type('048213');
+    await tapAt(page, 0.02);
+    await page.keyboard.type('9');
+    await expectCode(page, '048213');
+    // Appui répété : le curseur ne reste pas au milieu.
+    await tapAt(page, 0.2);
+    await tapAt(page, 0.2);
+    await page.keyboard.press('Backspace');
+    await expectCode(page, '04821');
+  });
+
+  test('saisie insérée d’un bloc, comme un clavier qui propose le code', async ({ page }) => {
+    await openStyle(page, 'light');
+    await tapAt(page, 0.5);
+    await page.keyboard.type('12');
+    await tapAt(page, 0.02);
+    await page.keyboard.insertText('048213');
+    await expectCode(page, '048213');
+  });
+
+  test('message fermé au doigt : le suivant disparaît', async ({ page }) => {
+    await page.clock.install();
+    await openStyle(page, 'light');
+    const show = page.getByRole('button', { name: 'Message de succès' });
+    const message = page.getByText('Annonce publiée (démonstration).');
+    await show.tap();
+    await page.getByRole('button', { name: 'Fermer' }).tap();
+    await show.tap();
+    await expect(message).toBeVisible();
+    await page.clock.runFor(8000);
+    await expect(message).toBeHidden();
+  });
+
+  test('toucher l’indicatif ou le bord d’un champ donne le focus à la saisie', async ({ page }) => {
+    await openStyle(page, 'light');
+    const phone = page.getByRole('textbox', { name: 'Numéro de téléphone' });
+    await page.getByText('+224', { exact: true }).first().tap();
+    await expect(phone).toBeFocused();
+    await phone.blur();
+    await phone.scrollIntoViewIfNeeded();
+    const box = (await phone.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(48);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + 1);
+    await expect(phone).toBeFocused();
+  });
 });

@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { Inbox, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { EmptyState } from './EmptyState';
@@ -38,6 +39,65 @@ describe('Toast', () => {
     const onClose = vi.fn();
     render(<Toast open kind="info" message="Info." onClose={onClose} />);
     act(() => screen.getByRole('button', { name: 'Fermer' }).focus());
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  function Reopenable() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Publier
+        </button>
+        <Toast open={open} kind="success" message="Publié." onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+  const close = () => screen.getByRole('button', { name: 'Fermer' });
+  const trigger = () => screen.getByRole('button', { name: 'Publier' });
+
+  const ways: [string, (user: UserEvent) => Promise<void>][] = [
+    ['à la souris', (user) => user.click(close())],
+    ['au toucher', (user) => user.pointer({ keys: '[TouchA]', target: close() })],
+    [
+      'au clavier',
+      async (user) => {
+        await user.tab();
+        expect(close()).toHaveFocus();
+        await user.keyboard('{Enter}');
+      },
+    ],
+  ];
+
+  it.each(ways)('fermé %s : le message suivant disparaît bien', async (_name, dismiss) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<Reopenable />);
+    await user.click(trigger());
+    await dismiss(user);
+    expect(screen.queryByText('Publié.')).not.toBeInTheDocument();
+    await user.click(trigger());
+    await user.unhover(screen.getByRole('status'));
+    act(() => vi.advanceTimersByTime(8000));
+    expect(screen.queryByText('Publié.')).not.toBeInTheDocument();
+  });
+
+  it.each(ways)('fermé %s : le focus revient où il était', async (_name, dismiss) => {
+    const user = userEvent.setup();
+    render(<Reopenable />);
+    await user.click(trigger());
+    await dismiss(user);
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('survolé puis quitté au clavier, il reste tant que la souris est dessus', () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    render(<Toast open kind="info" message="Info." onClose={onClose} />);
+    fireEvent.mouseEnter(screen.getByText('Info.').parentElement!);
+    act(() => close().focus());
+    act(() => close().blur());
     act(() => vi.advanceTimersByTime(20_000));
     expect(onClose).not.toHaveBeenCalled();
   });

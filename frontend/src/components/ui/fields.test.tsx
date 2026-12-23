@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { axe } from 'vitest-axe';
@@ -117,6 +117,95 @@ describe('OtpInput', () => {
     expect(input()).toHaveValue('12345');
   });
 
+  describe('toucher et corriger', () => {
+    async function typed(code: string, onComplete = vi.fn()) {
+      const user = userEvent.setup();
+      render(<Controlled onComplete={onComplete} />);
+      await user.type(input(), code);
+      const touchFirstCell = () => user.pointer({ keys: '[TouchA]', target: input(), offset: 0 });
+      return { user, onComplete, touchFirstCell };
+    }
+
+    it('toucher la première case puis taper ajoute à la fin, jamais au milieu', async () => {
+      const { user, touchFirstCell } = await typed('123');
+      await touchFirstCell();
+      await user.keyboard('4');
+      expect(input()).toHaveValue('1234');
+      await touchFirstCell();
+      await user.keyboard('{Backspace}{Backspace}');
+      expect(input()).toHaveValue('12');
+    });
+
+    it('code complet : un chiffre de plus est ignoré, aucun chiffre perdu, pas de second envoi', async () => {
+      const { user, onComplete, touchFirstCell } = await typed('048213');
+      await touchFirstCell();
+      await user.keyboard('9');
+      expect(input()).toHaveValue('048213');
+      await user.type(input(), '7');
+      expect(onComplete).toHaveBeenCalledExactlyOnceWith('048213');
+    });
+
+    it('curseur déplacé sans toucher : insertion et effacement restent à la fin', async () => {
+      await typed('123');
+      fireEvent.change(input(), { target: { value: '9123' } });
+      expect(input()).toHaveValue('1239');
+      fireEvent.change(input(), { target: { value: '139' } });
+      expect(input()).toHaveValue('123');
+    });
+
+    it('tout sélectionner puis taper remplace le code', async () => {
+      const { user } = await typed('123');
+      await user.tripleClick(input());
+      input().setSelectionRange(0, 3);
+      await user.keyboard('7');
+      expect(input()).toHaveValue('7');
+    });
+
+    it('coller un code sur un code complet le remplace', async () => {
+      const { user, onComplete } = await typed('048213');
+      await user.paste('999 111');
+      expect(input()).toHaveValue('999111');
+      expect(onComplete).toHaveBeenLastCalledWith('999111');
+    });
+  });
+
+  it('coller le SMS entier prend le code, pas les chiffres de « Boutik224 »', async () => {
+    const onComplete = vi.fn();
+    render(<Controlled onComplete={onComplete} />);
+    await userEvent.click(input());
+    await userEvent.paste('Boutik224 : votre code est 048213.');
+    expect(input()).toHaveValue('048213');
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith('048213');
+  });
+
+  it('coller des chiffres sans code reconnaissable ne devine rien', async () => {
+    const onComplete = vi.fn();
+    render(<Controlled onComplete={onComplete} />);
+    await userEvent.click(input());
+    await userEvent.paste('Appelez le 622 12 34 56 78');
+    expect(input()).toHaveValue('');
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['à la suite de chiffres déjà saisis', '12048213'],
+    ['à la place de la saisie', '048213'],
+  ])('remplissage automatique du SMS %s : le code proposé, entier', (_name, filled) => {
+    const onComplete = vi.fn();
+    render(<Controlled onComplete={onComplete} />);
+    fireEvent.change(input(), { target: { value: '12' } });
+    fireEvent.change(input(), { target: { value: filled } });
+    expect(input()).toHaveValue('048213');
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith('048213');
+  });
+
+  it('pendant la vérification, le code ne change pas', async () => {
+    const onChange = vi.fn();
+    render(<OtpInput label="Code reçu par SMS" value="048213" onChange={onChange} loading />);
+    await userEvent.type(input(), '{Backspace}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('erreur et désactivé', () => {
     render(
       <OtpInput
@@ -161,5 +250,30 @@ describe('RatingInput', () => {
     render(<Controlled error="Choisissez une note." disabled />);
     expect(screen.getByRole('group')).toHaveAccessibleDescription('Choisissez une note.');
     expect(screen.getAllByRole('radio')[0]).toBeDisabled();
+  });
+});
+
+describe('erreurs de champ annoncées', () => {
+  it.each([
+    ['TextField', (error?: string) => <TextField label="Nom" error={error} />],
+    [
+      'OtpInput',
+      (error?: string) => (
+        <OtpInput label="Code" value="" onChange={() => undefined} error={error} />
+      ),
+    ],
+    [
+      'RatingInput',
+      (error?: string) => (
+        <RatingInput legend="Note" value={null} onChange={() => undefined} error={error} />
+      ),
+    ],
+  ])('%s : la zone d’annonce existe avant l’erreur', (_name, field) => {
+    const { container, rerender } = render(field());
+    const region = container.querySelector('[aria-live="polite"]');
+    expect(region).toBeEmptyDOMElement();
+    rerender(field('Refusé par le serveur.'));
+    expect(container.querySelector('[aria-live="polite"]')).toBe(region);
+    expect(region).toHaveTextContent('Refusé par le serveur.');
   });
 });
