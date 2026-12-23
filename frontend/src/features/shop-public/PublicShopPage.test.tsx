@@ -598,7 +598,7 @@ describe('vitrine d’exemple de la maquette', () => {
       'Numéro vérifié',
       'Pro',
       'Vérifié terrain',
-      'Madina, Dixinn',
+      'Madina, Matam',
       'Lun–Sam · 09:00–18:00',
       'Le numéro est fictif. Les boutons montrent le parcours de contact.',
     ])

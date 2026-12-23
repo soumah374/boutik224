@@ -636,4 +636,9 @@ describe('démonstration', () => {
     await ready();
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  it('la commune Matam montre les artisans de Madina', async () => {
+    renderApp('/?commune=matam');
+    await waitFor(() => expect(artisans()).toEqual(['Aissatou Diallo', 'Fatoumata Keita']));
+  });
 });

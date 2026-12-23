@@ -8,7 +8,7 @@ import { createServices } from '../../app/services';
 import { BRAND_NAME } from '../../config/brand';
 import { memoryStorage, renderApp } from '../../test/render';
 import { http, HttpResponse } from 'msw';
-import { API, apiError, server } from '../../test/server';
+import { API, apiError, exampleProfile, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
 import { AppShell } from './AppShell';
 
@@ -177,9 +177,70 @@ describe('entrée « Vitrine » : jamais d’impasse', () => {
     expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
   });
 
-  it('production, connecté : son espace « Ma vitrine »', () => {
+  const asRole = (role: string) =>
+    server.use(http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role })));
+
+  it('professionnel connecté : son espace « Ma vitrine »', async () => {
+    asRole('pro');
     production('/', true);
-    expect(link('Vitrine')).toHaveAttribute('href', '/vitrine');
+    await waitFor(() => expect(link('Vitrine')).toHaveAttribute('href', '/vitrine'));
+  });
+
+  it.each(['client', 'ambassador'])('%s connecté : les vitrines', async (role) => {
+    let reads = 0;
+    server.use(
+      http.get(`${API}/api/v1/me/`, () => {
+        reads++;
+        return HttpResponse.json({ ...exampleProfile, role });
+      }),
+    );
+    production('/', true);
+    await waitFor(() => expect(reads).toBe(1));
+    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
+  });
+
+  it('démonstration : connecté, le rôle passe avant la vitrine d’exemple', async () => {
+    asRole('pro');
+    renderApp('/cartes', { withSession: true });
+    await waitFor(() => expect(link('Vitrine')).toHaveAttribute('href', '/vitrine'));
+    await screen.findByText(FOOTER);
+  });
+
+  it('rôle illisible : la page publique, sans impasse, qui mène encore à « Ma vitrine »', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    renderApp('/vitrines', { withSession: true });
+    expect(await screen.findByRole('link', { name: 'Ma vitrine' })).toHaveAttribute(
+      'href',
+      '/vitrine',
+    );
+    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
+    await screen.findByText(FOOTER);
+  });
+
+  it('client connecté : la page des vitrines s’ouvre, sans redirection ni invite à se connecter', async () => {
+    asRole('client');
+    renderApp('/vitrines', { withSession: true });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Vitrines des artisans' }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Ma vitrine' })).not.toBeInTheDocument(),
+    );
+    await screen.findByText(FOOTER);
+    expect(screen.queryByRole('link', { name: 'Se connecter' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrines$/);
+    expect(link('Vitrine')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('la vitrine d’un autre commerçant n’allume pas « Vitrine »', async () => {
+    renderApp('/shops/demo-mamadou');
+    await screen.findByRole('heading', { level: 1, name: 'Mamadou Barry' });
+    await screen.findByText(FOOTER);
+    expect(link('Vitrine')).not.toHaveAttribute('aria-current');
   });
 
   it('la page publique dit comment voir une vitrine, et où gérer la sienne', async () => {
@@ -194,7 +255,8 @@ describe('entrée « Vitrine » : jamais d’impasse', () => {
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
   });
 
-  it('connecté, la page publique mène directement à « Ma vitrine »', async () => {
+  it('professionnel connecté, la page publique mène directement à « Ma vitrine »', async () => {
+    asRole('pro');
     server.use(
       http.get(`${API}/api/v1/shops/mine/`, () =>
         HttpResponse.json(apiError('not_found', 'x'), { status: 404 }),

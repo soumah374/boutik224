@@ -1,5 +1,6 @@
-import { act, cleanup, screen } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'vitest-axe';
 import '../i18n';
 import { read } from '../test/sources';
 import { renderApp } from '../test/render';
@@ -99,6 +100,85 @@ describe('choix du thème', () => {
     fromOtherTab(null, null);
     expect(root).not.toHaveAttribute('data-theme');
     expect(await screen.findByRole('button', { name: 'Sombre' })).toBeInTheDocument();
+  });
+
+  describe('dans le profil : trois choix', () => {
+    /** Système dont le réglage change pendant l'usage. */
+    function liveSystem() {
+      let dark = false;
+      const listeners = new Set<() => void>();
+      window.matchMedia = vi.fn((query: string) => ({
+        get matches() {
+          return dark && query === '(prefers-color-scheme: dark)';
+        },
+        addEventListener: (_: string, listener: () => void) => void listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => void listeners.delete(listener),
+      })) as unknown as typeof window.matchMedia;
+      return (next: boolean) =>
+        act(() => {
+          dark = next;
+          listeners.forEach((listener) => listener());
+        });
+    }
+    const option = (name: string) => screen.getByRole('radio', { name });
+    const AUTO = 'Automatique (réglage du téléphone)';
+    const open = async () => {
+      const view = renderApp('/profil', { withSession: true });
+      await screen.findByRole('group', { name: 'Apparence' });
+      await screen.findByRole('heading', { name: 'Mariama Diallo' });
+      return view;
+    };
+
+    it('« Automatique » par défaut ; « Sombre » et « Clair » forcent le thème', async () => {
+      await open();
+      expect(option(AUTO)).toBeChecked();
+      await userEvent.click(option('Sombre'));
+      expect(root).toHaveAttribute('data-theme', 'dark');
+      expect(localStorage.getItem(KEY)).toBe('dark');
+      expect(option('Sombre')).toBeChecked();
+      await userEvent.click(option('Clair'));
+      expect(root).toHaveAttribute('data-theme', 'light');
+      expect(localStorage.getItem(KEY)).toBe('light');
+    });
+
+    it('« Automatique » efface le choix et suit de nouveau le système, même s’il change', async () => {
+      const system = liveSystem();
+      const [light] = metas();
+      root.style.setProperty('--bg', 'fond-choisi');
+      localStorage.setItem(KEY, 'dark');
+      prePaint();
+      await open();
+      expect(option('Sombre')).toBeChecked();
+      await userEvent.click(option(AUTO));
+      expect(root).not.toHaveAttribute('data-theme');
+      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(option(AUTO)).toBeChecked();
+      // La barre du navigateur reprend ses couleurs d'origine.
+      expect(light!.content).toBe('#FBF5EA');
+      // Le bouton de l'en-tête suit le téléphone, qui change en cours d'usage.
+      expect(screen.getByRole('button', { name: 'Sombre' })).toBeInTheDocument();
+      system(true);
+      expect(screen.getByRole('button', { name: 'Clair' })).toBeInTheDocument();
+      expect(root).not.toHaveAttribute('data-theme');
+      root.style.removeProperty('--bg');
+    });
+
+    it('le choix et « Automatique » suivent d’un onglet à l’autre', async () => {
+      await open();
+      fromOtherTab(KEY, 'dark');
+      await waitFor(() => expect(option('Sombre')).toBeChecked());
+      fromOtherTab(KEY, null);
+      await waitFor(() => expect(option(AUTO)).toBeChecked());
+      expect(root).not.toHaveAttribute('data-theme');
+    });
+
+    it('reste proposé hors ligne, sans violation axe', async () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      const { container } = renderApp('/profil', { withSession: true });
+      expect(await screen.findByRole('group', { name: 'Apparence' })).toBeInTheDocument();
+      await screen.findByText(/Données de démonstration ·/);
+      expect(await axe(container)).toHaveNoViolations();
+    });
   });
 
   it('script externe, dans l’en-tête, avant l’application : compatible avec une CSP stricte', () => {
