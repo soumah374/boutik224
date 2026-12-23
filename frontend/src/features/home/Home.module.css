@@ -132,6 +132,15 @@ button.trade[aria-pressed='true'] {
   overflow-wrap: break-word;
   hyphens: auto;
 }
+/* Production, petit écran : resserré pour que « Tous les métiers » se voie sans défiler. */
+@media (max-width: 767px) {
+  .plain .lead {
+    margin-bottom: 0;
+  }
+  .plain .section {
+    margin-top: 1rem;
+  }
+}
 @media (min-width: 768px) {
   main.home {
     padding-top: 3rem;

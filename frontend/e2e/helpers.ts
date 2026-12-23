@@ -20,6 +20,8 @@ export const overflow = (page: Page) =>
   page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const spilled = [...document.querySelectorAll<HTMLElement>('main *, header *, nav *')]
+      // Les formes d'un dessin recadré (motif) dépassent de leur SVG sans rien élargir.
+      .filter((el) => !el.parentElement?.closest('svg'))
       .filter(
         (el) =>
           el.getBoundingClientRect().right > width + 0.5 ||
@@ -51,7 +53,15 @@ export const smallText = (page: Page) =>
 export const hiddenByNav = (page: Page) =>
   page.evaluate(() => {
     window.scrollTo(0, document.body.scrollHeight);
-    const top = document.querySelector('nav')!.getBoundingClientRect().top;
+    // Seule la navigation collée en bas peut cacher le contenu : sur grand écran elle est en haut.
+    const nav = [...document.querySelectorAll('nav')].find(
+      (el) => el.getBoundingClientRect().bottom >= window.innerHeight - 1,
+    );
+    if (!nav) {
+      window.scrollTo(0, 0);
+      return 0;
+    }
+    const top = nav.getBoundingClientRect().top;
     const bottom = Math.max(
       ...[...document.querySelectorAll('main *')].map((el) => el.getBoundingClientRect().bottom),
     );

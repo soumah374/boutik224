@@ -11,7 +11,10 @@ test.use({ deviceScaleFactor: 1 });
 async function openStyle(page: Page, theme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme: theme });
   await page.goto(`${DEMO}/style`);
-  await page.getByRole('img', { name: /QR code/ }).waitFor();
+  await page
+    .getByRole('img', { name: /QR code/ })
+    .first()
+    .waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -63,7 +66,7 @@ for (const theme of ['light', 'dark'] as const) {
       }
       expect(await violations(page)).toEqual([]);
       if (SHOTS) {
-        await page.getByRole('button', { name: 'Message de succès' }).click();
+        await page.getByRole('button', { name: 'Message de succès' }).first().click();
         await page.getByRole('status').filter({ hasText: 'Annonce publiée' }).waitFor();
         await page.screenshot({ path: `${SHOTS}/message-${theme}-${width}.png` });
       }
@@ -72,14 +75,16 @@ for (const theme of ['light', 'dark'] as const) {
         ['Filtrer', 'dialog', 'filtres'],
         ['Retirer l’annonce', 'alertdialog', 'confirmation'],
       ] as const) {
-        await page.getByRole('button', { name: trigger, exact: true }).click();
+        await page.getByRole('button', { name: trigger, exact: true }).first().click();
         await expect(page.getByRole(role)).toBeVisible();
         await page.waitForTimeout(250);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${theme}-${width}.png` });
         expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.getByRole(role)).toBeHidden();
-        await expect(page.getByRole('button', { name: trigger, exact: true })).toBeFocused();
+        await expect(
+          page.getByRole('button', { name: trigger, exact: true }).first(),
+        ).toBeFocused();
       }
     });
   }
@@ -87,7 +92,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('la bascule force le thème, barre du navigateur comprise', async ({ page }) => {
   await openStyle(page, 'light');
-  await page.getByRole('button', { name: 'Thème sombre' }).click();
+  await page.getByRole('button', { name: 'Sombre', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(
     await page
@@ -100,7 +105,7 @@ test('le tampon se pose avec une animation, coupée si on les réduit', async ({
   const animation = () =>
     page.locator('[data-new="true"]').evaluate((el) => getComputedStyle(el).animationName);
   await openStyle(page, 'light');
-  await page.getByRole('button', { name: 'Ajouter un tampon' }).click();
+  await page.getByRole('button', { name: 'Ajouter un tampon' }).first().click();
   expect(await animation()).toContain('stamp');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await animation()).toBe('none');
@@ -110,7 +115,7 @@ test('le code se colle dans la saisie à 6 chiffres', async ({ page, context }) 
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: DEMO });
   await openStyle(page, 'light');
   await page.evaluate(() => navigator.clipboard.writeText('048 213'));
-  const input = page.getByRole('textbox', { name: 'Code reçu par SMS', exact: true });
+  const input = page.getByRole('textbox', { name: 'Code à 6 chiffres', exact: true }).first();
   await input.focus();
   await page.keyboard.press('ControlOrMeta+V');
   await expect(input).toHaveValue('048213');
@@ -138,7 +143,7 @@ test('la version de production ne propose pas /style', async ({ page, request })
 test('le message temporaire reste à l’écran, où que l’on soit dans la page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await openStyle(page, 'light');
-  const trigger = page.getByRole('button', { name: 'Message de succès' });
+  const trigger = page.getByRole('button', { name: 'Message de succès' }).first();
   // Le déclencheur en bas de l'écran : un message placé à sa suite serait hors de vue.
   await trigger.evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await trigger.click();
@@ -147,7 +152,7 @@ test('le message temporaire reste à l’écran, où que l’on soit dans la pag
 
 test.describe('au doigt', () => {
   const code = (page: Page) =>
-    page.getByRole('textbox', { name: 'Code reçu par SMS', exact: true });
+    page.getByRole('textbox', { name: 'Code à 6 chiffres', exact: true }).first();
   /** Les chiffres que l'on voit dans les six cases. */
   const shown = (page: Page) => code(page).evaluate((el) => el.nextElementSibling!.textContent);
   const tapAt = async (page: Page, position: number) => {
@@ -202,7 +207,7 @@ test.describe('au doigt', () => {
   test('message fermé au doigt : le suivant disparaît', async ({ page }) => {
     await page.clock.install();
     await openStyle(page, 'light');
-    const show = page.getByRole('button', { name: 'Message de succès' });
+    const show = page.getByRole('button', { name: 'Message de succès' }).first();
     const message = page.getByText('Annonce publiée (démonstration).');
     await show.tap();
     await page.getByRole('button', { name: 'Fermer' }).tap();
@@ -214,8 +219,8 @@ test.describe('au doigt', () => {
 
   test('toucher l’indicatif ou le bord d’un champ donne le focus à la saisie', async ({ page }) => {
     await openStyle(page, 'light');
-    const phone = page.getByRole('textbox', { name: 'Numéro de téléphone' });
-    await page.getByText('+224', { exact: true }).first().tap();
+    const phone = page.getByRole('textbox', { name: 'Numéro de téléphone' }).first();
+    await phone.locator('xpath=..').getByText('+224', { exact: true }).tap();
     await expect(phone).toBeFocused();
     await phone.blur();
     await phone.scrollIntoViewIfNeeded();

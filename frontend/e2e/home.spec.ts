@@ -36,11 +36,12 @@ async function open(page: Page, url: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Entier au-dessus de la navigation collée, qui ne le cache pas. */
+/** Entier à l'écran sans défiler, et au-dessus de la navigation quand elle est collée en bas. */
 async function inFirstScreen(page: Page, name: string | RegExp) {
   const button = (await page.getByRole('button', { name }).boundingBox())!;
-  const nav = (await page.getByRole('navigation').boundingBox())!;
-  expect(button.y + button.height).toBeLessThanOrEqual(nav.y);
+  const { width, height } = page.viewportSize()!;
+  const limit = width < 768 ? (await page.getByRole('navigation').boundingBox())!.y : height;
+  expect(button.y + button.height).toBeLessThanOrEqual(limit);
 }
 
 for (const [mode, base] of [
@@ -59,15 +60,10 @@ for (const [mode, base] of [
         expect(await smallText(page)).toEqual([]);
         expect(await motifs(page)).toBe(1);
         expect(await hiddenByNav(page)).toBe(0);
-        // Une action utile se voit sans défiler. En production, rien ne mérite d'être « principal » :
-        // c'est la liste des métiers qu'on peut déplier (toute montrée d'emblée sur grand écran).
-        if (mode === 'demonstration') await inFirstScreen(page, 'Près de chez moi');
-        else if (width < 1024) await inFirstScreen(page, /^Tous les métiers/);
-        else {
-          await expect(
-            page.getByRole('list', { name: 'Métiers' }).getByRole('listitem'),
-          ).toHaveCount(trades.length);
-        }
+        // Une action utile se voit sans défiler : la recherche en démonstration ; en production,
+        // où rien ne se cherche encore, la liste des métiers qu'on peut déplier.
+        if (mode === 'demonstration') await inFirstScreen(page, 'Rechercher');
+        else await inFirstScreen(page, /^Tous les métiers/);
         if (mode === 'production') {
           await expect(page.locator('[data-primary], main [data-variant="primary"]')).toHaveCount(
             0,
@@ -111,7 +107,7 @@ test('production : aucune donnée de démonstration livrée', async ({ page, req
   for (const url of new Set([...scripts, ...assets])) {
     const source = await (await request.get(url)).text();
     expect(source, url).not.toMatch(
-      /démonstration|Boubou brodé|HomeDemo|ShopDemo|CardsDemo|Tresses d’or|cliente d’exemple/i,
+      /démonstration|Boubou brodé|HomeDemo|ShopDemo|DemoShopPage|DemoFooter|CardsDemo|cliente d’exemple|Aissatou|Salon Mariam/i,
     );
   }
 });
@@ -137,7 +133,9 @@ test.describe('position', () => {
     await context.setGeolocation({ latitude: 9.503, longitude: -13.714, accuracy: 25 });
     await open(page, `${PROD}/`);
     await page.getByRole('button', { name: 'Près de chez moi' }).click();
-    await expect(page.getByLabel('Quartier', { exact: true })).toHaveValue('kaloum-boulbinet');
+    await expect(page.getByRole('combobox', { name: 'Votre quartier' })).toHaveValue(
+      'kaloum/kaloum-boulbinet',
+    );
   });
 
   test('trop imprécise : aucun quartier affirmé', async ({ page, context }) => {
@@ -146,15 +144,15 @@ test.describe('position', () => {
     await open(page, `${PROD}/`);
     await page.getByRole('button', { name: 'Près de chez moi' }).click();
     await expect(page.getByText(/Position trop imprécise/)).toBeVisible();
-    await expect(page.getByLabel('Commune', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('combobox', { name: 'Votre quartier' })).toHaveValue('');
   });
 
   test('refusée : message, liste utilisable', async ({ page }) => {
     await open(page, `${PROD}/`);
     await page.getByRole('button', { name: 'Près de chez moi' }).click();
     await expect(page.getByText(/Position refusée|introuvable/)).toBeVisible();
-    await page.getByLabel('Commune', { exact: true }).selectOption('ratoma');
-    await expect(page.getByLabel('Quartier', { exact: true })).toBeEnabled();
+    await page.getByRole('combobox', { name: 'Votre quartier' }).selectOption('ratoma');
+    await expect(page.getByRole('combobox', { name: 'Votre quartier' })).toHaveValue('ratoma');
   });
 });
 
@@ -165,14 +163,14 @@ test('hors ligne : l’accueil se recharge avec les derniers quartiers et métie
   await open(page, `${PROD}/`);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await page.getByText('Couture et stylisme').waitFor();
+  await page.getByText('Couture', { exact: true }).waitFor();
   await page.unroute('**/api/v1/ref/communes/');
   await page.unroute('**/api/v1/ref/trades/');
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(/^Hors ligne\. Certaines/)).toBeVisible();
-  await expect(page.getByText('Couture et stylisme')).toBeVisible();
-  await expect(page.getByLabel('Commune', { exact: true })).toBeEnabled();
+  await expect(page.getByText('Couture', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Votre quartier' })).toBeEnabled();
   if (SHOTS) {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.screenshot({ path: `${SHOTS}/accueil-hors-ligne-360.png`, animations: 'disabled' });
@@ -211,7 +209,7 @@ test('un visiteur va au profil, se connecte et revient à l’accueil en se déc
   );
   await page.route('**/api/v1/auth/logout/', (r) => r.fulfill({ status: 204 }));
   await open(page, `${PROD}/`);
-  await page.getByRole('navigation').getByRole('link', { name: 'Profil' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'Profil' }).click();
   await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
   await page.getByRole('button', { name: 'Recevoir le code' }).click();
   await page.getByLabel('Code reçu par SMS').fill('048213');

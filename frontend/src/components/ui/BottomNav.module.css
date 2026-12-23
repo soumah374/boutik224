@@ -50,3 +50,12 @@
   color: var(--brand);
   white-space: nowrap;
 }
+/* Tablette : les quatre mots, le thème et le profil doivent tenir sur une ligne. */
+@media (max-width: 899px) {
+  .top .list {
+    gap: 0;
+  }
+  .top .link {
+    padding: 0 0.5rem;
+  }
+}

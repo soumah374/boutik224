@@ -47,6 +47,8 @@ async function open(page: Page, url: string) {
 async function contactVisible(page: Page) {
   const bar = page.getByRole('region', { name: 'Contacter' });
   await expect(bar).toBeInViewport({ ratio: 1 });
+  // Sur grand écran la navigation est dans l'en-tête : rien sous la barre.
+  if (page.viewportSize()!.width >= 768) return;
   const barBox = (await bar.boundingBox())!;
   const navBox = (await page.getByRole('navigation').boundingBox())!;
   expect(barBox.y + barBox.height).toBeLessThanOrEqual(navBox.y + 0.5);
@@ -62,7 +64,7 @@ for (const [mode, base] of [
         await page.setViewportSize({ width, height: width === 360 ? 740 : 800 });
         await page.emulateMedia({ colorScheme: theme });
         await open(page, `${base}/shops/7`);
-        if (mode === 'demonstration') await page.getByText('Données de démonstration').waitFor();
+        if (mode === 'demonstration') await page.getByText(/Données de démonstration ·/).waitFor();
         expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
         expect(await smallTargets(page)).toEqual([]);
         expect(await smallText(page)).toEqual([]);
@@ -192,4 +194,25 @@ test('démonstration : numéro fictif, aucun lien d’appel', async ({ page }) =
   await expect(
     page.getByText('Numéro fictif : aucun appel dans cette version d’essai.'),
   ).toBeVisible();
+});
+
+test('démonstration : la vitrine d’exemple s’ouvre sans appel à l’API', async ({ page }) => {
+  const calls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/v1/shops/')) calls.push(r.url());
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${DEMO}/shops/demo-aissatou`);
+  await page.getByRole('heading', { level: 1, name: 'Aissatou Diallo' }).waitFor();
+  await page.getByRole('heading', { name: 'Avis de démonstration' }).waitFor();
+  expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+  expect(await smallTargets(page)).toEqual([]);
+  expect(await smallText(page)).toEqual([]);
+  expect(await motifs(page)).toBe(1);
+  await contactVisible(page);
+  expect(await hiddenByNav(page)).toBe(0);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: 360, height });
+  expect(await violations(page)).toEqual([]);
+  expect(calls).toEqual([]);
 });

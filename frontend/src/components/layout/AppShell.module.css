@@ -100,6 +100,20 @@
     padding: 0 1.5rem;
   }
 }
+/* Très petit écran : le bouton de thème garde son nom pour les lecteurs, pas à l'écran. */
+@media (max-width: 379px) {
+  .tool span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tool {
+    width: var(--touch);
+    justify-content: center;
+  }
+}
 /* Collée en bas sans être retirée du flux : elle ne recouvre jamais la fin de la page. */
 .bottom {
   position: sticky;

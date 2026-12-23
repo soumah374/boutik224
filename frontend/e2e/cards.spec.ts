@@ -24,12 +24,10 @@ async function check(page: Page, width: number) {
   expect(await violations(page)).toEqual([]);
 }
 
-/** L'action principale est entière au-dessus de la navigation collée, qui ne la cache pas. */
-async function actionVisible(page: Page) {
-  const link = (await page.getByRole('link', { name: /^Voir la carte/ }).boundingBox())!;
-  const nav = (await page.getByRole('navigation').boundingBox())!;
-  expect(link.y + link.height).toBeLessThanOrEqual(nav.y);
-}
+const rows = (page: Page) => page.getByRole('list', { name: 'Mes cartes' }).getByRole('link');
+const firstCard = (page: Page) => page.getByRole('article').first();
+const stamp = (page: Page) =>
+  page.getByRole('button', { name: 'Recevoir un tampon de démonstration' });
 
 async function shoot(page: Page, name: string, width: number) {
   if (!SHOTS || width === 768) return;
@@ -62,20 +60,16 @@ for (const theme of ['light', 'dark'] as const) {
 
       test('démonstration', async ({ page }) => {
         await open(page, `${DEMO}/cartes`);
-        await page.getByRole('article').waitFor();
-        // L'action principale se voit sans défiler.
-        await actionVisible(page);
+        await firstCard(page).waitFor();
+        // La première carte commence à l'écran, sans défiler.
+        await expect(firstCard(page).getByRole('heading')).toBeInViewport({ ratio: 1 });
         await shoot(page, `cartes-demonstration-${theme}-${width}`, width);
         await check(page, width);
       });
 
       test('détail en démonstration', async ({ page }) => {
         await open(page, `${DEMO}/cartes`);
-        await page
-          .getByRole('list', { name: 'Mes autres cartes' })
-          .getByRole('link')
-          .last()
-          .click();
+        await rows(page).last().click();
         await page.getByRole('link', { name: 'Toutes mes cartes' }).waitFor();
         await shoot(page, `carte-detail-demonstration-${theme}-${width}`, width);
         await check(page, width);
@@ -84,11 +78,11 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
-test('à 320 px, les douze tampons et le nom long tiennent', async ({ page }) => {
+test('à 320 px, les cartes et leur détail tiennent', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page, `${DEMO}/cartes`);
   expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
-  await page.getByRole('list', { name: 'Mes autres cartes' }).getByRole('link').last().click();
+  await rows(page).last().click();
   await page.getByRole('link', { name: 'Toutes mes cartes' }).waitFor();
   expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
 });
@@ -97,13 +91,16 @@ for (const [width, height] of [
   [320, 568],
   [640, 360],
 ] as const) {
-  test(`à ${width} x ${height}, « Voir la carte » reste au-dessus de la navigation`, async ({
+  test(`à ${width} x ${height}, le tampon d’essai s’atteint sans rien recouvrir`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await open(page, `${DEMO}/cartes`);
-    await page.getByRole('article').waitFor();
-    await actionVisible(page);
+    await firstCard(page).waitFor();
+    await stamp(page).click();
+    await expect(page.getByText('Tampon ajouté. Votre carte est à jour.')).toBeInViewport({
+      ratio: 1,
+    });
     expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
     expect(await smallTargets(page)).toEqual([]);
     expect(await smallText(page)).toEqual([]);
@@ -115,7 +112,7 @@ test('au clavier : détail annoncé, puis retour sur la carte d’origine, à la
 }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, `${DEMO}/cartes`);
-  const row = page.getByRole('list', { name: 'Mes autres cartes' }).getByRole('link').last();
+  const row = rows(page).last();
   await row.focus();
   const top = await page.evaluate(() => window.scrollY);
   expect(top).toBeGreaterThan(0);
@@ -131,7 +128,8 @@ test('le tampon se pose ; animation coupée quand on la réduit', async ({ page 
   const animation = () =>
     page.locator('[data-new="true"]').evaluate((el) => getComputedStyle(el).animationName);
   await open(page, `${DEMO}/cartes`);
-  await page.getByRole('article').waitFor();
+  await firstCard(page).waitFor();
+  await stamp(page).click();
   expect(await animation()).not.toBe('none');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await animation()).toBe('none');
@@ -145,18 +143,18 @@ test('service worker actif : la démonstration des cartes s’ouvre sans réseau
   await open(page, `${DEMO}/cartes`);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await page.getByRole('article').waitFor();
+  await firstCard(page).waitFor();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('article')).toBeVisible();
+  await expect(firstCard(page)).toBeVisible();
   await expect(page.getByText('Vos cartes restent consultables sans réseau.')).toBeVisible();
-  // Même avec le bandeau, l'action principale se voit sans défiler.
-  await actionVisible(page);
+  // Même avec le bandeau, la première carte commence à l'écran.
+  await expect(firstCard(page).getByRole('heading')).toBeInViewport({ ratio: 1 });
   if (SHOTS)
     await page.screenshot({
       path: `${SHOTS}/cartes-hors-ligne-demonstration-360.png`,
       animations: 'disabled',
     });
-  await page.getByRole('list', { name: 'Mes autres cartes' }).getByRole('link').first().click();
+  await rows(page).first().click();
   await expect(page.getByRole('link', { name: 'Toutes mes cartes' })).toBeVisible();
 });

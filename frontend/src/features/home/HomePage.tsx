@@ -83,7 +83,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
   // du quartier, qui ne sert encore à rien d'autre, vient après.
   if (!demo) {
     return (
-      <main className={styles.home}>
+      <main className={`${styles.home} ${styles.plain}`}>
         {intro}
         {crafts}
         <section aria-labelledby="home-where" className={styles.section}>
