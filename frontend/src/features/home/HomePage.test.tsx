@@ -605,4 +605,35 @@ describe('démonstration', () => {
     const added = within(section('Annonces récentes')).getAllByRole('article')[6]!;
     expect(within(added).getByRole('link')).toHaveFocus();
   });
+
+  it('« Retour » depuis une vitrine : même hauteur, mêmes annonces chargées', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const height = (y: number) =>
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: y });
+    renderApp('/');
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Charger plus' }));
+    height(4209);
+    act(() => void window.dispatchEvent(new Event('scroll')));
+    const last = within(section('Annonces récentes')).getAllByRole('article')[6]!;
+    await user.click(within(last).getByRole('link'));
+    height(0);
+    await user.click(await screen.findByRole('button', { name: 'Retour' }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 4209));
+    expect(listings()).toHaveLength(7);
+    height(0);
+  });
+
+  it('nouvelle visite de l’accueil (pas un retour) : on repart du début', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    renderApp('/');
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Charger plus' }));
+    await user.click(screen.getByRole('link', { name: 'Mes cartes' }));
+    await user.click(await screen.findByRole('link', { name: 'Accueil' }));
+    await ready();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
 });

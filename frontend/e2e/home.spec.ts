@@ -230,3 +230,17 @@ for (const width of [360, 1280]) {
     expect(Math.abs((await all.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
   });
 }
+
+test('retour d’une vitrine : l’accueil reprend à la même hauteur', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, `${DEMO}/`);
+  await page.getByRole('button', { name: 'Charger plus' }).click();
+  const link = page.getByRole('region', { name: 'Annonces récentes' }).getByRole('link').last();
+  await link.scrollIntoViewIfNeeded();
+  const top = await page.evaluate(() => window.scrollY);
+  expect(top).toBeGreaterThan(1000);
+  await link.click();
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await expect(page.getByRole('article')).not.toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top);
+});
