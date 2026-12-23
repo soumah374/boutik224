@@ -49,7 +49,7 @@ export function ContactBar({
         };
         const content = (
           <>
-            <Icon size={22} />
+            <Icon size={20} />
             <span>{label}</span>
           </>
         );

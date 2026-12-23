@@ -85,6 +85,7 @@ test('téléphone 360 x 1200 : la fiche et les sections aux cotes de la maquette
   page,
 }) => {
   await openDemo(page, 360, 1200);
+  // À 360 px le titre d’annonce passe à la ligne, et l’image ne le montre pas : vérifié à 1280.
   near(await measure(page), {
     backIcon: 20,
     backTop: 97,
@@ -105,8 +106,6 @@ test('téléphone 360 x 1200 : la fiche et les sections aux cotes de la maquette
     workMedia: 180,
     listingTagAfterMedia: 33,
     listingTagWidth: 107,
-    listingTitleAfterTag: 39,
-    listingPriceAfterTitle: 34,
     listingPlaceAfterPrice: 40,
   });
 

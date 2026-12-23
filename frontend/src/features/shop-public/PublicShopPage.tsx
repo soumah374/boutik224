@@ -91,7 +91,7 @@ function Trades({ codes }: { codes: string[] }) {
     <ul className={styles.trades} aria-label={t('shop.fields.trades')}>
       {known.map(({ code, name }) => (
         <li key={code}>
-          <TradeIcon code={code} size={22} />
+          <TradeIcon code={code} size={18} />
           {name}
         </li>
       ))}
