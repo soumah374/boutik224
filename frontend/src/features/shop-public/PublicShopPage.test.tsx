@@ -79,6 +79,7 @@ describe('vitrine publique', () => {
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(screen.getByText('Ouvert maintenant')).toBeInTheDocument();
     expect(screen.getByText('Ferme à 18:00')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Voir tous les horaires' }));
     const table = screen.getByRole('table', { name: 'Horaires' });
     expect(within(table).getAllByRole('row')).toHaveLength(7);
     expect(within(table).getByRole('row', { name: /Mercredi.*aujourd’hui.*08:00 – 18:00/ })).toBe(
@@ -134,6 +135,7 @@ describe('vitrine publique', () => {
     expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();
     expect(screen.getByText('Aucun numéro de contact renseigné.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /horaires/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Ouvert|Fermé maintenant/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Itinéraire' })).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Métiers' })).not.toBeInTheDocument();
@@ -158,6 +160,7 @@ describe('vitrine publique', () => {
     ['2026-12-23T19:00:00Z', 'Ouvre demain à 09:00'],
     ['2026-12-23T07:00:00Z', 'Ouvre à 08:00'],
     ['2026-12-25T10:00:00Z', 'Ouvre mercredi à 08:00'],
+    ['2026-12-24T14:00:00Z', 'Ouvre mercredi à 08:00'],
   ])('fermé le %s : « %s »', async (date, next) => {
     vi.mocked(Date.now).mockReturnValue(Date.parse(date));
     renderProduction();
@@ -269,6 +272,24 @@ describe('hors ligne et copie gardée', () => {
       screen.getByText('Version enregistrée sur ce téléphone le 23 décembre à 09:00.'),
     ).toBeInTheDocument();
     expect(call()).toHaveAttribute('href', 'tel:+224622123456');
+  });
+
+  it('sans réseau, pas d’« Itinéraire » : il ouvre un service en ligne', async () => {
+    renderProduction();
+    await title();
+    expect(screen.getByRole('link', { name: 'Itinéraire' })).toBeInTheDocument();
+    goOffline();
+    expect(screen.queryByRole('link', { name: 'Itinéraire' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Position' })).not.toBeInTheDocument();
+    expect(call()).toBeInTheDocument();
+  });
+
+  it('au démarrage de l’application, sans ouvrir de vitrine, les copies sont purgées', async () => {
+    const storage = await visited();
+    vi.mocked(Date.now).mockReturnValue(NOW + 68 * 24 * 3_600_000);
+    expect(storage.getItem('boutik224.shops')).not.toBeNull();
+    renderApp('/', { storage });
+    expect(storage.getItem('boutik224.shops')).toBeNull();
   });
 
   it('erreur du service : la copie reste, avec la raison et « Réessayer »', async () => {
@@ -390,5 +411,144 @@ describe('ce que l’API ne fournit pas', () => {
     expect(screen.getByRole('heading', { name: 'Réalisations' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Avis' })).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('emplacement de la photo', () => {
+  const slot = () => document.querySelector('[data-photo-slot]')!;
+
+  it('sans photo : le pictogramme du métier, décoratif, sans rien qui semble charger', async () => {
+    renderProduction();
+    await title();
+    expect(slot()).toHaveAttribute('aria-hidden', 'true');
+    expect(slot().querySelector('.lucide-scissors')).not.toBeNull();
+    expect(slot().querySelector('img, pattern, .skeleton, [role="status"]')).toBeNull();
+    expect(slot()).toHaveTextContent('');
+  });
+
+  it('métier inconnu : une échoppe', async () => {
+    serveShop({ trades: [] });
+    renderProduction();
+    await title();
+    expect(slot().querySelector('.lucide-store')).not.toBeNull();
+  });
+
+  it('un seul motif sur l’écran, dans l’application', async () => {
+    renderApp('/shops/7', {});
+    await title();
+    await screen.findByText('Données de démonstration');
+    expect(document.querySelectorAll('svg pattern')).toHaveLength(1);
+  });
+});
+
+describe('horaires repliés', () => {
+  it('le jour courant seul, puis toute la semaine à la demande, et retour', async () => {
+    const user = userEvent.setup();
+    const { container } = renderProduction();
+    await title();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByText('08:00 – 18:00').closest('p')).toHaveTextContent(
+      'Aujourd’hui : 08:00 – 18:00',
+    );
+    const more = screen.getByRole('button', { name: 'Voir tous les horaires' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(screen.getByRole('table', { name: 'Horaires' })).toBeInTheDocument();
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(more).toHaveTextContent('Masquer les horaires');
+    expect(await axe(container)).toHaveNoViolations();
+    await user.click(more);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('jour sans plage : « fermé aujourd’hui »', async () => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-25T10:00:00Z'));
+    renderProduction();
+    await title();
+    expect(screen.getByText(/^Aujourd’hui : /)).toHaveTextContent('Aujourd’hui : Fermé');
+  });
+
+  it.each([
+    [{ wed: [['00:00', '23:59']], thu: [['00:00', '12:00']] }, 'Ferme demain à 12:00'],
+    [
+      { wed: [['00:00', '23:59']], thu: [['00:00', '23:59']], fri: [['00:00', '12:00']] },
+      'Ferme vendredi à 12:00',
+    ],
+  ])('ouvert au-delà d’aujourd’hui : %j', async (opening_hours, text) => {
+    serveShop({ opening_hours });
+    renderProduction();
+    await title();
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('ouvert toute la semaine : « 24 h sur 24 »', async () => {
+    serveShop({
+      opening_hours: Object.fromEntries(
+        ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, [['00:00', '23:59']]]),
+      ),
+    });
+    renderProduction();
+    await title();
+    expect(screen.getByText('24 h sur 24')).toBeInTheDocument();
+  });
+});
+
+describe('démonstration : aucun appel vers un vrai numéro', () => {
+  const render_ = () => {
+    const services = createServices({ baseUrl: API, storage: memoryStorage(), timeoutMs: 2000 });
+    return render(
+      <MemoryRouter initialEntries={['/shops/7']}>
+        <AppProviders services={services}>
+          <Routes>
+            <Route path="/shops/:shopId" element={<PublicShopPage demo={null} fictitious />} />
+          </Routes>
+        </AppProviders>
+      </MemoryRouter>,
+    );
+  };
+
+  it('numéro au format fictif, boutons sans lien, et on dit pourquoi', async () => {
+    const user = userEvent.setup();
+    const { container } = render_();
+    await title();
+    expect(screen.getByText('+224 6XX XX XX XX')).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/622|tel:|wa\.me/);
+    expect(screen.queryByRole('link', { name: 'Appeler' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Appeler' }));
+    expect(screen.getByText('Numéro fictif : aucun appel en démonstration.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'WhatsApp' }));
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('gardes', () => {
+  it('le titre de l’onglet est rendu à la marque en quittant la vitrine', async () => {
+    const view = renderProduction();
+    await title();
+    view.unmount();
+    expect(document.title).toBe(BRAND_NAME);
+  });
+
+  it('« ouvert » est recalculé sans recharger la page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-23T17:59:50Z'));
+    renderProduction();
+    await title();
+    expect(screen.getByText('Ouvert maintenant')).toBeInTheDocument();
+    vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-23T18:00:20Z'));
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Fermé maintenant')).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it('pas de « réseau lent » avant cinq secondes', () => {
+    vi.useFakeTimers();
+    server.use(http.get(SHOP, () => new Promise<never>(() => undefined)));
+    renderProduction('/shops/7', memoryStorage(), 60_000);
+    act(() => void vi.advanceTimersByTime(4900));
+    expect(screen.queryByText(/Réseau lent/)).not.toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(200));
+    expect(screen.getByText(/Réseau lent/)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

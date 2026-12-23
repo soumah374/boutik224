@@ -328,6 +328,26 @@ describe('production : ni démonstration ni bouton sans suite', () => {
   });
 });
 
+describe('production : « Près de chez moi » dit à quoi il sert', () => {
+  it('bouton secondaire, usage annoncé, et une action principale qui mène quelque part', async () => {
+    renderProduction();
+    expect(await nearMe()).toHaveAttribute('data-variant', 'secondary');
+    expect(
+      screen.getByText('Il choisit votre quartier. La recherche partira de là, bientôt.'),
+    ).toBeInTheDocument();
+    const create = screen.getByRole('link', { name: 'Créer ma vitrine' });
+    expect(create).toHaveAttribute('href', '/vitrine/nouvelle');
+    expect(create).toHaveAttribute('data-primary', 'true');
+    expect(screen.getByRole('heading', { name: 'Commerçant ou artisan ?' })).toBeInTheDocument();
+  });
+
+  it('démonstration : « Près de chez moi » reste l’action principale', async () => {
+    renderApp('/');
+    expect(await nearMe()).toHaveAttribute('data-variant', 'primary');
+    expect(screen.queryByRole('link', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
+  });
+});
+
 describe('« Près de chez moi » : précision et choix faits pendant l’attente', () => {
   it.each([20_000, 2001, Number.NaN])(
     'précision de %s m : aucun quartier affirmé, choix manuel proposé',

@@ -57,6 +57,18 @@ describe('ErrorBoundary', () => {
     vi.unstubAllGlobals();
   });
 
+  it('hors ligne : dit que cet écran a besoin du réseau', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    render(
+      <ErrorBoundary>
+        <Broken broken />
+      </ErrorBoundary>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Hors ligne. Cet écran a besoin du réseau. Reconnectez-vous, puis réessayez.',
+    );
+  });
+
   it('oublie l’erreur quand on change de page', () => {
     const { rerender } = render(
       <ErrorBoundary resetKey="/a">

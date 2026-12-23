@@ -405,6 +405,22 @@ describe('réseau', () => {
     expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
   });
 
+  it('lecture en échec puis coupure : le formulaire ouvert et la saisie restent', async () => {
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Mon atelier');
+    offline();
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await delay(50);
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Mon atelier');
+  });
+
   it('une relecture qui exige de se reconnecter n’efface pas la saisie en cours', async () => {
     const { user } = await openForm();
     await user.type(screen.getByLabelText('Nom de la vitrine'), 'Atelier');

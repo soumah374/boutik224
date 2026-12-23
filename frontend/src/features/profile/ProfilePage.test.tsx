@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
@@ -134,5 +134,22 @@ describe('Profil', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
     expect(await screen.findByRole('heading', { name: 'Que cherchez-vous ?' })).toBeInTheDocument();
     expect(services.tokens.hasSession()).toBe(false);
+  });
+});
+
+describe('Profil hors ligne', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+
+  it('sans données : dit qu’il faut le réseau, sans squelette sans fin', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    renderApp('/profil', { withSession: true });
+    expect(
+      await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
   });
 });
