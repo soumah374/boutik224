@@ -153,6 +153,39 @@ test('ordinateur 1280 x 1800 : la fiche et les sections aux cotes de la maquette
   near(await box(bar.getByRole('button', { name: 'WhatsApp' })), { x: 1040, w: 203 });
 });
 
+test('ordinateur : en-tête, hauteur des annonces et avis aux cotes de la maquette', async ({
+  page,
+}) => {
+  // Thème de la maquette : le mot du bouton (« Clair ») fixe la place de la navigation.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openDemo(page, 1280, 1800);
+  const nav = page.getByRole('navigation');
+  near(await box(nav.getByRole('link', { name: 'Accueil' })), { x: 475 });
+  near(await box(nav.getByRole('link', { name: 'Vitrine' })), { x: 678, right: 755 });
+  near(await box(page.getByRole('banner').getByText('Clair')), {
+    right: 1208,
+  });
+  // Le profil, absent de la maquette, reste visible et ne fait pas déborder la page.
+  const profile = await box(page.getByRole('link', { name: 'Profil' }));
+  expect(profile.right).toBeLessThanOrEqual(1265);
+  expect(profile.w).toBe(48);
+
+  const listing = page.getByRole('region', { name: 'Ses annonces' }).getByRole('article').first();
+  near(await box(listing), { y: 1027, bottom: 1422 });
+  near(await box(listing.getByText('Voir la vitrine')), { x: 73, middle: 1381 });
+  near(await box(page.getByRole('heading', { name: 'Avis de démonstration' })), { middle: 1469 });
+});
+
+test('les pastilles des pictogrammes font 64 px, filet compris', async ({ page }) => {
+  await openDemo(page, 1280, 1800);
+  const main = page.locator('main');
+  const work = main.getByRole('region', { name: 'Réalisations' }).locator('li svg').first();
+  const listing = main.getByRole('region', { name: 'Ses annonces' }).locator('article svg').first();
+  const medallion = main.locator('[data-photo-slot] > span');
+  for (const disc of [medallion, work.locator('xpath=..'), listing.locator('xpath=..')])
+    expect((await box(disc)).w).toBe(64);
+});
+
 test('les réalisations n’ont pas de filet entre la photo et la légende', async ({ page }) => {
   await openDemo(page, 360, 1200);
   const media = page.getByRole('region', { name: 'Réalisations' }).locator('li > div').first();

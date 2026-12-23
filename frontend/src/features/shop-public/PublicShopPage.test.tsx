@@ -629,13 +629,17 @@ describe('vitrine d’exemple de la maquette', () => {
     expect(screen.queryByText(/Plat du jour/)).not.toBeInTheDocument();
   });
 
-  it('ses annonces, sur sa propre vitrine : aucun lien vers la page déjà ouverte', async () => {
+  it('ses annonces : « Voir la vitrine » ramène à la fiche, sans changer de page', async () => {
+    const user = userEvent.setup();
     renderApp('/shops/demo-aissatou');
     await heading('Aissatou Diallo');
     const listings = section('Ses annonces');
-    expect(within(listings).queryByRole('link')).not.toBeInTheDocument();
-    expect(listings).not.toHaveTextContent('Voir la vitrine');
-    expect(listings).toHaveTextContent('Robe sur mesure, tissu au choix');
+    expect(within(listings).getAllByText('Voir la vitrine')).toHaveLength(2);
+    document.documentElement.scrollTop = 900;
+    await user.click(within(listings).getByRole('link', { name: 'Retouche express en 24 heures' }));
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(document.getElementById('contenu')).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'Aissatou Diallo' })).toBeInTheDocument();
   });
 
   it('sans avis, on le dit', async () => {
