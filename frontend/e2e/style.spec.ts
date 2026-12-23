@@ -233,34 +233,38 @@ test.describe('au doigt', () => {
 
 /** Contraste du texte sur le fond du bouton, opacité comprise, calculé sur ce qui est affiché. */
 const loadingContrast = (page: Page) =>
-  page.locator('button[aria-busy="true"]').first().evaluate((button) => {
-    const rgba = (value: string) => {
-      const [r = 0, g = 0, b = 0, a = 1] = (value.match(/[\d.]+/g) ?? []).map(Number);
-      return [r, g, b, a] as const;
-    };
-    type Color = ReturnType<typeof rgba>;
-    const over = (top: Color, under: Color, alpha: number): Color => {
-      const mix = (i: 0 | 1 | 2) => top[i] * alpha + under[i] * (1 - alpha);
-      return [mix(0), mix(1), mix(2), 1];
-    };
-    let parent = button.parentElement!;
-    while (rgba(getComputedStyle(parent).backgroundColor)[3] === 0) parent = parent.parentElement!;
-    const page = rgba(getComputedStyle(parent).backgroundColor);
-    const style = getComputedStyle(button);
-    const opacity = Number(style.opacity);
-    const fill = rgba(style.backgroundColor);
-    const back = over(over(fill, page, fill[3]), page, opacity);
-    const text = over(rgba(style.color), page, opacity);
-    const light = (color: Color) => {
-      const [r = 0, g = 0, b = 0] = color.slice(0, 3).map((c) => {
-        const v = c / 255;
-        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const [high, low] = [light(text), light(back)].sort((a, b) => b - a) as [number, number];
-    return (high + 0.05) / (low + 0.05);
-  });
+  page
+    .locator('button[aria-busy="true"]')
+    .first()
+    .evaluate((button) => {
+      const rgba = (value: string) => {
+        const [r = 0, g = 0, b = 0, a = 1] = (value.match(/[\d.]+/g) ?? []).map(Number);
+        return [r, g, b, a] as const;
+      };
+      type Color = ReturnType<typeof rgba>;
+      const over = (top: Color, under: Color, alpha: number): Color => {
+        const mix = (i: 0 | 1 | 2) => top[i] * alpha + under[i] * (1 - alpha);
+        return [mix(0), mix(1), mix(2), 1];
+      };
+      let parent = button.parentElement!;
+      while (rgba(getComputedStyle(parent).backgroundColor)[3] === 0)
+        parent = parent.parentElement!;
+      const page = rgba(getComputedStyle(parent).backgroundColor);
+      const style = getComputedStyle(button);
+      const opacity = Number(style.opacity);
+      const fill = rgba(style.backgroundColor);
+      const back = over(over(fill, page, fill[3]), page, opacity);
+      const text = over(rgba(style.color), page, opacity);
+      const light = (color: Color) => {
+        const [r = 0, g = 0, b = 0] = color.slice(0, 3).map((c) => {
+          const v = c / 255;
+          return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const [high, low] = [light(text), light(back)].sort((a, b) => b - a) as [number, number];
+      return (high + 0.05) / (low + 0.05);
+    });
 
 for (const theme of ['light', 'dark'] as const) {
   test(`/style ${theme} : le bouton en chargement reste lisible (AA)`, async ({ page }) => {
