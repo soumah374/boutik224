@@ -53,7 +53,7 @@ export function FilterSheet({ open, onClose, onApply, onReset, children, loading
           {children}
           {error && (
             <div role="alert">
-              <FieldMessage id={`${titleId}-error`} error={error} />
+              <FieldMessage id={`${titleId}-error`} error={error} announce={false} />
             </div>
           )}
         </div>

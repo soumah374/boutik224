@@ -1,12 +1,11 @@
 import { LoaderCircle } from 'lucide-react';
-import { useId, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, type ChangeEvent, type ClipboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cx } from './cx';
 import field from './Field.module.css';
 import { FieldMessage } from './FieldMessage';
+import { CODE_LENGTH, nextCode, pastedCode } from './otpValue';
 import styles from './OtpInput.module.css';
-
-const LENGTH = 6;
 
 interface Props {
   label: string;
@@ -18,6 +17,17 @@ interface Props {
   error?: string;
   disabled?: boolean;
   loading?: boolean;
+}
+
+/**
+ * Le curseur du vrai champ est invisible : on le ramène à la fin, là où les cases montrent la
+ * saisie. Seule une sélection de tout le code est gardée, pour le remplacer.
+ */
+function caretToEnd(input: HTMLInputElement, keepFullSelection = true) {
+  const end = input.value.length;
+  const { selectionStart, selectionEnd } = input;
+  if (keepFullSelection && selectionStart === 0 && selectionEnd === end) return;
+  if (selectionStart !== end || selectionEnd !== end) input.setSelectionRange(end, end);
 }
 
 /**
@@ -37,13 +47,33 @@ export function OtpInput({
   const { t } = useTranslation();
   const id = useId();
   const messageId = `${id}-message`;
-  const change = (event: ChangeEvent<HTMLInputElement>) => {
-    // Pas de maxLength : il tronquerait « 048 213 » avant le retrait des espaces.
-    const next = event.target.value.replace(/\D/g, '').slice(0, LENGTH);
+  const ref = useRef<HTMLInputElement>(null);
+
+  // Déplacements du curseur sans clic ni touche (poignée tactile, menu du navigateur).
+  useEffect(() => {
+    const follow = () => {
+      if (ref.current && document.activeElement === ref.current) caretToEnd(ref.current);
+    };
+    document.addEventListener('selectionchange', follow);
+    return () => document.removeEventListener('selectionchange', follow);
+  }, []);
+
+  const commit = (next: string) => {
     if (next === value) return;
     onChange(next);
-    if (next.length === LENGTH) onComplete?.(next);
+    if (next.length === CODE_LENGTH) onComplete?.(next);
   };
+  const change = (event: ChangeEvent<HTMLInputElement>) =>
+    commit(nextCode(value, event.target.value));
+  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (loading) return;
+    const code = pastedCode(event.clipboardData.getData('text'));
+    if (code === null) return;
+    // Un code entier remplace la saisie ; une suite trop longue et sans code est ignorée.
+    event.preventDefault();
+    if (code) commit(code);
+  };
+
   return (
     <div className={field.field}>
       <label className={field.label} htmlFor={id}>
@@ -51,24 +81,36 @@ export function OtpInput({
       </label>
       <div className={styles.wrapper}>
         <input
+          ref={ref}
           id={id}
           className={styles.input}
           value={value}
           onChange={change}
+          onPaste={paste}
+          onClick={(e) => caretToEnd(e.currentTarget, false)}
+          onFocus={(e) => caretToEnd(e.currentTarget)}
+          onKeyDown={(e) => {
+            // Ctrl+A et ses voisins restent au navigateur.
+            if (!e.ctrlKey && !e.metaKey) caretToEnd(e.currentTarget);
+          }}
+          onKeyUp={(e) => caretToEnd(e.currentTarget)}
+          onSelect={(e) => caretToEnd(e.currentTarget)}
           inputMode="numeric"
           autoComplete="one-time-code"
           disabled={disabled}
+          // Pendant la vérification, le code envoyé reste celui que l'on voit.
+          readOnly={loading}
           aria-invalid={error ? true : undefined}
           aria-busy={loading || undefined}
           aria-describedby={error || hint ? messageId : undefined}
         />
         <span className={styles.cells} aria-hidden="true">
-          {Array.from({ length: LENGTH }, (_, i) => (
+          {Array.from({ length: CODE_LENGTH }, (_, i) => (
             <span
               key={i}
               className={cx(
                 styles.cell,
-                i === Math.min(value.length, LENGTH - 1) && styles.current,
+                i === Math.min(value.length, CODE_LENGTH - 1) && styles.current,
               )}
             >
               {value[i]}

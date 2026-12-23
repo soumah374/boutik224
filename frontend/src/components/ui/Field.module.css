@@ -44,7 +44,7 @@
 .input {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--touch);
   padding: 0.5rem 0 0.5rem 0.75rem;
   border: 0;
   outline: none;
@@ -66,6 +66,10 @@
 .error {
   color: var(--danger);
   font-weight: 600;
+}
+/* Vide, la zone d'annonce ne prend pas de place dans la colonne du champ. */
+.live:empty {
+  position: absolute;
 }
 .error svg {
   flex: none;

@@ -38,12 +38,20 @@ export function useModal(open: boolean, onClose: () => void) {
         (event.shiftKey ? last : first).focus();
       }
     };
+    // Le reste de la page sort aussi de l'exploration d'un lecteur d'écran (la fenêtre est en
+    // portail, hors de ces éléments).
+    const background = [...document.body.children].filter(
+      (el) => !el.contains(node) && !el.hasAttribute('inert'),
+    );
+    background.forEach((el) => el.setAttribute('inert', ''));
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = overflow;
+      // Avant de rendre le focus : un élément inerte ne le reçoit pas.
+      background.forEach((el) => el.removeAttribute('inert'));
       opener?.focus();
     };
   }, [open]);

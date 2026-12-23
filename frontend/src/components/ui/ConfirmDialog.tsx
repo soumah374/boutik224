@@ -58,7 +58,7 @@ export function ConfirmDialog({
         <p id={`${id}-description`}>{description}</p>
         {error && (
           <div role="alert">
-            <FieldMessage id={`${id}-error`} error={error} />
+            <FieldMessage id={`${id}-error`} error={error} announce={false} />
           </div>
         )}
         <div className={styles.actions}>

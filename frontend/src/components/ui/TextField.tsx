@@ -30,7 +30,12 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       <label className={styles.label} htmlFor={inputId}>
         {label}
       </label>
-      <div className={cx(styles.box, error && styles.invalid)}>
+      {/* Raccourci tactile : l'indicatif et le cadre mènent à la saisie (déjà au clavier). */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+      <div
+        className={cx(styles.box, error && styles.invalid)}
+        onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
+      >
         {prefix && (
           <span className={styles.prefix}>
             <span aria-hidden="true">{prefix}</span>
