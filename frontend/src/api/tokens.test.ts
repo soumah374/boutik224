@@ -31,9 +31,11 @@ describe('createTokenStore', () => {
     expect(store.getAccess()).toBe('A1');
     expect(store.getRefresh()).toBe('R1');
     expect(store.hasSession()).toBe(true);
-    expect([...Array(storage.length).keys()].map((i) => storage.getItem(storage.key(i)!))).toEqual([
-      'R1',
-    ]);
+    const stored = [...Array(storage.length).keys()].map((i) => storage.getItem(storage.key(i)!));
+    // Le refresh, et le repère aléatoire de la session.
+    expect(stored).toHaveLength(2);
+    expect(stored).toContain('R1');
+    expect(stored).not.toContain('A1');
   });
 
   it('restaure le refresh après rechargement, sans accès', () => {

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
@@ -44,10 +44,10 @@ export function useVerifyOtp() {
 
 export function useLogout() {
   const { api, tokens, sessionExpired, leaving } = useServices();
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useMutation({
     // Quelle que soit la réponse (204, 401 « déjà déconnecté », réseau absent), on quitte la session.
+    onMutate: () => ({ session: tokens.sessionId() }),
     mutationFn: async () => {
       try {
         await api.POST('/api/v1/auth/logout/');
@@ -55,11 +55,12 @@ export function useLogout() {
         // ignoré volontairement : la déconnexion locale prime
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _error, _input, started) => {
+      // Un autre compte s'est connecté entre-temps : cette déconnexion ne le concerne pas.
+      if (tokens.hasSession() && tokens.sessionId() !== started?.session) return;
       leaving.set(true);
       tokens.clear();
       sessionExpired.set(false);
-      queryClient.clear();
       navigate('/', { replace: true });
     },
   });

@@ -215,7 +215,7 @@ describe('J’ai déjà un code : étape code', () => {
     await user.type(input, '048213');
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
     await screen.findByRole('heading', { name: 'Mariama Diallo' });
-    await waitFor(() => expect(storage.length).toBe(2));
+    await waitFor(() => expect(storage.length).toBe(3));
     const values = Array.from({ length: storage.length }, (_, i) =>
       storage.getItem(storage.key(i)!),
     ).join();

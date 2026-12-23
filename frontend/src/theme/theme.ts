@@ -28,10 +28,13 @@ function follow({ key, newValue }: StorageEvent) {
 const subscribe = (notify: () => void) => {
   const observer = new MutationObserver(notify);
   observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
-  window.addEventListener('storage', follow);
+  // Une fonction par abonnement : le navigateur n'enregistre qu'une fois la même, et le départ d'un
+  // abonné couperait l'écoute des autres.
+  const listener = (event: StorageEvent) => follow(event);
+  window.addEventListener('storage', listener);
   return () => {
     observer.disconnect();
-    window.removeEventListener('storage', follow);
+    window.removeEventListener('storage', listener);
   };
 };
 

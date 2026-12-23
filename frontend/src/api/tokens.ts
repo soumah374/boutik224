@@ -1,11 +1,14 @@
 /**
  * Jetons de session. L'accès reste en mémoire ; le refresh est conservé dans le stockage du
- * navigateur pour survivre à un rechargement. Aucune autre donnée n'y est écrite.
+ * navigateur pour survivre à un rechargement. Aucune donnée du compte n'y est écrite.
+ * Les onglets partagent ce stockage : chacun suit la session que les autres y écrivent.
  */
 const REFRESH_KEY = 'boutik224.refresh';
 /** Présent tant que le refresh conservé a été envoyé sans que son remplaçant soit reçu. */
 const SENT_KEY = 'boutik224.refresh_sent';
 const DEVICE_KEY = 'boutik224.device_id';
+/** Repère aléatoire de la connexion : change quand on se connecte, pas au rafraîchissement. */
+const SESSION_KEY = 'boutik224.session';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface TokenPairValue {
@@ -20,7 +23,7 @@ export interface TokenStore {
   set(tokens: TokenPairValue): void;
   /** Nouveaux jetons de la même session (rafraîchissement). */
   rotate(tokens: TokenPairValue): void;
-  /** Change à chaque connexion ou déconnexion, pas lors d'un rafraîchissement. */
+  /** Change à chaque connexion ou déconnexion (ici ou dans un autre onglet), pas au rafraîchissement. */
   sessionId(): number;
   /** Vrai si le refresh courant est déjà parti : le serveur a pu le consommer. */
   isRefreshSent(): boolean;
@@ -50,6 +53,15 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
   let access: string | null = null;
   let refresh: string | null = storage ? safely(() => storage.getItem(REFRESH_KEY)) : null;
   let session = 0;
+  /** `undefined` : stockage illisible, on ne peut rien en conclure. */
+  const peek = (key: string) => {
+    try {
+      return storage?.getItem(key);
+    } catch {
+      return undefined;
+    }
+  };
+  let marker = peek(SESSION_KEY) ?? null;
   // Conservé avec le jeton : un rechargement pendant l'envoi ne doit pas le faire repartir.
   let sent = storage ? safely(() => storage.getItem(SENT_KEY)) !== null : false;
   const listeners = new Set<() => void>();
@@ -76,7 +88,34 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     return written === true;
   }
 
-  function rotate(tokens: TokenPairValue) {
+  /** Reprend ce qu'un autre onglet a écrit. */
+  function sync() {
+    const stored = peek(REFRESH_KEY);
+    const theirs = peek(SESSION_KEY);
+    if (stored === undefined || theirs === undefined) return;
+    const signedOut = stored === null && theirs === null && refresh !== null;
+    if (theirs !== marker || signedOut) {
+      // Autre connexion, ou déconnexion : l'accès en mémoire n'est plus le bon.
+      session += 1;
+      marker = theirs;
+      access = null;
+    } else if (stored === null || stored === refresh) return;
+    refresh = stored;
+    sent = peek(SENT_KEY) !== null;
+    notify();
+  }
+
+  /** La session a changé ailleurs sans que cet onglet en soit encore prévenu. */
+  function outdated(): boolean {
+    const theirs = peek(SESSION_KEY);
+    return theirs !== undefined && theirs !== marker;
+  }
+
+  const onStorage = ({ key }: StorageEvent) => {
+    if (key === null || key === REFRESH_KEY || key === SESSION_KEY) sync();
+  };
+
+  function apply(tokens: TokenPairValue) {
     access = tokens.access;
     refresh = tokens.refresh;
     if (persist(tokens.refresh)) setRefreshSent(false);
@@ -84,16 +123,33 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     notify();
   }
 
+  function mark(value: string | null) {
+    if (storage) {
+      safely(() =>
+        value === null ? storage.removeItem(SESSION_KEY) : storage.setItem(SESSION_KEY, value),
+      );
+    }
+    // Ce qui est réellement écrit, pour ne pas se croire dépassé si l'écriture échoue.
+    marker = peek(SESSION_KEY) ?? null;
+  }
+
   return {
     getAccess: () => access,
     getRefresh: () => refresh,
-    rotate,
+    rotate(tokens) {
+      // Ne rien écrire par-dessus la session d'un autre onglet.
+      if (outdated()) sync();
+      else apply(tokens);
+    },
     set(tokens) {
       session += 1;
-      rotate(tokens);
+      mark(crypto.randomUUID());
+      apply(tokens);
     },
     clear() {
+      if (outdated()) return sync();
       session += 1;
+      mark(null);
       access = null;
       refresh = null;
       if (storage) safely(() => storage.removeItem(REFRESH_KEY));
@@ -105,8 +161,12 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     setRefreshSent,
     hasSession: () => refresh !== null,
     subscribe(listener) {
+      if (listeners.size === 0) globalThis.window?.addEventListener('storage', onStorage);
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) globalThis.window?.removeEventListener('storage', onStorage);
+      };
     },
   };
 }

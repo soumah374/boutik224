@@ -179,6 +179,7 @@ describe('choix du thème', () => {
       await screen.findAllByRole('article');
       fromOtherTab(KEY, 'dark');
       expect(root).toHaveAttribute('data-theme', 'dark');
+      expect(await screen.findByRole('button', { name: 'Clair' })).toBeInTheDocument();
     });
 
     it('reste proposé hors ligne, sans violation axe', async () => {

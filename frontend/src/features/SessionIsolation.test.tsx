@@ -63,6 +63,8 @@ const vitrine = () =>
     name: 'Vitrine',
   });
 
+const home = () => waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+
 async function signInAsB() {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText('Numéro de téléphone'), '622 12 34 56');
@@ -98,6 +100,7 @@ describe('compte suivant sur le même appareil', () => {
     openAsA();
     await name(A);
     await userEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
+    await home();
     await userEvent.click(await screen.findByRole('link', { name: 'Profil' }));
     await signInAsB();
     await onlyB();
@@ -110,6 +113,7 @@ describe('compte suivant sur le même appareil', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Je comprends/ }));
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getAllByRole('button')[0]!);
+    await home();
     await userEvent.click(await screen.findByRole('link', { name: 'Profil' }));
     await signInAsB();
     await onlyB();
@@ -127,7 +131,8 @@ describe('compte suivant sur le même appareil', () => {
     await screen.findByRole('heading', { name: exampleShop.name });
     act(() => services.tokens.set(pair('b')));
     expect(screen.queryByText(exampleShop.name)).not.toBeInTheDocument();
-    await screen.findByRole('heading', { name: 'Vous n’avez pas encore de vitrine' });
+    // B est un client : « Ma vitrine » le lui dit, sans rien de la vitrine de A.
+    await screen.findByText('Seuls les comptes professionnels peuvent créer une vitrine.');
   });
 
   it('une réponse tardive de l’ancienne session n’est pas reprise', async () => {
