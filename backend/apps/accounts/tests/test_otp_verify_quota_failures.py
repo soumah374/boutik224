@@ -284,3 +284,15 @@ def test_request_quota_still_applies_to_codes(api_client, sms_outbox):
     for _ in range(3):
         issue_code(api_client, sms_outbox)
     assert request_otp(api_client).status_code == 429
+
+
+def test_number_quota_unavailable_fails_closed(api_client, sms_outbox):
+    """Sans compteur fiable, le code n'est pas lu."""
+    code = issue_code(api_client, sms_outbox)
+    with mock.patch(
+        "apps.accounts.verify_quota.get_redis", side_effect=redis.ConnectionError("down")
+    ):
+        response = verify_otp(api_client, wrong_code(code))
+    assert response.status_code == 503
+    assert response.json()["code"] == "otp_unavailable"
+    assert stored_entry()["attempts"] == "0"
