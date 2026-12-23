@@ -35,13 +35,14 @@ const NOTATION = new RegExp(
     '\\b(?:hwb|lab|lch|oklab|device-cmyk)\\(\\s*(?:[\\d.+-]|from\\b|none\\b|var\\()',
     '\\bcolor\\(\\s*(?:srgb|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|from)\\b',
   ].join('|'),
-  'g',
+  // Les fonctions CSS sont insensibles à la casse : `RGB()` colore autant que `rgb()`.
+  'gi',
 );
 
 const COLOUR_ATTRIBUTES = 'fill|stroke|stop-color|flood-color|lighting-color|color|bgcolor';
 /** Propriétés (CSS en camelCase, attributs JSX) qui peuvent porter une couleur. */
 const COLOUR_PROPERTY =
-  /^(?:fill|stroke|bgcolor|color|background\w*|border\w*|outline\w*|\w*Shadow|textDecoration\w*|columnRule\w*|\w*Color)$/;
+  /^(?:fill|stroke|fillStyle|strokeStyle|bgcolor|color|background\w*|border\w*|outline\w*|\w*Shadow|textDecoration\w*|columnRule\w*|\w*Color)$/;
 const ACCENT = /var\(\s*--accent(?![\w-])/;
 
 const stripReferences = (value: string) =>
