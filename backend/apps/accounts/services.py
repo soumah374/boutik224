@@ -290,9 +290,9 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
     )
     if name:
         device.name = name
-    device.last_seen_at = timezone.now()
+    device.record_login(timezone.now())
     device.revoked_at = None
-    device.save(update_fields=["name", "last_seen_at", "revoked_at"])
+    device.save(update_fields=["name", "revoked_at", *Device.SEEN_FIELDS])
     return device
 
 
@@ -610,9 +610,11 @@ def refresh_session(raw_refresh: str) -> tokens.IssuedTokens:
     # hors du bloc atomique : la révocation est validée avant la réponse 401
     context = {"device_pk": device.pk, "user_pk": device.user_id}
     if issued is None:
+        metrics.REFRESH_REUSE_DETECTED.inc()
         logger.warning("refresh_token_reuse_detected", extra=context)
         raise InvalidTokenError()
     if replayed:
+        metrics.REFRESH_REPLAY_ACCEPTED.inc()
         logger.info("refresh_token_replay_accepted", extra=context)
     return issued
 
@@ -623,8 +625,8 @@ def _reissue_current_tokens(device: Device, now: datetime) -> tokens.IssuedToken
     issued = tokens.reissue_tokens(
         device.user, device, jti=device.refresh_jti, issued_at=rotated_at
     )
-    device.last_seen_at = now
-    device.save(update_fields=["last_seen_at"])
+    device.record_activity(now)
+    device.save(update_fields=list(Device.SEEN_FIELDS))
     return issued
 
 
