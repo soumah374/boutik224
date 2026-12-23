@@ -71,6 +71,7 @@
   gap: 0.5rem;
 }
 .action {
+  margin-top: 0.5rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -118,6 +119,7 @@
   object-fit: cover;
 }
 .disc {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   width: 4rem;

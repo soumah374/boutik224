@@ -27,6 +27,12 @@ interface Props {
   artisan?: string;
 }
 
+/** « Voir la vitrine » sur la vitrine elle-même : retour en haut, focus compris. */
+function backToProfile() {
+  document.getElementById('contenu')?.focus({ preventScroll: true });
+  document.documentElement.scrollTop = 0;
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
@@ -76,7 +82,7 @@ export default function ShopDemo({ part, artisan: slug }: Props) {
           <ul className={styles.listings}>
             {listings.map((item) => (
               <li key={item.id}>
-                <ListingItem item={item} />
+                <ListingItem item={item} action={t('demoShop.seeShop')} onOpen={backToProfile} />
               </li>
             ))}
           </ul>

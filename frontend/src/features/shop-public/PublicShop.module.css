@@ -22,6 +22,7 @@ main.page {
 .photo {
   position: relative;
   display: grid;
+  box-sizing: border-box;
   place-items: center;
   height: 15rem;
   overflow: hidden;
@@ -32,6 +33,7 @@ main.page {
   inset: 0;
 }
 .medallion {
+  box-sizing: border-box;
   position: relative;
   display: grid;
   place-items: center;
@@ -223,6 +225,7 @@ main.page {
 }
 /* Un bouton discret n'a ni fond ni bordure visibles : son mot s'aligne sur le bord du contenu. */
 .back {
+  margin-left: -1px;
   padding-left: 0;
 }
 .back svg {

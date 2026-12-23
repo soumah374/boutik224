@@ -25,6 +25,7 @@
 }
 /* Sans photo : un aplat sable et le pictogramme du métier dans son rond. */
 .frame:has(.featured) {
+  box-sizing: border-box;
   aspect-ratio: auto;
   height: 9.75rem;
   border-bottom: 1px solid var(--border);
@@ -36,6 +37,7 @@
   color: var(--brand);
 }
 .disc {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   width: 4rem;

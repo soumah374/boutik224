@@ -5,18 +5,25 @@ import { TradePictogram } from '../components/ui/TradePictogram';
 import { demoArtisan, demoShopPath } from './artisans';
 import type { DemoHomeListing } from './homeListings';
 
-/** Sans `action` (la vitrine de l'artisan), l'annonce ne mène nulle part. */
-export function ListingItem({ item, action }: { item: DemoHomeListing; action?: string }) {
+interface Props {
+  item: DemoHomeListing;
+  action: string;
+  /** Sur la vitrine de l'artisan, déjà ouverte : remplace la navigation. */
+  onOpen?: () => void;
+}
+
+export function ListingItem({ item, action, onOpen }: Props) {
   const artisan = demoArtisan(item.artisan)!;
   return (
     <ListingCard
-      href={action === undefined ? undefined : demoShopPath(artisan.slug)}
+      href={demoShopPath(artisan.slug)}
+      onOpen={onOpen}
       title={item.title}
       price={item.price}
       place={`${artisan.place} · ${item.kind}`}
       tag={<TradeTag trade={artisan.trade} label={artisan.tradeLabel} />}
       placeholderIcon={<TradePictogram trade={artisan.trade} />}
-      {...(action !== undefined && { action })}
+      action={action}
     />
   );
 }

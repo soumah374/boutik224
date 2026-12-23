@@ -105,6 +105,17 @@
     padding: 0 1.5rem;
   }
 }
+/* Grand écran : le profil, absent de la maquette, sort de la rangée pour ne rien y décaler. */
+@media (min-width: 1280px) {
+  .sign {
+    position: relative;
+  }
+  .profile {
+    position: absolute;
+    top: calc(50% - var(--touch) / 2);
+    left: calc(100% - 1.5rem);
+  }
+}
 /* Très petit écran : le bouton de thème garde son nom pour les lecteurs, pas à l'écran. */
 @media (max-width: 339px) {
   .tool span {

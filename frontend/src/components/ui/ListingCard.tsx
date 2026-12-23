@@ -1,5 +1,5 @@
 import { ArrowRight, MapPin } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatGnf } from '../../lib/money';
 import { Badge } from './Badge';
@@ -11,6 +11,8 @@ import { Skeleton } from './Skeleton';
 export interface ListingCardContent {
   /** Absent : la page est déjà celle-là, rien à ouvrir. */
   href?: string | undefined;
+  /** La page est déjà celle de `href` : remplace la navigation par ce geste. */
+  onOpen?: (() => void) | undefined;
   title: string;
   price: number;
   place: string;
@@ -40,7 +42,13 @@ export function ListingCard(props: Props) {
     );
   }
   const { href, title, price, place, image, sponsored, placeholderIcon, headingLevel = 3 } = props;
-  const { tag, action } = props;
+  const { tag, action, onOpen } = props;
+  // Un clic modifié (nouvel onglet) garde le comportement du navigateur.
+  const open = (event: MouseEvent) => {
+    if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpen();
+  };
   const Heading = `h${headingLevel}` as const;
   return (
     <article className={styles.card}>
@@ -56,7 +64,7 @@ export function ListingCard(props: Props) {
           {href === undefined ? (
             title
           ) : (
-            <Link className={styles.link} to={href}>
+            <Link className={styles.link} to={href} onClick={open}>
               {title}
             </Link>
           )}

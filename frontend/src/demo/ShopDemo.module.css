@@ -42,6 +42,7 @@
   color: var(--text-muted);
 }
 .listings article {
+  box-sizing: border-box;
   height: 100%;
 }
 @media (min-width: 600px) {
