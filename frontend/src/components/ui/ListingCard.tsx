@@ -9,7 +9,8 @@ import photo from './Photo.module.css';
 import { Skeleton } from './Skeleton';
 
 export interface ListingCardContent {
-  href: string;
+  /** Absent : la page est déjà celle-là, rien à ouvrir. */
+  href?: string | undefined;
   title: string;
   price: number;
   place: string;
@@ -52,9 +53,13 @@ export function ListingCard(props: Props) {
         {sponsored && <Badge kind="sponsored" />}
         {tag}
         <Heading className={styles.title}>
-          <Link className={styles.link} to={href}>
-            {title}
-          </Link>
+          {href === undefined ? (
+            title
+          ) : (
+            <Link className={styles.link} to={href}>
+              {title}
+            </Link>
+          )}
         </Heading>
         <p className={styles.price}>{formatGnf(price)}</p>
         <p className={styles.place}>

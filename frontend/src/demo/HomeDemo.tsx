@@ -1,6 +1,6 @@
 /** Recherche, artisans et annonces d'exemple de l'accueil. Jamais livrés en production. */
 import { ChevronDown, Phone, RotateCcw, Search, SearchX, Store } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArtisanCard } from '../components/ui/ArtisanCard';
 import { Button } from '../components/ui/Button';
@@ -147,6 +147,14 @@ export function DemoListings() {
     matches(demoArtisan(item.artisan)!, item.title),
   );
   const shown = matching.slice(0, pages * PAGE);
+  const list = useRef<HTMLUListElement>(null);
+  const toFocus = useRef<number>();
+  // Le bouton disparaît avec la dernière page : le focus va à la première annonce ajoutée.
+  useEffect(() => {
+    if (toFocus.current === undefined) return;
+    list.current?.querySelectorAll<HTMLElement>('article a')[toFocus.current]?.focus();
+    toFocus.current = undefined;
+  }, [pages]);
 
   return (
     <section aria-labelledby={id} className={styles.section}>
@@ -175,7 +183,7 @@ export function DemoListings() {
           }}
         />
       ) : (
-        <ul className={styles.listings}>
+        <ul ref={list} className={styles.listings}>
           {shown.map((item) => (
             <li key={item.id}>
               <ListingItem item={item} action={t('demoHome.seeShop')} />
@@ -188,7 +196,10 @@ export function DemoListings() {
           variant="secondary"
           icon={ChevronDown}
           className={styles.more}
-          onClick={() => setPages(pages + 1)}
+          onClick={() => {
+            toFocus.current = shown.length;
+            setPages(pages + 1);
+          }}
         >
           {t('ui.loadMore')}
         </Button>

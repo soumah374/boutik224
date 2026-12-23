@@ -76,7 +76,7 @@ export default function ShopDemo({ part, artisan: slug }: Props) {
           <ul className={styles.listings}>
             {listings.map((item) => (
               <li key={item.id}>
-                <ListingItem item={item} action={t('demoShop.seeShop')} />
+                <ListingItem item={item} />
               </li>
             ))}
           </ul>
