@@ -10,7 +10,7 @@ const digitsOf = (text: string) => text.replace(/\D/g, '');
 /**
  * Code contenu dans un texte collé ou proposé par le téléphone : `null` s'il s'agit d'une saisie
  * partielle, `''` si le texte a trop de chiffres sans code reconnaissable (on ne devine pas :
- * « Boutik224 » ou un numéro de téléphone donneraient un code faux).
+ * le nom de la marque (il contient des chiffres) ou un numéro donneraient un code faux).
  */
 export function pastedCode(text: string): string | null {
   const group = CODE_GROUP.exec(text)?.[1];
