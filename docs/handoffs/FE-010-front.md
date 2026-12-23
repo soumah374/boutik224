@@ -161,11 +161,11 @@ FAIL src/features/style-guide/StylePage.test.tsx > page /style > s’ouvre sans 
 
 Après les corrections ci-dessous :
 
-- `npm test` : 55 fichiers, 1029 tests verts.
-- Couverture (`test:cov`) : 99,04 % des lignes, 94,17 % des branches (avant le dernier commit, mise en forme de « Apparence »).
+- `npm test` : 56 fichiers, 1050 tests verts, 0 avertissement `act(...)` sur 8 passes.
+- Couverture (`test:cov`) : 99,05 % des lignes, 94,2 % des branches.
 - `npm run lint`, `npm run typecheck`, `npm run build`, `npm run api:check` : sans erreur ni écart.
-- Bundle initial : 112,6 Ko gzip (JS + CSS), limite 200 Ko.
-- `npx playwright test` : 134 verts (Chromium, API simulée).
+- Bundle initial : 112,9 Ko gzip (JS + CSS), limite 200 Ko.
+- `npx playwright test` : 137 verts (Chromium, API simulée).
 - Production : ni textes ni noms de démonstration dans `dist/`.
 
 ## Corrections après le rapport QA
@@ -224,6 +224,34 @@ Tests des décisions écrits avant le code : 14 échecs, 213 réussites (fichier
 
 - « Automatique » ne se choisit que dans le profil, donc avec un compte : un visiteur qui a touché le bouton de l'en-tête ne peut pas revenir au réglage du téléphone.
 - Après un rechargement, l'entrée « Vitrine » d'un professionnel pointe `/vitrines` jusqu'à ce que son rôle soit lu ; la page le renvoie alors vers sa vitrine.
+
+## Corrections après la seconde revue
+
+| Point | Correctif | Test (échec observé avant) |
+|---|---|---|
+| Données d'une session à l'autre | un cache de requêtes par session (`AppProviders`), pour toute connexion ou fin de session | `SessionIsolation.test.tsx` ; `e2e/session.spec.ts` |
+| Onglets | la session suit les autres onglets (`api/tokens.ts`, repère `boutik224.session`) | `tokens.test.ts` ; `SessionIsolation.test.tsx` ; `e2e/session.spec.ts` |
+| N1 : écoute du thème | une fonction par abonnement | `theme.test.tsx` |
+| N2 : page publique avant « Ma vitrine » | squelette pendant la lecture du rôle, 4 s au plus ; rien sans session, hors ligne ou en échec | `AppShell.test.tsx` |
+| N3 : « Retour » sans effet | `replace` sur « Ma vitrine » | `e2e/session.spec.ts` |
+
+### Session
+
+- La cause était commune : le cache n'était vidé qu'à certaines sorties volontaires. Il est désormais lié à l'identifiant de session du magasin de jetons, qui change à la connexion, à l'expiration, au refus du rafraîchissement, à la déconnexion, à la suppression du compte, à la révocation de l'appareil courant et à un changement fait dans un autre onglet. Les gardes propres à la déconnexion et à la suppression (`queryClient.clear()`) sont retirées.
+- L'écran repart à neuf : saisies en cours et mémoires de liste comprises ; les réponses tardives et les envois en attente hors ligne de la session précédente sont sans effet. Une déconnexion qui répond après la connexion d'un autre compte ne le déconnecte pas.
+- `boutik224.session` est un identifiant aléatoire de connexion, sans donnée du compte. Restent sur l'appareil : référentiels, vitrines publiques, identifiant d'installation, choix du thème.
+
+Tests écrits avant le code : 15 échecs, 44 réussites (fichiers visés), et les 3 parcours Playwright en échec. Le cas « écritures reçues une à une » a été trouvé par le parcours à deux onglets, puis fixé par deux tests d'abord en échec.
+
+Tests existants ajustés au repère de session : contenu du stockage dans `tokens.test.ts`, `LoginPage.test.tsx` et `LoginDirectCode.test.tsx`.
+
+### Non couvert
+
+- Entre l'écriture par un onglet et la notification des autres, un bref intervalle subsiste ; les écritures et fermetures de session d'un onglet en retard sont refusées, mais ce cas n'est pas testé dans un vrai navigateur.
+- Deux onglets d'une même session qui rafraîchissent en même temps : inchangé.
+- Sessions ouvertes avant ce correctif : le repère n'apparaît qu'à la connexion suivante.
+- Un onglet passe au compte connecté ailleurs sans message qui l'annonce.
+- Vérifié sur Chromium avec API simulée seulement.
 
 ## Demandes au backend
 
