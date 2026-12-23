@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
@@ -376,11 +377,16 @@ describe('titre du document', () => {
 
 describe('gardes', () => {
   it('ouvert hors ligne : la lecture locale aboutit quand même', async () => {
-    goOffline();
-    const load = vi.fn(() => Promise.resolve([card()]));
-    show({ load });
-    expect(await screen.findByRole('article')).toBeInTheDocument();
-    expect(load).toHaveBeenCalled();
+    // Directement dans le gestionnaire de requêtes : un événement émis avant son montage se perd.
+    onlineManager.setOnline(false);
+    try {
+      const load = vi.fn(() => Promise.resolve([card()]));
+      show({ load });
+      expect(await screen.findByRole('article')).toBeInTheDocument();
+      expect(load).toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it('sans nouveau passage, aucun tampon ne s’anime', async () => {
@@ -390,7 +396,8 @@ describe('gardes', () => {
   });
 
   it('plus de tampons que de cases : la ligne s’arrête à l’objectif', async () => {
-    show(source([card({ stamps: 10 }), card({ id: 'c2', shopName: 'Atelier', stamps: 14 })]));
+    // La plus « débordante » est mise en avant : c'est l'autre qui se lit en ligne.
+    show(source([card({ stamps: 20 }), card({ id: 'c2', shopName: 'Atelier', stamps: 14 })]));
     const [row] = await rows();
     expect(row).toHaveTextContent('10 sur 10 tampons');
     expect(row!.querySelectorAll('[data-filled="true"]')).toHaveLength(10);

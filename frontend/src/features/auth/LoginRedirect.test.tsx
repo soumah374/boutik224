@@ -3,10 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import '../../i18n';
 import { renderApp } from '../../test/render';
-import { API, server } from '../../test/server';
+import { API, exampleProfile, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
 
-beforeEach(() => server.use(...referentialHandlers));
+// Les écrans de vitrine sont réservés aux professionnels.
+beforeEach(() =>
+  server.use(
+    ...referentialHandlers,
+    http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role: 'pro' })),
+  ),
+);
 
 async function signIn() {
   const user = userEvent.setup();

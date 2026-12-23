@@ -335,8 +335,9 @@ describe('Création de la vitrine', () => {
 
     it('redirige vers la vitrine existante (409 shop_exists)', async () => {
       failWith(409, apiError('shop_exists', 'Déjà une vitrine.'));
-      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
       const { user } = await openForm();
+      // Créée depuis un autre appareil pendant la saisie.
+      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
       await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
       await submit(user);
       expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
