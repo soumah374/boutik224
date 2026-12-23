@@ -131,3 +131,15 @@ Non fait : MAJEUR 4 (Node 22 absent, pas de CI) ; MINEUR 8 (message temporaire i
 
 ### Résultats (Node 21.0.0)
 `api:check`, lint, typage, build : OK ; vitest 46 fichiers, 758 tests ; Playwright 83 tests.
+
+## 12. Corrections après la seconde revue QA
+
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| MAJEUR 2, formulaire retiré à la coupure | Une fois ouvert, le formulaire de création reste monté (coupure, retour du réseau, relecture) | `ShopCreatePage.test.tsx` |
+| MAJEUR 3, action principale sans effet | En production, « Près de chez moi » est secondaire et dit : « Il choisit seulement votre quartier. La recherche n'est pas encore ouverte. » | `HomePage.test.tsx` |
+| MINEUR 1, message hors ligne | Page non chargée : « Hors ligne. Cet écran a besoin du réseau. Reconnectez-vous, puis réessayez. » ; « Profil » et « Ma vitrine » sans données : « Hors ligne. Cet écran a besoin du réseau. » au lieu d'un squelette | `ErrorBoundary`, `ProfilePage`, `ShopPage` |
+
+**Choix par défaut, réversible** : l'accueil de production reçoit un bloc « Commerçant ou artisan ? » avec « Créer ma vitrine » (seule action principale), qui mène à l'écran existant `/vitrine/nouvelle` (connexion demandée à ce moment-là). Sans lui, l'écran n'avait plus aucune action utile. À retirer quand la recherche arrivera, ou à la demande.
+
+Non fait : Node 22 ; au retour du réseau, une page en échec attend toujours l'appui sur « Réessayer ».

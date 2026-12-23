@@ -54,11 +54,14 @@ Le client lit la vitrine **sans jeton** (`api/client.ts`) : une session périmé
 
 ## 6. Copie hors ligne
 `localStorage`, clé `boutik224.shops` : 10 vitrines au plus, 7 jours au plus, datées, revalidées à la lecture.
-- **Gardé** : identifiant, nom, codes de métiers, quartier, commune, position, horaires, **numéro professionnel public** et lien WhatsApp.
-- **Jamais** : photos ou clés, statut, jeton, donnée sur la personne qui consulte.
-- **Effacé** : sur 404 (ou statut autre qu'`active`), à l'expiration, ou quand 10 vitrines plus récentes l'ont chassée.
+- **Gardé** : identifiant, nom, codes de métiers, quartier, commune, horaires, **numéro professionnel public** et lien WhatsApp.
+- **Jamais** : position, photos ou clés, statut, jeton, donnée sur la personne qui consulte.
+- **Effacé** : réellement, au démarrage de l'application, dès qu'une copie est périmée (`purgeShops`) ; sur 404 (ou statut autre qu'`active`) ; quand 10 vitrines plus récentes l'ont chassée. La purge réécrit aussi les copies d'une ancienne version sans leur position.
 
-Le numéro et la position sont ceux que le commerçant publie. À confirmer au regard de la règle « aucune donnée personnelle dans `localStorage` » (un artisan peut publier son numéro personnel). Une vitrine retirée reste lisible hors ligne jusqu'à la prochaine consultation en ligne ou 7 jours.
+Une vitrine retirée reste lisible hors ligne jusqu'à la prochaine consultation en ligne ou 7 jours.
+
+### Exception à la règle « aucune donnée personnelle dans `localStorage` » : à valider par l'utilisateur
+Proposition : « coordonnées professionnelles publiées (numéro d'appel et WhatsApp), 10 vitrines, 7 jours ». Raisons : le commerçant publie ce numéro pour être appelé, il est lisible sans compte, et la consultation hors ligne est demandée. Un artisan peut y publier son numéro personnel. `CLAUDE.md` n'a pas été modifié. Si l'exception est refusée : ne garder que nom, lieu et horaires.
 
 ## 7. Demandes au backend
 - **BE-020-a, URL des variantes de photos.** `Shop.photos` ne donne que `{id, key}` ; l'écran ne construit aucune adresse à partir de la clé et n'affiche aucune photo. Demande : pour chaque photo, les URL publiques des variantes (miniature et grande, WebP) avec leurs dimensions, pour `src` et `srcset`.
@@ -85,3 +88,30 @@ Le numéro et la position sont ceux que le commerçant publie. À confirmer au r
 - bd46c04 fix(pwa): les liens courts et les QR codes vont au serveur
 - 1e31a28 feat(vitrine): vitrine publique avec contacts, horaires, partage et copie hors ligne
 - docs(front): handoff FE-008
+
+## 11. Corrections après le rapport QA (`docs/qa/FE-008-front.md`, approuvé avec réserves)
+
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| MAJEUR 1, copies périmées jamais effacées | `purgeShops` appelé par `createServices` | `publicShop.test.ts`, `PublicShopPage.test.tsx` (lecture du stockage) |
+| MAJEUR 2, UTC sans protection | Les cas d'horaires tournent sous `Asia/Tokyo` et `Pacific/Pago_Pago` | `openStatus.test.ts` |
+| MAJEUR 3, position conservée | Plus enregistrée, retirée des copies existantes ; « Itinéraire » absent hors ligne | idem |
+| MINEUR 1, plages contiguës et minuit | Plages qui se touchent fusionnées ; « … – 23:59 » suivi de « 00:00 – … » recollé ; « 24 h sur 24 » ; « Ferme demain », « Ferme vendredi », « Ouvre mercredi prochain » | `openStatus.test.ts`, `PublicShopPage.test.tsx` |
+| MINEUR 2, débordement à 320 px | Coupure du quartier long | `public-shop.spec.ts` |
+| MINEUR 3, gardes sans test | Tests ajoutés | voir ci-dessous |
+| MINEUR 4, écran bas | Paysage (hauteur 500 px au plus, largeur 600 px au moins) : contacts et navigation sur une ligne (80 px au plus), deux colonnes | `public-shop.spec.ts` |
+| MINEUR 5, emplacement de photo | Pictogramme du premier métier sur aplat, sans motif (le motif reste dans l'en-tête), sans squelette ni appareil photo | `PublicShopPage.test.tsx` |
+| MINEUR 6, plages par jour | 3 au plus à la lecture | `publicShop.test.ts` |
+
+Rendu : emplacement de photo en « étal », nom en enseigne peinte (comme le titre de l'accueil), informations en carte, horaires du jour puis « Voir tous les horaires », itinéraire en bouton secondaire, deux colonnes dès 768 px.
+
+Démonstration (`build:demo` seulement, propriété `fictitious`) : numéro `+224 6XX XX XX XX`, « Appeler » et « WhatsApp » sont des boutons sans lien qui disent « Numéro fictif ». En développement, les liens réels restent (backend local).
+
+Mutations rejouées (11, toutes tuées) : heure locale (12 échecs), jour local (6), longitude, 10 métiers, 100 caractères, 3 plages, rafraîchissement 30 s, seuil « réseau lent », titre rendu, purge au démarrage, formulaire conservé.
+
+Preuve du rouge : `ee80fb6` (28 échecs, 876 verts), `4a4272c` (Playwright : 320 px et paysage en échec).
+
+### Résultats (Node 21.0.0)
+`api:check`, lint, typage, build : OK ; vitest 49 fichiers, 905 tests ; 98,85 % lignes, 93,56 % branches ; Playwright 105 tests ; JS initial 103,2 Ko gzip ; précache 19 entrées ; première visite, précache terminé : `/` 194,3 Ko, `/shops/7` 193,8 Ko.
+
+Non vérifié : Node 22, vrai téléphone, vraie 3G, Firefox, Safari, lecteur d'écran réel, Lighthouse.
