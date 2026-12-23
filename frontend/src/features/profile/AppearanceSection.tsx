@@ -9,20 +9,22 @@ export function AppearanceSection() {
   const { choice, choose } = useTheme();
 
   return (
-    <fieldset>
-      <legend>{t('theme.title')}</legend>
-      {CHOICES.map((value) => (
-        <label key={value} className="choice">
-          <input
-            type="radio"
-            name="theme"
-            value={value}
-            checked={choice === value}
-            onChange={() => choose(value)}
-          />
-          {t(`theme.choices.${value}`)}
-        </label>
-      ))}
-    </fieldset>
+    <section aria-labelledby="appearance-title">
+      <h2 id="appearance-title">{t('theme.title')}</h2>
+      <div role="group" aria-labelledby="appearance-title">
+        {CHOICES.map((value) => (
+          <label key={value} className="choice">
+            <input
+              type="radio"
+              name="theme"
+              value={value}
+              checked={choice === value}
+              onChange={() => choose(value)}
+            />
+            {t(`theme.choices.${value}`)}
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
