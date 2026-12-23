@@ -129,7 +129,9 @@ test('/style : hors du précache, chargé à la demande', async ({ page, request
 
 test('la version de production ne propose pas /style', async ({ page, request }) => {
   await page.goto('/style');
-  await expect(page.getByRole('heading', { level: 1, name: 'Que cherchez-vous ?' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Artisans et commerces de Conakry' }),
+  ).toBeVisible();
   expect(await (await request.get('/sw.js')).text()).not.toContain('StylePage');
 });
 

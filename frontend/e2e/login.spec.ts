@@ -42,5 +42,7 @@ test('connexion par code SMS puis profil, déconnexion', async ({ page }) => {
   expect(verifyBody.device_id).toMatch(/^[0-9a-f-]{36}$/);
 
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await expect(page.getByRole('heading', { name: 'Que cherchez-vous ?' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Artisans et commerces de Conakry' }),
+  ).toBeVisible();
 });

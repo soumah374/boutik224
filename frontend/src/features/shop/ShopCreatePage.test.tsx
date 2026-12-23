@@ -411,7 +411,7 @@ describe('réseau', () => {
     let refreshes = 0;
     server.use(
       http.get(`${API}/api/v1/shops/mine/`, () =>
-        HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 }),
+        HttpResponse.json(apiError('token_not_valid', 'x'), { status: 401 }),
       ),
       http.post(`${API}/api/v1/auth/refresh/`, () => {
         refreshes++;
