@@ -19,7 +19,8 @@
 .button:hover {
   filter: brightness(0.92);
 }
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   background: var(--surface-2);
   border-color: var(--border-input);
   color: var(--text-muted);

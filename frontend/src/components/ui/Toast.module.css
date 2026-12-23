@@ -48,3 +48,7 @@
     bottom: 1rem;
   }
 }
+/* « Fermer » en toutes lettres suffit, comme sur la maquette. */
+.toast button svg {
+  display: none;
+}

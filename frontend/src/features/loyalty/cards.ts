@@ -16,6 +16,9 @@ export interface CardView {
   lastVisit: string;
   /** Le dernier tampon vient d'être posé : il s'anime. */
   justStamped?: boolean;
+  /** Date ISO de fin de validité. */
+  validUntil?: string;
+  qrValue?: string;
 }
 
 export const isComplete = (card: CardView) => card.stamps >= card.total;

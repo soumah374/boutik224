@@ -40,7 +40,7 @@ export function Button({
       data-variant={variant}
       className={cx(styles.button, styles[variant], className)}
       aria-busy={loading || undefined}
-      aria-disabled={loading || undefined}
+      aria-disabled={loading || rest['aria-disabled'] || undefined}
       onClick={click}
     >
       <Shown className={cx(styles.icon, loading && styles.spin)} size={22} />

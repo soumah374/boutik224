@@ -76,8 +76,8 @@ describe('page /style', () => {
 
   it('pose un tampon de démonstration', async () => {
     await open();
-    expect(screen.getByText('6 sur 10 tampons')).toBeInTheDocument();
+    expect(screen.getByText('6 tampons sur 10')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ajouter un tampon' }));
-    expect(screen.getByText('7 sur 10 tampons')).toBeInTheDocument();
+    expect(screen.getByText('7 tampons sur 10')).toBeInTheDocument();
   });
 });

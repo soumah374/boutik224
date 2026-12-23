@@ -1,50 +1,48 @@
-/** Cartes fictives : boutiques, lieux, récompenses et dates d'exemple. */
+/** Cartes fictives de la maquette : boutiques, lieux, récompenses et dates d'exemple. */
 import type { CardView } from '../features/loyalty/cards';
 
-export const demoCards: CardView[] = [
+const INITIAL: CardView[] = [
   {
-    id: 'demo-coiffure',
-    shopName: 'Salon Tresses d’or (exemple)',
-    trade: 'coiffure',
-    tradeName: 'Coiffure',
-    quartier: 'Taouyah',
-    stamps: 10,
-    total: 10,
-    reward: 'Une coiffure offerte',
-    lastVisit: '2026-12-22T16:00:00Z',
-    justStamped: true,
-  },
-  {
-    id: 'demo-couture',
-    shopName: 'Atelier Fil indigo (exemple)',
+    id: 'demo-aissatou',
+    shopName: 'Atelier Aissatou',
     trade: 'couture',
     tradeName: 'Couture',
     quartier: 'Madina',
-    stamps: 4,
-    total: 5,
-    reward: 'Une retouche offerte',
-    lastVisit: '2026-12-18T11:00:00Z',
-  },
-  {
-    id: 'demo-mecanique',
-    shopName: 'Garage des motos (exemple)',
-    trade: 'mecanique-moto',
-    tradeName: 'Mécanique moto',
-    quartier: 'Matoto',
-    stamps: 6,
+    stamps: 7,
     total: 10,
-    reward: 'Une vidange offerte',
-    lastVisit: '2026-12-10T09:00:00Z',
+    reward: 'Une retouche simple offerte',
+    lastVisit: '2026-12-18T11:00:00Z',
+    validUntil: '2027-06-30T12:00:00Z',
+    qrValue: 'boutik224:demo:carte-aissatou',
   },
   {
-    id: 'demo-cuisine',
-    shopName: 'Cuisine de la voisine, au grand marché de Matoto (exemple)',
-    trade: 'restauration-traiteur',
-    tradeName: 'Restauration',
-    quartier: 'Matoto',
+    id: 'demo-mariam',
+    shopName: 'Salon Mariam',
+    trade: 'coiffure',
+    tradeName: 'Coiffure',
+    quartier: 'Taouyah',
     stamps: 3,
-    total: 12,
-    reward: 'Un plat offert',
-    lastVisit: '2026-11-28T13:00:00Z',
+    total: 8,
+    reward: 'Un soin capillaire offert',
+    lastVisit: '2026-12-10T09:00:00Z',
+    validUntil: '2027-05-31T12:00:00Z',
+    qrValue: 'boutik224:demo:carte-mariam',
   },
 ];
+
+/** En mémoire seulement : recharger la page rend les cartes à leur état de départ. */
+let cards = INITIAL;
+
+export const demoCards = () => Promise.resolve(cards);
+
+export function addDemoStamp(id: string) {
+  cards = cards.map((card) =>
+    card.id === id && card.stamps < card.total
+      ? { ...card, stamps: card.stamps + 1, justStamped: true }
+      : card,
+  );
+}
+
+export const resetDemoCards = () => {
+  cards = INITIAL;
+};

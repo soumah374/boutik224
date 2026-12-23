@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronRight, CreditCard, Eye, Gift, House } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, CreditCard, Gift, House } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -14,49 +14,12 @@ import { useListMemory, type ListMemory } from './listMemory';
 
 const PAGE = 10;
 
-export const place = ({ tradeName, quartier }: CardView) =>
-  [tradeName, quartier].filter(Boolean).join(' · ');
-
 export function HomeLink() {
   const { t } = useTranslation();
   return (
     <Link className={cx(button.button, button.secondary, styles.action)} to="/">
       <House size={22} />
       <span>{t('soon.home')}</span>
-    </Link>
-  );
-}
-
-/** Une ligne de la liste : toute la ligne ouvre la carte. Aucun motif ici. */
-function Row({ card, onOpen }: { card: CardView; onOpen: () => void }) {
-  const { t } = useTranslation();
-  const stamps = Math.min(card.stamps, card.total);
-  return (
-    <Link className={styles.row} to={`/cartes/${card.id}`} data-card={card.id} onClick={onOpen}>
-      <span className={styles.disc} aria-hidden="true">
-        <TradeIcon code={card.trade} />
-      </span>
-      <span className={styles.rowText}>
-        <span className={styles.shop}>{card.shopName}</span>
-        {place(card) && <span className={styles.muted}>{place(card)}</span>}
-        <span className={styles.count}>
-          {t('ui.loyalty.progress', { stamps, total: card.total })}
-        </span>
-        <span className={styles.dots} aria-hidden="true">
-          {Array.from({ length: card.total }, (_, i) => (
-            <span key={i} data-filled={i < stamps} />
-          ))}
-        </span>
-        {isComplete(card) ? (
-          <span className={styles.ready}>
-            <Gift size={20} />
-            {t('ui.loyalty.ready')}
-          </span>
-        ) : (
-          <span>{t('ui.loyalty.left', { count: card.total - stamps })}</span>
-        )}
-      </span>
-      <ChevronRight className={styles.chevron} size={24} />
     </Link>
   );
 }
@@ -82,10 +45,16 @@ function useReturnToCard(memory: ListMemory) {
 }
 
 /**
- * La carte la plus avancée est montrée en entier, avec le motif : c'est le seul emplacement de
- * motif de l'écran. Les autres tiennent en lignes sobres.
+ * Toutes les cartes en entier, la plus avancée d'abord : elle seule porte le motif. Le nom d'une
+ * carte ouvre son détail. `action` se place sous la première.
  */
-export function CardList({ cards }: { cards: CardView[] }) {
+export function CardList({
+  cards,
+  action,
+}: {
+  cards: CardView[];
+  action?: (card: CardView) => ReactNode;
+}) {
   const { t } = useTranslation();
   const memory = useListMemory();
   const [pages, setPages] = useState(memory.pages);
@@ -94,15 +63,15 @@ export function CardList({ cards }: { cards: CardView[] }) {
   const toFocus = useRef<number>();
   useEffect(() => {
     if (toFocus.current === undefined) return;
-    root.current?.querySelectorAll<HTMLElement>('li a')[toFocus.current]?.focus();
+    root.current?.querySelectorAll<HTMLElement>('[data-card]')[toFocus.current]?.focus();
     toFocus.current = undefined;
   }, [pages, root]);
   const open = () => {
     memory.scroll = document.documentElement.scrollTop;
   };
-  const [featured, ...others] = sortCards(cards);
+  const sorted = sortCards(cards);
 
-  if (!featured) {
+  if (sorted.length === 0) {
     return (
       <>
         <EmptyState
@@ -115,68 +84,54 @@ export function CardList({ cards }: { cards: CardView[] }) {
     );
   }
   const ready = cards.filter(isComplete).length;
-  const shown = others.slice(0, pages * PAGE);
+  const shown = sorted.slice(0, pages * PAGE);
   const loadMore = () => {
-    if (others.length <= (pages + 1) * PAGE) toFocus.current = shown.length;
+    if (sorted.length <= (pages + 1) * PAGE) toFocus.current = shown.length;
     memory.pages = pages + 1;
     setPages(pages + 1);
   };
 
   return (
-    <>
-      {/* Une seule récompense : la carte en grand le dit déjà. */}
+    <div ref={root}>
+      {/* Une seule récompense : sa carte le dit déjà. */}
       {ready > 1 && (
         <p className={styles.summary}>
           <Gift size={22} />
           <span>{t('loyalty.ready', { count: ready })}</span>
         </p>
       )}
-      <div className={styles.columns} ref={root}>
-        <div className={styles.featured}>
-          <LoyaltyCard
-            {...featured}
-            headingLevel={2}
-            subtitle={place(featured)}
-            icon={<TradeIcon code={featured.trade} />}
-          >
-            <Link
-              className={cx(button.button, button.primary, styles.action)}
-              to={`/cartes/${featured.id}`}
-              data-card={featured.id}
-              onClick={open}
+      <ul className={styles.cards} aria-label={t('loyalty.list')}>
+        {shown.map((card, index) => (
+          <li key={card.id}>
+            <LoyaltyCard
+              {...card}
+              headingLevel={2}
+              eyebrow={t('loyalty.list')}
+              {...(card.quartier && { subtitle: card.quartier })}
+              tag={<CardTag card={card} />}
+              framed={index === 0}
+              link={{ to: `/cartes/${card.id}`, id: card.id, onOpen: open }}
             >
-              <Eye size={22} />
-              <span>
-                {t('loyalty.open')} <span className="sr-only">{featured.shopName}</span>
-              </span>
-            </Link>
-          </LoyaltyCard>
-        </div>
-        {others.length > 0 && (
-          <section>
-            <h2 id="other-cards" className={styles.subheading}>
-              {t('loyalty.others')}
-            </h2>
-            <ul className={styles.list} aria-labelledby="other-cards">
-              {shown.map((card) => (
-                <li key={card.id}>
-                  <Row card={card} onOpen={open} />
-                </li>
-              ))}
-            </ul>
-            {others.length > shown.length && (
-              <Button
-                variant="secondary"
-                icon={ChevronDown}
-                className={styles.action}
-                onClick={loadMore}
-              >
-                {t('ui.loadMore')}
-              </Button>
-            )}
-          </section>
-        )}
-      </div>
-    </>
+              {index === 0 && action?.(card)}
+            </LoyaltyCard>
+          </li>
+        ))}
+      </ul>
+      {sorted.length > shown.length && (
+        <Button variant="secondary" icon={ChevronDown} className={styles.action} onClick={loadMore}>
+          {t('ui.loadMore')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function CardTag({ card }: { card: CardView }) {
+  if (!card.tradeName) return null;
+  return (
+    <span className={styles.tag} data-trade-tag>
+      <TradeIcon code={card.trade} size={18} />
+      {card.tradeName}
+    </span>
   );
 }

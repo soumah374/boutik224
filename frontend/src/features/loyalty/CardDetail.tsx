@@ -1,13 +1,12 @@
 import { ArrowLeft, SearchX } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { LoyaltyCard } from '../../components/ui/LoyaltyCard';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
-import { TradeIcon } from '../home/tradeIcons';
 import { isComplete, type CardView } from './cards';
-import { place } from './CardList';
+import { CardTag } from './CardList';
 import styles from './Cards.module.css';
 import { useListMemory } from './listMemory';
 
@@ -18,7 +17,7 @@ const day = (date: string) =>
     timeZone: 'Africa/Conakry',
   }).format(new Date(date));
 
-export function CardDetail({ card, notice }: { card: CardView | undefined; notice: ReactNode }) {
+export function CardDetail({ card }: { card: CardView | undefined }) {
   const { t } = useTranslation();
   const memory = useListMemory();
   const main = useRef<HTMLElement>(null);
@@ -62,8 +61,9 @@ export function CardDetail({ card, notice }: { card: CardView | undefined; notic
         <LoyaltyCard
           {...card}
           headingLevel={1}
-          subtitle={place(card)}
-          icon={<TradeIcon code={card.trade} />}
+          eyebrow={t('loyalty.list')}
+          {...(card.quartier && { subtitle: card.quartier })}
+          tag={<CardTag card={card} />}
         />
         <div className={styles.info}>
           <p>{t(isComplete(card) ? 'loyalty.useReward' : 'loyalty.howTo')}</p>
@@ -71,7 +71,6 @@ export function CardDetail({ card, notice }: { card: CardView | undefined; notic
             {t('loyalty.lastVisit')} <strong>{day(card.lastVisit)}</strong>
           </p>
         </div>
-        {notice}
       </div>
     </main>
   );

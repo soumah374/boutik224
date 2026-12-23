@@ -1,8 +1,26 @@
 .card {
   position: relative;
-  padding: 0.75rem;
   overflow: hidden;
   border-radius: var(--radius-card);
+  container-type: inline-size;
+}
+.card[data-framed='true'] {
+  padding: 1.25rem 0.75rem 0.75rem;
+  background: var(--motif-ground);
+}
+.card[data-framed='false'] > .panel {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+@media (min-width: 540px) {
+  .card[data-framed='true'] {
+    padding: 1.5rem 1rem 1rem;
+  }
+  .card > .panel,
+  .card[data-framed='false'] > .panel {
+    padding: 1.5rem;
+  }
 }
 .motif {
   position: absolute;
@@ -11,7 +29,7 @@
 .panel,
 .plain {
   position: relative;
-  padding: 0.875rem;
+  padding: 1.25rem;
   background: var(--surface);
   border-radius: var(--radius-field);
 }
@@ -22,16 +40,15 @@
   gap: 0.75rem;
   border: 1px solid var(--border);
 }
-.title,
-.subtitle,
-.progress {
+.panel p,
+.title {
   margin: 0;
 }
 .head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 1.25rem;
 }
 .icon {
   display: grid;
@@ -43,29 +60,55 @@
   border-radius: 50%;
 }
 .names {
+  flex: 1;
   min-width: 0;
 }
+.panel .eyebrow {
+  margin-bottom: 0.25rem;
+  color: var(--brand);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 .title {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   overflow-wrap: anywhere;
 }
-.subtitle {
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--touch);
+  color: var(--text);
+  text-decoration: none;
+}
+.link svg {
+  flex: none;
+  color: var(--brand);
+}
+.link:hover {
+  text-decoration: underline;
+}
+.panel .subtitle,
+.panel .left,
+.panel .validity {
   color: var(--text-muted);
 }
-.progress {
+.panel .progress {
+  margin-bottom: 0.75rem;
   font-size: 1.25rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .slots {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 2.5rem));
+  grid-template-columns: repeat(5, minmax(0, 3.25rem));
   justify-content: space-between;
   gap: 0.5rem;
-  margin: 0.5rem 0;
+  margin: 0 0 1rem;
 }
 .slots[data-columns='6'] {
-  grid-template-columns: repeat(6, minmax(0, 2.5rem));
+  grid-template-columns: repeat(6, minmax(0, 3.25rem));
 }
 .filled,
 .empty {
@@ -76,19 +119,16 @@
   aspect-ratio: 1;
   border-radius: 50%;
 }
-.empty svg {
-  width: 60%;
-  height: 60%;
-}
-/* L'or est pâle sur fond clair : contour foncé et coche. */
+/* La coche, et non la seule couleur, dit que le tampon est posé. */
 .filled {
   background: var(--accent);
-  border: 2px solid var(--text);
+  border: 2px solid var(--accent);
   color: var(--on-accent);
 }
 .empty {
   border: 2px dashed var(--border-input);
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 /* Seul moment festif : le tampon tombe, s'écrase à peine, se pose. Le temps de le voir venir. */
 .filled[data-new='true'] {
@@ -104,20 +144,70 @@
     transform: scale(0.85) rotate(4deg);
   }
 }
-.reward {
+.panel .left {
+  margin-bottom: 1rem;
+}
+.panel .ready {
   display: flex;
-  gap: 0.75rem;
-  margin: 0;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  color: var(--success);
 }
-.reward svg {
-  flex: none;
+.reward {
+  padding: 0.75rem;
+  background: var(--surface-2);
+  border-left: 4px solid var(--accent);
 }
-/* Carte complète : un aplat d'or, avec le cadeau et les mots. */
-.reward[data-ready='true'] {
-  padding: 0.5rem 0.75rem;
-  background: var(--accent);
+.reward p:first-child {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.reward p:last-child {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.bottom {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.qr {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius-field);
-  color: var(--on-accent);
+  text-align: center;
+}
+.qr svg,
+.qr > div {
+  width: 8rem;
+  height: 8rem;
+}
+.qr p:first-of-type {
+  font-weight: 600;
+}
+.qr p:last-of-type {
+  color: var(--text-muted);
+}
+.action {
+  margin-top: 1rem;
+}
+@container (min-width: 26rem) {
+  .bottom {
+    grid-template-columns: minmax(0, 1fr) 11.25rem;
+    align-items: end;
+  }
+  .qr {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .validity {
+    grid-column: 1;
+    grid-row: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .filled[data-new='true'] {

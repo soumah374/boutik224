@@ -1,9 +1,11 @@
-import { Check, Gift } from 'lucide-react';
+import { Check, ChevronRight, Gift } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { FieldMessage } from './FieldMessage';
 import styles from './LoyaltyCard.module.css';
 import { Motif } from './Motif';
+import { QrCode } from './QrCode';
 import { RetryButton } from './RetryButton';
 import { Skeleton } from './Skeleton';
 
@@ -14,6 +16,10 @@ export interface LoyaltyCardContent {
   reward: string;
   /** Le dernier tampon vient d'être posé : seul moment festif de l'interface. */
   justStamped?: boolean;
+  /** Date ISO de fin de validité. */
+  validUntil?: string;
+  /** Contenu du QR code que le professionnel lit. */
+  qrValue?: string;
 }
 
 type Props = (
@@ -26,9 +32,19 @@ type Props = (
   subtitle?: string;
   /** Pictogramme du métier, décoratif. */
   icon?: ReactNode;
-  /** Action sous la récompense. */
+  /** Surtitre de la carte. */
+  eyebrow?: string;
+  /** Étiquette du métier, en haut à droite. */
+  tag?: ReactNode;
+  /** Encadrée du motif : une seule carte par écran. */
+  framed?: boolean;
+  /** Le nom ouvre le détail de la carte. */
+  link?: { to: string; id: string; onOpen: () => void };
+  /** Action sous la carte. */
   children?: ReactNode;
 };
+
+const longDay = new Intl.DateTimeFormat('fr-GN', { dateStyle: 'long', timeZone: 'Africa/Conakry' });
 
 export function LoyaltyCard(props: Props) {
   const { t } = useTranslation();
@@ -51,13 +67,16 @@ export function LoyaltyCard(props: Props) {
     );
   }
   const { shopName, total, reward, justStamped, subtitle, icon, children } = props;
+  const { eyebrow, tag, framed = true, link, validUntil, qrValue } = props;
   const stamps = Math.min(Math.max(props.stamps, 0), total);
   const Heading = `h${props.headingLevel ?? 3}` as const;
   return (
-    <article className={styles.card} aria-labelledby={titleId}>
-      <div className={styles.motif}>
-        <Motif variant="fill" />
-      </div>
+    <article className={styles.card} data-framed={framed} aria-labelledby={titleId}>
+      {framed && (
+        <div className={styles.motif}>
+          <Motif variant="fill" />
+        </div>
+      )}
       {/* Aplat : le motif ne passe jamais derrière le texte. */}
       <div className={styles.panel}>
         <div className={styles.head}>
@@ -67,11 +86,25 @@ export function LoyaltyCard(props: Props) {
             </span>
           )}
           <div className={styles.names}>
+            {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
             <Heading id={titleId} className={styles.title}>
-              {shopName}
+              {link ? (
+                <Link
+                  className={styles.link}
+                  to={link.to}
+                  data-card={link.id}
+                  onClick={link.onOpen}
+                >
+                  {shopName}
+                  <ChevronRight size={22} />
+                </Link>
+              ) : (
+                shopName
+              )}
             </Heading>
             {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
           </div>
+          {tag}
         </div>
         <p className={styles.progress}>{t('ui.loyalty.progress', { stamps, total })}</p>
         {/* 12 tampons se rangent par six, les autres programmes par cinq. */}
@@ -84,28 +117,44 @@ export function LoyaltyCard(props: Props) {
                 data-new={(justStamped && i === stamps - 1) || undefined}
                 className={styles.filled}
               >
-                <Check size={24} strokeWidth={3} />
+                <Check size={24} strokeWidth={2.5} />
               </span>
             ) : (
               <span key={i} data-stamp="empty" className={styles.empty}>
-                {i === total - 1 ? <Gift size={20} /> : i + 1}
+                {i + 1}
               </span>
             ),
           )}
         </div>
-        <p className={styles.reward} data-ready={stamps === total}>
-          <Gift size={24} />
-          <span>
-            <strong>
-              {stamps === total
-                ? t('ui.loyalty.ready')
-                : t('ui.loyalty.left', { count: total - stamps })}
-            </strong>
-            <br />
-            {reward}
-          </span>
-        </p>
-        {children}
+        {stamps === total ? (
+          <p className={styles.ready}>
+            <Gift size={20} />
+            <strong>{t('ui.loyalty.ready')}</strong>
+          </p>
+        ) : (
+          <p className={styles.left}>{t('ui.loyalty.left', { count: total - stamps })}</p>
+        )}
+        <div className={styles.reward} data-ready={stamps === total}>
+          <p>{t('ui.loyalty.reward')}</p>
+          <p>{reward}</p>
+        </div>
+        {(validUntil || qrValue) && (
+          <div className={styles.bottom}>
+            {validUntil && (
+              <p className={styles.validity}>
+                {t('ui.loyalty.validUntil', { date: longDay.format(new Date(validUntil)) })}
+              </p>
+            )}
+            {qrValue && (
+              <div className={styles.qr}>
+                <QrCode value={qrValue} label={t('ui.loyalty.qrTitle')} />
+                <p>{t('ui.loyalty.qrTitle')}</p>
+                <p>{t('ui.loyalty.qrHelp')}</p>
+              </div>
+            )}
+          </div>
+        )}
+        {children && <div className={styles.action}>{children}</div>}
       </div>
     </article>
   );

@@ -309,10 +309,14 @@
       "report": "Signaler"
     },
     "loyalty": {
-      "progress": "{{stamps}} sur {{total}} tampons",
+      "progress": "{{stamps}} tampons sur {{total}}",
       "left_one": "Encore {{count}} tampon",
       "left_other": "Encore {{count}} tampons",
-      "ready": "Récompense disponible"
+      "ready": "Récompense disponible",
+      "reward": "Votre récompense",
+      "validUntil": "Valable jusqu’au {{date}}",
+      "qrTitle": "Présentez ce QR code au professionnel",
+      "qrHelp": "Il confirme votre prestation et ajoute votre tampon."
     },
     "qr": {
       "error": "QR code indisponible. Réessayez."
@@ -428,9 +432,7 @@
     "back": "Retour"
   },
   "loyalty": {
-    "title": "Mes cartes",
-    "others": "Mes autres cartes",
-    "open": "Voir la carte",
+    "title": "Mes cartes de fidélité",
     "back": "Toutes mes cartes",
     "ready_one": "{{count}} récompense disponible",
     "ready_other": "{{count}} récompenses disponibles",
@@ -450,7 +452,10 @@
     "stepStamp": "Il confirme votre passage : un tampon s’ajoute.",
     "stepReward": "Carte pleine : vous recevez la récompense.",
     "soonOffline": "Vous pourrez les consulter sans réseau.",
-    "soonDocument": "Cartes de fidélité"
+    "soonDocument": "Cartes de fidélité",
+    "subtitle": "Vos tampons restent avec vous, même sans réseau.",
+    "offlineReady": "Disponibles hors ligne sur cet appareil après la première visite de la version publiée.",
+    "list": "Mes cartes"
   },
   "theme": {
     "dark": "Sombre",
