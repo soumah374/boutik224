@@ -14,6 +14,11 @@ export interface DemoArtisan {
   distance: string;
   rating: number;
   reviews: number;
+  /** Texte de la fiche. */
+  description: string;
+  address: string;
+  hours: string;
+  badges: ('phone' | 'pro' | 'field')[];
 }
 
 export const demoArtisans: DemoArtisan[] = [
@@ -29,6 +34,11 @@ export const demoArtisans: DemoArtisan[] = [
     distance: '1,2 km',
     rating: 4.8,
     reviews: 32,
+    description:
+      'Couture sur mesure et retouches, avec un essai avant chaque finition. Aissatou vous accueille dans son atelier près du marché.',
+    address: 'Madina, Dixinn',
+    hours: 'Lun–Sam · 09:00–18:00',
+    badges: ['phone', 'pro', 'field'],
   },
   {
     slug: 'mamadou',
@@ -42,6 +52,11 @@ export const demoArtisans: DemoArtisan[] = [
     distance: '4,8 km',
     rating: 4.7,
     reviews: 19,
+    description:
+      'Entretien et diagnostic de véhicules, avec un devis expliqué avant la réparation.',
+    address: 'Matoto',
+    hours: 'Lun–Sam · 08:00–18:30',
+    badges: ['phone', 'pro'],
   },
   {
     slug: 'ibrahima',
@@ -55,6 +70,10 @@ export const demoArtisans: DemoArtisan[] = [
     distance: '3,1 km',
     rating: 4.9,
     reviews: 24,
+    description: 'Dépannage et installation électrique pour les maisons et les petites boutiques.',
+    address: 'Ratoma',
+    hours: 'Tous les jours · 08:00–19:00',
+    badges: ['phone', 'field'],
   },
   {
     slug: 'mariam',
@@ -68,6 +87,10 @@ export const demoArtisans: DemoArtisan[] = [
     distance: '2,4 km',
     rating: 4.6,
     reviews: 27,
+    description: 'Coiffure, tresses et soins sur rendez-vous dans un salon lumineux à Taouyah.',
+    address: 'Taouyah, Ratoma',
+    hours: 'Mar–Dim · 09:00–19:00',
+    badges: ['phone', 'pro', 'field'],
   },
   {
     slug: 'fatoumata',
@@ -81,6 +104,10 @@ export const demoArtisans: DemoArtisan[] = [
     distance: '0,8 km',
     rating: 4.7,
     reviews: 16,
+    description: 'Cuisine guinéenne du jour, préparée sur place et proposée à emporter.',
+    address: 'Madina, Dixinn',
+    hours: 'Lun–Sam · 10:00–16:00',
+    badges: ['phone', 'field'],
   },
 ];
 

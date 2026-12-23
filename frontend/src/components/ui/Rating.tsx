@@ -15,7 +15,7 @@ export function Rating({ value, count, stars = true }: Props) {
   const { t } = useTranslation();
   if (value === null) return <span className={styles.none}>{t('ui.rating.none')}</span>;
   return (
-    <span className={styles.rating}>
+    <span className={styles.rating} data-rating>
       {stars && <Stars value={value} />}
       <span className={styles.value}>{t('ui.rating.value', { value: format.format(value) })}</span>
       {count !== undefined && (

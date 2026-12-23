@@ -1,21 +1,40 @@
 .review {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  padding: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: start;
+  column-gap: 0.75rem;
+  padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
 }
+.review > * {
+  grid-column: 1 / -1;
+}
+.review > .author,
+.review > .date {
+  grid-column: 1;
+}
+/* La note, à droite du nom et de la date. */
+.review > [data-rating] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
 .author {
-  margin: 0;
+  margin: 0 0 0.25rem;
   font-weight: 600;
 }
 .date {
   color: var(--text-muted);
 }
 .text {
-  margin: 0.25rem 0 0;
+  margin: 1rem 0 0;
   overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  .review > [data-rating] {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
 }

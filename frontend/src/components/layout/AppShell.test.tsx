@@ -7,7 +7,8 @@ import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
 import { BRAND_NAME } from '../../config/brand';
 import { memoryStorage, renderApp } from '../../test/render';
-import { API, server } from '../../test/server';
+import { http, HttpResponse } from 'msw';
+import { API, apiError, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
 import { AppShell } from './AppShell';
 
@@ -182,6 +183,11 @@ describe('entrée « Vitrine » : jamais d’impasse', () => {
   });
 
   it('connecté, la page publique mène directement à « Ma vitrine »', async () => {
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('not_found', 'x'), { status: 404 }),
+      ),
+    );
     renderApp('/vitrines', { withSession: true });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
   });

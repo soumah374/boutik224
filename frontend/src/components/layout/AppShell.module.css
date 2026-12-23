@@ -116,6 +116,15 @@
     bottom: 1.5rem;
     background: none;
   }
+  /* Une boîte à part, lisible au-dessus de la page. */
+  .bottom:has([data-contact-bar]) {
+    box-sizing: border-box;
+    width: 27.5rem;
+    padding: 0.25rem 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
   /* La fin de page peut passer au-dessus des actions flottantes. */
   .shell:has([data-contact-bar]) {
     padding-bottom: 6rem;

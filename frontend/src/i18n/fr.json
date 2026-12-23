@@ -424,7 +424,8 @@
     "allHours": "Voir tous les horaires",
     "hideHours": "Masquer les horaires",
     "fictitious": "Numéro fictif : aucun appel dans cette version d’essai.",
-    "fictitiousPhone": "+224 6XX XX XX XX"
+    "fictitiousPhone": "+224 6XX XX XX XX",
+    "back": "Retour"
   },
   "loyalty": {
     "title": "Mes cartes",

@@ -1,5 +1,5 @@
 import { House, MapPin, Navigation, SearchX } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { isNotFound, messageFor } from '../../api/errors';
@@ -13,18 +13,27 @@ import { BRAND_NAME } from '../../config/brand';
 import { useTrades } from '../shop/referentialsApi';
 import { TradeIcon } from '../home/tradeIcons';
 import { ContactBar } from './ContactBar';
-import { PhotoSlot } from './PhotoSlot';
+import { ShopLayout } from './ShopLayout';
 import styles from './PublicShop.module.css';
 import { directionsUrl, formatPhone, parseShopId, type PublicShop } from './publicShop';
 import { ShareButton } from './ShareButton';
 import { ShopStatus, ShopWeek } from './ShopHours';
 import { usePublicShop } from './usePublicShop';
 
+/** Morceau d'exemple d'une vitrine de l'API : ce qu'elle ne fournit pas encore. */
+type DemoPart = ComponentType<{ part: 'profile' | 'sections' }>;
+/** Vitrine entièrement fictive de la maquette, adressée par `/shops/demo-<nom>`. */
+type DemoShop = ComponentType<{ slug: string; notFound: ReactNode }>;
+
 // Réalisations, avis et badges n'ont pas d'API : exemples en développement et avec `build:demo`
 // seulement. La condition est écrite ici pour que la production ne les embarque pas.
-const DEMO: ComponentType | null =
+const DEMO: DemoPart | null =
   import.meta.env.DEV || import.meta.env.MODE === 'demo'
     ? lazy(() => import('../../demo/ShopDemo'))
+    : null;
+const DEMO_SHOP: DemoShop | null =
+  import.meta.env.DEV || import.meta.env.MODE === 'demo'
+    ? lazy(() => import('../../demo/DemoShopPage'))
     : null;
 
 /** Au-delà, on dit que le réseau est lent plutôt que de laisser un squelette muet. */
@@ -91,7 +100,7 @@ function Trades({ codes }: { codes: string[] }) {
 }
 
 interface Options {
-  demo: ComponentType | null;
+  demo: DemoPart | null;
   /** Démonstration : numéro au format fictif, aucun lien d'appel. */
   fictitious: boolean;
 }
@@ -111,54 +120,48 @@ function Details({ shop, demo: Demo, fictitious }: { shop: PublicShop } & Option
 
   return (
     <>
-      <div className={styles.columns}>
-        <div>
-          <PhotoSlot trade={shop.trades[0]} />
-          {/* Une enseigne accrochée devant l'étal. */}
-          <div className={styles.sign}>
-            <h1 className={styles.name}>{name}</h1>
-            <Trades codes={shop.trades} />
-          </div>
-        </div>
-        <div>
-          <div className={styles.counter}>
-            <ShopStatus hours={shop.hours} />
-            {place && (
-              <p className={styles.line}>
-                <MapPin size={22} />
-                <span>{place}</span>
-              </p>
-            )}
-            {shop.phone && (
-              <p className={styles.phone}>
-                {fictitious ? t('publicShop.fictitiousPhone') : formatPhone(shop.phone)}
-              </p>
-            )}
-            {!shop.phone && !shop.whatsapp && <p>{t('publicShop.noContact')}</p>}
-            <ShareButton id={shop.id} title={name} />
-          </div>
-          <ShopWeek hours={shop.hours} />
-          {/* L'itinéraire ouvre un service en ligne : sans réseau, il ne mènerait à rien. */}
-          {shop.location && online && (
-            <section className={styles.position} aria-labelledby="shop-route">
-              <h2 id="shop-route">{t('publicShop.position')}</h2>
-              <p className={styles.note}>{t('publicShop.positionNote')}</p>
-              <a
-                className={cx(button.button, button.secondary, styles.route)}
-                href={directionsUrl(shop.location)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Navigation size={22} />
-                <span>{t('publicShop.directions')}</span>
-              </a>
-            </section>
-          )}
-        </div>
-      </div>
+      <ShopLayout trade={shop.trades[0]} action={<ShareButton id={shop.id} title={name} />}>
+        <Trades codes={shop.trades} />
+        <h1 className={styles.name}>{name}</h1>
+        {Demo && (
+          <Suspense fallback={<Skeleton lines={2} />}>
+            <Demo part="profile" />
+          </Suspense>
+        )}
+        <ShopStatus hours={shop.hours} />
+        {place && (
+          <p className={styles.line}>
+            <MapPin size={20} />
+            <span>{place}</span>
+          </p>
+        )}
+        {shop.phone && (
+          <p className={styles.phone}>
+            {fictitious ? t('publicShop.fictitiousPhone') : formatPhone(shop.phone)}
+          </p>
+        )}
+        {!shop.phone && !shop.whatsapp && <p>{t('publicShop.noContact')}</p>}
+        <ShopWeek hours={shop.hours} />
+        {/* L'itinéraire ouvre un service en ligne : sans réseau, il ne mènerait à rien. */}
+        {shop.location && online && (
+          <section className={styles.position} aria-labelledby="shop-route">
+            <h2 id="shop-route">{t('publicShop.position')}</h2>
+            <p className={styles.note}>{t('publicShop.positionNote')}</p>
+            <a
+              className={cx(button.button, button.secondary, styles.route)}
+              href={directionsUrl(shop.location)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Navigation size={22} />
+              <span>{t('publicShop.directions')}</span>
+            </a>
+          </section>
+        )}
+      </ShopLayout>
       {Demo && (
         <Suspense fallback={<Skeleton lines={3} />}>
-          <Demo />
+          <Demo part="sections" />
         </Suspense>
       )}
       <ContactBar
@@ -215,11 +218,21 @@ function Shop({ id, demo, fictitious }: { id: number } & Options) {
 
 export default function PublicShopPage({
   demo = DEMO,
+  demoShop: DemoPage = DEMO_SHOP,
   // La version de démonstration ne fait appeler personne ; en développement, on appelle le
   // backend local.
   fictitious = import.meta.env.MODE === 'demo',
-}: Partial<Options>) {
-  const id = parseShopId(useParams().shopId);
+}: Partial<Options & { demoShop: DemoShop | null }>) {
+  const { shopId } = useParams();
+  const slug = /^demo-([a-z]+)$/.exec(shopId ?? '')?.[1];
+  if (slug && DemoPage) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <DemoPage slug={slug} notFound={<NotFound />} />
+      </Suspense>
+    );
+  }
+  const id = parseShopId(shopId);
   return id === undefined ? (
     <NotFound />
   ) : (
