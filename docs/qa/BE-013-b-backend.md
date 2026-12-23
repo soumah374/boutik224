@@ -148,3 +148,68 @@ Le MINEUR 1 de la première revue était une erreur d'analyse de ma part : `set_
 
 ### Tâches de suivi
 Corriger ou documenter le retard non borné ; test de l'`exp` ; alerte sur les deux compteurs ; régénération du client.
+
+---
+
+## Troisième revue – dernière connexion au lieu de l'activité
+
+**Date :** 2026-12-23
+**Commit examiné :** 6380e1f (`git diff 5dd8d31..HEAD`, verdict sur toute la branche)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 2
+
+La fusion reste soumise à l'acceptation explicite du risque du handoff §7 par le responsable du projet. Le handoff la présente bien comme non acquise ; la QA ne la donne pas.
+
+### Défauts de la seconde revue
+- **MAJEUR 1 (date figée) : disparu.** La publication différée est supprimée, sans reste dans le code, le contrat ni les migrations.
+- **Fuite de la première minute de l'heure : disparue.** La date exposée ne dépend que de la connexion par code ou de la création.
+- MINEUR 2 (heure de création pendant l'heure en cours) : sans objet, remplacé par le repli documenté sur `created_at`. MINEUR 3 (`exp` de l'access rejoué) : traité, la mutation est détectée.
+
+### TDD
+`11eb7aa` (rouge) précède `698bf98`. Rejoué sur une extraction de `11eb7aa` : `31 failed, 78 passed`, comme au handoff. `test_device_last_seen.py` est supprimé et remplacé parce que la règle change (condition de sécurité de la spécification) ; aucun affaiblissement constaté.
+
+### Résultats observés
+Conteneurs `qa013b-api/db/redis` et réseau `qa013b-net` dédiés (retirés ensuite), worktree monté en lecture seule, `CELERY_BROKER_URL=memory://`.
+
+| Vérification | Résultat |
+|---|---|
+| Tests + couverture | 2114 passed, 98,36 % |
+| Concurrence x8 | 8/8 (4 tests) |
+| ruff, format, mypy (345 fichiers), bandit, pip-audit | OK (1 exception existante) |
+| Migrations, schéma OpenAPI | No changes detected ; à jour |
+| 0009 et 0010 | `ADD COLUMN` avec défaut ou NULL ; 0008, 0010, 0009, 0010 : aller et retour OK |
+| Ancien code (`24173fe`) sur nouveau schéma | tests `accounts` : 605 passed |
+| Ancienne migration 0010 | présente sur aucune branche distante ; aucun autre 0009/0010 d'`accounts` dans les références connues |
+
+**Essais exploratoires** (temporaires, 15 passed) :
+- 12 séquences aléatoires de rotations et rejeux sur deux appareils, jusqu'à 25 jours simulés, dont des instants dans la première minute d'une heure : corps et en-têtes (hors `X-Request-ID`) identiques.
+- Reconnexion d'un appareil révoqué avec un code relayé par le personnel : date écrite, l'autre appareil inchangé.
+- Déconnexion et réutilisation détectée : aucune date écrite.
+- Ligne sans `last_login_at` : création affichée.
+
+`verify_otp` (puis `_register_device`) est le seul chemin de connexion présent sur la branche.
+
+**Contrat :** `last_login_at` ajouté et requis, `last_seen_at` conservé et `deprecated`. Aucun champ retiré ni retypé ; son sens change, ce qui est documenté et demandé par la condition de sécurité.
+
+**Mutations** (copie, tests ciblés), détectées : la rotation écrit la date (19 échecs), le rejeu l'écrit (19), repli sur l'activité (1), date non enregistrée (21), date de la première connexion conservée (3), reconnexion sur appareil révoqué sans date (1), champ obsolète branché ailleurs (36), dépréciation retirée (1), `exp` de l'access rejoué daté de la rotation (1). Survivante : voir MINEUR 1. `mutmut` non lancé.
+
+### [MAJEUR] 1. L'écran actuel affichera la date de connexion comme « Dernière activité »
+- **Où :** `frontend/src/features/profile/DevicesSection.tsx:25` et `frontend/src/i18n/fr.json:92` (identiques sur `origin/main`).
+- **Observé :** l'écran lit `last_seen_at` sous le libellé « Dernière activité : {date} ». Après la fusion du backend, cette valeur est la dernière connexion par code.
+- **Attendu :** libellé « Dernière connexion » avec `last_login_at`.
+- **Scénario :** un voleur renouvelle chaque jour la session d'un appareil connecté il y a trois semaines ; son propriétaire lit « Dernière activité : il y a trois semaines » et conclut à tort que l'appareil est inutilisé.
+- **Portée :** hors du diff backend ; le handoff §6 donne la consigne mais ne dit pas que l'écran existant devient faux entre les deux livraisons. À livrer avec la fusion, avec la régénération du client (`npm run api:generate`, MINEUR 5 de la seconde revue).
+
+### [MINEUR] 1. « La déconnexion n'écrit pas la date » n'est pas testé
+- **Où :** `backend/apps/accounts/models.py:294-300` (`revoke`) ; `tests/test_device_last_login.py`.
+- **Observé :** ajouter l'écriture de `last_login_at` dans `revoke()` laisse la suite `accounts` entièrement verte (679 passed). Le comportement actuel est correct.
+- **Attendu :** une assertion sur `last_login_at` inchangé après déconnexion, révocation depuis un autre appareil et réutilisation détectée.
+
+### [MINEUR] 2. Commits intermédiaires non verts
+Constat de la seconde revue, inchangé et déclaré au handoff §8 : fusionner en « squash ».
+
+### Non vérifiés
+`docs/specs/` (diagrammes) absent ; `api:check`, tests et build frontend ; schemathesis ; deux versions réellement en parallèle et retour arrière applicatif ; décalage d'horloge entre serveurs ; durée des `ALTER TABLE` en volume ; règles d'alerte (inexistantes).
+
+### Tâches de suivi
+Libellé et champ de la liste des appareils côté frontend ; test de la déconnexion ; alerte sur les deux compteurs.
