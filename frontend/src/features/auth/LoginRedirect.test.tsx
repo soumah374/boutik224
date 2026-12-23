@@ -34,3 +34,26 @@ it('connexion ouverte directement : le profil', async () => {
   await signIn();
   expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
 });
+
+/* Règle « chemins internes seulement » : `from` vient de l'historique, que rien ne garantit. */
+it.each([
+  'https://evil.example/x',
+  '//evil.example',
+  '/\\evil.example',
+  '/\t/evil.example',
+  '/\n/evil.example',
+  'evil.example',
+  42,
+])('un retour qui n’est pas un chemin de l’application est ignoré : %j', async (from) => {
+  renderApp({ pathname: '/connexion', state: { from } });
+  await signIn();
+  expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
+});
+
+it('le retour après connexion garde la requête et l’ancre', async () => {
+  server.use(noShop);
+  renderApp('/vitrine/nouvelle?origine=sms#haut');
+  await signIn();
+  expect(await screen.findByLabelText('Nom de la vitrine')).toBeInTheDocument();
+  expect(screen.getByTestId('location')).toHaveTextContent('/vitrine/nouvelle?origine=sms#haut');
+});

@@ -159,13 +159,37 @@ test('production : aucune donnée de démonstration livrée', async ({ page, req
   }
 });
 
+test('précache : les écrans professionnels et leurs formulaires restent à la demande', async ({
+  request,
+}) => {
+  const sw = await (await request.get(`${PROD}/sw.js`)).text();
+  const precached = [...sw.matchAll(/assets\/([\w-]+)\.(?:js|css)/g)].map((m) => m[1]!);
+  expect(precached.some((name) => name.startsWith('HomePage-'))).toBe(true);
+  expect(
+    precached.filter((name) =>
+      /^(schemas|LoginPage|ProfilePage|ShopPage|ShopCreatePage|ShopEditPage|ShopPhotosPage|ShopForm)-/.test(
+        name,
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test.describe('position', () => {
   test('accordée après un appui : quartier le plus proche', async ({ page, context }) => {
     await context.grantPermissions(['geolocation']);
-    await context.setGeolocation({ latitude: 9.503, longitude: -13.714 });
+    await context.setGeolocation({ latitude: 9.503, longitude: -13.714, accuracy: 25 });
     await open(page, `${PROD}/`);
     await page.getByRole('button', { name: 'Près de chez moi' }).click();
     await expect(page.getByLabel('Quartier', { exact: true })).toHaveValue('kaloum-boulbinet');
+  });
+
+  test('trop imprécise : aucun quartier affirmé', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 9.601, longitude: -13.612, accuracy: 20000 });
+    await open(page, `${PROD}/`);
+    await page.getByRole('button', { name: 'Près de chez moi' }).click();
+    await expect(page.getByText(/Position trop imprécise/)).toBeVisible();
+    await expect(page.getByLabel('Commune', { exact: true })).toHaveValue('');
   });
 
   test('refusée : message, liste utilisable', async ({ page }) => {
@@ -236,5 +260,7 @@ test('un visiteur va au profil, se connecte et revient à l’accueil en se déc
   await page.getByLabel('Code reçu par SMS').fill('048213');
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Que cherchez-vous ?' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Artisans et commerces de Conakry' }),
+  ).toBeVisible();
 });

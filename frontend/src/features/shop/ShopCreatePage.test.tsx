@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
@@ -382,5 +382,51 @@ describe('Création de la vitrine', () => {
       await screen.findByRole('heading', { name: 'Atelier Mariama' });
       expect(calls).toBe(1);
     });
+  });
+});
+
+describe('réseau', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+  const offline = () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+  };
+
+  it('hors ligne : dit qu’il faut le réseau, sans squelette sans fin', async () => {
+    server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.error()));
+    offline();
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    expect(
+      await screen.findByText('Il faut le réseau pour créer votre vitrine.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
+  });
+
+  it('une relecture qui exige de se reconnecter n’efface pas la saisie en cours', async () => {
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Atelier');
+    let refreshes = 0;
+    server.use(
+      http.get(`${API}/api/v1/shops/mine/`, () =>
+        HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 }),
+      ),
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        refreshes++;
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+    // Retour du réseau, longtemps après : la vitrine est relue.
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    offline();
+    vi.restoreAllMocks();
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(refreshes).toBe(1));
+    await delay(50);
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier');
   });
 });

@@ -933,3 +933,31 @@ describe('gardes de session (réserve QA FE-001-b)', () => {
     expect(seen).toEqual(['Bearer A0']);
   });
 });
+
+describe('référentiels publics', () => {
+  it.each(['categories', 'communes', 'trades'] as const)(
+    '/ref/%s/ : ni jeton ni rafraîchissement, même avec une session à renouveler',
+    async (name) => {
+      let auth: string | null = 'x';
+      let refreshes = 0;
+      server.use(
+        http.get(`${BASE}/api/v1/ref/${name}/`, ({ request }) => {
+          auth = request.headers.get('Authorization');
+          return HttpResponse.json([]);
+        }),
+        http.post(`${BASE}/api/v1/auth/refresh/`, () => {
+          refreshes++;
+          return HttpResponse.json(tokensBody(1));
+        }),
+      );
+      // Rechargement de page : un refresh conservé, aucun jeton d'accès en mémoire.
+      const storage = memoryStorage();
+      storage.setItem('boutik224.refresh', 'R0');
+      const tokens = createTokenStore(storage);
+      const { api } = setup({ tokens });
+      await api.GET(`/api/v1/ref/${name}/`);
+      expect(auth).toBeNull();
+      expect(refreshes).toBe(0);
+    },
+  );
+});

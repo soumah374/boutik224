@@ -14,7 +14,7 @@ import HomePage from './HomePage';
 const COMMUNES = `${API}/api/v1/ref/communes/`;
 const TRADES = `${API}/api/v1/ref/trades/`;
 
-type Position = { coords: { latitude: number; longitude: number } };
+type Position = { coords: { latitude: number; longitude: number; accuracy: number } };
 function stubGeolocation(
   answer: (ok: (p: Position) => void, ko: (e: { code: number }) => void) => void,
 ) {
@@ -25,8 +25,16 @@ function stubGeolocation(
   });
   return getCurrentPosition;
 }
-const at = (latitude: number, longitude: number) =>
-  stubGeolocation((ok) => ok({ coords: { latitude, longitude } }));
+const at = (latitude: number, longitude: number, accuracy = 30) =>
+  stubGeolocation((ok) => ok({ coords: { latitude, longitude, accuracy } }));
+/** Position qui n'arrive que quand le test la donne. */
+function later() {
+  let answer: ((p: Position) => void) | undefined;
+  const geo = stubGeolocation((ok) => void (answer = ok));
+  const give = () =>
+    act(() => answer!({ coords: { latitude: 9.5049, longitude: -13.7151, accuracy: 30 } }));
+  return { geo, give };
+}
 
 function goOffline() {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -298,23 +306,154 @@ describe('référentiels hors ligne', () => {
 });
 
 describe('production : ni démonstration ni bouton sans suite', () => {
-  it('annonce « bientôt » pour la recherche et les annonces', async () => {
+  it('un seul « bientôt », dans la section des métiers, sans faux champ ni section vide', async () => {
     const { container } = renderProduction();
     await screen.findByText('Couture et stylisme');
-    expect(screen.getByText('La recherche arrive bientôt.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Annonces récentes' })).toBeInTheDocument();
-    expect(screen.getByText(/Les annonces arrivent bientôt/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Artisans et commerces de Conakry' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/bientôt/i)).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Métiers' })).toHaveTextContent(
+      'La recherche par métier et les annonces arrivent bientôt.',
+    );
+    expect(screen.queryByRole('heading', { name: 'Annonces récentes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/démonstration/i)).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/GNF/);
-    // Les métiers se voient mais ne se touchent pas : aucune recherche à ouvrir.
+    // Les métiers se lisent mais ne se touchent pas : une liste, pas des cartes-boutons.
     const trades = screen.getByRole('list', { name: 'Métiers' });
     expect(within(trades).queryByRole('button')).not.toBeInTheDocument();
+    expect(trades).toHaveAttribute('data-clickable', 'false');
     expect(await axe(container)).toHaveNoViolations();
   });
 });
 
+describe('« Près de chez moi » : précision et choix faits pendant l’attente', () => {
+  it.each([20_000, 2001, Number.NaN])(
+    'précision de %s m : aucun quartier affirmé, choix manuel proposé',
+    async (accuracy) => {
+      at(9.5049, -13.7151, accuracy);
+      renderProduction();
+      await userEvent.click(await nearMe());
+      expect(await screen.findByText(/Position trop imprécise/)).toBeInTheDocument();
+      expect(screen.queryByText(/Quartier le plus proche/)).not.toBeInTheDocument();
+      expect(await commune()).toHaveValue('');
+      expect(await commune()).toBeEnabled();
+    },
+  );
+
+  it('à 2 000 m, le quartier est encore proposé', async () => {
+    at(9.5049, -13.7151, 2000);
+    renderProduction();
+    await userEvent.click(await nearMe());
+    expect(await screen.findByText(/Quartier le plus proche/)).toBeInTheDocument();
+  });
+
+  it('une réponse tardive ne remplace pas une commune choisie à la main', async () => {
+    const { give } = later();
+    renderProduction();
+    await userEvent.click(await nearMe());
+    await userEvent.selectOptions(await commune(), 'matam');
+    give();
+    expect(await commune()).toHaveValue('matam');
+    expect(screen.queryByText(/Quartier le plus proche/)).not.toBeInTheDocument();
+    expect(await nearMe()).not.toHaveAttribute('aria-busy');
+  });
+
+  it('une réponse tardive garde la recherche saisie entre-temps', async () => {
+    const user = userEvent.setup();
+    const { give } = later();
+    renderApp('/');
+    await user.click(await nearMe());
+    await user.type(await screen.findByRole('searchbox'), 'boubou{Enter}');
+    give();
+    expect(await commune()).toHaveValue('kaloum');
+    expect(screen.getByTestId('location')).toHaveTextContent('q=boubou');
+  });
+
+  it('page quittée avant la réponse : l’adresse du nouvel écran reste intacte', async () => {
+    const { give } = later();
+    renderApp('/');
+    await userEvent.click(await nearMe());
+    await userEvent.click(screen.getByRole('link', { name: 'Cartes' }));
+    await screen.findByRole('heading', { name: /cartes de fidélité/ });
+    give();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/cartes$/);
+  });
+
+  it('la demande de position est bornée à 10 secondes', async () => {
+    const geo = stubGeolocation(() => undefined);
+    renderProduction();
+    await userEvent.click(await nearMe());
+    expect(geo).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining({ timeout: 10_000 }),
+    );
+  });
+
+  it('un choix à la main remplace le message « le plus proche »', async () => {
+    at(9.5049, -13.7151);
+    renderProduction();
+    await userEvent.click(await nearMe());
+    await screen.findByText(/Quartier le plus proche/);
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Quartier' }),
+      'kaloum-almamya',
+    );
+    expect(screen.queryByText(/Quartier le plus proche/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Quartier choisi : Almamya, Kaloum/)).toBeInTheDocument();
+  });
+});
+
+describe('copie gardée des référentiels', () => {
+  const stored = (at: number, data: unknown) =>
+    memoryStorage({ 'boutik224.ref.communes': JSON.stringify({ at, data }) });
+
+  it('datée du futur (horloge corrigée depuis) : la liste est redemandée', async () => {
+    const old = [{ code: 'ancienne', name: 'Ancienne', centroid: null, quartiers: [] }];
+    renderProduction(stored(Date.now() + 86_400_000, old));
+    expect(await screen.findByRole('option', { name: 'Kaloum' })).toBeInTheDocument();
+  });
+
+  it('centre au mauvais type : la copie est ignorée', async () => {
+    server.use(http.get(COMMUNES, () => new Promise<never>(() => undefined)));
+    const bad = [{ code: 'a', name: 'A', centroid: { lat: '9.5', lng: -13 }, quartiers: [] }];
+    renderProduction(stored(Date.now(), bad));
+    expect(
+      await screen.findByRole('status', { name: 'Chargement des quartiers' }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('démonstration', () => {
+  it('commune inconnue dans l’adresse : toute la ville, comme l’affiche la liste', async () => {
+    renderApp('/?commune=nimporte');
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(4));
+    expect(await commune()).toHaveValue('');
+  });
+
+  it('le quartier choisi filtre aussi les annonces', async () => {
+    const user = userEvent.setup();
+    renderApp('/');
+    await user.selectOptions(await commune(), 'matam');
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Quartier' }),
+      'matam-hamdallaye',
+    );
+    expect(await screen.findByText('Aucune annonce ici')).toBeInTheDocument();
+  });
+
+  it('un métier choisi au-delà des neuf premiers reste visible', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ code: `m${i}`, name: `Métier ${i}` }));
+    server.use(http.get(TRADES, () => HttpResponse.json(many)));
+    renderApp('/?metier=m11');
+    expect(await screen.findByRole('button', { name: 'Métier 11' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   it('signale les données, puis filtre par recherche, métier et commune', async () => {
     const user = userEvent.setup();
     const { container } = renderApp('/');

@@ -93,3 +93,14 @@ describe('profil, depuis la navigation', () => {
     expect(link('Profil')).toHaveAttribute('aria-current', 'page');
   });
 });
+
+describe('après un départ volontaire', () => {
+  it('déconnexion, puis « Profil » : la connexion est de nouveau proposée', async () => {
+    const user = userEvent.setup();
+    renderApp('/profil', { withSession: true });
+    await user.click(await screen.findByRole('button', { name: 'Se déconnecter' }));
+    await screen.findByRole('heading', { level: 1, name: 'Que cherchez-vous ?' });
+    await user.click(link('Profil'));
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+  });
+});
