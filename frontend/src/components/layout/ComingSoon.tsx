@@ -1,9 +1,9 @@
-import { CreditCard, Search, Store, Tag, type LucideIcon } from 'lucide-react';
+import { CreditCard, Search, Tag, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../ui/EmptyState';
 
-const ICONS = { search: Search, cards: CreditCard, shop: Store, listing: Tag } satisfies Record<
+const ICONS = { search: Search, cards: CreditCard, listing: Tag } satisfies Record<
   string,
   LucideIcon
 >;

@@ -355,7 +355,7 @@ describe('partage', () => {
 
   it.each([
     ['absent', undefined],
-    ['en échec', vi.fn().mockRejectedValue(new Error('x'))],
+    ['en échec', () => Promise.reject(new Error('x'))],
   ])('partage %s : le lien est copié', async (_name, native) => {
     const user = await ready();
     const copy = vi.fn().mockResolvedValue(undefined);

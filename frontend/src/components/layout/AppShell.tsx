@@ -8,6 +8,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { OfflineBanner } from '../ui/OfflineBanner';
 import { AppHeader } from './AppHeader';
 import styles from './AppShell.module.css';
+import { ContactSlotContext } from './contactSlot';
 import { MotifSlotContext } from './motifSlot';
 
 /** La vitrine professionnelle est rangée sous « Profil ». */
@@ -24,6 +25,7 @@ export function AppShell() {
   const { pathname } = useLocation();
   const { leaving } = useServices();
   const [motifs, setMotifs] = useState(0);
+  const [contactSlot, setContactSlot] = useState<HTMLElement | null>(null);
   // Arrivé à l'accueil, le départ volontaire est terminé.
   useEffect(() => {
     if (pathname === '/') leaving.set(false);
@@ -46,13 +48,16 @@ export function AppShell() {
           <OfflineBanner global />
         </div>
         <div className={styles.content}>
-          <ErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<PageSkeleton />}>
-              <Outlet />
-            </Suspense>
-          </ErrorBoundary>
+          <ContactSlotContext.Provider value={contactSlot}>
+            <ErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<PageSkeleton />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
+          </ContactSlotContext.Provider>
         </div>
         <div className={styles.bottom}>
+          <div ref={setContactSlot} />
           <BottomNav items={items} current={sectionOf(pathname)} />
         </div>
       </div>

@@ -69,6 +69,11 @@ function ShopDetails({ shop }: { shop: Shop }) {
       <h2>{t('shop.fields.hours')}</h2>
       <ShopHours opening={shop.opening_hours} />
       <p>{t('shop.laterNote')}</p>
+      {shop.status === 'active' && (
+        <p>
+          <Link to={`/shops/${shop.id}`}>{t('shop.publicLink')}</Link>
+        </p>
+      )}
       {shop.status !== 'closed' && (
         <Link className="button" to="/vitrine/modifier">
           {t('shop.edit')}

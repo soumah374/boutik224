@@ -1,0 +1,10 @@
+{
+  "demoShop": {
+    "marker": "Données de démonstration",
+    "explain": "Badges, note, réalisations et avis fictifs.",
+    "work": "Réalisations",
+    "reviews": "Avis",
+    "workOne": "Boubou brodé (exemple)",
+    "workTwo": "Tenue de cérémonie (exemple)"
+  }
+}
