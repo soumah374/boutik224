@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
 import '../../i18n';
+import { BRAND_NAME } from '../../config/brand';
 import { memoryStorage, renderApp } from '../../test/render';
 import type { CardView } from './cards';
 import CardsPage, { type CardsSource } from './CardsPage';
@@ -24,11 +25,27 @@ const card = (patch: Partial<CardView> = {}): CardView => ({
 
 const source = (cards: CardView[]): CardsSource => ({ load: () => Promise.resolve(cards) });
 
+/** Le « retour » du téléphone, et un onglet de navigation vers la liste. */
+function History() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button type="button" tabIndex={-1} onClick={() => navigate(-1)}>
+        retour du téléphone
+      </button>
+      <button type="button" tabIndex={-1} onClick={() => navigate('/cartes')}>
+        onglet Cartes
+      </button>
+    </>
+  );
+}
+
 function show(from: CardsSource | null, path = '/cartes') {
   const services = createServices({ baseUrl: 'http://api.test', storage: memoryStorage() });
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AppProviders services={services}>
+        <History />
         <Routes>
           <Route path="/cartes" element={<CardsPage source={from} />} />
           <Route path="/cartes/:cardId" element={<CardsPage source={from} />} />
@@ -208,7 +225,7 @@ describe('production : pas encore de fidélité', () => {
     const steps = screen.getByRole('list', { name: 'À quoi elles serviront' });
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Retour à l’accueil']);
     expect(container.textContent).not.toMatch(/sur \d+ tampons|connect|démonstration/i);
     expect(patterns()).toHaveLength(1);
@@ -243,5 +260,139 @@ describe('démonstration, dans l’application', () => {
       'aria-current',
       'page',
     );
+  });
+});
+
+const many = (count: number) =>
+  Array.from({ length: count }, (_, i) => card({ id: `c${i}`, shopName: `Boutique ${i}` }));
+const others = () => screen.findByRole('list', { name: 'Mes autres cartes' });
+const rows = async () => within(await others()).getAllByRole('link');
+const heading = (name: string) => screen.getByRole('heading', { level: 1, name });
+const more = () => screen.getByRole('button', { name: 'Charger plus' });
+const backLink = () => screen.getByRole('link', { name: 'Toutes mes cartes' });
+
+describe('focus, annonce et place gardée', () => {
+  const two = [card({ stamps: 9 }), card({ id: 'c2', shopName: 'Atelier Fil', stamps: 1 })];
+
+  it('à l’ouverture du détail, le focus va sur le nom de la boutique', async () => {
+    const user = userEvent.setup();
+    show(source(two));
+    await user.click((await rows())[0]!);
+    await waitFor(() => expect(heading('Atelier Fil')).toHaveFocus());
+  });
+
+  it('carte inconnue : le focus va sur le titre', async () => {
+    show(source(two), '/cartes/inconnue');
+    await title('Carte introuvable');
+    await waitFor(() => expect(heading('Carte introuvable')).toHaveFocus());
+  });
+
+  it.each(['Toutes mes cartes', 'retour du téléphone'])(
+    'au retour (%s), le focus revient sur la carte d’origine',
+    async (way) => {
+      const user = userEvent.setup();
+      show(source(two));
+      await user.click((await rows())[0]!);
+      await title('Atelier Fil');
+      await user.click(
+        way === 'Toutes mes cartes' ? backLink() : screen.getByRole('button', { name: way }),
+      );
+      await waitFor(async () => expect((await rows())[0]).toHaveFocus());
+    },
+  );
+
+  it('depuis la grande carte, le focus revient sur « Voir la carte »', async () => {
+    const user = userEvent.setup();
+    show(source(two));
+    await user.click(await screen.findByRole('link', { name: 'Voir la carte Salon Fanta' }));
+    await title('Salon Fanta');
+    await user.click(backLink());
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Voir la carte Salon Fanta' })).toHaveFocus(),
+    );
+  });
+
+  it('au retour : autant de cartes qu’avant, à la même hauteur', async () => {
+    const user = userEvent.setup();
+    let top = 0;
+    vi.spyOn(document.documentElement, 'scrollTop', 'get').mockImplementation(() => top);
+    vi.spyOn(document.documentElement, 'scrollTop', 'set').mockImplementation(
+      (v) => void (top = v),
+    );
+    show(source(many(26)));
+    await others();
+    await user.click(more());
+    top = 900;
+    await user.click((await rows())[19]!);
+    await title('Boutique 20');
+    expect(top).toBe(0);
+    await user.click(backLink());
+    await waitFor(async () => expect((await rows())[19]).toHaveFocus());
+    expect(await rows()).toHaveLength(20);
+    expect(top).toBe(900);
+  });
+
+  it('une arrivée par la navigation ne déplace pas le focus', async () => {
+    const user = userEvent.setup();
+    show(source(two));
+    await user.click((await rows())[0]!);
+    await title('Atelier Fil');
+    await user.click(screen.getByRole('button', { name: 'onglet Cartes' }));
+    await title();
+    expect((await rows())[0]).not.toHaveFocus();
+  });
+
+  it('« Charger plus » : reste sous le doigt, puis le focus passe à la première carte ajoutée', async () => {
+    const user = userEvent.setup();
+    show(source(many(26)));
+    await others();
+    await user.click(more());
+    expect(more()).toHaveFocus();
+    await user.click(more());
+    expect(screen.queryByRole('button', { name: 'Charger plus' })).not.toBeInTheDocument();
+    await waitFor(async () => expect((await rows())[20]).toHaveFocus());
+  });
+});
+
+describe('titre du document', () => {
+  it('liste, détail, puis titre rendu en quittant', async () => {
+    const user = userEvent.setup();
+    const view = show(source([card(), card({ id: 'c2', shopName: 'Atelier Fil', stamps: 1 })]));
+    await others();
+    expect(document.title).toBe(`Mes cartes – ${BRAND_NAME}`);
+    await user.click((await rows())[0]!);
+    await title('Atelier Fil');
+    expect(document.title).toBe(`Atelier Fil – ${BRAND_NAME}`);
+    view.unmount();
+    expect(document.title).toBe(BRAND_NAME);
+  });
+
+  it('production', async () => {
+    show(null);
+    await title('Vos cartes de fidélité arrivent bientôt');
+    expect(document.title).toBe(`Cartes de fidélité – ${BRAND_NAME}`);
+  });
+});
+
+describe('gardes', () => {
+  it('ouvert hors ligne : la lecture locale aboutit quand même', async () => {
+    goOffline();
+    const load = vi.fn(() => Promise.resolve([card()]));
+    show({ load });
+    expect(await screen.findByRole('article')).toBeInTheDocument();
+    expect(load).toHaveBeenCalled();
+  });
+
+  it('sans nouveau passage, aucun tampon ne s’anime', async () => {
+    show(source([card()]));
+    await screen.findByRole('article');
+    expect(document.querySelector('[data-new]')).toBeNull();
+  });
+
+  it('plus de tampons que de cases : la ligne s’arrête à l’objectif', async () => {
+    show(source([card({ stamps: 10 }), card({ id: 'c2', shopName: 'Atelier', stamps: 14 })]));
+    const [row] = await rows();
+    expect(row).toHaveTextContent('10 sur 10 tampons');
+    expect(row!.querySelectorAll('[data-filled="true"]')).toHaveLength(10);
   });
 });

@@ -93,6 +93,40 @@ test('à 320 px, les douze tampons et le nom long tiennent', async ({ page }) =>
   expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
 });
 
+for (const [width, height] of [
+  [320, 568],
+  [640, 360],
+] as const) {
+  test(`à ${width} x ${height}, « Voir la carte » reste au-dessus de la navigation`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, `${DEMO}/cartes`);
+    await page.getByRole('article').waitFor();
+    await actionVisible(page);
+    expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+    expect(await smallTargets(page)).toEqual([]);
+    expect(await smallText(page)).toEqual([]);
+  });
+}
+
+test('au clavier : détail annoncé, puis retour sur la carte d’origine, à la même hauteur', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page, `${DEMO}/cartes`);
+  const row = page.getByRole('list', { name: 'Mes autres cartes' }).getByRole('link').last();
+  await row.focus();
+  const top = await page.evaluate(() => window.scrollY);
+  expect(top).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page).toHaveTitle(/– Boutik224$/);
+  await page.goBack();
+  await expect(row).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(top);
+});
+
 test('le tampon se pose ; animation coupée quand on la réduit', async ({ page }) => {
   const animation = () =>
     page.locator('[data-new="true"]').evaluate((el) => getComputedStyle(el).animationName);
