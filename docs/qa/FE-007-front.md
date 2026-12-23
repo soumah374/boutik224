@@ -252,3 +252,74 @@ Rouge rejoué sur ee80fb6 : **28 échecs, 876 verts**, comme annoncé. a27f0b1 r
 
 ### [MINEUR] 2. Page de connexion muette sur la création de compte
 Le visiteur arrivé par « Créer ma vitrine » ne lit que « Connexion » ; ancien style, sans choix du profil (§6.5).
+
+---
+
+# Quatrième revue
+
+**Date :** 2026-12-23
+**Commits examinés :** c242b65 à aa02190 (`git diff 7d96748..HEAD`, branche `feat/FE-009-cartes-fidelite`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 5
+
+Worktree temporaire, Node 21.0.0, API simulée.
+
+## TDD
+c242b65, b644e54, 6e1ad91 (tests), puis a8934ab (tests ajustés), 86bc394, b67b363, 0ba357b (correctifs). Rouge rejoué sur 6e1ad91 : vitest 18 échecs, 943 verts ; Playwright `home` et `cards` 9 échecs, 34 verts, comme annoncé. a8934ab : rôle `pro` ajouté aux parcours, gardes rendues plus strictes, aucune assertion affaiblie.
+
+## Résultats
+| Vérification | Résultat |
+|--------------|----------|
+| `api:check`, lint, typage, `build`, `build:demo` | OK |
+| `test:cov` | 51 fichiers, 966 verts ; 98,97 % lignes, 93,98 % branches |
+| Playwright complet | 125 verts |
+| JS initial gzip -9 | 103,8 Ko (< 200) ; précache 26 entrées, 434 Kio bruts |
+| Première visite (octets transférés) | non remesurée ; handoff : `/` 204,2 Ko |
+| `npm audit` | 12 alertes (8 modérées, 2 hautes, 2 critiques), même total qu'avant |
+| Mutations des correctifs (34, lot FE-009 compris) | 25 tuées, 9 survivantes (MINEUR 1) ; Stryker non installé |
+| Captures | 61 des 64 captures du dossier `validation` recréées à l'identique ; 3 diffèrent à l'octet (l'une comparée à l'œil : identique) |
+
+## Réserves de la troisième revue
+| Réserve | État | Contrôle QA (navigateur) |
+|---------|------|--------------------------|
+| BLOQUANT, parcours sans issue | **levée** | rôles `client`, `ambassador`, `admin`, inconnu sur `/`, `/profil`, `/vitrine`, `/vitrine/nouvelle`, `/vitrine/modifier` ; lien direct puis connexion : aucun champ de vitrine, explication. `/vitrine/photos` : aucun champ |
+| `GET /me/` lent, 500, hors ligne | conforme | squelette sans champ, puis explication ; erreur avec « Réessayer » ; aucun formulaire tant que le rôle est inconnu |
+| MAJEUR 1, formulaire vide pour qui a une vitrine | levée | redirection vers `/vitrine` avec « Vous avez déjà une vitrine » ; 409 à l'envoi idem |
+| MAJEUR 2, action utile visible | levée avec réserve (MINEUR 3) | 360 x 740 : « Tous les métiers (20) » ; 1280 x 800 : les 20 métiers |
+| MINEUR 1, `extraPending` | levée | mutant tué |
+| MINEUR 2, connexion muette | levée | texte conforme au contrat (`is_new_user`, compte créé à la première vérification réussie) ; choix du profil (§6.5) toujours absent |
+
+Professionnel : coupure puis retour pendant la saisie, le nom saisi reste ; 500 puis « Réessayer » ouvre le formulaire.
+
+## Problèmes
+
+### [MAJEUR] 1. Node 22 toujours non vérifié (reprise)
+`frontend/package.json` (`engines`). Aucune CI frontend.
+
+### [MINEUR] 1. Gardes sans test (mutants survivants)
+- `frontend/src/features/shop/ShopCreatePage.tsx:44` : chacune des deux moitiés de la condition hors ligne peut disparaître seule.
+- `ShopCreatePage.tsx:47-48` : retirer `lost ??` passe (session perdue sur `/shops/mine/` avec un profil en mémoire : formulaire ouvert sans « Se reconnecter »).
+- `frontend/src/features/shop/NoShop.tsx:13` : sans squelette, un client verrait brièvement « Créer ma vitrine » ; `:17` : profil illisible traité comme refusé.
+- `frontend/src/features/home/TradeGrid.tsx:26` (`!onSelect`) et `frontend/src/components/ui/useMediaQuery.ts:8` (écoute du changement de largeur).
+- Reproduire : appliquer la mutation puis `npx vitest run`.
+
+### [MINEUR] 2. Avertissements `act(...)`
+3 à la base 7d96748, 6 sur aa02190 ; les 3 nouveaux viennent de `ShopCreatePage.test.tsx` (« tant que le profil n'est pas connu », « tant que la réponse n'est pas là »).
+
+### [MINEUR] 3. Accueil de production : ordre et pli
+`HomePage.tsx` : le quartier et « Près de chez moi » passent sous les métiers, contrairement à l'ordre du §6.1 (la démonstration le suit). Acceptable tant que la recherche n'existe pas ; à rétablir avec elle et à faire valider par l'utilisateur. À 1280 x 800, le bouton est coupé par la navigation.
+
+### [MINEUR] 4. La navigation basse garde le défilement précédent
+Antérieur à ce lot (aucune remise en haut dans `AppShell.tsx`). À 360 x 740, après défilement puis Accueil et « Cartes », l'écran s'ouvre à 522 px, « Voir la carte » au-dessus de la fenêtre.
+
+### [MINEUR] 5. Message temporaire inerte sous une fenêtre
+Inchangé.
+
+## Suivi produit (hors front)
+Tout compte créé par OTP est `client` et le contrat n'offre aucun moyen de devenir `pro` : la création de vitrine n'est atteignable que par un compte dont le rôle est fixé côté serveur. Tâche backend à ouvrir (choix du profil, §6.5).
+
+## Avis visuel
+Accueil de production propre et honnête : titre en enseigne, métiers lisibles en clair et en sombre, un seul motif, aucun débordement, plus de vide à 1280 px. Il reste une page d'attente, sans action principale. Les trois écrans (accueil, vitrine, cartes) peuvent être présentés à l'utilisateur, avec la version de démonstration pour juger le visuel, en précisant que les données sont simulées.
+
+## Non vérifié
+Node 22, backend réel (403 et rôles lus dans le contrat et simulés), vrai téléphone, 3G, Firefox, Safari, lecteur d'écran, Lighthouse, Stryker.

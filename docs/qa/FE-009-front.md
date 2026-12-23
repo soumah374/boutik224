@@ -78,3 +78,31 @@ Node 22, vrai téléphone, vraie 3G, Firefox, Safari, lecteur d'écran réel, pl
 1. Gestion du focus et du titre ; état de la liste au retour.
 2. Tests des gardes du MINEUR 3.
 3. (BE) Endpoint « mes cartes » (handoff §7).
+
+---
+
+# Seconde revue (confirmation)
+
+**Date :** 2026-12-23
+**Commits examinés :** c242b65 à aa02190
+**VERDICT : APPROUVÉ** (confirmé ; fusion non bloquée par FE-007)
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 2
+
+## Réserves de la première revue
+| Réserve | État | Contrôle QA |
+|---------|------|-------------|
+| MAJEUR 1, focus et annonce | levée | démonstration, clavier : focus sur le `h1` ; retour par le lien et par le bouton précédent : même carte, même hauteur (360 x 740, 320 x 568, 640 x 360, 1280 x 800) ; suivant puis retour conforme. Annonce réelle non vérifiée (pas de lecteur d'écran) |
+| MAJEUR 2, « Charger plus » | levée | tests de composant ; mutants `useState(1)` et focus tués (la démonstration n'a que 4 cartes) |
+| MINEUR 1, titre du document | levée | observé dans le navigateur, mutants tués |
+| MINEUR 2, écrans bas | levée | Playwright 320 x 568 et 640 x 360 |
+| MINEUR 3, gardes | levée | tests ajoutés |
+| MAJEUR 3, Node 22 | **non levée** | |
+
+## Problèmes
+### [MAJEUR] 1. Node 22 non vérifié (reprise)
+
+### [MINEUR] 1. Hauteur non testée depuis la grande carte
+`frontend/src/features/loyalty/CardList.tsx:146` : retirer `onClick={open}` laisse vitest vert.
+
+### [MINEUR] 2. Arrivée par la navigation au milieu de la liste
+Le défilement de l'écran précédent est conservé (comportement antérieur, sans remise en haut) : après avoir défilé ailleurs, « Cartes » peut ouvrir avec « Mes cartes » et « Voir la carte » hors de la fenêtre. Voir `FE-007-front.md`, quatrième revue, MINEUR 4.

@@ -141,3 +141,16 @@ ee80fb6 (rouge rejoué : 28 échecs, 876 verts) puis a27f0b1 ; 4a4272c puis 3073
 
 ## Avis visuel
 Appel et WhatsApp évidents, « Ouvert maintenant » avec icône et mot, enseigne réussie. Sans photo, le grand aplat à pictogramme reste un emplacement d'attente. À 1280 px, la barre de contact est loin du contenu. Ces deux points relèvent du goût ou attendent BE-020-a.
+
+---
+
+# Troisième revue (confirmation)
+
+**Date :** 2026-12-23
+**Commits examinés :** c242b65 à aa02190
+**VERDICT : APPROUVÉ** (confirmé ; la branche n'est plus bloquée par FE-007)
+BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 0 nouveau
+
+Écran de la vitrine publique non modifié (seul un test « mercredi prochain » est ajouté, MINEUR 2 levé). Sur aa02190 : 966 tests vitest et 125 Playwright verts, lint, typage, `api:check`, builds OK (détail dans `FE-007-front.md`, quatrième revue).
+
+Restent ouverts : [MAJEUR] 1, exception « numéro public dans `localStorage` » à valider par l'utilisateur ; [MAJEUR] 2, Node 22.
