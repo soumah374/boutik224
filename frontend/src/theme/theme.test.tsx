@@ -1,10 +1,11 @@
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
+import { delay, http } from 'msw';
 import '../i18n';
 import { read } from '../test/sources';
 import { renderApp } from '../test/render';
-import { server } from '../test/server';
+import { API, server } from '../test/server';
 import { referentialHandlers } from '../test/shopMocks';
 
 const KEY = 'boutik224.theme';
@@ -174,6 +175,8 @@ describe('choix du thème', () => {
 
     it('reste proposé hors ligne, sans violation axe', async () => {
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      // Sans réseau, le profil n'arrive pas.
+      server.use(http.get(`${API}/api/v1/me/`, () => delay('infinite')));
       const { container } = renderApp('/profil', { withSession: true });
       expect(await screen.findByRole('group', { name: 'Apparence' })).toBeInTheDocument();
       await screen.findByText(/Données de démonstration ·/);

@@ -68,6 +68,16 @@ afterEach(() => {
   act(() => void window.dispatchEvent(new Event('online')));
 });
 
+// Modules différés chargés d'avance : React les obtient aussitôt, au lieu de les recevoir après la
+// fin du test qui les a demandés (avertissement act(...) dans le test suivant).
+beforeAll(() =>
+  Promise.all([
+    import('../../demo/DemoFooter'),
+    import('../../demo/CardsDemo'),
+    import('./CardsPage'),
+  ]),
+);
+
 describe('liste des cartes', () => {
   const cards = [
     card(),

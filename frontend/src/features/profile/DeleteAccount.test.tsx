@@ -10,6 +10,17 @@ import { referentialHandlers } from '../../test/shopMocks';
 // Après un départ, l'accueil charge les référentiels.
 beforeEach(() => server.use(...referentialHandlers));
 
+// Modules différés chargés d'avance : React les obtient aussitôt, au lieu de les recevoir après la
+// fin du test qui les a demandés (avertissement act(...) dans le test suivant).
+beforeAll(() =>
+  Promise.all([
+    import('../../demo/DemoFooter'),
+    import('../../demo/HomeDemo'),
+    import('../home/HomePage'),
+    import('./ProfilePage'),
+  ]),
+);
+
 async function openConfirmation() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Supprimer mon compte' }));

@@ -606,6 +606,9 @@ describe('vitrine d’exemple de la maquette', () => {
     expect(main).toHaveTextContent('Couture sur mesure et retouches');
     expect(document.title).toBe(`Aissatou Diallo – ${BRAND_NAME}`);
     expect(calls).toBe(0);
+    // Exemples et pied de page sont chargés à la demande : attendus avant l'analyse.
+    await screen.findByText(/Données de démonstration ·/);
+    await screen.findByRole('region', { name: 'Avis de démonstration' });
     expect(await axe(container)).toHaveNoViolations();
   });
 

@@ -12,6 +12,19 @@ import { API, apiError, exampleProfile, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
 import { AppShell } from './AppShell';
 
+// Modules différés chargés d'avance : React les obtient aussitôt, au lieu de les recevoir après la
+// fin du test qui les a demandés (avertissement act(...) dans le test suivant).
+beforeAll(() =>
+  Promise.all([
+    import('../../demo/DemoFooter'),
+    import('../../demo/HomeDemo'),
+    import('../../demo/CardsDemo'),
+    import('../../demo/DemoShopPage'),
+    import('../../features/home/HomePage'),
+    import('../../features/loyalty/CardsPage'),
+  ]),
+);
+
 beforeEach(() => server.use(...referentialHandlers));
 afterEach(() => Reflect.deleteProperty(window, 'matchMedia'));
 
