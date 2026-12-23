@@ -24,6 +24,12 @@ INVALID_BODY = {
 }
 
 
+@pytest.fixture
+def no_grace(settings):
+    """BE-013-b : sans délai de grâce, tout jeton remplacé est aussitôt une réutilisation."""
+    settings.REFRESH_REUSE_GRACE_SECONDS = 0
+
+
 def _device() -> Device:
     return Device.objects.get(device_id=DEVICE)
 
@@ -68,6 +74,7 @@ def test_new_access_token_is_valid(api_client, sms_outbox):
     assert list_devices(api_client, body["access"]).status_code == 200
 
 
+@pytest.mark.usefixtures("no_grace")
 def test_old_refresh_is_refused_after_rotation(api_client, sms_outbox):
     first = login(api_client, sms_outbox)
     assert refresh(api_client, first["refresh"]).status_code == 200
@@ -103,6 +110,7 @@ def test_refresh_does_not_touch_other_devices(api_client, sms_outbox):
 
 
 # ------------------------------------------------- réutilisation -> révocation
+@pytest.mark.usefixtures("no_grace")
 def test_reusing_a_refresh_revokes_the_session(api_client, sms_outbox):
     r1 = login(api_client, sms_outbox)["refresh"]
     second = refresh(api_client, r1)
@@ -119,6 +127,7 @@ def test_reusing_a_refresh_revokes_the_session(api_client, sms_outbox):
     assert legit.json() == INVALID_BODY
 
 
+@pytest.mark.usefixtures("no_grace")
 def test_reuse_also_kills_the_access_token_of_the_family(api_client, sms_outbox):
     r1 = login(api_client, sms_outbox)["refresh"]
     new = refresh(api_client, r1).json()
@@ -126,6 +135,7 @@ def test_reuse_also_kills_the_access_token_of_the_family(api_client, sms_outbox)
     assert list_devices(api_client, new["access"]).status_code == 401
 
 
+@pytest.mark.usefixtures("no_grace")
 def test_reuse_only_revokes_the_family_not_other_devices(api_client, sms_outbox):
     a = login(api_client, sms_outbox, device_id=DEVICE)
     b = login(api_client, sms_outbox, device_id=OTHER_DEVICE)
@@ -136,6 +146,7 @@ def test_reuse_only_revokes_the_family_not_other_devices(api_client, sms_outbox)
     assert refresh(api_client, b["refresh"]).status_code == 200
 
 
+@pytest.mark.usefixtures("no_grace")
 def test_reuse_is_logged_as_a_warning_without_token(api_client, sms_outbox, caplog):
     r1 = login(api_client, sms_outbox)["refresh"]
     r2 = refresh(api_client, r1).json()["refresh"]
@@ -153,6 +164,7 @@ def test_reuse_is_logged_as_a_warning_without_token(api_client, sms_outbox, capl
         assert secret not in text
 
 
+@pytest.mark.usefixtures("no_grace")
 def test_reusing_an_already_revoked_session_is_a_plain_refusal(api_client, sms_outbox, caplog):
     r1 = login(api_client, sms_outbox)["refresh"]
     refresh(api_client, r1)
@@ -163,6 +175,7 @@ def test_reusing_an_already_revoked_session_is_a_plain_refusal(api_client, sms_o
     assert not [r for r in caplog.records if r.getMessage() == "refresh_token_reuse_detected"]
 
 
+@pytest.mark.usefixtures("no_grace")
 def test_relogin_on_a_revoked_device_gives_a_working_session(api_client, sms_outbox):
     r1 = login(api_client, sms_outbox)["refresh"]
     refresh(api_client, r1)
