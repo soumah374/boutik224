@@ -41,6 +41,28 @@ const REFRESH_REFUSED_UNUSED = new Set([400, 429]);
 const sessionGone = () =>
   new ApiError({ status: 401, code: 'invalid_token', message: 'Session absente.' });
 
+/** Un 200 sans les deux jetons ne permet pas la rotation. */
+function isTokenPair(data: unknown): data is { access: string; refresh: string } {
+  const pair = data as { access?: unknown; refresh?: unknown } | undefined;
+  return [pair?.access, pair?.refresh].every((token) => typeof token === 'string' && token !== '');
+}
+
+/** La même erreur, marquée : le jeton a pu être consommé, il faudra se reconnecter. */
+function unconfirmed(cause: unknown): ApiError {
+  const { status, code, message, details, retryAfter } =
+    cause instanceof ApiError
+      ? cause
+      : new ApiError({ status: 0, code: CLIENT_ERROR_CODES.http, message: 'Réponse illisible.' });
+  return new ApiError({
+    status,
+    code,
+    message,
+    details,
+    reconnect: true,
+    ...(retryAfter !== undefined && { retryAfter }),
+  });
+}
+
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Lit tout le corps, en abandonnant au signal même si le flux ne réagit pas à l'annulation. */
@@ -126,6 +148,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   /** Rafraîchissement en cours, rattaché au jeton qu'il a envoyé. */
   let inflight: { refresh: string; done: Promise<void> } | null = null;
 
+  /** Dernier rafraîchissement au sort inconnu. */
+  let lost: { refresh: string; error: ApiError } | null = null;
+
   function endSession() {
     tokens.clear();
     onSessionExpired();
@@ -137,13 +162,17 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     tokens.setRefreshSent(true);
     try {
       const { data } = await refreshClient.POST('/api/v1/auth/refresh/', { body: { refresh } });
-      if (data && tokens.getRefresh() === refresh) {
-        tokens.rotate({ access: data.access, refresh: data.refresh });
-      }
+      if (tokens.getRefresh() !== refresh) return;
+      if (!isTokenPair(data)) throw unconfirmed(undefined);
+      tokens.rotate({ access: data.access, refresh: data.refresh });
     } catch (error) {
-      if (tokens.getRefresh() === refresh && error instanceof ApiError) {
-        if (error.status === 401) endSession();
-        else if (REFRESH_REFUSED_UNUSED.has(error.status)) tokens.setRefreshSent(false);
+      if (tokens.getRefresh() !== refresh) throw error;
+      const status = error instanceof ApiError ? error.status : 0;
+      if (status === 401) endSession();
+      else if (REFRESH_REFUSED_UNUSED.has(status)) tokens.setRefreshSent(false);
+      else {
+        lost = { refresh, error: unconfirmed(error) };
+        throw lost.error;
       }
       throw error;
     }
@@ -154,9 +183,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
    * qu'il était en vol (déconnexion, nouvelle connexion) : elle ne doit ni la ressusciter,
    * ni l'écraser, ni la fermer.
    *
-   * Sort inconnu (coupure, délai, corps tronqué, 5xx) : la session est conservée le temps
-   * d'afficher l'erreur, puis fermée à la demande suivante, sans renvoyer le jeton. Le rejouer
-   * serait traité comme un vol par le serveur (`/auth/refresh/`, schema.yml).
+   * Sort inconnu (coupure, délai, corps tronqué ou inexploitable, 5xx) : la session est
+   * conservée le temps d'afficher qu'il faut se reconnecter, puis fermée à la demande suivante,
+   * sans renvoyer le jeton. Le rejouer serait traité comme un vol par le serveur
+   * (`/auth/refresh/`, schema.yml).
    */
   function refreshOnce(): Promise<void> {
     const refresh = tokens.getRefresh();
@@ -198,6 +228,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return response;
     }
 
+    const lostBefore = lost;
     const session = tokens.sessionId();
     const sameSession = () => tokens.sessionId() === session;
     // Rechargement de page : refresh persisté mais accès perdu → on renouvelle d'abord.
@@ -210,6 +241,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (response.status === 401 && tokens.getRefresh() && sameSession()) {
       const code = await sessionErrorCode(response);
       if (code && SESSION_401_CODES.has(code)) {
+        // 401 arrivé après l'échec du refresh : même erreur, la session reste le temps de la lire.
+        if (lost && lost !== lostBefore && lost.refresh === tokens.getRefresh()) throw lost.error;
         // Un autre appel a peut-être déjà renouvelé le jeton pendant qu'on attendait.
         if (tokens.getAccess() === usedToken) await refreshOnce();
         if (sameSession()) response = await send(request, tokens.getAccess());

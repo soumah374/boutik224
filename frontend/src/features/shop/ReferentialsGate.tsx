@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { useCommunes, useTrades, type Commune, type Trade } from './referentialsApi';
 
 /** Charge les référentiels du formulaire : squelette, erreur avec « Réessayer », puis contenu. */
@@ -20,9 +21,7 @@ export function ReferentialsGate({
     return (
       <div>
         <p role="alert">{messageFor(failed.error)}</p>
-        <button type="button" onClick={() => void failed.refetch()}>
-          {t('common.retry')}
-        </button>
+        <RetryButton error={failed.error} onRetry={() => void failed.refetch()} />
       </div>
     );
   }

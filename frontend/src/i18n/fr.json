@@ -2,6 +2,7 @@
   "common": {
     "loading": "Chargement…",
     "retry": "Réessayer",
+    "reconnect": "Se reconnecter",
     "cancel": "Annuler",
     "pageError": "Impossible d’afficher la page. Vérifiez votre réseau, puis réessayez."
   },

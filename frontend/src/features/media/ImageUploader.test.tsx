@@ -391,11 +391,11 @@ describe('ImageUploader', () => {
 describe('ImageUploader, session à renouveler', () => {
   it('refresh coupé : propose de se reconnecter, pas de réessayer', async () => {
     server.use(
-      ...allMediaHandlers(),
       http.post(`${API}/api/v1/media/upload-url/`, () =>
         HttpResponse.json(apiError('token_not_valid', 'Expiré.'), { status: 401 }),
       ),
       http.post(`${API}/api/v1/auth/refresh/`, () => HttpResponse.error()),
+      ...allMediaHandlers(),
     );
     const { user } = setup();
     await pick(user, photo());

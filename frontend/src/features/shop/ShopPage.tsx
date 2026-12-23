@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { DAYS, hoursFromApi } from './hours';
 import { useTrades } from './referentialsApi';
 import { useMyShop, type Shop } from './shopApi';
@@ -94,11 +95,7 @@ export default function ShopPage() {
     return (
       <main>
         <p role="alert">{forbidden ? t('shop.notProfessional') : messageFor(mine.error)}</p>
-        {!forbidden && (
-          <button type="button" onClick={() => void mine.refetch()}>
-            {t('common.retry')}
-          </button>
-        )}
+        {!forbidden && <RetryButton error={mine.error} onRetry={() => void mine.refetch()} />}
       </main>
     );
   }

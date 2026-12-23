@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { useLogout } from '../auth/authApi';
 import { ConsentsSection } from './ConsentsSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
@@ -24,9 +25,7 @@ export default function ProfilePage() {
       {profile.isError && (
         <div>
           <p role="alert">{messageFor(profile.error)}</p>
-          <button type="button" onClick={() => void profile.refetch()}>
-            {t('common.retry')}
-          </button>
+          <RetryButton error={profile.error} onRetry={() => void profile.refetch()} />
         </div>
       )}
       {profile.data && (

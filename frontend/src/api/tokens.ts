@@ -62,11 +62,25 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     }
   }
 
+  /**
+   * Faux si le nouveau refresh n'a pas pu être écrit : l'ancien, consommé, est alors retiré et le
+   * marqueur d'envoi reste, pour qu'un rechargement ne le fasse pas repartir.
+   */
+  function persist(value: string): boolean {
+    if (!storage) return true;
+    const written = safely(() => {
+      storage.setItem(REFRESH_KEY, value);
+      return true;
+    });
+    if (!written) safely(() => storage.removeItem(REFRESH_KEY));
+    return written === true;
+  }
+
   function rotate(tokens: TokenPairValue) {
     access = tokens.access;
     refresh = tokens.refresh;
-    if (storage) safely(() => storage.setItem(REFRESH_KEY, tokens.refresh));
-    setRefreshSent(false);
+    if (persist(tokens.refresh)) setRefreshSent(false);
+    else sent = false;
     notify();
   }
 
