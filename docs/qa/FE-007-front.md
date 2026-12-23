@@ -135,3 +135,72 @@ Node 22, vrai téléphone Android (invite de position, dont une invite ignorée)
 3. (FE) Apparence des métiers et de la recherche « bientôt ».
 4. (FE) Hors ligne sur `/vitrine/nouvelle`, filtre `from`, date de la copie.
 5. (FE/Ops) Compression et cache en production, Node 22, CI frontend.
+
+---
+
+# Seconde revue
+
+**Date :** 2026-12-23
+**Commits examinés :** e9187c4 à 37f6810 (`feat/FE-007-accueil`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 3 · MINEUR : 4
+
+Worktrees temporaires, Node 21.0.0.
+
+## TDD
+e9187c4 (tests) puis d8afdb1, 860d7b3 (tests ajustés : titre, code `token_not_valid`), 18de74b (correctif). Rouge rejoué sur e9187c4 : **15 échecs, 743 verts**, comme annoncé. Aucune assertion affaiblie.
+
+## Résultats
+| Vérification | Résultat |
+|--------------|----------|
+| `api:check`, lint, typage, `build`, `build:demo` | OK |
+| `test:cov` | 46 fichiers, 758 verts ; 98,72 % lignes, 92,83 % branches |
+| Playwright complet | 83 verts |
+| Première visite `/`, précache terminé (proxy comptant les octets) | 183,5 Ko (< 300) |
+| JS initial gzip | 101,4 Ko (< 200) |
+
+## Réserves de la première revue
+| Réserve | État | Contrôle |
+|---------|------|----------|
+| MAJEUR 1, trois règles sans test | levée | mutants tués (`from`, route publique `ref/communes`, `leaving.set(false)`) |
+| MAJEUR 2, précision | levée | seuil 2 000 m, mutant tué |
+| MAJEUR 3, métiers d'apparence cliquable | levée | captures : liste sur fond sable, un « bientôt » |
+| MAJEUR 4, Node 22 | **non levée** | Node 22 absent, pas de CI frontend |
+| MINEUR 1, 3, 4, 5, 6 | levées | rouge rejoué, mutants tués |
+| MINEUR 2, `/vitrine/nouvelle` hors ligne | **partielle** | voir MAJEUR 2 ci-dessous |
+| MINEUR 7, gardes sans test | partielle | déclaré au handoff |
+| MINEUR 8, message inerte sous une fenêtre | non levée | déclaré au handoff |
+
+## Problèmes
+
+### [MAJEUR] 1. Node 22 toujours non vérifié (reprise)
+`frontend/package.json` (`engines`).
+
+### [MAJEUR] 2. Le formulaire de création disparaît à la coupure, la saisie est perdue
+- **Où :** `frontend/src/features/shop/ShopCreatePage.tsx:22-31` (introduit par 18de74b).
+- **Scénario :** `GET /shops/mine/` échoue (500 ou délai) : le formulaire s'affiche quand même. La personne saisit le nom. Le réseau tombe : `unknown && !online` remplace le formulaire par « Il faut le réseau… ». Au retour du réseau, le champ est vide.
+- **Attendu :** un formulaire déjà affiché reste monté (le handoff l'affirme).
+- **Reproduire :** MSW 500 sur `/shops/mine/`, taper « Mon atelier », `navigator.onLine=false` + événement `offline`, puis `online`. Observé : champ disparu, puis valeur `""`.
+
+### [MAJEUR] 3. En production, l'action principale de l'accueil ne mène à rien
+- **Où :** `frontend/src/features/home/HomePage.tsx:43-48`, `QuartierPicker.tsx:87-96`.
+- **Observé :** « Près de chez moi » (seul bouton terre rouge) et les listes Commune / Quartier remplissent l'adresse et affichent « Quartier choisi… ». Aucun contenu n'en dépend en production. Le handoff annonce « sans bouton sans effet ». Non relevé à la première revue.
+- **Attendu :** masquer ce bloc tant que la recherche n'existe pas, ou dire que le choix servira plus tard et ne pas en faire l'action principale.
+
+### [MINEUR] 1. Professionnel hors ligne
+Après rechargement hors ligne, `/vitrine`, `/profil`, `/vitrine/nouvelle`, `/connexion` affichent « Impossible d'afficher la page. Vérifiez votre réseau, puis réessayez. » avec « Réessayer ». C'est honnête, et la session n'est pas touchée. Mais :
+- avec les en-têtes de `vite preview` (revalidation), cela vaut **aussi pour un écran déjà ouvert**, contrairement au handoff (« jamais ouvert ») ; la production dépendra du cache HTTP, non vérifiable ;
+- le message « Il faut le réseau pour créer votre vitrine » n'est donc visible que si l'écran était déjà chargé dans la page ;
+- au retour du réseau, rien ne reprend sans appui (le bouton recharge, cela fonctionne).
+
+### [MINEUR] 2. Gardes encore sans test
+`replace: true`, `initialDataUpdatedAt`, attente de `/shops/mine/`.
+
+### [MINEUR] 3. Apparence non cliquable des métiers vérifiée par un attribut seulement
+Remplacer `styles.tradeList` par `styles.trades` (`TradeGrid.tsx:29`) laisse vitest vert (`data-clickable` seul est testé).
+
+### [MINEUR] 4. Message temporaire inerte sous une fenêtre
+Inchangé.
+
+## Avis visuel
+L'accueil de production est nettement mieux : titre en enseigne, plus de faux champ, un seul « bientôt », métiers lisibles. Il reste une page d'attente : hors des deux listes, rien n'est faisable (MAJEUR 3). À 1280 px, la moitié basse est vide.
