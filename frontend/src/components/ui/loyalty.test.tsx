@@ -9,10 +9,10 @@ import { LoyaltyCard } from './LoyaltyCard';
 const card = { shopName: 'Coiffure Fanta', stamps: 6, total: 10, reward: 'Une coiffure offerte' };
 
 describe('LoyaltyCard', () => {
-  it('annonce « 6 sur 10 » en texte ; les ronds sont décoratifs', async () => {
+  it('annonce « 6 tampons sur 10 » en texte ; les ronds sont décoratifs', async () => {
     const { container } = render(<LoyaltyCard {...card} />);
     expect(screen.getByRole('article', { name: 'Coiffure Fanta' })).toBeInTheDocument();
-    expect(screen.getByText('6 sur 10 tampons')).toBeInTheDocument();
+    expect(screen.getByText('6 tampons sur 10')).toBeInTheDocument();
     expect(container).toHaveTextContent('Encore 4 tampons');
     expect(container).toHaveTextContent('Une coiffure offerte');
     const slots = container.querySelectorAll('[data-stamp]');
@@ -25,9 +25,8 @@ describe('LoyaltyCard', () => {
     const { container } = render(<LoyaltyCard {...card} />);
     expect(container.querySelectorAll('[data-stamp="filled"] svg')).toHaveLength(6);
     const empty = container.querySelectorAll('[data-stamp="empty"]');
-    // La dernière case libre montre le cadeau : le but se voit.
-    expect(empty[empty.length - 1]!.querySelector('.lucide-gift')).not.toBeNull();
-    expect(container.querySelectorAll('[data-stamp="empty"] svg')).toHaveLength(1);
+    // Les cases libres sont numérotées : on voit ce qu'il reste à gagner.
+    expect([...empty].map((slot) => slot.textContent)).toEqual(['7', '8', '9', '10']);
   });
 
   it.each([
@@ -60,7 +59,7 @@ describe('LoyaltyCard', () => {
   it('jamais plus de tampons que de cases', () => {
     const { container } = render(<LoyaltyCard {...card} stamps={14} />);
     expect(container.querySelectorAll('[data-stamp="filled"]')).toHaveLength(10);
-    expect(screen.getByText('10 sur 10 tampons')).toBeInTheDocument();
+    expect(screen.getByText('10 tampons sur 10')).toBeInTheDocument();
   });
 
   it('seul le tampon qui vient d’être posé est animé, et pas si l’on réduit les animations', () => {

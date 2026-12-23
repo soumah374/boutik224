@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
+import { resetDemoCards } from '../../demo/cards';
 import '../../i18n';
 import { BRAND_NAME } from '../../config/brand';
 import { memoryStorage, renderApp } from '../../test/render';
@@ -56,7 +57,7 @@ function show(from: CardsSource | null, path = '/cartes') {
   );
 }
 
-const title = (name = 'Mes cartes') => screen.findByRole('heading', { level: 1, name });
+const title = (name = 'Mes cartes de fidélité') => screen.findByRole('heading', { level: 1, name });
 const patterns = () => document.querySelectorAll('svg pattern');
 function goOffline() {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -74,65 +75,69 @@ describe('liste des cartes', () => {
     card({ id: 'c3', shopName: 'Garage Barry', trade: 'mecanique-moto', stamps: 3, total: 12 }),
   ];
 
-  it('la carte la plus avancée en grand, les autres en liste, un seul motif', async () => {
+  it('toutes les cartes en entier, la plus avancée d’abord et seule encadrée du motif', async () => {
     const { container } = show(source(cards));
     await title();
-    const featured = await screen.findByRole('article', { name: 'Atelier Fil' });
-    expect(featured).toHaveTextContent('5 sur 5 tampons');
-    expect(featured).toHaveTextContent('Récompense disponible');
-    expect(screen.getAllByRole('article')).toHaveLength(1);
-    const others = screen.getByRole('list', { name: 'Mes autres cartes' });
-    const rows = within(others).getAllByRole('link');
-    expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/cartes/c1', '/cartes/c3']);
-    expect(rows[0]).toHaveTextContent('Salon Fanta');
-    expect(rows[0]).toHaveTextContent('Taouyah');
-    expect(rows[0]).toHaveTextContent('6 sur 10 tampons');
-    expect(rows[0]).toHaveTextContent('Encore 4 tampons');
-    expect(rows[1]).toHaveTextContent('3 sur 12 tampons');
+    const articles = await screen.findAllByRole('article');
+    expect(articles.map((a) => within(a).getByRole('heading').textContent)).toEqual([
+      'Atelier Fil',
+      'Salon Fanta',
+      'Garage Barry',
+    ]);
+    expect(articles[0]).toHaveTextContent('5 tampons sur 5');
+    expect(articles[0]).toHaveTextContent('Récompense disponible');
+    expect(articles[1]).toHaveTextContent('Taouyah');
+    expect(articles[1]).toHaveTextContent('Coiffure');
+    expect(articles[1]).toHaveTextContent('6 tampons sur 10');
+    expect(articles[1]).toHaveTextContent('Encore 4 tampons');
+    expect(articles[1]).toHaveTextContent('Votre récompense');
+    expect(articles[0]!.querySelector('pattern')).not.toBeNull();
     expect(patterns()).toHaveLength(1);
-    // Une seule récompense : la carte en grand le dit déjà, pas de résumé au-dessus.
+    // Une seule récompense : sa carte le dit déjà, pas de résumé au-dessus.
     expect(screen.queryByText(/^\d+ récompenses? disponibles?$/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Disponibles hors ligne sur cet appareil/)).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('au clavier : la carte mise en avant, puis les autres', async () => {
+  it('au clavier : le nom de chaque carte ouvre son détail', async () => {
     const user = userEvent.setup();
     show(source(cards));
-    await screen.findByRole('article');
+    await screen.findAllByRole('article');
     await user.tab();
-    expect(screen.getByRole('link', { name: 'Voir la carte Atelier Fil' })).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Atelier Fil' })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('link', { name: /Salon Fanta/ })).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Salon Fanta' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(await title('Salon Fanta')).toBeInTheDocument();
   });
 
-  it('deux récompenses : la seconde est dite dans sa ligne, avec un mot', async () => {
+  it('deux récompenses : chacune le dit, et un résumé les compte', async () => {
     show(source([card({ stamps: 10 }), card({ id: 'c2', shopName: 'Atelier', stamps: 10 })]));
-    const list = await screen.findByRole('list', { name: 'Mes autres cartes' });
-    expect(within(list).getByRole('link')).toHaveTextContent('Récompense disponible');
+    for (const article of await screen.findAllByRole('article'))
+      expect(article).toHaveTextContent('Récompense disponible');
     expect(screen.getByText('2 récompenses disponibles')).toBeInTheDocument();
   });
 
-  it('une seule carte : pas de liste vide', async () => {
-    show(source([card()]));
-    await screen.findByRole('article', { name: 'Salon Fanta' });
-    expect(screen.queryByRole('list', { name: 'Mes autres cartes' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/récompense disponible/i)).not.toBeInTheDocument();
+  it('validité et QR code quand la carte les porte', async () => {
+    show(source([card({ validUntil: '2027-06-30', qrValue: 'https://exemple.invalid/c1' })]));
+    const article = await screen.findByRole('article');
+    expect(article).toHaveTextContent('Valable jusqu’au 30 juin 2027');
+    expect(
+      await within(article).findByRole('img', {
+        name: 'Présentez ce QR code au professionnel',
+      }),
+    ).toBeInTheDocument();
+    expect(article).toHaveTextContent('Il confirme votre prestation et ajoute votre tampon.');
   });
 
   it('nombreuses cartes : par dix, puis « Charger plus »', async () => {
-    const many = Array.from({ length: 26 }, (_, i) =>
-      card({ id: `c${i}`, shopName: `Boutique ${i}` }),
-    );
     const user = userEvent.setup();
-    show(source(many));
-    const list = await screen.findByRole('list', { name: 'Mes autres cartes' });
-    expect(within(list).getAllByRole('link')).toHaveLength(10);
-    await user.click(screen.getByRole('button', { name: 'Charger plus' }));
-    expect(within(list).getAllByRole('link')).toHaveLength(20);
-    await user.click(screen.getByRole('button', { name: 'Charger plus' }));
-    expect(within(list).getAllByRole('link')).toHaveLength(25);
+    show(source(many(26)));
+    expect(await rows()).toHaveLength(10);
+    await user.click(more());
+    expect(await rows()).toHaveLength(20);
+    await user.click(more());
+    expect(await rows()).toHaveLength(26);
     expect(screen.queryByRole('button', { name: 'Charger plus' })).not.toBeInTheDocument();
   });
 
@@ -147,8 +152,9 @@ describe('détail d’une carte', () => {
   it('la carte, le lieu, le dernier passage et quoi faire ; un seul motif', async () => {
     const { container } = show(source([card()]), '/cartes/c1');
     await title('Salon Fanta');
-    expect(screen.getByRole('article')).toHaveTextContent('6 sur 10 tampons');
-    expect(screen.getByText('Coiffure · Taouyah')).toBeInTheDocument();
+    expect(screen.getByRole('article')).toHaveTextContent('6 tampons sur 10');
+    expect(screen.getByRole('article')).toHaveTextContent('Coiffure');
+    expect(screen.getByRole('article')).toHaveTextContent('Taouyah');
     expect(screen.getByText('20 décembre')).toBeInTheDocument();
     expect(
       screen.getByText('À chaque passage confirmé, le commerçant ajoute un tampon.'),
@@ -236,26 +242,55 @@ describe('production : pas encore de fidélité', () => {
 
 describe('démonstration, dans l’application', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Navigation principale' });
+  const stampButton = () =>
+    screen.findByRole('button', { name: 'Recevoir un tampon de démonstration' });
+  beforeEach(resetDemoCards);
 
-  it('données signalées, programmes de 5, 10 et 12 tampons, sans session ni appel', async () => {
+  it('les deux cartes de la maquette, signalées par le pied de page, sans session ni appel', async () => {
     const { container, storage } = renderApp('/cartes');
     await title();
-    expect(await screen.findByText('Données de démonstration')).toBeInTheDocument();
-    await screen.findByRole('article');
-    for (const total of [5, 10, 12])
-      expect(container).toHaveTextContent(new RegExp(`\\d+ sur ${total} tampons`));
+    const articles = await screen.findAllByRole('article');
+    expect(articles[0]).toHaveTextContent('Atelier Aissatou');
+    expect(articles[0]).toHaveTextContent('7 tampons sur 10');
+    expect(articles[0]).toHaveTextContent('Une retouche simple offerte');
+    expect(articles[0]).toHaveTextContent('Valable jusqu’au 30 juin 2027');
+    expect(articles[1]).toHaveTextContent('Salon Mariam');
+    expect(articles[1]).toHaveTextContent('3 tampons sur 8');
+    expect(await screen.findByText(/Données de démonstration ·/)).toBeInTheDocument();
     expect(patterns()).toHaveLength(1);
     await waitFor(() => expect(screen.getByRole('banner').querySelector('pattern')).toBeNull());
     expect(storage.length).toBe(0);
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('un tampon de démonstration : la carte avance, c’est dit, « Fermer » referme', async () => {
+    const user = userEvent.setup();
+    renderApp('/cartes');
+    const button = await stampButton();
+    await user.click(button);
+    expect(await screen.findByText('Tampon ajouté. Votre carte est à jour.')).toBeInTheDocument();
+    const first = screen.getAllByRole('article')[0]!;
+    await waitFor(() => expect(first).toHaveTextContent('8 tampons sur 10'));
+    expect(first.querySelectorAll('[data-new="true"]')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByText('Tampon ajouté. Votre carte est à jour.')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it('carte pleine : le bouton reste en place, sans effet', async () => {
+    const user = userEvent.setup();
+    renderApp('/cartes');
+    const button = await stampButton();
+    for (let i = 0; i < 4; i++) await user.click(button);
+    const first = screen.getAllByRole('article')[0]!;
+    await waitFor(() => expect(first).toHaveTextContent('10 tampons sur 10'));
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveFocus();
+  });
+
   it('l’onglet « Mes cartes » reste actif dans le détail', async () => {
     renderApp('/cartes');
-    const row = (await screen.findByRole('list', { name: 'Mes autres cartes' })).querySelector(
-      'a',
-    )!;
-    await userEvent.click(row);
+    await userEvent.click(await screen.findByRole('link', { name: 'Salon Mariam' }));
     await screen.findByRole('link', { name: 'Toutes mes cartes' });
     expect(within(nav()).getByRole('link', { name: 'Mes cartes' })).toHaveAttribute(
       'aria-current',
@@ -266,8 +301,8 @@ describe('démonstration, dans l’application', () => {
 
 const many = (count: number) =>
   Array.from({ length: count }, (_, i) => card({ id: `c${i}`, shopName: `Boutique ${i}` }));
-const others = () => screen.findByRole('list', { name: 'Mes autres cartes' });
-const rows = async () => within(await others()).getAllByRole('link');
+const list = () => screen.findByRole('list', { name: 'Mes cartes' });
+const rows = async () => within(await list()).getAllByRole('link');
 const heading = (name: string) => screen.getByRole('heading', { level: 1, name });
 const more = () => screen.getByRole('button', { name: 'Charger plus' });
 const backLink = () => screen.getByRole('link', { name: 'Toutes mes cartes' });
@@ -278,7 +313,7 @@ describe('focus, annonce et place gardée', () => {
   it('à l’ouverture du détail, le focus va sur le nom de la boutique', async () => {
     const user = userEvent.setup();
     show(source(two));
-    await user.click((await rows())[0]!);
+    await user.click((await rows())[1]!);
     await waitFor(() => expect(heading('Atelier Fil')).toHaveFocus());
   });
 
@@ -293,25 +328,14 @@ describe('focus, annonce et place gardée', () => {
     async (way) => {
       const user = userEvent.setup();
       show(source(two));
-      await user.click((await rows())[0]!);
+      await user.click((await rows())[1]!);
       await title('Atelier Fil');
       await user.click(
         way === 'Toutes mes cartes' ? backLink() : screen.getByRole('button', { name: way }),
       );
-      await waitFor(async () => expect((await rows())[0]).toHaveFocus());
+      await waitFor(async () => expect((await rows())[1]).toHaveFocus());
     },
   );
-
-  it('depuis la grande carte, le focus revient sur « Voir la carte »', async () => {
-    const user = userEvent.setup();
-    show(source(two));
-    await user.click(await screen.findByRole('link', { name: 'Voir la carte Salon Fanta' }));
-    await title('Salon Fanta');
-    await user.click(backLink());
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'Voir la carte Salon Fanta' })).toHaveFocus(),
-    );
-  });
 
   it('au retour : autant de cartes qu’avant, à la même hauteur', async () => {
     const user = userEvent.setup();
@@ -321,11 +345,11 @@ describe('focus, annonce et place gardée', () => {
       (v) => void (top = v),
     );
     show(source(many(26)));
-    await others();
+    await list();
     await user.click(more());
     top = 900;
     await user.click((await rows())[19]!);
-    await title('Boutique 20');
+    await title('Boutique 19');
     expect(top).toBe(0);
     await user.click(backLink());
     await waitFor(async () => expect((await rows())[19]).toHaveFocus());
@@ -336,17 +360,17 @@ describe('focus, annonce et place gardée', () => {
   it('une arrivée par la navigation ne déplace pas le focus', async () => {
     const user = userEvent.setup();
     show(source(two));
-    await user.click((await rows())[0]!);
+    await user.click((await rows())[1]!);
     await title('Atelier Fil');
     await user.click(screen.getByRole('button', { name: 'onglet Cartes' }));
     await title();
-    expect((await rows())[0]).not.toHaveFocus();
+    expect((await rows())[1]).not.toHaveFocus();
   });
 
   it('« Charger plus » : reste sous le doigt, puis le focus passe à la première carte ajoutée', async () => {
     const user = userEvent.setup();
     show(source(many(26)));
-    await others();
+    await list();
     await user.click(more());
     expect(more()).toHaveFocus();
     await user.click(more());
@@ -359,9 +383,9 @@ describe('titre du document', () => {
   it('liste, détail, puis titre rendu en quittant', async () => {
     const user = userEvent.setup();
     const view = show(source([card(), card({ id: 'c2', shopName: 'Atelier Fil', stamps: 1 })]));
-    await others();
-    expect(document.title).toBe(`Mes cartes – ${BRAND_NAME}`);
-    await user.click((await rows())[0]!);
+    await list();
+    expect(document.title).toBe(`Mes cartes de fidélité – ${BRAND_NAME}`);
+    await user.click((await rows())[1]!);
     await title('Atelier Fil');
     expect(document.title).toBe(`Atelier Fil – ${BRAND_NAME}`);
     view.unmount();
@@ -395,11 +419,10 @@ describe('gardes', () => {
     expect(document.querySelector('[data-new]')).toBeNull();
   });
 
-  it('plus de tampons que de cases : la ligne s’arrête à l’objectif', async () => {
-    // La plus « débordante » est mise en avant : c'est l'autre qui se lit en ligne.
-    show(source([card({ stamps: 20 }), card({ id: 'c2', shopName: 'Atelier', stamps: 14 })]));
-    const [row] = await rows();
-    expect(row).toHaveTextContent('10 sur 10 tampons');
-    expect(row!.querySelectorAll('[data-filled="true"]')).toHaveLength(10);
+  it('plus de tampons que de cases : la carte s’arrête à l’objectif', async () => {
+    show(source([card({ stamps: 20 })]));
+    const article = await screen.findByRole('article');
+    expect(article).toHaveTextContent('10 tampons sur 10');
+    expect(article.querySelectorAll('[data-stamp="filled"]')).toHaveLength(10);
   });
 });
