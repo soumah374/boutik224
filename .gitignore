@@ -16,3 +16,4 @@ backend/logs/
 # Cache de Vite et worktrees des agents
 .vite/
 .claude/worktrees/
+maquettes
