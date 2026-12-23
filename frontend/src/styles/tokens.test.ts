@@ -37,6 +37,7 @@ function contrast(theme: ThemeName, a: string, b: string): number {
 
 const SURFACES = ['bg', 'surface', 'surface-2'];
 const TEXT_PAIRS: [string, string][] = [
+  ['header-fg', 'header-bg'],
   ...['text', 'text-muted', 'brand'].flatMap((fg) =>
     SURFACES.map((bg): [string, string] => [fg, bg]),
   ),

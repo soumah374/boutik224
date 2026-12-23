@@ -67,7 +67,8 @@ const overflow = (page: Page) =>
 const smallTargets = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('button, select, input, nav a, header a, main a')]
-      .filter((el) => el.getBoundingClientRect().height < 47.5)
+      // Le lien d'une annonce couvre toute sa carte : c'est elle qu'on touche.
+      .filter((el) => (el.closest('article') ?? el).getBoundingClientRect().height < 47.5)
       .map((el) => `${el.tagName} ${el.textContent}`),
   );
 
@@ -117,9 +118,15 @@ for (const [mode, base] of [
         if (SHOTS && width !== 768) {
           const name = `${SHOTS}/accueil-${mode}-${theme}-${width}`;
           await page.screenshot({ path: `${name}.png` });
-          // Page entière : la navigation collée en bas est placée à la fin.
-          await page.screenshot({ path: `${name}-entier.png`, fullPage: true });
+          // Page entière, fenêtre agrandie : la navigation collée en bas est alors à la fin.
+          const full = await page.evaluate(() => document.documentElement.scrollHeight);
+          await page.setViewportSize({ width, height: full });
+          await page.screenshot({ path: `${name}-entier.png` });
         }
+        // Axe sur la page entière déployée : un bouton à moitié sous la barre collée, à un
+        // défilement donné, serait sinon signalé comme une cible trop petite.
+        const height = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width, height });
         expect(await violations(page)).toEqual([]);
       });
     }

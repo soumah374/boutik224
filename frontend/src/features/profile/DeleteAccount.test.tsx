@@ -5,6 +5,10 @@ import { axe } from 'vitest-axe';
 import '../../i18n';
 import { API, apiError, server } from '../../test/server';
 import { renderApp } from '../../test/render';
+import { referentialHandlers } from '../../test/shopMocks';
+
+// Après un départ, l'accueil charge les référentiels.
+beforeEach(() => server.use(...referentialHandlers));
 
 async function openConfirmation() {
   const user = userEvent.setup();
