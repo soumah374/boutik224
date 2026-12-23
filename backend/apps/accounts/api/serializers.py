@@ -105,7 +105,13 @@ class DeviceSerializer(serializers.Serializer):
     )
     name = serializers.CharField(help_text="Nom d'appareil, vide si non fourni.")
     created_at = serializers.DateTimeField()
-    last_seen_at = serializers.DateTimeField(help_text="Dernière connexion ou rafraîchissement.")
+    last_seen_at = serializers.DateTimeField(
+        source="published_last_seen",
+        help_text=(
+            "Dernière activité, arrondie à l'heure inférieure (UTC). Après un renouvellement de "
+            "session, elle n'avance qu'une fois l'heure terminée."
+        ),
+    )
     revoked = serializers.SerializerMethodField(help_text="Vrai si l'appareil est déconnecté.")
     is_current = serializers.SerializerMethodField(
         help_text="Vrai pour l'appareil qui fait la requête."

@@ -98,14 +98,27 @@ def test_activity_is_shown_once_its_hour_and_the_longest_delay_are_over(api_clie
 def test_regular_renewals_still_move_the_value_forward(api_client, sms_outbox):
     """Une rotation toutes les 15 min pendant 3 h : aucune n'est visible, la date avance."""
     token = _login(api_client, sms_outbox)
-    for seconds in range(0, 3 * 3600 + 1, 900):
+    for seconds in range(120, 120 + 3 * 3600 + 1, 900):
         with at(seconds):
             before = _seen(api_client)
         token = _refresh(api_client, token, seconds)
         with at(seconds):
             assert _seen(api_client) == before
-    with at(3 * 3600):
+    with at(120 + 3 * 3600):
         assert _seen(api_client) == "2030-01-01T12:00:00Z"
+
+
+def test_renewal_in_the_first_minute_of_an_hour_delays_the_value_without_revealing_it(
+    api_client, sms_outbox
+):
+    """Limite assumée : l'heure 10 n'était pas encore publiable, elle n'est jamais montrée."""
+    token = _login(api_client, sms_outbox)
+    token = _refresh(api_client, token, 0)
+    _refresh(api_client, token, 3630)  # 11:00:30, l'heure 10 n'est publiable qu'à 11:01
+    with at(PUBLISHED_AT):
+        assert _seen(api_client) == "2030-01-01T08:00:00Z"
+    with at(PUBLISHED_AT + 3600):
+        assert _seen(api_client) == "2030-01-01T11:00:00Z"
 
 
 def test_nothing_in_the_listing_reveals_a_rotation_or_a_replay(api_client, sms_outbox):
