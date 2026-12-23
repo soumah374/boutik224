@@ -151,3 +151,40 @@ test('une session périmée n’empêche rien et reste en place', async ({ page 
     'refresh-perime',
   );
 });
+
+test('à 320 px, un quartier long sans espace ne déborde pas', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockApi(page);
+  await page.route('**/api/v1/shops/7/', (r) =>
+    r.fulfill({
+      json: { ...shop, quartier: { code: 'x', name: 'Q'.repeat(100) }, name: 'N'.repeat(100) },
+    }),
+  );
+  await page.goto(`${PROD}/shops/7`);
+  await page.getByText('Couture et stylisme').waitFor();
+  expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+});
+
+test('téléphone couché : contacts et navigation côte à côte, le contenu reste lisible', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await open(page, `${PROD}/shops/7`);
+  await contactVisible(page).catch(() => undefined);
+  const bar = (await page.getByRole('region', { name: 'Contacter' }).boundingBox())!;
+  const nav = (await page.getByRole('navigation').boundingBox())!;
+  expect(360 - Math.min(bar.y, nav.y)).toBeLessThanOrEqual(80);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(nav.x + 0.5);
+  expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+  expect(await smallTargets(page)).toEqual([]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/vitrine-paysage-640.png` });
+});
+
+test('démonstration : numéro fictif, aucun lien d’appel', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, `${DEMO}/shops/7`);
+  await expect(page.getByText('+224 6XX XX XX XX')).toBeVisible();
+  expect(await page.locator('a[href^="tel:"], a[href*="wa.me"]').count()).toBe(0);
+  await page.getByRole('button', { name: 'Appeler' }).click();
+  await expect(page.getByText('Numéro fictif : aucun appel en démonstration.')).toBeVisible();
+});
