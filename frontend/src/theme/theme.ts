@@ -3,6 +3,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useMediaQuery } from '../components/ui/useMediaQuery';
 
 export type Theme = 'light' | 'dark';
+/** `auto` : le réglage du téléphone, rien de mémorisé. */
+export type ThemeChoice = Theme | 'auto';
 
 /** Même clé que `public/theme.js`. */
 const KEY = 'boutik224.theme';
@@ -52,22 +54,32 @@ function paintBrowserBar() {
 }
 
 export function useTheme() {
-  const choice = useSyncExternalStore(subscribe, forced);
+  const forcedTheme = useSyncExternalStore(subscribe, forced);
   const system: Theme = useMediaQuery('(prefers-color-scheme: dark)') ? 'dark' : 'light';
-  const theme = choice ?? system;
+  const theme = forcedTheme ?? system;
 
   useEffect(() => {
-    if (choice) paintBrowserBar();
-  }, [choice]);
+    if (forcedTheme) paintBrowserBar();
+  }, [forcedTheme]);
 
-  const choose = (next: Theme) => {
+  const choose = (next: ThemeChoice) => {
+    const root = document.documentElement;
     // Un seul attribut sur la racine : toute la page change d'un coup.
-    document.documentElement.setAttribute('data-theme', next);
+    if (next === 'auto') {
+      root.removeAttribute('data-theme');
+      restoreBrowserBar();
+    } else root.setAttribute('data-theme', next);
     try {
-      localStorage.setItem(KEY, next);
+      if (next === 'auto') localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, next);
     } catch {
       // Stockage refusé : le choix vaut pour cette visite.
     }
   };
-  return { theme, toggle: () => choose(theme === 'dark' ? 'light' : 'dark') };
+  return {
+    theme,
+    choice: (forcedTheme ?? 'auto') as ThemeChoice,
+    choose,
+    toggle: () => choose(theme === 'dark' ? 'light' : 'dark'),
+  };
 }

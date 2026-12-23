@@ -36,7 +36,7 @@ export const demoArtisans: DemoArtisan[] = [
     reviews: 32,
     description:
       'Couture sur mesure et retouches, avec un essai avant chaque finition. Aissatou vous accueille dans son atelier près du marché.',
-    address: 'Madina, Dixinn',
+    address: 'Madina, Matam',
     hours: 'Lun–Sam · 09:00–18:00',
     badges: ['phone', 'pro', 'field'],
   },
@@ -105,7 +105,7 @@ export const demoArtisans: DemoArtisan[] = [
     rating: 4.7,
     reviews: 16,
     description: 'Cuisine guinéenne du jour, préparée sur place et proposée à emporter.',
-    address: 'Madina, Dixinn',
+    address: 'Madina, Matam',
     hours: 'Lun–Sam · 10:00–16:00',
     badges: ['phone', 'field'],
   },

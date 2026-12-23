@@ -180,30 +180,35 @@ describe('entrée « Vitrine » : jamais d’impasse', () => {
   const asRole = (role: string) =>
     server.use(http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role })));
 
-  it('professionnel connecté : son espace « Ma vitrine »', async () => {
+  it('professionnel, rôle lu : l’entrée mène à « Ma vitrine »', async () => {
     asRole('pro');
-    production('/', true);
+    renderApp('/profil', { withSession: true });
     await waitFor(() => expect(link('Vitrine')).toHaveAttribute('href', '/vitrine'));
+    await screen.findByText(FOOTER);
   });
 
   it.each(['client', 'ambassador'])('%s connecté : les vitrines', async (role) => {
+    asRole(role);
+    renderApp('/profil', { withSession: true });
+    await screen.findByRole('heading', { name: 'Mariama Diallo' });
+    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
+    await screen.findByText(FOOTER);
+  });
+
+  it('rôle pas encore lu : les vitrines, et la coquille ne le demande pas d’elle-même', async () => {
     let reads = 0;
     server.use(
       http.get(`${API}/api/v1/me/`, () => {
         reads++;
-        return HttpResponse.json({ ...exampleProfile, role });
+        return HttpResponse.json(exampleProfile);
       }),
     );
-    production('/', true);
-    await waitFor(() => expect(reads).toBe(1));
-    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
-  });
-
-  it('démonstration : connecté, le rôle passe avant la vitrine d’exemple', async () => {
-    asRole('pro');
-    renderApp('/cartes', { withSession: true });
-    await waitFor(() => expect(link('Vitrine')).toHaveAttribute('href', '/vitrine'));
+    // La consultation d'une page publique n'envoie rien de la session.
+    renderApp('/shops/demo-mamadou', { withSession: true });
+    await screen.findByRole('heading', { level: 1, name: 'Mamadou Barry' });
     await screen.findByText(FOOTER);
+    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
+    expect(reads).toBe(0);
   });
 
   it('rôle illisible : la page publique, sans impasse, qui mène encore à « Ma vitrine »', async () => {

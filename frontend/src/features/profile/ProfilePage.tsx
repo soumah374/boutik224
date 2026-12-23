@@ -4,6 +4,7 @@ import { messageFor } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useLogout } from '../auth/authApi';
+import { AppearanceSection } from './AppearanceSection';
 import { ConsentsSection } from './ConsentsSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
 import { DevicesSection } from './DevicesSection';
@@ -21,6 +22,7 @@ export default function ProfilePage() {
     return (
       <main>
         <p role="status">{t('common.needsNetwork')}</p>
+        <AppearanceSection />
       </main>
     );
   }
@@ -53,6 +55,7 @@ export default function ProfilePage() {
       {profile.data && <ProfileForm profile={profile.data} />}
       <ConsentsSection />
       <DevicesSection />
+      <AppearanceSection />
       {profile.data?.role === 'pro' && (
         <Link className="button" to="/vitrine">
           {t('profile.myShop')}

@@ -455,6 +455,12 @@
     "list": "Mes cartes"
   },
   "theme": {
+    "title": "Apparence",
+    "choices": {
+      "auto": "Automatique (réglage du téléphone)",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
     "dark": "Sombre",
     "light": "Clair"
   },

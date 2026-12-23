@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import { useSession } from '../../features/auth/useSession';
+import { useProfile } from '../../features/profile/profileApi';
 import { BottomNav } from '../ui/BottomNav';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { OfflineBanner } from '../ui/OfflineBanner';
@@ -49,14 +50,21 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
     return () => setMotifs((n) => n - 1);
   }, []);
 
-  // Jamais d'impasse : la vitrine d'exemple, sinon la sienne, sinon une page publique.
-  const vitrine = demo?.vitrine ?? (isAuthenticated ? '/vitrine' : '/vitrines');
+  // Jamais d'impasse : connecté, « Ma vitrine » au professionnel seul, la page publique aux autres
+  // et tant que le rôle est inconnu ; sans session, la vitrine d'exemple ou la page publique.
+  // Le rôle est lu dans le cache, jamais demandé ici : consulter une page publique n'envoie rien
+  // de la session. Les pages qui le lisent (profil, vitrines) le font connaître.
+  const role = useProfile({ enabled: false }).data?.role;
+  const visitor = demo?.vitrine ?? '/vitrines';
+  const mine = role === 'pro' ? '/vitrine' : '/vitrines';
+  const vitrine = isAuthenticated ? mine : visitor;
   const items = [
     { to: '/', label: t('nav.home'), icon: House },
     { to: '/cartes', label: t('nav.cards'), icon: WalletCards },
     { to: vitrine, label: t('nav.shop'), icon: Store },
   ];
-  const current = /^\/(vitrines?|shops)(\/|$)/.test(pathname)
+  // La fiche d'un autre commerçant (/shops/:id) n'est pas « Vitrine ».
+  const current = /^\/vitrines?(\/|$)/.test(pathname)
     ? vitrine
     : pathname.startsWith('/cartes')
       ? '/cartes'

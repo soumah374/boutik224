@@ -10,7 +10,8 @@ describe('Profil - modification', () => {
   it('affiche le numéro masqué sans champ pour le modifier', async () => {
     renderApp('/profil', { withSession: true });
     expect(await screen.findByText('+224 ******56')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/téléphone/i)).not.toBeInTheDocument();
+    // Seuls les champs de saisie : « Automatique (réglage du téléphone) » parle aussi du téléphone.
+    expect(screen.queryByRole('textbox', { name: /téléphone/i })).not.toBeInTheDocument();
   });
 
   it('préremplit le formulaire et envoie uniquement full_name et language', async () => {
