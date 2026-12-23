@@ -20,6 +20,13 @@ describe('Connexion par code SMS : étape numéro', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('dit que le compte est créé à la première connexion', async () => {
+    renderApp('/connexion');
+    expect(
+      await screen.findByText('Première fois ? Votre compte est créé à la première connexion.'),
+    ).toBeInTheDocument();
+  });
+
   it('refuse un numéro vide sans appeler le serveur', async () => {
     let calls = 0;
     server.use(
