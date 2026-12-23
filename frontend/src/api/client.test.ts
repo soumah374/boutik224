@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
-import { ApiError } from './errors';
+import { ApiError, messageFor } from './errors';
 import { createApiClient } from './client';
 import { createTokenStore } from './tokens';
 
@@ -771,6 +771,106 @@ describe('session remplacée pendant une requête (réserve QA)', () => {
     const results = await Promise.all([second, third]);
     expect(results.map((r) => r.data?.id)).toEqual([42, 42]);
     expect(sent).toEqual(['R0', 'S0']);
+  });
+});
+
+describe('refresh au sort inconnu : message honnête (réserve QA FE-001-b)', () => {
+  const KEY = 'boutik224.refresh';
+  const reload = (storage = seeded()) => {
+    const tokens = createTokenStore(storage);
+    return { ...setup({ tokens }), tokens, storage };
+  };
+  const seeded = () => {
+    const storage = memoryStorage();
+    storage.setItem(KEY, 'R0');
+    return storage;
+  };
+  function respondRefresh(respond: (n: number) => Response) {
+    const sent: string[] = [];
+    const protectedCalls: (string | null)[] = [];
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        sent.push(((await request.json()) as { refresh: string }).refresh);
+        return respond(sent.length);
+      }),
+      http.get(`${BASE}/api/v1/me/`, ({ request }) => {
+        protectedCalls.push(request.headers.get('Authorization'));
+        return HttpResponse.json(profile);
+      }),
+    );
+    return { sent, protectedCalls };
+  }
+
+  it.each([
+    ['coupure', () => HttpResponse.error()],
+    ['503', () => HttpResponse.json(err('service_unavailable'), { status: 503 })],
+    ['200 {}', () => HttpResponse.json({})],
+    ['200 sans refresh', () => HttpResponse.json({ access: 'A1' })],
+    ['200 sans accès', () => HttpResponse.json({ refresh: 'R1' })],
+    ['200 vide', () => new HttpResponse('', { status: 200 })],
+    ['204', () => new HttpResponse(null, { status: 204 })],
+    ['200 HTML', () => new HttpResponse('<html>', { status: 200 })],
+  ] as [string, () => Response][])(
+    '%s : demande de se reconnecter, sans requête anonyme ni second envoi',
+    async (_name, respond) => {
+      const { sent, protectedCalls } = respondRefresh(respond);
+      const { api, tokens } = reload();
+      const error = await api.GET('/api/v1/me/').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ reconnect: true });
+      expect(messageFor(error)).toMatch(/reconnecter/);
+      expect(messageFor(error)).not.toMatch(/réessayez/i);
+      await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'invalid_token' });
+      expect(tokens.hasSession()).toBe(false);
+      expect(sent).toEqual(['R0']);
+      expect(protectedCalls).toEqual([]);
+    },
+  );
+
+  it('un refus avant consommation (429) ne demande pas de se reconnecter', async () => {
+    respondRefresh(() => HttpResponse.json(err('rate_limited'), { status: 429 }));
+    const { api } = reload();
+    const error = await api.GET('/api/v1/me/').catch((e: unknown) => e);
+    expect((error as ApiError).reconnect).toBeFalsy();
+  });
+
+  it('nouveau refresh impossible à écrire : l’ancien ne repart pas au rechargement', async () => {
+    const { sent } = respondRefresh((n) => HttpResponse.json(tokensBody(n)));
+    const storage = seeded();
+    const write = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      if (key === KEY) throw new Error('quota');
+      write(key, value);
+    };
+    const first = reload(storage);
+    await first.api.GET('/api/v1/me/');
+    expect(first.tokens.getRefresh()).toBe('R1');
+    const second = reload(Object.assign(storage, { setItem: write }));
+    await second.api.GET('/api/v1/me/').catch(() => undefined);
+    expect(sent).toEqual(['R0']);
+  });
+
+  it('401 arrivé après l’échec du refresh : la même erreur, la session reste à l’écran', async () => {
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    const { sent } = respondRefresh(() => HttpResponse.error());
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, async () => {
+        if (++calls === 2) await released;
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+    );
+    const { api, tokens, onSessionExpired } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const first = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    const late = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await expect(first).resolves.toMatchObject({ reconnect: true });
+    release();
+    await expect(late).resolves.toMatchObject({ reconnect: true, code: 'network_error' });
+    expect(tokens.hasSession()).toBe(true);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(sent).toEqual(['R0']);
   });
 });
 
