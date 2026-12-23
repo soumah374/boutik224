@@ -81,3 +81,26 @@ Le marqueur `boutik224.refresh_sent` (valeur `1`, aucune donnée personnelle) es
 - fix(style): contrôle des couleurs en dur complet (noms CSS, notations, style en ligne, SVG)
 - test(e2e): au rechargement, un refresh coupé n'est envoyé qu'une fois
 - docs(front): handoff FE-001-b
+
+## 10. Corrections des réserves QA sans dépendance backend
+
+Faites sur `feat/FE-006-composants-style`, en commits séparés.
+
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| MAJEUR 2, « Réessayer » déconnecte | Refresh au sort inconnu : « Votre session n'a pas pu être renouvelée. Par sécurité, il faut vous reconnecter avec un nouveau code. » et bouton « Se reconnecter » (`RetryButton`, envoi de photo compris). Le jeton n'est jamais renvoyé | `client.test.ts`, `SessionCut.test.tsx`, `ImageUploader.test.tsx`, `session-reload.spec.ts` |
+| MINEUR 1, 200 `{}`, 204, corps vide ou HTML | `access` et `refresh` exigés avant la rotation ; sinon même traitement que ci-dessus, sans requête anonyme | `client.test.ts` |
+| MINEUR 2, écriture du nouveau jeton refusée | L'ancien jeton est retiré du stockage et le marqueur reste | `client.test.ts` |
+| MINEUR 3, couleurs | `RGB()`, `HSL()`, `OKLCH()`… détectés ; `fillStyle` et `strokeStyle` aussi | `findColors.test.ts` |
+| MINEUR 4, gardes sans test | Deux tests ; les deux mutants sont tués | `client.test.ts` |
+| MINEUR 5, 401 tardif | Même erreur, la session reste le temps de la lire | `client.test.ts` |
+
+Ce qui remplace le §6 : la ligne « Coupure, délai, corps tronqué… » affiche désormais le message de reconnexion, plus une erreur réseau qui invite à réessayer. Hors ligne avéré, 400 et 429 : inchangés.
+
+Dette connue, non traitée :
+- **Plusieurs onglets (MAJEUR 1)** : le même jeton peut encore partir deux fois. Piste : relire le stockage avant l'envoi, sous `navigator.locks`.
+- **Délai de grâce côté serveur** : tâche BE-013-b, à faire. Le client ne l'anticipe pas ; une coupure pendant le refresh coûte toujours un nouveau code.
+- Couleurs encore non détectées : `filter: drop-shadow(… red)` en TSX, `-webkit-text-fill-color: var(--accent)`, valeurs passées par une variable.
+- Node 22 non testé, aucune CI frontend.
+
+Résultats : voir FE-006, §12.

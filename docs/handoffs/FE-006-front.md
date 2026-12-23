@@ -107,3 +107,46 @@ Aucune.
 - test(ui): le message temporaire reste visible à l'écran (rouge)
 - fix(ui): message temporaire fixé à l'écran, textes du guide par i18next
 - docs(front): handoff FE-006
+
+## 12. Corrections après le rapport QA (`docs/qa/FE-006-front.md`, REJETÉ)
+
+### Saisie du code : comportement retenu
+| Geste | Effet |
+|-------|-------|
+| Toucher ou cliquer une case | Le curseur (invisible) revient à la fin ; les cases montrent où la saisie agit |
+| Frappe, effacement | Toujours à la fin, même si le curseur a été déplacé autrement |
+| Code complet puis un chiffre | Ignoré : rien n'est perdu, `onComplete` n'est pas rappelé |
+| Tout sélectionner (clavier, menu) puis saisir ou coller | Remplace le code |
+| Collage contenant un code de 6 chiffres (SMS entier compris) | Remplace la saisie par ce code ; « Boutik224 » n'est pas pris pour le début du code |
+| Collage de plus de 6 chiffres sans code isolé | Ignoré |
+| Code inséré d'un bloc par le clavier | Le code proposé, entier |
+| Vérification en cours (`loading`) | Champ en lecture seule |
+
+`onComplete` ne part que pour une valeur transmise à `onChange`, donc affichée dans les cases. Les règles sont dans `otpValue.ts`.
+
+### Défauts et tests
+| Réserve | Correctif | Test |
+|---------|-----------|------|
+| BLOQUANT 1, code au toucher | ci-dessus | `fields.test.tsx` ; `style.spec.ts` « au doigt » (Pixel 5 tactile ; `1423` et `094821` reproduits en rouge) |
+| BLOQUANT 2, message suivant figé | survol et focus portés par le message affiché, oubliés à la fermeture | `feedback.test.tsx` (souris, toucher, clavier), `style.spec.ts` |
+| MINEUR 1, arrière-plan | `inert` sur les autres enfants de `body` tant que la fenêtre est ouverte | `overlays.test.tsx` |
+| MINEUR 2, focus après « Fermer » | rendu à l'élément d'origine | `feedback.test.tsx` |
+| MINEUR 3, champs à 44 px | saisie à 48 px ; toucher le cadre ou l'indicatif donne le focus | `style.spec.ts` |
+| MINEUR 4, badges à 14 px | 16 px | `style.spec.ts` |
+| MINEUR 5, erreurs non annoncées | zone `aria-live="polite"` en place avant l'erreur (sauf dans les fenêtres, déjà en `role="alert"`) | `fields.test.tsx` |
+| MINEUR 6, garde OTP sans test | test « code complet » ; mutation rejouée : tuée | `fields.test.tsx` |
+| Contrôles e2e | cibles de 48 px étendues aux `input` et `textarea`, texte de 16 px aux `span`, `input` et `select` | `style.spec.ts` |
+
+Non corrigé : MAJEUR 1 (Node 22 absent de la machine, aucune CI frontend).
+
+Non vérifié : vrai téléphone Android (menu « Coller », poignée du curseur, remplissage automatique du SMS, simulé ici par une insertion d'un bloc), Firefox, Safari, lecteur d'écran réel.
+
+### Résultat après corrections (Node 21.0.0)
+```
+api:check, lint, typecheck, build : OK
+test:cov    : 42 fichiers, 661 tests verts ; 98,61 % lignes, 91,97 % branches
+playwright  : 60 tests verts
+JS initial  : 95,95 Ko gzip -9 ; CSS 1,94 Ko ; précache 525 Kio
+/style (démonstration) : JS 16,18 Ko, CSS 3,34 Ko ; précache 536 Kio
+audit --omit=dev : 1 modérée (déjà connue)
+```
