@@ -47,7 +47,7 @@ from .errors import (
     OtpUnavailableError,
     VerificationUnavailableError,
 )
-from .models import AdminOtpIssue, Device, User
+from .models import MAX_REFRESH_REUSE_GRACE_SECONDS, AdminOtpIssue, Device, User
 from .phone import PhoneNumberError, normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -555,9 +555,6 @@ def _decode_refresh(raw: str) -> tuple[int, int, str]:
     if user_pk is None or device_pk is None or not isinstance(jti, str) or not jti:
         raise InvalidTokenError()
     return user_pk, device_pk, jti
-
-
-MAX_REFRESH_REUSE_GRACE_SECONDS = 120
 
 
 def check_refresh_grace_configuration() -> None:

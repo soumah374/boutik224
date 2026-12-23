@@ -220,7 +220,7 @@ class RefreshView(APIView):
             "Échange un jeton de rafraîchissement contre un NOUVEAU couple access + refresh. "
             "L'ancien refresh cesse d'être valable : le client doit enregistrer le nouveau "
             "avant de l'utiliser. Réponse perdue (réseau) : un délai de grâce (60 s par défaut, "
-            "réglable de 0 à 120 s par l'exploitation) court à partir de la rotation. Pendant ce "
+            "réglable de 0 à 60 s par l'exploitation) court à partir de la rotation. Pendant ce "
             "délai, renvoyer le DERNIER refresh remplacé répond 200 avec le refresh COURANT (sans "
             "nouvelle rotation ; `refresh_expires_in` est la durée restante) et un access neuf ; "
             "le délai n'est pas prolongé. Toute autre présentation d'un refresh remplacé (délai "
@@ -334,6 +334,10 @@ class DeviceListView(ListAPIView):
         description=(
             "Appareils de l'utilisateur (révoqués compris), du plus récent au plus ancien, "
             "paginés par curseur. `id` est l'identifiant d'installation envoyé à la connexion. "
+            "`last_seen_at` est volontairement imprécis : arrondi à l'heure inférieure (UTC). Une "
+            "connexion par code y apparaît aussitôt ; un renouvellement de session seulement une "
+            "fois son heure terminée (et 60 s de plus), pour qu'on ne puisse pas déduire de "
+            "cette liste l'instant d'une rotation. L'afficher comme une heure approximative. "
             "Aucun jeton ni identifiant de jeton n'est jamais exposé."
         ),
         responses={200: serializers.DeviceSerializer(many=True)},
@@ -344,7 +348,7 @@ class DeviceListView(ListAPIView):
                     "id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11",
                     "name": "Tecno Spark",
                     "created_at": "2026-12-01T09:00:00Z",
-                    "last_seen_at": "2026-12-20T18:30:00Z",
+                    "last_seen_at": "2026-12-20T18:00:00Z",
                     "revoked": False,
                     "is_current": True,
                 },
