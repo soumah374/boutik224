@@ -18,6 +18,9 @@
   --on-accent: #1c1512;
   --success: #1e6b45;
   --danger: #b3261e;
+  /* En-tête : enseigne indigo, texte crème. */
+  --header-bg: #1f2a5c;
+  --header-fg: #fbf5ea;
   /* Motif : fond indigo foncé dans les deux thèmes pour que les formes ressortent. */
   --motif-ground: #1f2a5c;
   --motif-lozenge: #f2a91c;
@@ -52,6 +55,8 @@
     --on-accent: #171110;
     --success: #7ccba0;
     --danger: #ff9c92;
+    --header-bg: #251c18;
+    --header-fg: #f7ede0;
     --motif-ground: #2a3670;
     --motif-lozenge: #f7be4f;
     --motif-chevron: #f7ede0;
@@ -78,6 +83,8 @@
   --on-accent: #171110;
   --success: #7ccba0;
   --danger: #ff9c92;
+  --header-bg: #251c18;
+  --header-fg: #f7ede0;
   --motif-ground: #2a3670;
   --motif-lozenge: #f7be4f;
   --motif-chevron: #f7ede0;

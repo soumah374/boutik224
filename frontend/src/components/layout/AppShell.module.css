@@ -1,0 +1,48 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.header {
+  background: var(--header-bg);
+}
+.sign {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  color: var(--header-fg);
+  font-family: var(--font-title);
+  font-size: 1.75rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.brand:focus-visible {
+  outline-color: var(--header-fg);
+}
+.offline {
+  max-width: 64rem;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+.offline p {
+  margin-top: 0.75rem;
+}
+.content {
+  flex: 1;
+}
+/* Collée en bas sans être retirée du flux : elle ne recouvre jamais la fin de la page. */
+.bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}

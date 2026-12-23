@@ -1,4 +1,5 @@
 import { MapPin } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatGnf } from '../../lib/money';
 import { Badge } from './Badge';
@@ -14,6 +15,7 @@ export interface ListingCardContent {
   place: string;
   image?: PhotoSource;
   sponsored?: boolean;
+  placeholderIcon?: ReactNode;
 }
 
 type Props = ({ loading: true } | ({ loading?: false } & ListingCardContent)) & {
@@ -32,11 +34,15 @@ export function ListingCard(props: Props) {
       </div>
     );
   }
-  const { href, title, price, place, image, sponsored, headingLevel = 3 } = props;
+  const { href, title, price, place, image, sponsored, placeholderIcon, headingLevel = 3 } = props;
   const Heading = `h${headingLevel}` as const;
   return (
     <article className={styles.card}>
-      <Photo image={image} sizes="(min-width: 768px) 320px, 100vw" />
+      <Photo
+        image={image}
+        sizes="(min-width: 768px) 320px, 100vw"
+        placeholderIcon={placeholderIcon}
+      />
       <div className={styles.body}>
         {sponsored && <Badge kind="sponsored" />}
         <Heading className={styles.title}>

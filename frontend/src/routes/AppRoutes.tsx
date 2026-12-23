@@ -1,8 +1,10 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { ErrorBoundary } from '../components/ui/ErrorBoundary';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell, PageSkeleton } from '../components/layout/AppShell';
+import { ComingSoon } from '../components/layout/ComingSoon';
 import { RequireAuth } from '../features/auth/RequireAuth';
 
+const HomePage = lazy(() => import('../features/home/HomePage'));
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
 const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage'));
@@ -16,18 +18,19 @@ const StylePage =
     ? lazy(() => import('../features/style-guide/StylePage'))
     : null;
 
-function PageSkeleton() {
-  return <div role="status" aria-label="Chargement" className="skeleton" />;
-}
-
 export function AppRoutes() {
-  const { pathname } = useLocation();
   return (
-    <ErrorBoundary resetKey={pathname}>
-      <Suspense fallback={<PageSkeleton />}>
-        <Routes>
+    <Suspense fallback={<PageSkeleton />}>
+      <Routes>
+        {StylePage && <Route path="/style" element={<StylePage />} />}
+        <Route element={<AppShell />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/recherche" element={<ComingSoon page="search" />} />
+          <Route path="/cartes" element={<ComingSoon page="cards" />} />
+          {/* Adresses déjà visées par les QR codes et les cartes d'annonce. */}
+          <Route path="/shops/:shopId" element={<ComingSoon page="shop" />} />
+          <Route path="/annonces/:listingId" element={<ComingSoon page="listing" />} />
           <Route path="/connexion" element={<LoginPage />} />
-          {StylePage && <Route path="/style" element={<StylePage />} />}
           <Route element={<RequireAuth />}>
             <Route path="/profil" element={<ProfilePage />} />
             <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
@@ -35,9 +38,9 @@ export function AppRoutes() {
             <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
             <Route path="/vitrine/modifier" element={<ShopEditPage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/profil" replace />} />
-        </Routes>
-      </Suspense>
-    </ErrorBoundary>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }

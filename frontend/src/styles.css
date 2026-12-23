@@ -189,3 +189,7 @@ a.button {
     transition: none;
   }
 }
+/* La navigation basse ne doit pas masquer l'élément qui reçoit le focus. */
+html {
+  scroll-padding-bottom: 5rem;
+}

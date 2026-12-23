@@ -23,3 +23,21 @@
   aspect-ratio: 4 / 3;
   background: var(--surface-2);
 }
+.featured {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.disc {
+  display: grid;
+  place-items: center;
+  width: 40%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.disc svg {
+  width: 55%;
+  height: 55%;
+}

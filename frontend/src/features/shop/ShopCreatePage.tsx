@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ApiError } from '../../api/errors';
+import { ApiError, messageFor, needsReconnect } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
-import { useCreateShop } from './shopApi';
+import { useCreateShop, useMyShop } from './shopApi';
 import { createPayload, emptyValues } from './formModel';
 
 export default function ShopCreatePage() {
@@ -12,11 +13,23 @@ export default function ShopCreatePage() {
   const navigate = useNavigate();
   const create = useCreateShop();
   const initial = useMemo(emptyValues, []);
+  // Les référentiels sont publics : c'est cet appel qui révèle une session à renouveler, avant
+  // que la personne remplisse un formulaire qu'elle ne pourrait pas envoyer.
+  const mine = useMyShop();
+
+  if (needsReconnect(mine.error)) {
+    return (
+      <main>
+        <p role="alert">{messageFor(mine.error)}</p>
+        <RetryButton error={mine.error} onRetry={() => void mine.refetch()} />
+      </main>
+    );
+  }
 
   return (
     <main>
       <h1>{t('shop.form.createTitle')}</h1>
-      <ReferentialsGate>
+      <ReferentialsGate extraPending={mine.isPending}>
         {({ communes, trades }) => (
           <ShopForm
             initial={initial}

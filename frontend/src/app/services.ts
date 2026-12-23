@@ -30,6 +30,8 @@ export interface Services {
   tokens: TokenStore;
   /** Vrai quand le serveur a refusé définitivement la session (sert à afficher un message). */
   sessionExpired: Flag;
+  /** Vrai pendant qu'un départ volontaire mène à l'accueil (déconnexion, compte supprimé). */
+  leaving: Flag;
   storage: Storage | undefined;
 }
 
@@ -49,7 +51,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     onSessionExpired: () => sessionExpired.set(true),
     ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
   });
-  return { api, tokens, sessionExpired, storage };
+  return { api, tokens, sessionExpired, leaving: createFlag(), storage };
 }
 
 function safeLocalStorage(): Storage | undefined {

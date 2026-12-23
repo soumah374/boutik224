@@ -15,7 +15,9 @@ export function ReferentialsGate({
   const { t } = useTranslation();
   const communes = useCommunes();
   const trades = useTrades();
-  const failed = communes.isError ? communes : trades.isError ? trades : undefined;
+  // Des données gardées d'une visite précédente restent utilisables malgré un échec.
+  const lost = (query: typeof communes | typeof trades) => query.isError && !query.data;
+  const failed = lost(communes) ? communes : lost(trades) ? trades : undefined;
 
   if (failed) {
     return (

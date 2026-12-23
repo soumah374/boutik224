@@ -1,0 +1,11 @@
+{
+  "demoHome": {
+    "marker": "Données de démonstration",
+    "explain": "Annonces et prix fictifs.",
+    "search": "Chercher",
+    "searchHint": "Ex. : boubou",
+    "emptyTitle": "Aucune annonce ici",
+    "emptyText": "Aucun exemple ne correspond à ce choix.",
+    "showAll": "Tout afficher"
+  }
+}

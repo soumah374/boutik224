@@ -1,5 +1,5 @@
 import { Camera } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Motif } from './Motif';
 import styles from './Photo.module.css';
 
@@ -10,7 +10,16 @@ export interface PhotoSource {
 }
 
 /** Photo chargée à la demande ; absente ou introuvable, un emplacement neutre prend sa place. */
-export function Photo({ image, sizes }: { image?: PhotoSource; sizes: string }) {
+export function Photo({
+  image,
+  sizes,
+  placeholderIcon,
+}: {
+  image?: PhotoSource;
+  sizes: string;
+  /** Pictogramme du métier : remplace l'appareil photo et la bande, pour les listes. */
+  placeholderIcon?: ReactNode;
+}) {
   const [failed, setFailed] = useState<string>();
   return (
     <div className={styles.frame}>
@@ -25,6 +34,10 @@ export function Photo({ image, sizes }: { image?: PhotoSource; sizes: string }) 
           decoding="async"
           onError={() => setFailed(image.src)}
         />
+      ) : placeholderIcon ? (
+        <div className={styles.featured}>
+          <span className={styles.disc}>{placeholderIcon}</span>
+        </div>
       ) : (
         // Emplacement neutre : le motif en simple bande, pour ne pas concurrencer les textes.
         <div className={styles.placeholder}>

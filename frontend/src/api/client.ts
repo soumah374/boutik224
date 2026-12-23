@@ -33,7 +33,15 @@ const IDEMPOTENT = new Set(['GET', 'HEAD']);
 const NULL_BODY_STATUS = new Set([204, 205, 304]);
 /** 401 qui signifient « accès absent ou expiré » (le refresh invalide, lui, répond invalid_token). */
 const SESSION_401_CODES = new Set(['token_not_valid', 'not_authenticated']);
-const PUBLIC_AUTH_PATHS = ['/api/v1/auth/otp/', '/api/v1/auth/verify/', '/api/v1/auth/refresh/'];
+/** Routes publiques du contrat : ni jeton ni rafraîchissement, pour qu'un visiteur les lise. */
+const PUBLIC_PATHS = [
+  '/api/v1/auth/otp/',
+  '/api/v1/auth/verify/',
+  '/api/v1/auth/refresh/',
+  '/api/v1/ref/categories/',
+  '/api/v1/ref/communes/',
+  '/api/v1/ref/trades/',
+];
 
 /** Refus prononcés avant toute rotation (corps invalide, quota) : le jeton reste valable. */
 const REFRESH_REFUSED_UNUSED = new Set([400, 429]);
@@ -221,7 +229,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   async function handle(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
-    const isPublic = PUBLIC_AUTH_PATHS.some((p) => pathname.endsWith(p));
+    const isPublic = PUBLIC_PATHS.some((p) => pathname.endsWith(p));
     if (isPublic) {
       const response = await send(request, null);
       if (!response.ok) throw await parseErrorResponse(response);

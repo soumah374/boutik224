@@ -1,12 +1,21 @@
 import { useId } from 'react';
+import { useClaimMotif } from '../layout/motifSlot';
 import styles from './Motif.module.css';
 
 /**
  * Motif original de la marque : losange, chevrons et traits répétés. Purement décoratif, donc
  * masqué aux lecteurs d'écran ; à ne jamais placer derrière du texte courant.
  * `band` : bande de 10 px ; `fill` : couvre son conteneur.
+ * `frame` : bande de l'en-tête, qui cède sa place à tout autre motif.
  */
-export function Motif({ variant = 'band' }: { variant?: 'band' | 'fill' }) {
+export function Motif({
+  variant = 'band',
+  frame = false,
+}: {
+  variant?: 'band' | 'fill';
+  frame?: boolean;
+}) {
+  useClaimMotif(!frame);
   const id = `motif-${useId().replace(/:/g, '')}`;
   return (
     <svg

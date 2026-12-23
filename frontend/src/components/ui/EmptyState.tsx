@@ -8,7 +8,7 @@ interface Props {
   title: string;
   text: string;
   action?: { label: string; icon: LucideIcon; onClick: () => void };
-  headingLevel?: 2 | 3 | 4;
+  headingLevel?: 1 | 2 | 3 | 4;
 }
 
 export function EmptyState({ icon: Icon, title, text, action, headingLevel = 2 }: Props) {

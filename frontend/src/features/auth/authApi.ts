@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
 
@@ -20,6 +20,9 @@ export function useRequestOtp(onSettled?: (error: unknown) => void) {
 export function useVerifyOtp() {
   const { api, tokens, sessionExpired, storage } = useServices();
   const navigate = useNavigate();
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  // Un chemin de l'application seulement.
+  const destination = typeof from === 'string' && /^\/(?!\/)/.test(from) ? from : '/profil';
   return useMutation({
     networkMode: 'always',
     mutationFn: async (input: { phone: string; code: string }) => {
@@ -32,13 +35,13 @@ export function useVerifyOtp() {
     onSuccess: (data) => {
       tokens.set({ access: data.access, refresh: data.refresh });
       sessionExpired.set(false);
-      navigate('/profil', { replace: true });
+      navigate(destination, { replace: true });
     },
   });
 }
 
 export function useLogout() {
-  const { api, tokens, sessionExpired } = useServices();
+  const { api, tokens, sessionExpired, leaving } = useServices();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useMutation({
@@ -51,10 +54,11 @@ export function useLogout() {
       }
     },
     onSettled: () => {
+      leaving.set(true);
       tokens.clear();
       sessionExpired.set(false);
       queryClient.clear();
-      navigate('/connexion', { replace: true });
+      navigate('/', { replace: true });
     },
   });
 }
