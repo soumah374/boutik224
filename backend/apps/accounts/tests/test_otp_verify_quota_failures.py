@@ -94,9 +94,7 @@ def test_login_succeeds_even_if_the_quota_cannot_be_refunded(api_client, sms_out
     """Code consommé et session ouverte : une panne au remboursement laisse l'essai compté."""
     settings.VERIFY_IP_LIMIT = 1
     code = issue_code(api_client, sms_outbox)
-    with mock.patch(
-        "apps.accounts.verify_quota.refund", side_effect=redis.ConnectionError("down")
-    ):
+    with mock.patch("apps.accounts.verify_quota.refund", side_effect=redis.ConnectionError("down")):
         assert verify_otp(api_client, code).status_code == 200
     assert verify_otp(api_client, code).status_code == 429
 
@@ -249,9 +247,7 @@ def _simultaneously(workers, call):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize(
-    "setting, limit", [("VERIFY_IP_LIMIT", 5), ("VERIFY_NUMBER_IP_LIMIT", 4)]
-)
+@pytest.mark.parametrize("setting, limit", [("VERIFY_IP_LIMIT", 5), ("VERIFY_NUMBER_IP_LIMIT", 4)])
 def test_simultaneous_wrong_guesses_never_exceed_the_quota(
     api_client, sms_outbox, settings, setting, limit
 ):
@@ -277,8 +273,10 @@ def test_simultaneous_logins_leave_the_failure_counters_at_zero(api_client, sms_
         lambda client, i: verify_otp(client, codes[i][1], phone=codes[i][0], ip=VICTIM_IP),
     )
     assert [r.status_code for r in responses] == [200] * 6
-    counters = [get_redis().get(k) for k in get_redis().keys("otp:verify:*")]
-    assert counters and set(counters) == {"0"}
+    client = get_redis()
+    keys = [k for k in client.keys("otp:verify:*") if client.type(k) == "string"]
+    assert len(keys) == 7  # le compteur de l'IP et un par numéro
+    assert {client.get(k) for k in keys} == {"0"}
 
 
 def test_request_quota_still_applies_to_codes(api_client, sms_outbox):
