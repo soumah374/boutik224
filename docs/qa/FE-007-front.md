@@ -204,3 +204,51 @@ Inchangé.
 
 ## Avis visuel
 L'accueil de production est nettement mieux : titre en enseigne, plus de faux champ, un seul « bientôt », métiers lisibles. Il reste une page d'attente : hors des deux listes, rien n'est faisable (MAJEUR 3). À 1280 px, la moitié basse est vide.
+
+---
+
+# Troisième revue
+
+**Date :** 2026-12-23
+**Commits examinés :** ee80fb6 à 7b348c5 (`feat/FE-008-vitrine-publique`), partie accueil et écrans professionnels
+**VERDICT : REJETÉ**
+BLOQUANT : 1 · MAJEUR : 2 · MINEUR : 2
+
+Worktree temporaire, Node 21.0.0. Résultats automatiques sur la tête c98ca52 (lot compris) : voir `FE-009-front.md` §2.
+
+## TDD
+Rouge rejoué sur ee80fb6 : **28 échecs, 876 verts**, comme annoncé. a27f0b1 retouche des tests avec le correctif (libellé, erreurs simulées) sans affaiblissement.
+
+## Réserves de la seconde revue
+| Réserve | État | Contrôle |
+|---------|------|----------|
+| MAJEUR 2, formulaire retiré à la coupure | levée | mutant `!opened &&` tué |
+| MAJEUR 3, action principale sans effet | **non levée** : remplacée par une action sans issue | voir BLOQUANT |
+| MINEUR 1, message hors ligne | levée | mutant du profil tué |
+| « Près de chez moi » honnête | levée | secondaire, texte exact, mutant tué |
+| Node 22 | non levée | |
+
+## Problèmes
+
+### [BLOQUANT] 1. « Créer ma vitrine » mène tout visiteur à un refus certain
+- **Où :** `frontend/src/features/home/HomePage.tsx:77-88` ; `frontend/src/features/shop/ShopCreatePage.tsx:41-48` (aucun contrôle du rôle) ; règle serveur `backend/apps/shops/services.py:90`.
+- **Observé :** visiteur sans compte, accueil de production, « Créer ma vitrine », connexion par SMS, formulaire complet, envoi : `403 not_professional`, « Seuls les comptes professionnels peuvent créer une vitrine. ». Tout compte créé par OTP a le rôle `client` ; `PATCH /me/` refuse `role` et aucun endpoint ne permet de devenir professionnel. Même résultat pour un client déjà connecté. `GET /shops/mine/` répond 404 (pas 403) : rien n'arrête la personne avant la saisie.
+- **Attendu :** ne pas proposer ce parcours à qui ne peut pas l'achever. Au choix : retirer le bloc ; ou dire sur l'accueil qu'un compte professionnel est nécessaire et comment l'obtenir ; et, connecté avec `role !== 'pro'` (`GET /me/`), remplacer le formulaire par cette explication. Demander au backend un moyen de devenir professionnel (choix du profil, §6.5).
+- **Reproduire :** `npm run build && npm run preview`, simuler verify (200), `shops/mine/` (404), `POST shops/` (403 `not_professional`), suivre le parcours. Reproduit sous Playwright, API simulée (backend réel non lancé ; règle lue dans le code et le contrat).
+
+### [MAJEUR] 1. Un professionnel qui a déjà une vitrine remplit le formulaire pour rien
+- **Où :** `ShopCreatePage.tsx:50-60` : `mine.data` non nul n'est pas traité.
+- **Observé :** le bloc de l'accueil ouvre un formulaire vide ; le refus (409) n'arrive qu'à l'envoi.
+- **Attendu :** rediriger vers `/vitrine`.
+- **Reproduire :** `shops/mine/` en 200, toucher « Créer ma vitrine ».
+
+### [MAJEUR] 2. En production à 360 x 740, l'action principale n'est pas visible
+- **Où :** `HomePage.tsx:77-88` ; `frontend/e2e/home.spec.ts:55-58`.
+- **Observé :** « Créer ma vitrine » est sous les métiers, hors du premier écran. Le test « l'action principale se voit sans défiler » vérifie « Près de chez moi », devenu secondaire.
+- **Attendu :** §10 ; test portant sur l'action marquée `data-primary`.
+
+### [MINEUR] 1. `extraPending` sans test
+`ShopCreatePage.tsx` : remplacer `!opened && mine.isPending` par `mine.isPending` laisse vitest vert.
+
+### [MINEUR] 2. Page de connexion muette sur la création de compte
+Le visiteur arrivé par « Créer ma vitrine » ne lit que « Connexion » ; ancien style, sans choix du profil (§6.5).

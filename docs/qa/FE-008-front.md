@@ -103,3 +103,41 @@ Node 22, vrai téléphone (appel, WhatsApp, partage, itinéraire, scan), 3G rée
 2. (Utilisateur) Trancher l'exception `localStorage` et la position.
 3. (BE) BE-020-a (photos) ; horaires au-delà de minuit.
 4. (FE/Ops) Node 22, CI frontend.
+
+---
+
+# Seconde revue
+
+**Date :** 2026-12-23
+**Commits examinés :** ee80fb6 à 7b348c5
+**VERDICT : APPROUVÉ** (vitrine ; la branche reste bloquée par le BLOQUANT de `FE-007-front.md`, troisième revue)
+BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 2
+
+## TDD
+ee80fb6 (rouge rejoué : 28 échecs, 876 verts) puis a27f0b1 ; 4a4272c puis 3073151.
+
+## Réserves de la première revue
+| Réserve | État | Contrôle QA |
+|---------|------|-------------|
+| Copies périmées jamais effacées | levée | navigateur : copies de 8 jours et datées à +68 jours effacées au démarrage ; mutants tués |
+| Position dans les copies | levée | position et clés de photos retirées d'une copie existante au démarrage |
+| Fuseau des tests | levée | 935 verts aussi sous `TZ=Asia/Tokyo` |
+| Horaires contigus et au-delà de minuit | levée | comparaison aléatoire de 4 000 semaines à une référence à la minute : 0 écart |
+| Débordement 320 px, écran bas, plages bornées, emplacement photo | levées | Playwright, captures |
+| Démonstration sans vrai numéro | levée | aucun `tel:` ni `wa.me` ; mutant `fictitious = false` tué par Playwright |
+| Exception `localStorage` | en attente | voir MAJEUR 1 |
+
+## Problèmes
+### [MAJEUR] 1. Exception « numéro public dans `localStorage` » toujours à valider par l'utilisateur
+`shopCache.ts` ; handoff §6. `CLAUDE.md` inchangé.
+
+### [MAJEUR] 2. Node 22 non vérifié (reprise)
+
+### [MINEUR] 1. Test et code dans le même commit « fix »
+7573246 (texte de démonstration) : pas de commit de test préalable.
+
+### [MINEUR] 2. « Mercredi prochain » sans garde
+`ShopHours.tsx` : `inDays === 7` remplacé par `inDays === 99` laisse vitest vert.
+
+## Avis visuel
+Appel et WhatsApp évidents, « Ouvert maintenant » avec icône et mot, enseigne réussie. Sans photo, le grand aplat à pictogramme reste un emplacement d'attente. À 1280 px, la barre de contact est loin du contenu. Ces deux points relèvent du goût ou attendent BE-020-a.
