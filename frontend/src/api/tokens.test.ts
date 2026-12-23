@@ -154,6 +154,54 @@ describe('plusieurs onglets sur le même stockage', () => {
     }
   });
 
+  /**
+   * Comme un navigateur : l'autre onglet voit les écritures une à une, chacune suivie de son
+   * événement, sans les suivantes.
+   */
+  function replay(write: (there: ReturnType<typeof createTokenStore>) => void) {
+    const { storage, here, there, session } = tabs();
+    const seen = new MemoryStorage();
+    for (let i = 0; i < storage.length; i++)
+      seen.setItem(storage.key(i)!, storage.getItem(storage.key(i)!)!);
+    const writes: [string, string | null][] = [];
+    const set = storage.setItem.bind(storage);
+    const remove = storage.removeItem.bind(storage);
+    storage.setItem = (key, value) => (writes.push([key, value]), set(key, value));
+    storage.removeItem = (key) => (writes.push([key, null]), remove(key));
+    write(there);
+    storage.setItem = set;
+    storage.removeItem = remove;
+    // L'onglet observé ne lit que ce qui lui est déjà parvenu.
+    storage.getItem = (key) => seen.getItem(key);
+    const states: string[] = [];
+    for (const [key, value] of writes) {
+      if (value === null) seen.removeItem(key);
+      else seen.setItem(key, value);
+      notify({ key });
+      const changed = here.sessionId() !== session;
+      states.push(`${changed ? 'nouvelle' : 'même'} ${here.getRefresh()} ${here.isRefreshSent()}`);
+    }
+    return states;
+  }
+
+  it('connexion ailleurs, écriture par écriture : jamais l’ancien refresh sous la nouvelle session', () => {
+    const states = replay((there) => {
+      there.setRefreshSent(true);
+      there.set(pair('2'));
+    });
+    expect(states.filter((state) => state.startsWith('nouvelle R1'))).toEqual([]);
+    expect(states.at(-1)).toBe('nouvelle R2 false');
+  });
+
+  it('rafraîchissement ailleurs, écriture par écriture : le nouveau refresh n’est pas dit envoyé', () => {
+    const states = replay((there) => {
+      there.setRefreshSent(true);
+      there.rotate(pair('2'));
+    });
+    expect(states.at(-1)).toBe('même R2 false');
+    expect(states.filter((state) => state.endsWith('R2 true'))).toEqual([]);
+  });
+
   it('le repère de session n’est pas une donnée du compte', () => {
     const { storage } = tabs();
     expect(storage.getItem('boutik224.session')).toMatch(/^[0-9a-f-]{36}$/);
