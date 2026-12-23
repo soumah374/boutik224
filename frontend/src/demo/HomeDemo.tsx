@@ -104,9 +104,7 @@ export function DemoArtisans({ action }: { action: ReactNode }) {
   const { t } = useTranslation();
   const matches = useMatches();
   const id = useId();
-  const found = demoArtisans.filter((artisan) => matches(artisan));
-  // La maquette en montre quatre ; un filtre ou la recherche donne accès à tous.
-  const shown = found.length === demoArtisans.length ? found.slice(0, 4) : found;
+  const shown = demoArtisans.filter((artisan) => matches(artisan));
 
   return (
     <section aria-labelledby={id} className={styles.section}>

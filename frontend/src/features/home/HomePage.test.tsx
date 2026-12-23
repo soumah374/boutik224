@@ -526,6 +526,7 @@ describe('démonstration', () => {
       'Mamadou Barry',
       'Ibrahima Sow',
       'Mariam Camara',
+      'Fatoumata Keita',
     ]);
     const first = within(section('Des savoir-faire à découvrir')).getAllByRole('article')[0]!;
     expect(first).toHaveTextContent('Madina · 1,2 km');

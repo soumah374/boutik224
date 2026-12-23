@@ -101,7 +101,7 @@
   }
 }
 /* Très petit écran : le bouton de thème garde son nom pour les lecteurs, pas à l'écran. */
-@media (max-width: 379px) {
+@media (max-width: 339px) {
   .tool span {
     position: absolute;
     width: 1px;
