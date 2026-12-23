@@ -12,19 +12,43 @@ const forced = (): Theme | null => {
   return value === 'light' || value === 'dark' ? value : null;
 };
 
+/** Choix fait dans un autre onglet (`key` nulle : stockage vidé). */
+function follow({ key, newValue }: StorageEvent) {
+  if (key !== null && key !== KEY) return;
+  const root = document.documentElement;
+  if (newValue === 'light' || newValue === 'dark') root.setAttribute('data-theme', newValue);
+  else if (newValue === null) {
+    root.removeAttribute('data-theme');
+    restoreBrowserBar();
+  }
+}
+
 const subscribe = (notify: () => void) => {
   const observer = new MutationObserver(notify);
   observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
-  return () => observer.disconnect();
+  window.addEventListener('storage', follow);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('storage', follow);
+  };
 };
+
+/** Couleurs d'origine de la barre, celles que le navigateur choisit selon le système. */
+const initialBar = new WeakMap<HTMLMetaElement, string>();
+const barMetas = () => document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+
+function restoreBrowserBar() {
+  barMetas().forEach((meta) => (meta.content = initialBar.get(meta) ?? meta.content));
+}
 
 /** La barre du navigateur suit la page, pas seulement le réglage du téléphone. */
 function paintBrowserBar() {
   const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   if (!background) return;
-  document
-    .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
-    .forEach((meta) => (meta.content = background));
+  barMetas().forEach((meta) => {
+    if (!initialBar.has(meta)) initialBar.set(meta, meta.content);
+    meta.content = background;
+  });
 }
 
 export function useTheme() {
