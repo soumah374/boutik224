@@ -2,7 +2,7 @@
  * La vitrine telle que l'écran public la montre. Tout ce qui devient un lien est validé ici, que
  * la valeur vienne de l'API ou de la copie gardée sur le téléphone.
  */
-import { hoursFromApi, hoursToApi, type HoursApi } from '../shop/hours';
+import { DAYS, hoursFromApi, hoursToApi, MAX_RANGES_PER_DAY, type HoursApi } from '../shop/hours';
 
 export interface PublicShop {
   id: number;
@@ -42,6 +42,13 @@ function position(value: unknown) {
   return within(lat, 7, 12.8) && within(lng, -15.2, -7.5) ? { lat, lng } : undefined;
 }
 
+/** Horaires lus avec la borne du contrat : quelques plages par jour, pas une liste sans fin. */
+function boundedHours(value: unknown): HoursApi {
+  const hours = hoursFromApi(value);
+  for (const day of DAYS) hours[day] = hours[day].slice(0, MAX_RANGES_PER_DAY);
+  return hoursToApi(hours);
+}
+
 export function sanitize(raw: unknown): PublicShop | undefined {
   if (!isObject(raw) || !Number.isSafeInteger(raw.id)) return undefined;
   const optional = {
@@ -60,7 +67,7 @@ export function sanitize(raw: unknown): PublicShop | undefined {
     trades: (Array.isArray(raw.trades) ? raw.trades : [])
       .filter((code): code is string => matching(code, CODE) !== undefined)
       .slice(0, 10),
-    hours: hoursToApi(hoursFromApi(raw.hours)),
+    hours: boundedHours(raw.hours),
   };
 }
 

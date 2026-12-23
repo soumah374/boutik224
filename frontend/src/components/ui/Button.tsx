@@ -37,6 +37,7 @@ export function Button({
     <button
       {...rest}
       type={type}
+      data-variant={variant}
       className={cx(styles.button, styles[variant], className)}
       aria-busy={loading || undefined}
       aria-disabled={loading || undefined}

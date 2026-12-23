@@ -333,7 +333,9 @@ describe('production : « Près de chez moi » dit à quoi il sert', () => {
     renderProduction();
     expect(await nearMe()).toHaveAttribute('data-variant', 'secondary');
     expect(
-      screen.getByText('Il choisit votre quartier. La recherche partira de là, bientôt.'),
+      screen.getByText(
+        'Il choisit seulement votre quartier. La recherche n’est pas encore ouverte.',
+      ),
     ).toBeInTheDocument();
     const create = screen.getByRole('link', { name: 'Créer ma vitrine' });
     expect(create).toHaveAttribute('href', '/vitrine/nouvelle');

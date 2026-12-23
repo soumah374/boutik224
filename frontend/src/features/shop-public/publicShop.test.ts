@@ -80,7 +80,8 @@ describe('copie hors ligne', () => {
   it('datée, relue, puis retirée', () => {
     const storage = memoryStorage();
     saveShop(storage, parsed());
-    const { location: _location, ...kept } = parsed();
+    const kept = parsed();
+    delete kept.location;
     expect(readShop(storage, 7)).toEqual({ at: now, shop: kept });
     removeShop(storage, 7);
     expect(readShop(storage, 7)).toBeUndefined();

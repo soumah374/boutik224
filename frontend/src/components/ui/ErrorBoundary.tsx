@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOnline } from './useOnline';
 
 interface Props {
   children: ReactNode;
@@ -14,9 +15,10 @@ interface Props {
 
 function Fallback({ onReload }: { onReload: () => void }) {
   const { t } = useTranslation();
+  const online = useOnline();
   return (
     <main>
-      <p role="alert">{t('common.pageError')}</p>
+      <p role="alert">{t(online ? 'common.pageError' : 'common.pageOffline')}</p>
       <button type="button" onClick={onReload}>
         {t('common.retry')}
       </button>

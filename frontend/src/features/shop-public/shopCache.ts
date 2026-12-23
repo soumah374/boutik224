@@ -1,7 +1,8 @@
 /**
  * Dernières vitrines consultées, pour les revoir sans réseau. Borné (10 vitrines, 7 jours) et
- * daté. Ne contient que ce que la page publique montre, dont le numéro professionnel public ;
- * jamais de jeton, de photo, de clé d'objet ni de donnée sur la personne qui consulte.
+ * daté. Contient ce que la page publique montre, dont le numéro professionnel public, sauf la
+ * position (un atelier est parfois un domicile, et l'itinéraire demande le réseau) ; jamais de
+ * jeton, de photo, de clé d'objet ni de donnée sur la personne qui consulte.
  */
 import { sanitize, type PublicShop } from './publicShop';
 
@@ -10,6 +11,13 @@ export const MAX_SHOPS = 10;
 export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Tolérance d'une horloge un peu en avance. */
 const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/** Ce que la copie garde d'une vitrine. */
+function withoutLocation(shop: PublicShop): PublicShop {
+  const kept = { ...shop };
+  delete kept.location;
+  return kept;
+}
 
 interface Entry {
   at: number;
@@ -26,7 +34,8 @@ function read(storage: Storage | undefined): Entry[] {
       const shop = sanitize(entry?.shop);
       if (typeof at !== 'number' || !shop) return [];
       const age = Date.now() - at;
-      return age <= MAX_AGE_MS && age >= -CLOCK_SKEW_MS ? [{ at, shop }] : [];
+      const fresh = age <= MAX_AGE_MS && age >= -CLOCK_SKEW_MS;
+      return fresh ? [{ at, shop: withoutLocation(shop) }] : [];
     });
   } catch {
     return [];
@@ -49,9 +58,17 @@ const others = (storage: Storage | undefined, id: number) =>
   read(storage).filter((entry) => entry.shop.id !== id);
 
 export function saveShop(storage: Storage | undefined, shop: PublicShop): void {
-  write(storage, [{ at: Date.now(), shop }, ...others(storage, shop.id)]);
+  write(storage, [{ at: Date.now(), shop: withoutLocation(shop) }, ...others(storage, shop.id)]);
 }
 
 export function removeShop(storage: Storage | undefined, id: number): void {
   write(storage, others(storage, id));
+}
+
+/**
+ * Au démarrage : réécrit la copie telle qu'elle est lue aujourd'hui. Les vitrines périmées sont
+ * réellement effacées, et la position disparaît des copies enregistrées par une ancienne version.
+ */
+export function purgeShops(storage: Storage | undefined): void {
+  write(storage, read(storage));
 }

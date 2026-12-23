@@ -1,5 +1,9 @@
 import { lazy, Suspense, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Store } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import button from '../../components/ui/Button.module.css';
+import { cx } from '../../components/ui/cx';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useCommunes, useTrades } from '../shop/referentialsApi';
 import styles from './Home.module.css';
@@ -43,7 +47,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
         <section aria-labelledby="home-where" className={styles.section}>
           <h2 id="home-where">{t('home.where')}</h2>
           <RefZone zone="communes" query={communes}>
-            {(data) => <QuartierPicker communes={data} />}
+            {(data) => <QuartierPicker communes={data} primary={demo !== null} />}
           </RefZone>
         </section>
       </div>
@@ -67,6 +71,21 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
             <Suspense fallback={<Skeleton lines={4} />}>
               <demo.Listings />
             </Suspense>
+          </section>
+        )}
+        {/* Sans recherche ni annonces, la chose qu'on peut vraiment faire ici. */}
+        {!demo && (
+          <section aria-labelledby="home-pro" className={cx(styles.section, styles.pro)}>
+            <h2 id="home-pro">{t('home.pro.title')}</h2>
+            <p>{t('home.pro.text')}</p>
+            <Link
+              to="/vitrine/nouvelle"
+              data-primary="true"
+              className={cx(button.button, button.primary, styles.proAction)}
+            >
+              <Store size={22} />
+              <span>{t('home.pro.action')}</span>
+            </Link>
           </section>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
@@ -9,6 +9,12 @@ import { ShopForm } from './ShopForm';
 import { useCreateShop, useMyShop } from './shopApi';
 import { createPayload, emptyValues } from './formModel';
 
+/** Signale que son contenu a été affiché. */
+function OnShown({ run }: { run: () => void }) {
+  useEffect(run, [run]);
+  return null;
+}
+
 export default function ShopCreatePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -18,8 +24,11 @@ export default function ShopCreatePage() {
   // que la personne remplisse un formulaire qu'elle ne pourrait pas envoyer.
   const mine = useMyShop();
   const online = useOnline();
-  // Une relecture en échec ne retire jamais un formulaire déjà ouvert.
-  const unknown = mine.data === undefined;
+  // Une coupure ou une relecture ne retire jamais un formulaire déjà ouvert : la saisie serait
+  // perdue.
+  const [opened, setOpened] = useState(false);
+  const markOpened = useCallback(() => setOpened(true), []);
+  const unknown = !opened && mine.data === undefined;
 
   if (unknown && !online) {
     return (
@@ -41,27 +50,30 @@ export default function ShopCreatePage() {
   return (
     <main>
       <h1>{t('shop.form.createTitle')}</h1>
-      <ReferentialsGate extraPending={mine.isPending}>
+      <ReferentialsGate extraPending={!opened && mine.isPending}>
         {({ communes, trades }) => (
-          <ShopForm
-            initial={initial}
-            communes={communes}
-            trades={trades}
-            submitLabel={t('shop.form.create')}
-            pendingLabel={t('shop.form.creating')}
-            onSubmit={async (values) => {
-              try {
-                await create.mutateAsync(createPayload(values));
-              } catch (error) {
-                if (error instanceof ApiError && error.code === 'shop_exists') {
-                  navigate('/vitrine', { replace: true, state: { notice: 'exists' } });
-                  return;
+          <>
+            <OnShown run={markOpened} />
+            <ShopForm
+              initial={initial}
+              communes={communes}
+              trades={trades}
+              submitLabel={t('shop.form.create')}
+              pendingLabel={t('shop.form.creating')}
+              onSubmit={async (values) => {
+                try {
+                  await create.mutateAsync(createPayload(values));
+                } catch (error) {
+                  if (error instanceof ApiError && error.code === 'shop_exists') {
+                    navigate('/vitrine', { replace: true, state: { notice: 'exists' } });
+                    return;
+                  }
+                  throw error;
                 }
-                throw error;
-              }
-              navigate('/vitrine', { replace: true, state: { notice: 'created' } });
-            }}
-          />
+                navigate('/vitrine', { replace: true, state: { notice: 'created' } });
+              }}
+            />
+          </>
         )}
       </ReferentialsGate>
     </main>

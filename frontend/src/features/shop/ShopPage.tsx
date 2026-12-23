@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
+import { useOnline } from '../../components/ui/useOnline';
 import { DAYS, hoursFromApi } from './hours';
 import { useTrades } from './referentialsApi';
 import { useMyShop, type Shop } from './shopApi';
@@ -86,8 +87,17 @@ function ShopDetails({ shop }: { shop: Shop }) {
 export default function ShopPage() {
   const { t } = useTranslation();
   const mine = useMyShop();
+  const online = useOnline();
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
 
+  // Hors ligne, la requête attend : un squelette ne finirait jamais.
+  if (mine.data === undefined && !online) {
+    return (
+      <main>
+        <p role="status">{t('common.needsNetwork')}</p>
+      </main>
+    );
+  }
   if (mine.isPending) {
     return (
       <main>

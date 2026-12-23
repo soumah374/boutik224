@@ -61,6 +61,20 @@ main.home {
 .soon {
   margin: 0 0 0.75rem;
 }
+.pro {
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--primary);
+  border-radius: var(--radius-card);
+}
+.pro p {
+  margin: 0 0 0.75rem;
+}
+.proAction {
+  width: 100%;
+  text-decoration: none;
+}
 .tradeList {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));

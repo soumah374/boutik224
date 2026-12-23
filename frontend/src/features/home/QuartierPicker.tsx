@@ -6,7 +6,11 @@ import styles from './Home.module.css';
 import { useHomeFilters } from './useHomeFilters';
 import { useNearMe } from './useNearMe';
 
-export function QuartierPicker({ communes }: { communes: Commune[] }) {
+/**
+ * `primary` : la recherche existe et la position la sert. Sinon le bouton ne fait que choisir le
+ * quartier dans la liste : il est secondaire, et on le dit.
+ */
+export function QuartierPicker({ communes, primary }: { communes: Commune[]; primary: boolean }) {
   const { t } = useTranslation();
   const filters = useHomeFilters();
   const commune = communes.find((c) => c.code === filters.commune);
@@ -70,6 +74,7 @@ export function QuartierPicker({ communes }: { communes: Commune[] }) {
       </div>
       <Button
         className={styles.near}
+        variant={primary ? 'primary' : 'secondary'}
         icon={LocateFixed}
         loading={near.state.kind === 'locating'}
         loadingLabel={t('home.locating')}
@@ -77,6 +82,7 @@ export function QuartierPicker({ communes }: { communes: Commune[] }) {
       >
         {t('home.nearMe')}
       </Button>
+      {!primary && <p className={styles.note}>{t('home.nearUse')}</p>}
       <p className={styles.note}>{t('home.private')}</p>
       <p role="status" className={styles.status}>
         {message()}

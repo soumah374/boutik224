@@ -1,5 +1,6 @@
 import { createApiClient, type ApiClient } from '../api/client';
 import { createTokenStore, type TokenStore } from '../api/tokens';
+import { purgeShops } from '../features/shop-public/shopCache';
 
 /** Petit magasin observable (booléen) compatible avec useSyncExternalStore. */
 export interface Flag {
@@ -43,6 +44,8 @@ export interface ServicesOptions {
 
 export function createServices(options: ServicesOptions = {}): Services {
   const storage = options.storage ?? safeLocalStorage();
+  // La durée de conservation vaut même si aucune vitrine n'est rouverte.
+  purgeShops(storage);
   const tokens = createTokenStore(storage);
   const sessionExpired = createFlag();
   const api = createApiClient({

@@ -144,6 +144,11 @@ describe('Profil hors ligne', () => {
   });
 
   it('sans données : dit qu’il faut le réseau, sans squelette sans fin', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () => HttpResponse.error()),
+      http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.error()),
+      http.get(`${API}/api/v1/auth/devices/`, () => HttpResponse.error()),
+    );
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     act(() => void window.dispatchEvent(new Event('offline')));
     renderApp('/profil', { withSession: true });

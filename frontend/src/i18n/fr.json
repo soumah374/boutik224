@@ -4,7 +4,9 @@
     "retry": "Réessayer",
     "reconnect": "Se reconnecter",
     "cancel": "Annuler",
-    "pageError": "Impossible d’afficher la page. Vérifiez votre réseau, puis réessayez."
+    "pageError": "Impossible d’afficher la page. Vérifiez votre réseau, puis réessayez.",
+    "pageOffline": "Hors ligne. Cet écran a besoin du réseau. Reconnectez-vous, puis réessayez.",
+    "needsNetwork": "Hors ligne. Cet écran a besoin du réseau."
   },
   "auth": {
     "title": "Connexion",
@@ -370,7 +372,13 @@
     "communesOffline": "Hors ligne. Les quartiers s’afficheront au retour du réseau.",
     "tradesOffline": "Hors ligne. Les métiers s’afficheront au retour du réseau.",
     "titleNoSearch": "Artisans et commerces de Conakry",
-    "soon": "La recherche par métier et les annonces arrivent bientôt."
+    "soon": "La recherche par métier et les annonces arrivent bientôt.",
+    "nearUse": "Il choisit seulement votre quartier. La recherche n’est pas encore ouverte.",
+    "pro": {
+      "title": "Commerçant ou artisan ?",
+      "text": "Présentez votre activité et vos contacts sur une vitrine à partager.",
+      "action": "Créer ma vitrine"
+    }
   },
   "publicShop": {
     "unnamed": "Vitrine",
@@ -395,6 +403,15 @@
     "notFoundText": "Elle n’existe pas ou n’est plus publique.",
     "slow": "Réseau lent. La vitrine arrive…",
     "offline": "Hors ligne. Ouvrez cette vitrine une fois avec le réseau pour la revoir sans.",
-    "savedCopy": "Version enregistrée sur ce téléphone le {{date}} à {{time}}."
+    "savedCopy": "Version enregistrée sur ce téléphone le {{date}} à {{time}}.",
+    "alwaysOpen": "24 h sur 24",
+    "closesTomorrow": "Ferme demain à {{time}}",
+    "closesDay": "Ferme {{day}} à {{time}}",
+    "opensNextWeek": "Ouvre {{day}} prochain à {{time}}",
+    "todayHours": "Aujourd’hui :",
+    "allHours": "Voir tous les horaires",
+    "hideHours": "Masquer les horaires",
+    "fictitious": "Numéro fictif : aucun appel en démonstration.",
+    "fictitiousPhone": "+224 6XX XX XX XX"
   }
 }

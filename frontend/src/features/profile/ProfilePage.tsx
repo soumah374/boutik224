@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
+import { useOnline } from '../../components/ui/useOnline';
 import { useLogout } from '../auth/authApi';
 import { ConsentsSection } from './ConsentsSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
@@ -13,6 +14,16 @@ export default function ProfilePage() {
   const { t } = useTranslation();
   const profile = useProfile();
   const logout = useLogout();
+  const online = useOnline();
+
+  // Hors ligne sans données, les requêtes attendent : des squelettes ne finiraient jamais.
+  if (!profile.data && !online) {
+    return (
+      <main>
+        <p role="status">{t('common.needsNetwork')}</p>
+      </main>
+    );
+  }
 
   return (
     <main>

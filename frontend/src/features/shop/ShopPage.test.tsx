@@ -142,6 +142,7 @@ describe('Ma vitrine hors ligne', () => {
   });
 
   it('sans données : dit qu’il faut le réseau, sans squelette sans fin', async () => {
+    server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.error()));
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     act(() => void window.dispatchEvent(new Event('offline')));
     renderApp('/vitrine', { withSession: true });
