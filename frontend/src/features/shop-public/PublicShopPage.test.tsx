@@ -515,7 +515,9 @@ describe('démonstration : aucun appel vers un vrai numéro', () => {
     expect(container.innerHTML).not.toMatch(/622|tel:|wa\.me/);
     expect(screen.queryByRole('link', { name: 'Appeler' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Appeler' }));
-    expect(screen.getByText('Numéro fictif : aucun appel en démonstration.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Numéro fictif : aucun appel dans cette version d’essai.'),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'WhatsApp' }));
     expect(await axe(container)).toHaveNoViolations();
   });

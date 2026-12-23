@@ -186,5 +186,7 @@ test('démonstration : numéro fictif, aucun lien d’appel', async ({ page }) =
   await expect(page.getByText('+224 6XX XX XX XX')).toBeVisible();
   expect(await page.locator('a[href^="tel:"], a[href*="wa.me"]').count()).toBe(0);
   await page.getByRole('button', { name: 'Appeler' }).click();
-  await expect(page.getByText('Numéro fictif : aucun appel en démonstration.')).toBeVisible();
+  await expect(
+    page.getByText('Numéro fictif : aucun appel dans cette version d’essai.'),
+  ).toBeVisible();
 });
