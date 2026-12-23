@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { CreditCard, House, Search, User } from 'lucide-react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { axe } from 'vitest-axe';
+import { ApiError } from '../../api/errors';
 import '../../i18n';
 import { BottomNav } from './BottomNav';
 import { DataTable, type Column } from './DataTable';
@@ -93,5 +94,14 @@ describe('DataTable', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Pas de connexion.');
     await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('erreur annoncée une seule fois, et reconnexion quand réessayer ne peut plus aboutir', () => {
+    const cause = new ApiError({ status: 0, code: 'http_error', message: 'x', reconnect: true });
+    const { container } = render(
+      table({ rows: [], error: 'Session perdue.', cause, onRetry: () => undefined }),
+    );
+    expect(container.querySelector('[role="alert"] [aria-live]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Se reconnecter' })).toBeInTheDocument();
   });
 });

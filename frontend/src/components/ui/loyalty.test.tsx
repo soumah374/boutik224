@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
+import { ApiError } from '../../api/errors';
 import '../../i18n';
 import { read } from '../../test/sources';
 import { LoyaltyCard } from './LoyaltyCard';
@@ -55,5 +56,14 @@ describe('LoyaltyCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Carte indisponible.');
     await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('erreur annoncée une seule fois, et reconnexion quand réessayer ne peut plus aboutir', () => {
+    const cause = new ApiError({ status: 0, code: 'http_error', message: 'x', reconnect: true });
+    const { container } = render(
+      <LoyaltyCard error="Session perdue." cause={cause} onRetry={() => undefined} />,
+    );
+    expect(container.querySelector('[role="alert"] [aria-live]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Se reconnecter' })).toBeInTheDocument();
   });
 });

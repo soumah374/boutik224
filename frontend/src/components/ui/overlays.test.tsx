@@ -180,4 +180,14 @@ describe('arrière-plan des fenêtres', () => {
     expect(container).not.toHaveAttribute('inert');
     expect(screen.getByRole('button', { name: trigger })).toHaveFocus();
   });
+
+  it('un élément déjà inerte avant la fenêtre le reste après sa fermeture', async () => {
+    const already = document.body.appendChild(document.createElement('div'));
+    already.setAttribute('inert', '');
+    render(<Confirm />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer' }));
+    await userEvent.keyboard('{Escape}');
+    expect(already).toHaveAttribute('inert');
+    already.remove();
+  });
 });

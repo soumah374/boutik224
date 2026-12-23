@@ -26,6 +26,8 @@ describe('QrCode', () => {
     render(<QrCode value={'x'.repeat(8000)} label="QR" />);
     expect(await screen.findByRole('alert')).toHaveTextContent('QR code indisponible');
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    // Déjà dans une zone d'alerte : pas de seconde zone d'annonce à l'intérieur.
+    expect(screen.getByRole('alert').querySelector('[aria-live]')).toBeNull();
   });
 
   it('la bibliothèque n’est chargée qu’à la demande', () => {

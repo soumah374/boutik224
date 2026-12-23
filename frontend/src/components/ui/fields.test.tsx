@@ -161,6 +161,35 @@ describe('OtpInput', () => {
       expect(input()).toHaveValue('7');
     });
 
+    it('chiffre ignoré sur un code complet : le champ dit comment corriger', async () => {
+      const { user } = await typed('048213');
+      const hint = 'Code complet. Effacez pour corriger.';
+      expect(screen.queryByText(hint)).not.toBeInTheDocument();
+      await user.keyboard('9');
+      expect(screen.getByText(hint)).toHaveAttribute('role', 'status');
+      expect(input()).toHaveValue('048213');
+      await user.keyboard('{Backspace}');
+      expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    });
+
+    it.each(['1', '2'])('deux chiffres, tout sélectionner puis taper « %s »', async (digit) => {
+      const { user } = await typed('12');
+      input().setSelectionRange(0, 2);
+      await user.keyboard(digit);
+      expect(input()).toHaveValue(digit);
+    });
+
+    it('curseur déplacé par le navigateur, sans clic ni touche : il revient à la fin', async () => {
+      await typed('123');
+      input().focus();
+      // Doigt ou bouton encore appuyé : React n'émet pas `onSelect`, seul l'écouteur du document agit.
+      fireEvent.mouseDown(input());
+      input().setSelectionRange(1, 1);
+      fireEvent(document, new Event('selectionchange'));
+      expect(input().selectionStart).toBe(3);
+      expect(input().selectionEnd).toBe(3);
+    });
+
     it('coller un code sur un code complet le remplace', async () => {
       const { user, onComplete } = await typed('048213');
       await user.paste('999 111');
