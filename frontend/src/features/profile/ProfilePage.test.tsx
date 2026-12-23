@@ -94,7 +94,7 @@ describe('Profil', () => {
     expect(services.tokens.hasSession()).toBe(false);
   });
 
-  it('se déconnecte : appelle le serveur, efface la session, retourne à la connexion', async () => {
+  it('se déconnecte : appelle le serveur, efface la session, retourne à l’accueil', async () => {
     let logoutCalls = 0;
     server.use(
       http.post(`${API}/api/v1/auth/logout/`, () => {
@@ -104,7 +104,7 @@ describe('Profil', () => {
     );
     const { services } = renderApp('/profil', { withSession: true });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Que cherchez-vous ?' })).toBeInTheDocument();
     expect(logoutCalls).toBe(1);
     expect(services.tokens.hasSession()).toBe(false);
   });
@@ -121,14 +121,14 @@ describe('Profil', () => {
     const { services } = renderApp('/profil', { withSession: true });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
     await waitFor(() => expect(services.tokens.hasSession()).toBe(false));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Que cherchez-vous ?' })).toBeInTheDocument();
   });
 
   it('se déconnecte localement même sans réseau', async () => {
     server.use(http.post(`${API}/api/v1/auth/logout/`, () => HttpResponse.error()));
     const { services } = renderApp('/profil', { withSession: true });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Que cherchez-vous ?' })).toBeInTheDocument();
     expect(services.tokens.hasSession()).toBe(false);
   });
 });

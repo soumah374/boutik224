@@ -45,7 +45,7 @@ describe('Suppression du compte', () => {
     expect(calls).toBe(0);
   });
 
-  it('supprime après case cochée, purge les jetons et revient à la connexion', async () => {
+  it('supprime après case cochée, purge les jetons et revient à l’accueil', async () => {
     let calls = 0;
     server.use(
       http.delete(`${API}/api/v1/me/`, () => {
@@ -56,7 +56,8 @@ describe('Suppression du compte', () => {
     const { user, dialog } = await renderThenOpen();
     await user.click(within(dialog).getByRole('checkbox', { name: /Je comprends/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer définitivement' }));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Que cherchez-vous ?' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Connexion' })).not.toBeInTheDocument();
     expect(calls).toBe(1);
     expect(servicesRef.tokens.hasSession()).toBe(false);
     expect(servicesRef.storage?.getItem('boutik224.refresh')).toBeNull();

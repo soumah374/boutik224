@@ -30,7 +30,7 @@ test('connexion par code SMS puis profil, déconnexion', async ({ page }) => {
   await page.route('**/api/v1/me/', (route) => route.fulfill({ json: profile }));
   await page.route('**/api/v1/auth/logout/', (route) => route.fulfill({ status: 204 }));
 
-  await page.goto('/');
+  await page.goto('/profil');
   await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible();
 
   await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
@@ -42,5 +42,5 @@ test('connexion par code SMS puis profil, déconnexion', async ({ page }) => {
   expect(verifyBody.device_id).toMatch(/^[0-9a-f-]{36}$/);
 
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Que cherchez-vous ?' })).toBeVisible();
 });
