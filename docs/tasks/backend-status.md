@@ -42,7 +42,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-013-b | Délai de grâce au renouvellement de session : le dernier jeton remplacé reste accepté un court instant (réseau instable) | À faire | — | — | Détail : `docs/tasks/BE-013-b.md` ; suite de FE-001-b ; revue de sécurité requise |
 | BE-014 | Interface fournisseur SMS | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-014.md` · `docs/qa/BE-014-backend.md` |
 | BE-014-b | Code de connexion généré depuis l'admin, alternative au SMS | Terminé | APPROUVÉ (seconde revue : 0 BLOQUANT · 1 MAJEUR · 8 MINEUR) | 2026-12-22 | `docs/handoffs/BE-014-b.md` · `docs/qa/BE-014-b-backend.md` ; mergée dans `main` (PR #35) ; `beat` unique à déployer pour la purge à 12 mois ; M1 (masquage du motif) à corriger avant usage réel |
-| BE-014-c | Correctif : numéros collés masqués, réservation libérée après échec, plafond de conservation, tests manquants | En revue QA | — | — | `docs/handoffs/BE-014-c.md` (branche `fix/BE-014-c-masquage-numeros`) ; suite de `docs/qa/BE-014-b-backend.md` (M1, n1, n5, n6) |
+| BE-014-c | Correctif : numéros collés masqués, réservation libérée après échec, plafond de conservation, tests manquants | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 6 MINEUR) | 2026-12-22 | `docs/handoffs/BE-014-c.md` · `docs/qa/BE-014-c-backend.md` (branche `fix/BE-014-c-masquage-numeros`) ; suivi : M1 (masquage des logs) |
 | BE-015 | Profil, consentements et suppression du compte | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-015.md` · `docs/qa/BE-015-backend.md` |
 
 ## S2 – Vitrines, médias et annonces
