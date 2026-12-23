@@ -100,3 +100,78 @@ Node 22, vrai téléphone Android (dont le menu « Coller » et le remplissage a
 2. (FE) `inert`, retour du focus après le message, 48 px sur les champs, taille des badges, annonce des erreurs.
 3. (FE) Étendre les contrôles e2e des cibles et du texte aux champs et aux `span`.
 4. (FE/Ops) Node 22 et CI frontend.
+
+---
+
+## Seconde revue
+
+**Date :** 2026-12-23
+**Commit examiné :** e152a7a (`git diff 0c0aeec..HEAD`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 6
+
+Exécution dans un worktree temporaire, retiré ensuite, sous Node 21.0.0.
+
+### 1. Discipline TDD
+| Comportement | Commit test | Commit fix | Rouge rejoué |
+|--------------|-------------|------------|--------------|
+| Code, message, fenêtres, champs, badges | fd87109 | 9f79341 | 20 échecs, 613 verts |
+| Couleurs en majuscules, `fillStyle` | f37e4ea | bf5350e | 8 échecs, 635 verts |
+| Session (réserves FE-001-b) | 7625218 | 345219e | 17 échecs, 643 verts |
+
+Ordre respecté. La sortie de l'échec initial de ces corrections n'est pas dans les handoffs (MINEUR 6).
+
+### 2. Résultats automatiques
+| Vérification | Résultat |
+|--------------|----------|
+| `api:check`, `lint`, `typecheck` | OK |
+| `test:cov` | 42 fichiers, 661 verts ; 98,64 % lignes, 92,06 % branches |
+| `build`, `build:demo` | OK ; JS initial 95 952 octets gzip -9, CSS 1 944 ; précache 525 Kio (démo 536) |
+| Playwright | 60 verts |
+| `/style` en production | absente de `sw.js` et de `dist/assets` |
+| `npm audit --omit=dev` | 1 modérée (déjà connue) |
+
+Mutations manuelles : OTP, message, `inert`, champs tous tués par les tests unitaires ou e2e, sauf l'écouteur `selectionchange` (survit aux deux) et la garde `!el.hasAttribute('inert')`.
+
+### 3. Réserves de la première revue
+| Réserve | Contrôle QA (Chromium, Pixel 5 tactile, composant réel en `StrictMode`) | État |
+|---------|------------------------------------------------------------------------|------|
+| BLOQUANT 1 | `123`, toucher la 1re case, `4` : `1234` ; code complet puis `9` : inchangé ; correction du 3e chiffre par 4 effacements : `049213` ; SMS entier collé : `048213` ; insertion d'un bloc sur saisie partielle ou code refusé : code proposé ; lecture seule pendant la vérification (frappe, effacement, collage sans effet) ; `onComplete` une fois par code affiché | levé |
+| BLOQUANT 2 | souris, toucher, clavier : le message suivant disparaît ; focus rendu au déclencheur, ou au champ quitté | levé |
+| MINEUR 1 | fenêtres superposées : la fenêtre du dessous devient inerte puis se réactive ; fermeture des deux et Échap : plus aucun `inert` | levé |
+| MINEUR 2, 3, 4 | focus, 48 px et 16 px à 360 px (cases à cocher comprises, filtres ouverts) | levés |
+| MINEUR 5 | zone d'annonce en place avant l'erreur ; reste un imbriquement (MINEUR 3 ci-dessous) | levé en partie |
+| MINEUR 6 | mutant tué | levé |
+| MAJEUR 1 | Node 22 absent, aucune CI frontend | ouvert |
+
+Pages existantes : seuls les boutons de reprise ont changé, sans classe ni style nouveau ; les CSS modifiés ne sont pas utilisés par ces pages. Pas de comparaison de styles calculés refaite.
+
+### 4. Problèmes
+#### [MAJEUR] 1. Non vérifié sous Node 22
+- **Où :** `frontend/package.json` (`engines`).
+
+#### [MINEUR] 1. Code complet : rien n'indique comment corriger
+- **Où :** `frontend/src/components/ui/OtpInput.tsx:111-114`, `otpValue.ts:35-36`.
+- **Observé :** après un code refusé, la 6e case reste entourée comme active, mais un chiffre tapé est ignoré sans retour. Il faut deviner qu'on efface (ou coller un code entier).
+- **Attendu :** à l'intégration, vider le champ après un refus, ou dire « effacez pour corriger » et ne pas montrer de case active quand le code est complet.
+
+#### [MINEUR] 2. Tout sélectionner sur 2 chiffres puis taper le second
+- **Où :** `otpValue.ts:35-38`.
+- **Observé :** `12`, tout sélectionner, `2` : le champ affiche `1` au lieu de `2` (pris pour un effacement). Uniquement avec 2 chiffres.
+
+#### [MINEUR] 3. Annonces imbriquées
+- **Où :** `DataTable.tsx:77`, `LoyaltyCard.tsx:39`, `QrCode.tsx:46`.
+- **Observé :** `FieldMessage` sans `announce={false}` dans un `role="alert"` : zone `polite` dans une zone d'alerte, double lecture possible selon le lecteur (non vérifié sur un lecteur réel).
+
+#### [MINEUR] 4. Message temporaire inerte pendant une fenêtre
+- **Où :** `useModal.ts:43-46`.
+- **Observé (lecture du code) :** `Toast` est rendu dans `#root` ; affiché pendant qu'une fenêtre est ouverte, il serait ni lu ni touchable. Aucun écran ne le fait aujourd'hui.
+
+#### [MINEUR] 5. Gardes sans test
+- `OtpInput.tsx:53-59` (`selectionchange`), `useModal.ts:44` (fenêtres superposées).
+
+#### [MINEUR] 6. Traces du cycle
+- Handoffs §12 et §10 sans sortie rouge. 9f79341 laisse `brand.test.ts` en échec (corrigé par 3aa5fab).
+
+### Non vérifié
+Node 22, vrai téléphone Android ou iOS (menu « Coller », poignées, remplissage automatique du SMS, clavier en lecture seule), Firefox, Safari, lecteur d'écran réel, lecture du QR, Lighthouse, Stryker.

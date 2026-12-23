@@ -104,3 +104,33 @@ Node 22, vrai réseau 3G, vrai téléphone, Firefox, Safari, Lighthouse, Stryker
 3. (FE) Valider la réponse du refresh et l'écriture avant de retirer le marqueur ; ajouter les deux tests manquants.
 4. (FE) Détecteur de couleurs insensible à la casse.
 5. (FE/Ops) Node 22 et CI frontend.
+
+---
+
+## Seconde revue (réserves corrigées sur `feat/FE-006-composants-style`)
+
+**Date :** 2026-12-23
+**Commit examiné :** e152a7a
+**Avis : corrections acceptées, le verdict APPROUVÉ est maintenu.** Aucun BLOQUANT nouveau.
+
+Tests 7625218 avant le correctif 345219e : 17 échecs rejoués. Au final : 661 tests et 60 parcours verts, sous Node 21.0.0.
+
+| Réserve | État | Constat |
+|---------|------|---------|
+| MAJEUR 1, plusieurs onglets | ouvert | hors périmètre, déclaré |
+| MAJEUR 2, « Réessayer » déconnecte | levé sur les écrans existants | message de reconnexion et bouton « Se reconnecter » ; jeton envoyé une seule fois |
+| MAJEUR 3, Node 22 | ouvert | |
+| MINEUR 1, 200 ou 204 inexploitable | levé | |
+| MINEUR 2, écriture refusée | levé | deux protections redondantes ; retirer les deux fait échouer un test |
+| MINEUR 3, couleurs | levé en partie | `drop-shadow(… red)` en TSX et `-webkit-text-fill-color` restent, déclaré |
+| MINEUR 4, gardes sans test | levé | mutants tués |
+| MINEUR 5, 401 tardif | levé | |
+
+Sessions valides : contrôle QA du refresh en 400 et 429 (jeton conservé, réutilisable) et hors ligne (rien n'est envoyé). En 403, 404, 408, 413, 500 et 502, la reconnexion est demandée, comme avant ce lot.
+
+### Restes (MINEUR)
+1. `frontend/src/features/media/useImageUpload.ts:248-251` : retirer `!error.reconnect` ne fait échouer aucun test. Sans cette condition, le suivi du traitement continuerait et fermerait la session avant que le message soit lu.
+2. `frontend/src/api/client.ts:245` : les conditions `lost !== lostBefore` et `lost.refresh === tokens.getRefresh()` sont sans test.
+3. `client.ts:200-206` : session déjà perdue puis hors ligne : « Vérifiez votre réseau et réessayez », et la reprise une fois en ligne mène à la connexion.
+4. Formulaires et actions (profil, consentements, appareil, photo, vitrine) : le message demande de se reconnecter sans bouton ; renvoyer le formulaire mène à la connexion et la saisie est perdue.
+5. `DataTable.tsx:81` et `LoyaltyCard.tsx:41` affichent toujours « Réessayer » : utiliser `RetryButton` quand ils seront branchés sur l'API.
