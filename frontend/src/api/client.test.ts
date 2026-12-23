@@ -773,3 +773,63 @@ describe('session remplacée pendant une requête (réserve QA)', () => {
     expect(sent).toEqual(['R0', 'S0']);
   });
 });
+
+describe('gardes de session (réserve QA FE-001-b)', () => {
+  /** PATCH refusé en 401, retenu jusqu'à `release()`. */
+  function heldPatch() {
+    let release!: () => void;
+    let markStarted!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    const seen: (string | null)[] = [];
+    server.use(
+      http.patch(`${BASE}/api/v1/me/`, async ({ request }) => {
+        seen.push(request.headers.get('Authorization'));
+        markStarted();
+        await released;
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+    );
+    return { seen, started, release: () => release() };
+  }
+
+  it('connexion sans déconnexion préalable : l’écriture n’est pas rejouée', async () => {
+    const patch = heldPatch();
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.PATCH('/api/v1/me/', { body: { full_name: 'Ancienne' } });
+    await patch.started;
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    patch.release();
+    await expect(pending).rejects.toMatchObject({ code: 'token_not_valid' });
+    expect(patch.seen).toEqual(['Bearer A0']);
+  });
+
+  it('session remplacée pendant le refresh : l’écriture n’est pas rejouée', async () => {
+    const seen: (string | null)[] = [];
+    let release!: () => void;
+    let markStarted!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    server.use(
+      http.patch(`${BASE}/api/v1/me/`, ({ request }) => {
+        seen.push(request.headers.get('Authorization'));
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+      http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
+        markStarted();
+        await released;
+        return HttpResponse.json(tokensBody(1));
+      }),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.PATCH('/api/v1/me/', { body: { full_name: 'Ancienne' } });
+    await started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    release();
+    await expect(pending).rejects.toMatchObject({ code: 'token_not_valid' });
+    expect(seen).toEqual(['Bearer A0']);
+  });
+});
