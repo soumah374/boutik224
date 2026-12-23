@@ -38,7 +38,8 @@ def _device(device_id: str = DEVICE) -> Device:
 
 def _rotated(client, sms_outbox) -> tuple[str, dict]:
     """Connexion puis rotation à T0 ; renvoie (ancien refresh R1, réponse contenant R2)."""
-    with at(-10):
+    # connexion bien avant : PyJWT refuse un jeton dont `iat` est dans le futur (tests d'horloge)
+    with at(-7200):
         r1 = login(client, sms_outbox)["refresh"]
     with at(0):
         response = refresh(client, r1)
