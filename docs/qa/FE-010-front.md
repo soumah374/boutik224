@@ -225,3 +225,97 @@ Rejouées depuis `31e3406` avec ses scripts : identiques au pixel. Sur `vitrine-
 
 ### Non vérifié
 Firefox, Safari, appareils réels, lecteur d'écran, Lighthouse, CSP du serveur réel, Node 22, backend réel (réponses simulées), `stryker`, `npm audit` (dépendances inchangées, non relancé).
+
+---
+
+## Troisième revue : seconde reprise de la vitrine
+
+**Date :** 2026-12-23
+**Commit examiné :** `de2b4df` (base `3d90bcd`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 3
+
+### Discipline TDD
+
+| Comportement | Commit test | Commit feat | Ordre respecté | Rejeu QA sur `076f536` |
+|---|---|---|---|---|
+| « Voir la vitrine » ramène à la fiche | 076f536 | 5811fb5 | oui | 1 échec, 1049 réussites |
+| En-tête, hauteur des annonces | 076f536 | 5811fb5 | oui | échec (`x : 450 au lieu de 475`) |
+| Pastilles de 64 px | 076f536 | 5811fb5 | oui | échec (66 au lieu de 64) |
+
+Playwright au rejeu : 2 échecs, 4 réussites. Aucun test modifié entre `076f536` et `de2b4df`, aucun `skip`. Le handoff ne donne que des comptes d'échecs, qui concordent.
+
+Mutations (tests `shop-public`, `components/ui`, `home` : 308) :
+
+| Règle cassée | Résultat |
+|---|---|
+| Focus sur `#contenu` retiré | 1 échec |
+| Retour en haut retiré | 6 échecs |
+| Garde des clics modifiés retirée | **aucun échec** |
+| `preventDefault` retiré | **aucun échec** |
+
+### Résultats automatiques (Node 21.0.0)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Tests | `npm test` | 56 fichiers, 1050 verts |
+| Couverture | `npm run test:cov` | 1050 verts ; lignes 99,05 %, branches 94,17 %, fonctions 97,04 % ; 0 avertissement `act` |
+| Lint, format, typage | `lint`, `typecheck` | sans erreur |
+| Contrat | `npm run api:check` | aucun écart |
+| Build | `npm run build` | réussi ; bundle initial 109,96 (JS) + 3,31 (CSS) Ko gzip |
+| Playwright | `npx playwright test` | 143 verts (le handoff ne donne pas de total pour cette reprise) |
+| Audit | `npm audit --audit-level=high` | 12 vulnérabilités (2 hautes, 2 critiques) ; `--omit=dev` : 1 modérée ; dépendances inchangées par ces commits |
+
+Une première passe de `test:cov` a donné 19 échecs par dépassement de délai, pendant des mises en veille de la machine (charge jusqu'à 289). La relance, avec la même révision, est verte.
+
+### Contrôles navigateur (Chromium)
+
+- En-tête et vitrine à 320, 360, 768, 1279, 1280 et 1440 px, clair et sombre, police de 16 px : ni chevauchement, ni débordement, ni cible sous 48 px dans l'en-tête, aucune violation axe.
+- Clavier, 360 et 1280 px : Entrée sur une annonce ramène en haut, focus sur `#contenu`, tabulation suivante sur « Retour », historique inchangé. Un clic sur le mot « Voir la vitrine » fait de même.
+- Cmd+clic, Maj+clic et clic du milieu ouvrent un nouvel onglet sans faire défiler la page d'origine. Ctrl+clic n'ouvre rien sous macOS (comportement attendu du système) ; non vérifié sous Windows ou Linux.
+- Accueil et `/style`, avant et après, à 360 et 1280 px : pastilles de 66 à 64 px et cartes d'annonce avec action plus hautes de 7 px, sans autre écart de hauteur d'article ni débordement.
+- `dist/` : aucun nom ni texte d'exemple. Seul `demoShop` apparaît, comme nom de propriété.
+
+### Couverture des critères
+
+| Critère | Test | OK |
+|---|---|---|
+| « Voir la vitrine » présent et utile | `PublicShopPage.test.tsx` | oui (clic modifié non testé) |
+| Navigation et thème aux cotes à 1280 px, profil conservé | `e2e/vitrine-maquette.spec.ts` | oui à 16 px (voir MAJEUR 1) |
+| Annonces et avis aux cotes | `e2e/vitrine-maquette.spec.ts` | oui |
+| Pastilles de 64 px | `e2e/vitrine-maquette.spec.ts` | oui |
+
+### Problèmes
+
+#### [MAJEUR 1] L'icône « Profil » sort de l'écran avec une police agrandie
+- **Où :** `frontend/src/components/layout/AppShell.module.css:108-118`
+- **Observé :** le seuil est en px (1280) alors que la largeur de la rangée est en rem (`max-width: 75rem`). Avec une police de 18 px ou plus, la rangée occupe tout l'écran et l'icône placée à sa droite dépasse : défilement horizontal de toute la page et pictogramme coupé. À 1280 px : 21, 18 et 12 px de trop pour 18, 20 et 24 px ; à 1366 px : 13, 18 et 12 px ; à 1440 px : 18 et 12 px pour 20 et 24 px. Vu sur la vitrine et l'accueil.
+- **Attendu :** aucun débordement. C'est une régression : `3d90bcd` ne déborde pas dans les mêmes conditions.
+- **Reproduire :** Chrome, Réglages, Apparence, taille de police « Grande », fenêtre de 1280 px, `/shops/demo-aissatou`.
+- **Piste (non essayée) :** exprimer le seuil en rem (`min-width: 80rem`), ou ne sortir l'icône que si la marge disponible suffit. Ajouter le test d'abord.
+
+#### [MAJEUR 2] Le clic modifié n'a aucun test
+- **Où :** `frontend/src/components/ui/ListingCard.tsx:46-51`
+- **Observé :** retirer la garde `metaKey`, `ctrlKey`, `shiftKey`, `altKey` laisse les tests verts. Le comportement est correct aujourd'hui (vérifié à la main) mais rien ne le protège.
+- **Attendu :** un test du clic modifié (`defaultPrevented` faux, fiche non remontée).
+
+#### [MINEUR 1] Handoff en partie périmé
+- **Où :** `docs/handoffs/FE-010-front.md:220`
+- **Observé :** « Écarts avec la maquette », point 13, dit encore que « Voir la vitrine » est retiré. La section de la seconde reprise ne donne pas les résultats finaux des commandes.
+
+#### [MINEUR 2] Aucun repère visible sur la cible du focus
+- **Où :** `frontend/src/demo/ShopDemo.tsx:31-34` avec `AppShell.module.css` (`.content:focus { outline: none }`)
+- **Observé :** après Entrée, le focus est sur un bloc sans nom ni contour. La page remonte et la tabulation suivante montre « Retour ».
+- **Attendu :** de préférence, focus sur le nom de l'artisan (`h1`). Non essayé avec un lecteur d'écran.
+
+#### [MINEUR 3] Une partie du test d'en-tête n'a pas été vue en échec
+- **Où :** `frontend/e2e/vitrine-maquette.spec.ts:156-177`
+- **Observé :** au rejeu, le test s'arrête au premier écart (navigation) ; les cotes des annonces, de « Voir la vitrine » et du titre des avis ne sont pas vues en échec. De même, aucun test ne détecte le retrait de `preventDefault` (`ListingCard.tsx:48`).
+
+### Écarts volontaires (pour l'utilisateur)
+
+Icône « Profil » conservée et « Madina, Matam » au lieu de Dixinn : constatés, conformes à ce qui a été annoncé. Sous 1280 px, le bouton de thème reste décalé par rapport à la maquette.
+
+### Non vérifié
+
+Firefox, Safari, Windows, appareils réels, lecteur d'écran, Lighthouse (PWA : seuls des styles et un composant de démonstration ont changé), CSP du serveur réel, Node 22, backend réel, `stryker`. La vitrine alimentée par l'API n'a été contrôlée que par les tests commités. Comparaison à la maquette faite à l'œil et par les cotes des tests, pas au pixel.
