@@ -29,6 +29,13 @@ describe('détecteur de couleurs en dur', () => {
     ['a.svg', '<svg><path style="stroke: navy"/></svg>'],
     ['a.svg', '<svg><style>.a { fill: teal }</style></svg>'],
     ['index.html', '<body style="background: white"></body>'],
+    ['a.css', '.a { color: RGB(1, 2, 3); }'],
+    ['a.css', '.a { color: Rgba(1, 2, 3, 0.5); }'],
+    ['a.css', '.a { color: HSL(0 100% 50%); }'],
+    ['a.css', '.a { color: OKLCH(0.5 0.1 100); }'],
+    ['a.css', '.a { color: HWB(0 0% 0%); }'],
+    ['a.ts', "context.fillStyle = 'red';"],
+    ['a.ts', "context.strokeStyle = 'navy';"],
   ])('%s : %s', (path, content) => {
     expect(findColors(path, content)).not.toEqual([]);
   });
