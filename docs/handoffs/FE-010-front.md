@@ -281,7 +281,7 @@ Composants partagés ajustés sur les valeurs du code de la maquette, donc visib
 
 Commit `test(vitrine)` 5b95da2 : `4 failed`, dont « cardBottom : 885 au lieu de 918 », « workMedia : 157 au lieu de 180 », `border-bottom-width` à `1px`, « tagHeight : 36 au lieu de 32 ».
 
-Le test a changé après le rouge : à 360 px, le titre et le prix d'annonce ne sont plus vérifiés (le titre passe à la ligne et l'image de référence ne montre pas cette zone) ; ils le restent à 1280 px. La hauteur des badges et les réglages de l'en-tête et de la navigation ont été faits après le test d'abord, à partir des mêmes images.
+Le test a changé après le rouge : à 360 px, le titre et le prix d'annonce ne sont plus vérifiés (le titre passe à la ligne et l'image de référence ne montre pas cette zone) ; ils le restent à 1280 px. Au rouge, chaque test s'arrête à son premier groupe d'écarts : la barre de contact, la navigation et la marque, écrites avant le code, n'ont pas été vues en échec. Le bouton de thème (icône 20 px, écart 4 px) n'est couvert par aucun test.
 
 ### Résultats
 
