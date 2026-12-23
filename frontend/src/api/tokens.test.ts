@@ -90,3 +90,70 @@ describe('getOrCreateDeviceId', () => {
     expect(getOrCreateDeviceId(storage)).not.toBe('pas-un-uuid');
   });
 });
+
+describe('plusieurs onglets sur le même stockage', () => {
+  const pair = (n: string) => ({ access: `A${n}`, refresh: `R${n}` });
+  let notify: (event: { key: string | null }) => void = () => {};
+
+  beforeEach(() => {
+    vi.stubGlobal('window', {
+      addEventListener: (_: string, listener: typeof notify) => (notify = listener),
+      removeEventListener: () => undefined,
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** L'onglet observé, puis un second qui écrit dans le même stockage. */
+  function tabs() {
+    const storage = new MemoryStorage();
+    const here = createTokenStore(storage);
+    here.set(pair('1'));
+    here.subscribe(() => undefined);
+    const session = here.sessionId();
+    return { storage, here, session, there: createTokenStore(storage) };
+  }
+
+  it('rafraîchissement ailleurs : même session, nouveau refresh repris', () => {
+    const { here, there, session } = tabs();
+    there.rotate(pair('2'));
+    notify({ key: 'boutik224.refresh' });
+    expect(here.getRefresh()).toBe('R2');
+    expect(here.getAccess()).toBe('A1');
+    expect(here.sessionId()).toBe(session);
+  });
+
+  it('connexion ailleurs : nouvelle session, l’ancien accès est oublié', () => {
+    const { here, there, session } = tabs();
+    there.set(pair('2'));
+    notify({ key: 'boutik224.session' });
+    expect(here.getRefresh()).toBe('R2');
+    expect(here.getAccess()).toBeNull();
+    expect(here.sessionId()).not.toBe(session);
+  });
+
+  it('déconnexion ailleurs : plus de session', () => {
+    const { here, there, session } = tabs();
+    there.clear();
+    notify({ key: null });
+    expect(here.hasSession()).toBe(false);
+    expect(here.getAccess()).toBeNull();
+    expect(here.sessionId()).not.toBe(session);
+  });
+
+  it('avant d’être prévenu, un onglet en retard n’écrase ni ne ferme la session de l’autre', () => {
+    for (const late of ['rotate', 'clear'] as const) {
+      const { storage, here, there } = tabs();
+      there.set(pair('2'));
+      if (late === 'rotate') here.rotate(pair('1bis'));
+      else here.clear();
+      expect(storage.getItem('boutik224.refresh')).toBe('R2');
+      expect(here.getRefresh()).toBe('R2');
+      expect(here.getAccess()).toBeNull();
+    }
+  });
+
+  it('le repère de session n’est pas une donnée du compte', () => {
+    const { storage } = tabs();
+    expect(storage.getItem('boutik224.session')).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});

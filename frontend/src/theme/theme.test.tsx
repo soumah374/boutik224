@@ -173,6 +173,14 @@ describe('choix du thème', () => {
       expect(root).not.toHaveAttribute('data-theme');
     });
 
+    it('l’écoute entre onglets survit au départ du profil', async () => {
+      await open();
+      await userEvent.click(screen.getByRole('link', { name: 'Accueil' }));
+      await screen.findAllByRole('article');
+      fromOtherTab(KEY, 'dark');
+      expect(root).toHaveAttribute('data-theme', 'dark');
+    });
+
     it('reste proposé hors ligne, sans violation axe', async () => {
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
       // Sans réseau, le profil n'arrive pas.

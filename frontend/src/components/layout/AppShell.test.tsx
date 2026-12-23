@@ -7,7 +7,7 @@ import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
 import { BRAND_NAME } from '../../config/brand';
 import { memoryStorage, renderApp } from '../../test/render';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { API, apiError, exampleProfile, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
 import { AppShell } from './AppShell';
@@ -252,6 +252,48 @@ describe('entrée « Vitrine » : jamais d’impasse', () => {
     expect(screen.queryByRole('link', { name: 'Se connecter' })).not.toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrines$/);
     expect(link('Vitrine')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('session, rôle en cours de lecture : un squelette, pas la page publique', async () => {
+    server.use(http.get(`${API}/api/v1/me/`, () => delay('infinite')));
+    renderApp('/vitrines', { withSession: true });
+    expect(await screen.findByRole('status', { name: /^Chargement/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    await screen.findByText(FOOTER);
+  });
+
+  it('lecture du rôle trop lente : la page, avec « Ma vitrine », sans attendre sans fin', async () => {
+    server.use(http.get(`${API}/api/v1/me/`, () => delay('infinite')));
+    renderApp('/vitrines', { withSession: true });
+    expect(
+      await screen.findByRole('link', { name: 'Ma vitrine' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+  }, 10_000);
+
+  it('hors ligne avec une session : la page tout de suite', async () => {
+    act(() => void window.dispatchEvent(new Event('offline')));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    renderApp('/vitrines', { withSession: true });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Vitrines des artisans' }),
+    ).toBeInTheDocument();
+    await screen.findByText(FOOTER);
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+
+  it('« Ma vitrine » remplace la page : un seul « Retour » suffit', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () =>
+        HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+      ),
+    );
+    renderApp('/vitrines', { withSession: true });
+    const mine = await screen.findByRole('link', { name: 'Ma vitrine' });
+    await screen.findByText(FOOTER);
+    // `replace` ne se lit pas dans le DOM : l'historique est vérifié dans e2e/session.spec.ts.
+    await userEvent.click(mine);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
   });
 
   it('la vitrine d’un autre commerçant n’allume pas « Vitrine »', async () => {
