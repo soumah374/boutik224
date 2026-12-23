@@ -20,7 +20,8 @@
       "haveCode": "J’ai déjà un code",
       "haveCodeHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai déjà un code ».",
       "warning": "Demander un SMS annule un code déjà reçu.",
-      "invalid": "Numéro invalide. Exemple : 622 12 34 56."
+      "invalid": "Numéro invalide. Exemple : 622 12 34 56.",
+      "firstTime": "Première fois ? Votre compte est créé à la première connexion."
     },
     "late": {
       "pending": "Une demande de SMS pour le {{phone}} est encore en cours. Elle peut remplacer le code reçu avant.",
@@ -276,7 +277,11 @@
       "created": "Votre vitrine est créée.",
       "saved": "Vos modifications sont enregistrées."
     },
-    "publicLink": "Voir ma vitrine publique"
+    "publicLink": "Voir ma vitrine publique",
+    "onlyPro": {
+      "text": "Seuls les comptes professionnels peuvent créer une vitrine.",
+      "later": "L’application ne permet pas encore de passer en compte professionnel."
+    }
   },
   "ui": {
     "loading": "Chargement",
@@ -372,12 +377,7 @@
     "tradesOffline": "Hors ligne. Les métiers s’afficheront au retour du réseau.",
     "titleNoSearch": "Artisans et commerces de Conakry",
     "soon": "La recherche par métier et les annonces arrivent bientôt.",
-    "nearUse": "Il choisit seulement votre quartier. La recherche n’est pas encore ouverte.",
-    "pro": {
-      "title": "Commerçant ou artisan ?",
-      "text": "Présentez votre activité et vos contacts sur une vitrine à partager.",
-      "action": "Créer ma vitrine"
-    }
+    "nearUse": "Il choisit seulement votre quartier. La recherche n’est pas encore ouverte."
   },
   "publicShop": {
     "unnamed": "Vitrine",
@@ -435,6 +435,7 @@
     "stepVisit": "Vous passez chez un commerçant.",
     "stepStamp": "Il confirme votre passage : un tampon s’ajoute.",
     "stepReward": "Carte pleine : vous recevez la récompense.",
-    "soonOffline": "Vous pourrez les consulter sans réseau."
+    "soonOffline": "Vous pourrez les consulter sans réseau.",
+    "soonDocument": "Cartes de fidélité"
   }
 }

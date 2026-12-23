@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
+import { useMediaQuery } from '../../components/ui/useMediaQuery';
 import type { Trade } from '../shop/referentialsApi';
 import styles from './Home.module.css';
 import { TradeIcon } from './tradeIcons';
@@ -20,7 +21,10 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
   const { t } = useTranslation();
   const hidden = trades.findIndex((trade) => trade.code === selected) >= FIRST;
   const [expanded, setExpanded] = useState(hidden);
-  const shown = expanded ? trades : trades.slice(0, FIRST);
+  // Grand écran et rien d'autre à montrer : toute la liste, sans bouton à toucher.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const all = wide && !onSelect;
+  const shown = expanded || all ? trades : trades.slice(0, FIRST);
 
   return (
     <>
@@ -58,7 +62,7 @@ export function TradeGrid({ trades, selected, onSelect }: Props) {
           );
         })}
       </ul>
-      {trades.length > FIRST && (
+      {trades.length > FIRST && !all && (
         <Button
           variant="quiet"
           icon={expanded ? ChevronUp : ChevronDown}

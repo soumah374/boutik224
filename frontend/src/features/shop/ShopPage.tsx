@@ -5,6 +5,7 @@ import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { DAYS, hoursFromApi } from './hours';
 import { useTrades } from './referentialsApi';
+import { NoShop } from './NoShop';
 import { useMyShop, type Shop } from './shopApi';
 
 /** Seuls les liens WhatsApp de wa.me sont affichés : on ne suit jamais une autre URL. */
@@ -117,11 +118,7 @@ export default function ShopPage() {
   if (mine.data === null) {
     return (
       <main>
-        <h1>{t('shop.none.title')}</h1>
-        <p>{t('shop.none.text')}</p>
-        <Link className="button" to="/vitrine/nouvelle">
-          {t('shop.none.create')}
-        </Link>
+        <NoShop titled />
       </main>
     );
   }

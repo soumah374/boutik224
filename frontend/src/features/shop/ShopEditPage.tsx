@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
+import { NoShop } from './NoShop';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
 import { useMyShop, useUpdateShop, type Shop } from './shopApi';
@@ -55,14 +56,7 @@ export default function ShopEditPage() {
       </div>
     );
   } else if (mine.data === null) {
-    content = (
-      <>
-        <p>{t('shop.none.text')}</p>
-        <Link className="button" to="/vitrine/nouvelle">
-          {t('shop.none.create')}
-        </Link>
-      </>
-    );
+    content = <NoShop />;
   } else if (mine.data.status === 'closed') {
     content = (
       <>

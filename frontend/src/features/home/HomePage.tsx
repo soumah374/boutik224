@@ -1,8 +1,5 @@
 import { lazy, Suspense, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Store } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import button from '../../components/ui/Button.module.css';
 import { cx } from '../../components/ui/cx';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useCommunes, useTrades } from '../shop/referentialsApi';
@@ -35,59 +32,60 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
   const communes = useCommunes();
   const trades = useTrades();
 
-  return (
-    <main className={styles.home}>
-      <div className={styles.intro}>
-        <h1 className={styles.title}>{t(demo ? 'home.title' : 'home.titleNoSearch')}</h1>
-        {demo && (
-          <Suspense fallback={<Skeleton lines={2} />}>
-            <demo.Search />
-          </Suspense>
+  const title = <h1 className={styles.title}>{t(demo ? 'home.title' : 'home.titleNoSearch')}</h1>;
+  const place = (
+    <section aria-labelledby="home-where" className={styles.section}>
+      <h2 id="home-where">{t('home.where')}</h2>
+      <RefZone zone="communes" query={communes}>
+        {(data) => <QuartierPicker communes={data} primary={demo !== null} />}
+      </RefZone>
+    </section>
+  );
+  const crafts = (
+    <section aria-labelledby="home-trades" className={styles.section}>
+      <h2 id="home-trades">{t('home.trades')}</h2>
+      {!demo && <p className={styles.soon}>{t('home.soon')}</p>}
+      <RefZone zone="trades" query={trades}>
+        {(data) => (
+          <TradeGrid
+            trades={data}
+            selected={demo ? filters.metier : ''}
+            onSelect={demo ? (metier) => filters.update({ metier }) : undefined}
+          />
         )}
-        <section aria-labelledby="home-where" className={styles.section}>
-          <h2 id="home-where">{t('home.where')}</h2>
-          <RefZone zone="communes" query={communes}>
-            {(data) => <QuartierPicker communes={data} primary={demo !== null} />}
-          </RefZone>
-        </section>
+      </RefZone>
+    </section>
+  );
+
+  // Sans recherche ni annonces, les métiers passent devant : c'est ce qu'il y a à voir. Le choix
+  // du quartier, qui ne sert encore à rien d'autre, vient après.
+  if (!demo) {
+    return (
+      <main className={cx(styles.home, styles.single)}>
+        {title}
+        {crafts}
+        {place}
+      </main>
+    );
+  }
+
+  return (
+    <main className={cx(styles.home, styles.split)}>
+      <div className={styles.intro}>
+        {title}
+        <Suspense fallback={<Skeleton lines={2} />}>
+          <demo.Search />
+        </Suspense>
+        {place}
       </div>
       <div className={styles.feed}>
-        <section aria-labelledby="home-trades" className={styles.section}>
-          <h2 id="home-trades">{t('home.trades')}</h2>
-          {!demo && <p className={styles.soon}>{t('home.soon')}</p>}
-          <RefZone zone="trades" query={trades}>
-            {(data) => (
-              <TradeGrid
-                trades={data}
-                selected={demo ? filters.metier : ''}
-                onSelect={demo ? (metier) => filters.update({ metier }) : undefined}
-              />
-            )}
-          </RefZone>
+        {crafts}
+        <section aria-labelledby="home-listings" className={styles.section}>
+          <h2 id="home-listings">{t('home.listings')}</h2>
+          <Suspense fallback={<Skeleton lines={4} />}>
+            <demo.Listings />
+          </Suspense>
         </section>
-        {demo && (
-          <section aria-labelledby="home-listings" className={styles.section}>
-            <h2 id="home-listings">{t('home.listings')}</h2>
-            <Suspense fallback={<Skeleton lines={4} />}>
-              <demo.Listings />
-            </Suspense>
-          </section>
-        )}
-        {/* Sans recherche ni annonces, la chose qu'on peut vraiment faire ici. */}
-        {!demo && (
-          <section aria-labelledby="home-pro" className={cx(styles.section, styles.pro)}>
-            <h2 id="home-pro">{t('home.pro.title')}</h2>
-            <p>{t('home.pro.text')}</p>
-            <Link
-              to="/vitrine/nouvelle"
-              data-primary="true"
-              className={cx(button.button, button.primary, styles.proAction)}
-            >
-              <Store size={22} />
-              <span>{t('home.pro.action')}</span>
-            </Link>
-          </section>
-        )}
       </div>
     </main>
   );

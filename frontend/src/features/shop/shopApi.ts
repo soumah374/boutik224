@@ -37,6 +37,12 @@ export function useCreateShop() {
       return data;
     },
     onSuccess: (shop) => queryClient.setQueryData(MY_SHOP_KEY, shop),
+    // Créée ailleurs entre-temps : la réponse « pas de vitrine » gardée en mémoire est périmée.
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'shop_exists') {
+        return queryClient.invalidateQueries({ queryKey: MY_SHOP_KEY });
+      }
+    },
   });
 }
 
