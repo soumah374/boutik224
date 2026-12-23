@@ -1,5 +1,7 @@
+import { LogIn, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { needsReconnect } from '../../api/errors';
+import { Button } from './Button';
 
 interface Props {
   error: unknown;
@@ -11,9 +13,10 @@ interface Props {
 /** « Réessayer », ou « Se reconnecter » quand réessayer ne peut plus aboutir. */
 export function RetryButton({ error, onRetry, label }: Props) {
   const { t } = useTranslation();
+  const reconnect = needsReconnect(error);
   return (
-    <button type="button" onClick={onRetry}>
-      {needsReconnect(error) ? t('common.reconnect') : (label ?? t('common.retry'))}
-    </button>
+    <Button variant="secondary" icon={reconnect ? LogIn : RefreshCw} onClick={onRetry}>
+      {reconnect ? t('common.reconnect') : (label ?? t('common.retry'))}
+    </Button>
   );
 }

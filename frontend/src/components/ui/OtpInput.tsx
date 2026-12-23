@@ -1,5 +1,5 @@
 import { LoaderCircle } from 'lucide-react';
-import { useEffect, useId, useRef, type ChangeEvent, type ClipboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cx } from './cx';
 import field from './Field.module.css';
@@ -58,13 +58,22 @@ export function OtpInput({
     return () => document.removeEventListener('selectionchange', follow);
   }, []);
 
+  // Code complet pour lequel un chiffre vient d'être ignoré.
+  const [fullAt, setFullAt] = useState<string>();
+  const complete = value.length === CODE_LENGTH;
+
   const commit = (next: string) => {
     if (next === value) return;
     onChange(next);
     if (next.length === CODE_LENGTH) onComplete?.(next);
   };
-  const change = (event: ChangeEvent<HTMLInputElement>) =>
-    commit(nextCode(value, event.target.value));
+  const change = (event: ChangeEvent<HTMLInputElement>) => {
+    const raw = event.target.value;
+    const inserted = (event.nativeEvent as Partial<InputEvent>).inputType?.startsWith('insert');
+    const next = nextCode(value, raw, inserted);
+    setFullAt(complete && next === value && raw.length > value.length ? value : undefined);
+    commit(next);
+  };
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     if (loading) return;
     const code = pastedCode(event.clipboardData.getData('text'));
@@ -110,7 +119,8 @@ export function OtpInput({
               key={i}
               className={cx(
                 styles.cell,
-                i === Math.min(value.length, CODE_LENGTH - 1) && styles.current,
+                // Code complet : aucune case n'attend de chiffre.
+                i === value.length && styles.current,
               )}
             >
               {value[i]}
@@ -124,6 +134,9 @@ export function OtpInput({
           {t('ui.checking')}
         </span>
       )}
+      <p role="status" className={styles.full}>
+        {fullAt === value ? t('ui.otp.full') : ''}
+      </p>
       <FieldMessage id={messageId} error={error} hint={hint} />
     </div>
   );

@@ -26,7 +26,7 @@ function addedChar(shorter: string, longer: string): string | undefined {
 }
 
 /** Nouveau code après une modification du champ, `raw` étant le texte qu'il contient. */
-export function nextCode(value: string, raw: string): string {
+export function nextCode(value: string, raw: string, inserted = false): string {
   const digits = digitsOf(raw);
   // Code inséré d'un bloc à la suite de la saisie (proposition du clavier).
   if (digits.startsWith(value) && digits.length - value.length >= CODE_LENGTH) {
@@ -35,7 +35,8 @@ export function nextCode(value: string, raw: string): string {
   // Une frappe ou un effacement isolé vaut toujours pour la fin, où qu'ait été le curseur.
   const typed = addedChar(value, digits);
   if (typed !== undefined) return (value + typed).slice(0, CODE_LENGTH);
-  if (addedChar(digits, value) !== undefined) return value.slice(0, -1);
+  // Une insertion n'efface jamais : « 12 » tout sélectionné puis « 2 » donne « 2 ».
+  if (!inserted && addedChar(digits, value) !== undefined) return value.slice(0, -1);
   const code = pastedCode(raw) ?? digits;
   // Texte trop long sans code reconnaissable : la saisie ne change pas.
   return code === '' && digits !== '' ? value : code;

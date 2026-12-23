@@ -1,10 +1,10 @@
-import { Check, Gift, RefreshCw } from 'lucide-react';
+import { Check, Gift } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from './Button';
 import { FieldMessage } from './FieldMessage';
 import styles from './LoyaltyCard.module.css';
 import { Motif } from './Motif';
+import { RetryButton } from './RetryButton';
 import { Skeleton } from './Skeleton';
 
 export interface LoyaltyCardContent {
@@ -18,7 +18,7 @@ export interface LoyaltyCardContent {
 
 type Props = (
   | { loading: true }
-  | { error: string; onRetry: () => void; loading?: false }
+  | { error: string; cause?: unknown; onRetry: () => void; loading?: false }
   | ({ loading?: false; error?: undefined } & LoyaltyCardContent)
 ) & { headingLevel?: 2 | 3 | 4 };
 
@@ -36,11 +36,9 @@ export function LoyaltyCard(props: Props) {
     return (
       <div className={styles.plain}>
         <div role="alert">
-          <FieldMessage id={`${titleId}-error`} error={props.error} />
+          <FieldMessage id={`${titleId}-error`} error={props.error} announce={false} />
         </div>
-        <Button variant="secondary" icon={RefreshCw} onClick={props.onRetry}>
-          {t('common.retry')}
-        </Button>
+        <RetryButton error={props.cause} onRetry={props.onRetry} />
       </div>
     );
   }

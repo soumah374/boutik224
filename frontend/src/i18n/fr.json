@@ -319,6 +319,9 @@
     "offline": "Hors ligne. Certaines actions attendent le retour du réseau.",
     "table": {
       "empty": "Aucune ligne à afficher."
+    },
+    "otp": {
+      "full": "Code complet. Effacez pour corriger."
     }
   }
 }

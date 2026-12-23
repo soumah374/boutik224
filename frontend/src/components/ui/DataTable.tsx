@@ -1,10 +1,11 @@
-import { ChevronDown, RefreshCw } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { cx } from './cx';
 import styles from './DataTable.module.css';
 import { FieldMessage } from './FieldMessage';
+import { RetryButton } from './RetryButton';
 import { Skeleton } from './Skeleton';
 
 export interface Column<Row> {
@@ -21,6 +22,8 @@ interface Props<Row> {
   rowKey: (row: Row) => string | number;
   loading?: boolean;
   error?: string;
+  /** Erreur d'origine : dit si « Réessayer » peut aboutir ou s'il faut se reconnecter. */
+  cause?: unknown;
   onRetry?: () => void;
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -35,6 +38,7 @@ export function DataTable<Row>({
   rowKey,
   loading,
   error,
+  cause,
   onRetry,
   hasMore,
   loadingMore,
@@ -74,14 +78,10 @@ export function DataTable<Row>({
       {loading && <Skeleton lines={3} />}
       {error && (
         <div role="alert">
-          <FieldMessage id={errorId} error={error} />
+          <FieldMessage id={errorId} error={error} announce={false} />
         </div>
       )}
-      {error && onRetry && (
-        <Button variant="secondary" icon={RefreshCw} onClick={onRetry}>
-          {t('common.retry')}
-        </Button>
-      )}
+      {error && onRetry && <RetryButton error={cause} onRetry={onRetry} />}
       {!loading && !error && rows.length === 0 && <p>{t('ui.table.empty')}</p>}
       {hasMore && onLoadMore && (
         <Button

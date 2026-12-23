@@ -57,3 +57,11 @@
   align-items: center;
   gap: 0.5rem;
 }
+.full {
+  margin: 0;
+  font-weight: 600;
+}
+/* Vide, la zone d'annonce ne prend pas de place dans la colonne du champ. */
+.full:empty {
+  position: absolute;
+}

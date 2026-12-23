@@ -43,7 +43,7 @@ export function QrCode({ value, label }: { value: string; label: string }) {
   if ('failed' in state) {
     return (
       <div role="alert" className={styles.frame}>
-        <FieldMessage id={errorId} error={t('ui.qr.error')} />
+        <FieldMessage id={errorId} error={t('ui.qr.error')} announce={false} />
       </div>
     );
   }
