@@ -13,6 +13,7 @@ import texts from './home.json';
 import styles from './HomeDemo.module.css';
 import { demoHomeListings } from './homeListings';
 import { ListingItem } from './ListingItem';
+import { useReturnToPlace } from './useReturnToPlace';
 
 i18n.addResourceBundle('fr', 'translation', texts, true, true);
 
@@ -142,7 +143,7 @@ export function DemoListings() {
   const { update } = useHomeFilters();
   const matches = useMatches();
   const id = useId();
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useReturnToPlace();
   const matching = demoHomeListings.filter((item) =>
     matches(demoArtisan(item.artisan)!, item.title),
   );
