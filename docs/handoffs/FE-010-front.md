@@ -289,12 +289,26 @@ Le test a changé après le rouge : à 360 px, le titre et le prix d'annonce ne 
 
 ### Écarts restants sur la vitrine, à trancher par l'utilisateur
 
-- Pictogramme « Profil » dans l'en-tête : la navigation et le bouton de thème sont décalés d'environ 25 à 50 px.
-- « Voir la vitrine » retiré de « Ses annonces » : cartes plus courtes, donc « Avis de démonstration » remonte d'environ 63 px et le pied de page de démonstration apparaît sous les contacts à 1280 x 1800.
+- Pictogramme « Profil » dans l'en-tête : à partir de 1280 px, il est sorti de la rangée et ne décale plus rien ; en dessous, le bouton de thème reste décalé d'environ 50 px.
 - « Madina, Matam » au lieu de « Madina, Dixinn ».
 - Démonstration : les boutons de contact n'appellent aucun numéro.
 - Vitrine de l'API : « Partager », état ouvert ou fermé, téléphone, horaires de la semaine et itinéraire en plus ; ni description, ni horaires en une ligne, ni encart. Notes, badges, réalisations et avis d'exemple en développement et `build:demo` seulement ; ni annonces.
 - Connecté, l'entrée « Vitrine » mène à `/vitrine` ou `/vitrines`, pas à la vitrine d'exemple : ouvrir `/shops/demo-aissatou`.
+
+## Seconde reprise de la vitrine (2026-12-23)
+
+| Point | Avant | Après |
+|---|---|---|
+| « Voir la vitrine » dans « Ses annonces » | retiré (Mineur 2 de la QA) | rétabli comme sur la maquette ; ramène en haut de la fiche, focus compris |
+| Cartes d'annonce / titre des avis (ordinateur, px) | bas à 1361 / 1406 | 1422 / 1469, conforme |
+| Navigation et bouton de thème à 1280 px | décalés de 25 et 49 px | conforme (2 px près) |
+| Pastilles des pictogrammes | 66 px | 64 px, conforme |
+
+`ListingCard` reçoit `onOpen`. L'espace au-dessus de « Voir la vitrine » (8 px) et les pastilles changent aussi sur l'accueil.
+
+Preuve rouge : `PublicShopPage.test.tsx` 1 échec, `vitrine-maquette.spec.ts` 2 échecs. Deux repères du test d'en-tête ont été corrigés ensuite : bord du lien et non du mot (475), thème sombre comme sur l'image.
+
+`vitrine-desktop.png` est une capture prise pendant un changement de thème (nom illisible, couleurs mêlées, texte brut `common.neuf`, plat du jour chez une couturière) : ces défauts ne sont pas repris. Référence de couleurs : `vitrine-desktop (1).png`.
 
 ## Demandes au backend
 
