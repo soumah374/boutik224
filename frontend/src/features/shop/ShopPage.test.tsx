@@ -4,7 +4,7 @@ import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { renderApp } from '../../test/render';
-import { API, apiError, server } from '../../test/server';
+import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 
 beforeEach(() => server.use(...referentialHandlers));
@@ -12,7 +12,21 @@ beforeEach(() => server.use(...referentialHandlers));
 const mine = (body: object, status = 200) =>
   http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(body, { status }));
 
+const pro = http.get(`${API}/api/v1/me/`, () =>
+  HttpResponse.json({ ...exampleProfile, role: 'pro' }),
+);
+
 describe('Ma vitrine', () => {
+  it('compte non professionnel sans vitrine : expliqué, sans lien vers un formulaire', async () => {
+    server.use(mine(apiError('not_found', 'Aucune vitrine.'), 404));
+    const { container } = renderApp('/vitrine', { withSession: true });
+    expect(
+      await screen.findByText('Seuls les comptes professionnels peuvent créer une vitrine.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('redirige vers la connexion sans session', async () => {
     renderApp('/vitrine');
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
@@ -74,8 +88,8 @@ describe('Ma vitrine', () => {
     expect(screen.queryByRole('link', { name: 'Modifier ma vitrine' })).not.toBeInTheDocument();
   });
 
-  it('invite à créer une vitrine quand il y en a pas (404)', async () => {
-    server.use(mine(apiError('not_found', 'Aucune vitrine.'), 404));
+  it('invite un professionnel sans vitrine à la créer (404)', async () => {
+    server.use(mine(apiError('not_found', 'Aucune vitrine.'), 404), pro);
     const { container } = renderApp('/vitrine', { withSession: true });
     expect(
       await screen.findByRole('heading', { name: "Vous n'avez pas encore de vitrine" }),

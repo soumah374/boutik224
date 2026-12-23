@@ -169,6 +169,13 @@ describe('vitrine publique', () => {
     expect(screen.getByText(next)).toBeInTheDocument();
   });
 
+  it('rouvre dans sept jours : « mercredi prochain », pas « mercredi »', async () => {
+    serveShop({ opening_hours: { wed: [['08:00', '09:00']] } });
+    renderProduction();
+    await title();
+    expect(screen.getByText('Ouvre mercredi prochain à 08:00')).toBeInTheDocument();
+  });
+
   it('au clavier : partage, itinéraire, appel puis WhatsApp', async () => {
     const user = userEvent.setup();
     renderApp('/shops/7');

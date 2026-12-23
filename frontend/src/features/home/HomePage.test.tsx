@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
@@ -328,25 +328,64 @@ describe('production : ni démonstration ni bouton sans suite', () => {
   });
 });
 
-describe('production : « Près de chez moi » dit à quoi il sert', () => {
-  it('bouton secondaire, usage annoncé, et une action principale qui mène quelque part', async () => {
+describe('production : ce qu’on peut vraiment faire', () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({ code: `m${i}`, name: `Métier ${i}` }));
+  afterEach(() => Reflect.deleteProperty(window, 'matchMedia'));
+
+  it('les métiers d’abord, puis le quartier ; aucun bouton principal ni parcours sans issue', async () => {
     renderProduction();
-    expect(await nearMe()).toHaveAttribute('data-variant', 'secondary');
+    const button = await nearMe();
+    expect(button).toHaveAttribute('data-variant', 'secondary');
+    expect(document.querySelector('[data-primary], [data-variant="primary"]')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Commerçant ou artisan/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Il choisit seulement votre quartier. La recherche n’est pas encore ouverte.',
-      ),
-    ).toBeInTheDocument();
-    const create = screen.getByRole('link', { name: 'Créer ma vitrine' });
-    expect(create).toHaveAttribute('href', '/vitrine/nouvelle');
-    expect(create).toHaveAttribute('data-primary', 'true');
-    expect(screen.getByRole('heading', { name: 'Commerçant ou artisan ?' })).toBeInTheDocument();
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Métiers', 'Votre quartier']);
   });
 
   it('démonstration : « Près de chez moi » reste l’action principale', async () => {
     renderApp('/');
     expect(await nearMe()).toHaveAttribute('data-variant', 'primary');
-    expect(screen.queryByRole('link', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
+  });
+
+  it('grand écran : tous les métiers sont là, sans bouton pour les déplier', async () => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(min-width: 1024px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+    server.use(http.get(TRADES, () => HttpResponse.json(many)));
+    renderProduction();
+    const list = await screen.findByRole('list', { name: 'Métiers' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(20);
+    expect(screen.queryByRole('button', { name: /métiers/i })).not.toBeInTheDocument();
+  });
+
+  it('choisir un quartier n’ajoute pas d’étape à l’historique', async () => {
+    const services = createServices({ baseUrl: API, storage: memoryStorage(), timeoutMs: 2000 });
+    function Back() {
+      const navigate = useNavigate();
+      const { pathname } = useLocation();
+      return (
+        <>
+          <button onClick={() => navigate(-1)}>retour</button>
+          <output data-testid="path">{pathname}</output>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/avant', '/']} initialIndex={1}>
+        <AppProviders services={services}>
+          <Back />
+          <HomePage demo={null} />
+        </AppProviders>
+      </MemoryRouter>,
+    );
+    await userEvent.selectOptions(await commune(), 'kaloum');
+    await userEvent.click(screen.getByRole('button', { name: 'retour' }));
+    expect(screen.getByTestId('path')).toHaveTextContent('/avant');
   });
 });
 

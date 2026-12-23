@@ -36,6 +36,13 @@ async function open(page: Page, url: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/** Entier au-dessus de la navigation collée, qui ne le cache pas. */
+async function inFirstScreen(page: Page, name: string | RegExp) {
+  const button = (await page.getByRole('button', { name }).boundingBox())!;
+  const nav = (await page.getByRole('navigation').boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(nav.y);
+}
+
 for (const [mode, base] of [
   ['production', PROD],
   ['demonstration', DEMO],
@@ -52,10 +59,28 @@ for (const [mode, base] of [
         expect(await smallText(page)).toEqual([]);
         expect(await motifs(page)).toBe(1);
         expect(await hiddenByNav(page)).toBe(0);
-        // L'action principale se voit sans défiler.
-        await expect(page.getByRole('button', { name: 'Près de chez moi' })).toBeInViewport({
-          ratio: 1,
-        });
+        // Une action utile se voit sans défiler. En production, rien ne mérite d'être « principal » :
+        // c'est la liste des métiers qu'on peut déplier (toute montrée d'emblée sur grand écran).
+        if (mode === 'demonstration') await inFirstScreen(page, 'Près de chez moi');
+        else if (width < 1024) await inFirstScreen(page, /^Tous les métiers/);
+        else {
+          await expect(
+            page.getByRole('list', { name: 'Métiers' }).getByRole('listitem'),
+          ).toHaveCount(trades.length);
+        }
+        if (mode === 'production') {
+          await expect(page.locator('[data-primary], main [data-variant="primary"]')).toHaveCount(
+            0,
+          );
+          // Rien ne ressemble à un bouton dans les métiers : ni bordure ni fond propre.
+          const item = page.getByRole('list', { name: 'Métiers' }).locator('li > *').first();
+          expect(
+            await item.evaluate((el) => {
+              const style = getComputedStyle(el);
+              return [style.borderTopWidth, style.backgroundColor];
+            }),
+          ).toEqual(['0px', 'rgba(0, 0, 0, 0)']);
+        }
         if (SHOTS && width !== 768) {
           const name = `${SHOTS}/accueil-${mode}-${theme}-${width}`;
           await page.screenshot({ path: `${name}.png`, animations: 'disabled' });

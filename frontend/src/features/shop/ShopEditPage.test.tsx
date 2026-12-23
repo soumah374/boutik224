@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { renderApp } from '../../test/render';
-import { API, apiError, server } from '../../test/server';
+import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 
 const activeShop = { ...exampleShop, status: 'active' };
@@ -138,6 +138,9 @@ describe('Modification de la vitrine', () => {
   });
 
   it('invite à créer une vitrine quand il y en a pas', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role: 'pro' })),
+    );
     await openForm(null);
     expect(await screen.findByRole('link', { name: 'Créer ma vitrine' })).toBeInTheDocument();
   });
