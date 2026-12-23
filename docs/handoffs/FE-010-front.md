@@ -253,6 +253,49 @@ Tests existants ajustés au repère de session : contenu du stockage dans `token
 - Un onglet passe au compte connecté ailleurs sans message qui l'annonce.
 - Vérifié sur Chromium avec API simulée seulement.
 
+## Reprise de la vitrine (2026-12-23)
+
+Demande : « intègre la vitrine conformément au modèle fourni ». Le premier alignement avait les bons éléments, dans le bon ordre, mais pas les cotes : jusqu'à 34 px d'écart vertical sur la fiche.
+
+Cotes relevées sur `vitrine-mobile.png` et `vitrine-desktop (1).png`, contrôlées par `e2e/vitrine-maquette.spec.ts` (2 px près).
+
+| Mesure (px) | Maquette | Avant | Après |
+|---|---|---|---|
+| Téléphone : haut de « Retour » / de la fiche | 97 / 161 | 89 / 149 | conforme |
+| Téléphone : nom (taille) | 28 | 26 | conforme |
+| Téléphone : bas de la fiche | 918 | 885 | conforme |
+| Ordinateur : fiche (haut, bas) | 169, 611 | 165, 585 | conforme |
+| Ordinateur : description / lieu / encart | 382 / 462 / 530 | 372 / 444 / 504 | conforme |
+| Note : valeur, nombre d'avis (x) | 619, 665 | 609, 653 | conforme |
+| Réalisations : photo / tuile | 180 / 230, sans filet | 157 / 207, avec filet | conforme |
+| Annonces (ordinateur) : étiquette, titre, prix, lieu | 39, 34, 40 | 35, 33, 35 | conforme |
+| Contacts sur ordinateur : largeur de chaque bouton | 203 | 199 | conforme |
+| Contacts sur téléphone | filet, 65 px de haut | sans filet, 64 | conforme |
+| Vitrine de l'API : étiquette métier, puis nom à l'état | 32 et 20 | 36 et 12 | conforme |
+
+Aussi : icônes « Retour » et contacts à 20 px, badges à 28 px de haut.
+
+Composants partagés ajustés sur les valeurs du code de la maquette, donc visibles ailleurs : note et étoiles (espacements), badges, étiquette métier, carte d'annonce (accueil), en-tête (interlettrage de la marque, bouton de thème), navigation basse (68 px ramenés à 65). La suite Playwright complète passe ; l'accueil a été revu à l'œil à 1280 px.
+
+### Preuve rouge
+
+Commit `test(vitrine)` 5b95da2 : `4 failed`, dont « cardBottom : 885 au lieu de 918 », « workMedia : 157 au lieu de 180 », `border-bottom-width` à `1px`, « tagHeight : 36 au lieu de 32 ».
+
+Le test a changé après le rouge : à 360 px, le titre et le prix d'annonce ne sont plus vérifiés (le titre passe à la ligne et l'image de référence ne montre pas cette zone) ; ils le restent à 1280 px. La hauteur des badges et les réglages de l'en-tête et de la navigation ont été faits après le test d'abord, à partir des mêmes images.
+
+### Résultats
+
+`npm test` 1050 verts (56 fichiers) ; `npm run lint`, `typecheck`, `build`, `api:check` sans erreur ni écart ; `npx playwright test` 141 verts.
+
+### Écarts restants sur la vitrine, à trancher par l'utilisateur
+
+- Pictogramme « Profil » dans l'en-tête : la navigation et le bouton de thème sont décalés d'environ 25 à 50 px.
+- « Voir la vitrine » retiré de « Ses annonces » : cartes plus courtes, donc « Avis de démonstration » remonte d'environ 63 px et le pied de page de démonstration apparaît sous les contacts à 1280 x 1800.
+- « Madina, Matam » au lieu de « Madina, Dixinn ».
+- Démonstration : les boutons de contact n'appellent aucun numéro.
+- Vitrine de l'API : « Partager », état ouvert ou fermé, téléphone, horaires de la semaine et itinéraire en plus ; ni description, ni horaires en une ligne, ni encart. Notes, badges, réalisations et avis d'exemple en développement et `build:demo` seulement ; ni annonces.
+- Connecté, l'entrée « Vitrine » mène à `/vitrine` ou `/vitrines`, pas à la vitrine d'exemple : ouvrir `/shops/demo-aissatou`.
+
 ## Demandes au backend
 
 Sans ces API, les écrans restent en démonstration : recherche et annonces, notes et avis, badges, réalisations, cartes de fidélité (tampons, récompense, validité, contenu du QR code).
@@ -260,3 +303,8 @@ Sans ces API, les écrans restent en démonstration : recherche et annonces, not
 ## Non vérifié
 
 Firefox et Safari, appareils réels, lecteur d'écran à la main, Lighthouse, en-tête CSP réel, Node 22 (exécuté avec 21.0.0), backend réel. Pas de revue par un agent de relecture.
+
+Pour la vitrine réelle (`GET /api/v1/shops/{shop_id}/`) :
+
+- `photos` ne donne que `id` et `key` : il manque les adresses des images (et de leurs tailles) pour remplacer le motif et les emplacements.
+- Aucune description de la vitrine.
