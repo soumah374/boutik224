@@ -85,8 +85,8 @@ def _build_refresh(user: User, device: Device, *, issued_at: datetime) -> Refres
 
 
 def _serialize(refresh: RefreshToken, *, now: datetime) -> IssuedTokens:
+    # `iat` n'est pas recopié du refresh : même rejoué, l'access est daté de son émission.
     access = refresh.access_token
-    access.set_iat()  # sinon repris du refresh, donc antidaté lors d'un rejeu
     return IssuedTokens(
         access=str(access),
         refresh=str(refresh),
