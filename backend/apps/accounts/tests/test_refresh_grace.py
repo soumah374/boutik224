@@ -72,9 +72,10 @@ def test_the_access_token_of_a_replay_is_issued_at_the_replay(api_client, sms_ou
     """Sans cela, l'access reprendrait l'`iat` du refresh reconstruit, donc de la rotation."""
     r1, _ = _rotated(api_client, sms_outbox)
     with at(30):
-        access = refresh(api_client, r1).json()["access"]
-    claims = AccessToken(access, verify=False)
+        body = refresh(api_client, r1).json()
+    claims = AccessToken(body["access"], verify=False)
     assert claims["iat"] == int((T0 + timedelta(seconds=30)).timestamp())
+    assert claims["exp"] - claims["iat"] == body["access_expires_in"] == 900
 
 
 def test_replay_extends_neither_the_window_nor_the_expiry(api_client, sms_outbox):
