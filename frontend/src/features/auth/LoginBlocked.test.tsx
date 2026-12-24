@@ -195,7 +195,8 @@ describe('Blocage et numéro', () => {
     const { user } = await blocked();
     const nav = () => within(screen.getByRole('navigation', { name: 'Navigation principale' }));
     await user.click(nav().getByRole('link', { name: 'Accueil' }));
-    await user.click(nav().getByRole('link', { name: 'Profil' }));
+    // Non connecté, « Profil » (en-tête) ramène à la connexion.
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
     await toCodeStep(user);
     expect(verifyButton()).toBeDisabled();
   });
