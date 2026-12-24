@@ -70,6 +70,7 @@ def test_one_shop_failure_does_not_stop_the_others(shop, monkeypatch, caplog):
 
 
 def seconds_per_call(monkeypatch, step: int) -> None:
+    """À appeler DANS `freeze_time`, qui remplace sinon ce faux chronomètre par le sien."""
     ticks = itertools.count(0, step)
     monkeypatch.setattr(lifecycle_services, "monotonic", lambda: next(ticks))
 
@@ -78,9 +79,9 @@ def test_the_run_stops_at_its_time_budget_and_resumes(shop, settings, monkeypatc
     settings.LISTING_LIFECYCLE_BATCH_SIZE = 1
     settings.LISTING_LIFECYCLE_MAX_SECONDS = 10
     ids = [published_at_time(shop) for _ in range(3)]
-    seconds_per_call(monkeypatch, 6)
-
-    report = run_at(day(60))
+    with freeze_time(day(60)):
+        seconds_per_call(monkeypatch, 6)
+        report = lifecycle_services.apply_lifecycle()
 
     assert report.interrupted
     assert 0 < report.expired < 3
@@ -97,13 +98,13 @@ def test_an_interrupted_task_schedules_its_continuation(
     settings.LISTING_LIFECYCLE_MAX_SECONDS = 10
     for _ in range(3):
         published_at_time(shop)
-    seconds_per_call(monkeypatch, step)
     scheduled = []
     monkeypatch.setattr(
         tasks.apply_listing_lifecycle, "apply_async", lambda **kw: scheduled.append(kw)
     )
 
     with freeze_time(day(60)):
+        seconds_per_call(monkeypatch, step)
         tasks.apply_listing_lifecycle()
 
     assert scheduled == ([{"countdown": 60}] if again else [])

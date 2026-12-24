@@ -258,7 +258,7 @@ LISTING_LIFECYCLE_BATCH_SIZE = validate_int_range(
     "LISTING_LIFECYCLE_BATCH_SIZE", env("LISTING_LIFECYCLE_BATCH_SIZE", default="50"), 1, 500
 )
 LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
-    "LISTING_LIFECYCLE_MAX_SECONDS", env("LISTING_LIFECYCLE_MAX_SECONDS", default="600"), 10, 3600
+    "LISTING_LIFECYCLE_MAX_SECONDS", env("LISTING_LIFECYCLE_MAX_SECONDS", default="600"), 10, 1500
 )
 
 # Durée de cache (secondes) des listes de référence publiques.
@@ -360,6 +360,12 @@ CELERY_BEAT_SCHEDULE = {
     "listings-resume-processing": {
         "task": "apps.listings.tasks.resume_processing_listings",
         "schedule": 600.0,
+    },
+    # Une fois par jour, au matin à Conakry (UTC) : au plus une notification par vitrine et par
+    # lot, à une heure où le propriétaire peut agir.
+    "listings-lifecycle": {
+        "task": "apps.listings.tasks.apply_listing_lifecycle",
+        "schedule": crontab(hour=8, minute=0),
     },
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",
