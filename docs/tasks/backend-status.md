@@ -61,6 +61,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-015-a | Fermer et vider la vitrine d'un compte supprimé (données personnelles restées publiques) | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 1 MAJEUR reporté en BE-021-e · 4 MINEUR) | 2026-12-24 | `docs/handoffs/BE-015-a.md` · `docs/qa/BE-015-a-backend.md` (branche `fix/BE-015-a-vitrine-compte-supprime`) ; reprise en production à lancer par le responsable du projet |
 | BE-023 | QR code et lien court de la vitrine | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR ; 1re revue REJETÉ) | 2026-12-21 | `docs/handoffs/BE-023.md` · `docs/qa/BE-023-backend.md` |
 | BE-024 | Annonces et cycle de vie | Terminé | APPROUVÉ (0 BLOQUANT · 3 MAJEUR · 6 MINEUR) | 2026-12-24 | `docs/handoffs/BE-024.md` · `docs/qa/BE-024-backend.md` (branche `feat/BE-024-annonces-cycle-de-vie`) ; suivi : tests des verrous, quota d'annonces, contenu suspendu ; hypothèses P1, P2, P4 à trancher avant fusion |
+| BE-024-a | Abus et modération des annonces avant l'ouverture au public (quota, suspension contournable, compte désactivé) | À faire | — | — | fiche proposée, décisions du responsable du projet requises ; détail : `docs/tasks/BE-024-a.md` |
 | BE-025 | Expiration et archivage automatiques | À faire | — | — | — |
 
 ## S3 – Recherche, transactions et avis
