@@ -145,6 +145,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/listings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Créer une annonce (brouillon)
+         * @description Réservé aux comptes professionnels qui ont une vitrine non fermée. L'annonce naît `draft` : la publier avec `POST /listings/{id}/publish/`. Un produit exige `price` et `category` ; un service peut être « sur devis » (`price` nul) et n'a pas de `stock`. `photos` : médias envoyés et confirmés (`uploaded` ou `ready`), 5 au plus.
+         */
+        post: operations["listings_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/{listing_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulter une annonce
+         * @description Publique si `published` ou `boosted` dans une vitrine `active` ; sinon visible de son seul propriétaire (404 pour les autres).
+         */
+        get: operations["listings_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * Supprimer mon annonce
+         * @description Définitif, depuis tout état : l'annonce disparaît de toutes les lectures, son texte et ses photos sont retirés. Les médias eux-mêmes ne sont pas effacés ici.
+         */
+        delete: operations["listings_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Modifier mon annonce (partiel)
+         * @description Champs absents inchangés ; `kind` et l'état ne se modifient pas. `photos` remplace la liste dans l'ordre donné (`[]` les retire). Sur une annonce `published`, `boosted` ou `suspended`, les changements sont immédiats et les photos doivent être `ready`. En `processing`, la publication est réévaluée.
+         */
+        patch: operations["listings_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/listings/{listing_id}/archive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archiver mon annonce
+         * @description Depuis tout état. Définitif : une annonce archivée ne se modifie ni ne se republie. Redemander dans l'état atteint est sans effet (200).
+         */
+        post: operations["listings_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/{listing_id}/cancel-publication/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Annuler une publication en cours
+         * @description `processing` vers `draft`. Redemander dans l'état atteint est sans effet (200).
+         */
+        post: operations["listings_cancel_publication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/{listing_id}/publish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publier ou remettre en vente
+         * @description Depuis `draft`, `sold` ou `expired`. Réponse `published` si les photos sont prêtes (ou absentes), sinon `processing` : relire l'annonce jusqu'à `published`, ou `draft` avec `publication_error`. Exige une vitrine `active`. Redemander dans l'état atteint est sans effet (200).
+         */
+        post: operations["listings_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/{listing_id}/sold/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marquer comme vendue
+         * @description `published` ou `boosted` vers `sold`. Redemander dans l'état atteint est sans effet (200).
+         */
+        post: operations["listings_sold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/mine/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mes annonces
+         * @description Toutes mes annonces non supprimées, des plus récentes aux plus anciennes.
+         */
+        get: operations["listings_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/": {
         parameters: {
             query?: never;
@@ -369,6 +517,26 @@ export interface paths {
          * @description `phone_verified` -> `active`, uniquement si la vitrine a un nom, au moins un métier, un quartier et au moins une photo. Sinon 422 `shop_incomplete` avec `details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`). Toute autre origine : 409 `invalid_transition`.
          */
         post: operations["shops_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/listings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Annonces d'une vitrine
+         * @description Annonces `published` et `boosted` d'une vitrine `active`, des plus récentes aux plus anciennes. Le propriétaire peut aussi les prévisualiser quand sa vitrine n'est pas active.
+         */
+        get: operations["shops_listings_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -693,10 +861,99 @@ export interface components {
          */
         HealthStatusEnum: "ok" | "degraded";
         /**
+         * @description * `product` - Produit
+         *     * `service` - Service
+         * @enum {string}
+         */
+        KindEnum: "product" | "service";
+        /**
          * @description * `fr` - Français
          * @enum {string}
          */
         LanguageEnum: "fr";
+        /** @description Une annonce. `publication_error` explique un retour en brouillon. */
+        Listing: {
+            readonly id: number;
+            readonly shop: components["schemas"]["ListingShop"];
+            readonly kind: components["schemas"]["KindEnum"];
+            readonly title: string;
+            readonly description: string;
+            readonly price: number | null;
+            category: components["schemas"]["ListingRef"] | null;
+            readonly stock: number | null;
+            readonly status: components["schemas"]["ListingStatusEnum"];
+            readonly publication_error: (components["schemas"]["PublicationErrorEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly photos: components["schemas"]["ListingPhoto"][];
+            /** Format: date-time */
+            readonly published_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /** @description PATCH : champs absents inchangés. Le type (`kind`) et l'état ne se modifient pas. */
+        ListingCreateRequest: {
+            /** @description Texte brut ; les numéros de téléphone sont masqués. */
+            title: string;
+            /** @description Texte brut sur plusieurs lignes ; les numéros de téléphone sont masqués. */
+            description?: string;
+            /**
+             * Format: int64
+             * @description Prix en GNF, entier. `null` = sur devis (services seulement).
+             */
+            price?: number | null;
+            /** @description Code (`GET /api/v1/ref/categories/`). Obligatoire pour un produit. */
+            category?: string | null;
+            /** @description Produits seulement ; `null` = stock non suivi. */
+            stock?: number | null;
+            /** @description Identifiants de médias du propriétaire, dans l'ordre d'affichage (5 au plus). La liste remplace les photos ; absente : inchangées. */
+            photos?: string[];
+            kind: components["schemas"]["KindEnum"];
+        };
+        ListingImages: {
+            200?: components["schemas"]["Thumbnail"];
+            600?: components["schemas"]["Thumbnail"];
+            1200?: components["schemas"]["Thumbnail"];
+        };
+        ListingPhoto: {
+            /** Format: uuid */
+            media_id: string;
+            position: number;
+            status: components["schemas"]["ListingPhotoStatusEnum"];
+            /** @description Vide tant que `status` != `ready`. */
+            images: components["schemas"]["ListingImages"];
+        };
+        /**
+         * @description * `uploaded` - uploaded
+         *     * `ready` - ready
+         *     * `failed` - failed
+         *     * `deleted` - deleted
+         * @enum {string}
+         */
+        ListingPhotoStatusEnum: "uploaded" | "ready" | "failed" | "deleted";
+        ListingRef: {
+            code: string;
+            name: string;
+        };
+        ListingShop: {
+            id: number;
+            name: string;
+            quartier: components["schemas"]["ListingRef"] | null;
+            commune: components["schemas"]["ListingRef"] | null;
+            trades: string[];
+        };
+        /**
+         * @description * `draft` - Brouillon
+         *     * `processing` - En traitement
+         *     * `published` - Publiée
+         *     * `boosted` - Boostée
+         *     * `suspended` - Suspendue
+         *     * `sold` - Vendue
+         *     * `expired` - Expirée
+         *     * `archived` - Archivée
+         * @enum {string}
+         */
+        ListingStatusEnum: "draft" | "processing" | "published" | "boosted" | "suspended" | "sold" | "expired" | "archived";
         Media: {
             /** Format: uuid */
             readonly id: string;
@@ -717,6 +974,8 @@ export interface components {
          * @enum {string}
          */
         MediaStatusEnum: "pending" | "uploaded" | "ready" | "failed" | "deleted";
+        /** @enum {unknown} */
+        NullEnum: null;
         OtpExpiry: {
             /** @description Validité du code, en secondes. */
             expires_in: number;
@@ -751,6 +1010,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Device"][];
         };
+        PaginatedListingList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/listings/mine/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/listings/mine/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Listing"][];
+        };
         PaginatedRealizationList: {
             /**
              * Format: uri
@@ -767,6 +1039,24 @@ export interface components {
         PatchedConsentsUpdateRequest: {
             /** @description `true` pour consentir, `false` pour retirer. */
             marketing?: boolean;
+        };
+        /** @description PATCH : champs absents inchangés. Le type (`kind`) et l'état ne se modifient pas. */
+        PatchedListingUpdateRequest: {
+            /** @description Texte brut ; les numéros de téléphone sont masqués. */
+            title?: string;
+            /** @description Texte brut sur plusieurs lignes ; les numéros de téléphone sont masqués. */
+            description?: string;
+            /**
+             * Format: int64
+             * @description Prix en GNF, entier. `null` = sur devis (services seulement).
+             */
+            price?: number | null;
+            /** @description Code (`GET /api/v1/ref/categories/`). Obligatoire pour un produit. */
+            category?: string | null;
+            /** @description Produits seulement ; `null` = stock non suivi. */
+            stock?: number | null;
+            /** @description Identifiants de médias du propriétaire, dans l'ordre d'affichage (5 au plus). La liste remplace les photos ; absente : inchangées. */
+            photos?: string[];
         };
         /** @description PATCH partiel : seuls `full_name` et `language`. Tout autre champ est REFUSÉ (400). */
         PatchedProfileUpdateRequest: {
@@ -842,6 +1132,12 @@ export interface components {
             /** Format: date-time */
             marketing_consent_at: string | null;
         };
+        /**
+         * @description * `media_failed` - Photo refusée ou indisponible
+         *     * `media_timeout` - Traitement des photos trop long
+         * @enum {string}
+         */
+        PublicationErrorEnum: "media_failed" | "media_timeout";
         QrLinks: {
             short_code: string;
             /** Format: uri */
@@ -1401,6 +1697,605 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    listings_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ListingCreateRequest"];
+                "multipart/form-data": components["schemas"]["ListingCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Saisie invalide (`validation_error`) ou plus de 5 photos (`photo_limit`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé pendant la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte non professionnel (`not_professional`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Photo inconnue ou d'un autre compte (`media_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`) ou photo pas encore confirmée (`media_not_ready`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Image refusée au traitement (`media_failed`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Introuvable ou non publique. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire d'une annonce publique (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce inconnue, supprimée, ou non publique et vous n'en êtes pas propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedListingUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedListingUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedListingUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Saisie invalide (`validation_error`) ou plus de 5 photos (`photo_limit`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`) ou compte non pro (`not_professional`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce introuvable (`not_found`). Photo inconnue ou d'un autre compte (`media_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce archivée (`invalid_transition`) ou photo pas prête. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Image refusée au traitement (`media_failed`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire d'une annonce publique (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce inconnue, supprimée, ou non publique et vous n'en êtes pas propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transition interdite (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_cancel_publication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire d'une annonce publique (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce inconnue, supprimée, ou non publique et vous n'en êtes pas propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transition interdite (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire d'une annonce publique (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce inconnue, supprimée, ou non publique et vous n'en êtes pas propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transition interdite (`invalid_transition`) ou vitrine non active (`shop_not_active`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_sold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire d'une annonce publique (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce inconnue, supprimée, ou non publique et vous n'en êtes pas propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transition interdite (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listings_mine: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20 par défaut, 100 au plus). */
+                limit?: number;
+                /** @description Filtre par état. */
+                status?: "archived" | "boosted" | "draft" | "expired" | "processing" | "published" | "sold" | "suspended";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedListingList"];
+                };
+            };
+            /** @description État inconnu (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -2236,6 +3131,50 @@ export interface operations {
             };
             /** @description Vitrine incomplète (`shop_incomplete`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_listings_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20 par défaut, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedListingList"];
+                };
+            };
+            /** @description Vitrine inconnue ou non publique. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
