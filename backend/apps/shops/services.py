@@ -330,6 +330,11 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     return ordered
 
 
+def purge_owner_realizations(user_id: int) -> None:
+    """Efface la galerie d'un compte anonymisé (médias purgés par `listings`). Rejouable."""
+    ShopRealization.objects.filter(shop__owner_id=user_id).delete()
+
+
 # ------------------------------------------------------------------ QR code et lien court (F-12)
 @dataclass(frozen=True)
 class QrLinks:
