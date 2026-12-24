@@ -179,14 +179,15 @@ describe('plusieurs onglets sur le même stockage', () => {
       else seen.setItem(key, value);
       notify({ key });
       const changed = here.sessionId() !== session;
-      states.push(`${changed ? 'nouvelle' : 'même'} ${here.getRefresh()} ${here.isRefreshSent()}`);
+      const sent = here.getSent() !== null;
+      states.push(`${changed ? 'nouvelle' : 'même'} ${here.getRefresh()} ${sent}`);
     }
     return states;
   }
 
   it('connexion ailleurs, écriture par écriture : jamais l’ancien refresh sous la nouvelle session', () => {
     const states = replay((there) => {
-      there.setRefreshSent(true);
+      there.setSent({ first: 1, count: 1 });
       there.set(pair('2'));
     });
     expect(states.filter((state) => state.startsWith('nouvelle R1'))).toEqual([]);
@@ -195,7 +196,7 @@ describe('plusieurs onglets sur le même stockage', () => {
 
   it('rafraîchissement ailleurs, écriture par écriture : le nouveau refresh n’est pas dit envoyé', () => {
     const states = replay((there) => {
-      there.setRefreshSent(true);
+      there.setSent({ first: 1, count: 1 });
       there.rotate(pair('2'));
     });
     expect(states.at(-1)).toBe('même R2 false');

@@ -38,10 +38,15 @@ afterEach(() => {
 
 export function renderApp(
   route: NonNullable<MemoryRouterProps['initialEntries']>[number] = '/',
-  options: { storage?: Storage; withSession?: boolean } = {},
+  options: { storage?: Storage; withSession?: boolean; sleep?: (ms: number) => Promise<void> } = {},
 ) {
   const storage = options.storage ?? memoryStorage();
-  const services = createServices({ baseUrl: API, storage, timeoutMs: 2000 });
+  const services = createServices({
+    baseUrl: API,
+    storage,
+    timeoutMs: 2000,
+    ...(options.sleep && { sleep: options.sleep }),
+  });
   opened.push(services);
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
   const view = render(
