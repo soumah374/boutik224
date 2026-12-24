@@ -35,6 +35,10 @@ def add_realization(shop, owner):
     services.add_realization(owner, shop, ReadyMediaFactory(owner=owner).pk)
 
 
+def suspend(shop, owner):
+    services.suspend_shop(shop.pk)
+
+
 def outcome_of(work):
     results: list[str] = []
 
@@ -50,7 +54,7 @@ def outcome_of(work):
     return results, run
 
 
-@pytest.mark.parametrize("operation", [rename, publish, add_photo, add_realization])
+@pytest.mark.parametrize("operation", [rename, publish, add_photo, add_realization, suspend])
 def test_a_write_started_during_the_deletion_waits_and_is_refused(operation):
     shop = ActiveShopFactory()
     if operation is publish:
