@@ -1,6 +1,8 @@
 """Aides des tests des annonces (BE-024)."""
 
 from apps.accounts.models import User
+from apps.core.models import OutboxEvent
+from apps.core.tasks import dispatch_event
 from apps.listings.models import Listing
 from apps.listings.tests.factories import MediaFactory
 from apps.referentials.tests.factories import CategoryFactory
@@ -59,3 +61,16 @@ def media(owner, state: str = "ready"):
 def force_status(listing_id: int, state: str) -> None:
     """Arrangement de test seulement, pour les états que l'API n'atteint pas directement."""
     Listing.objects.filter(pk=listing_id).update(status=state)
+
+
+def deliver(*event_types: str, times: int = 1) -> None:
+    """Livre les événements de l'outbox à leurs consommateurs, comme le ferait le relais."""
+    events = OutboxEvent.objects.filter(event_type__in=event_types).order_by("id")
+    for event in list(events):
+        for _ in range(times):
+            dispatch_event.apply(args=[str(event.uid), event.event_type, event.payload])
+
+
+def published_events() -> list[dict]:
+    events = OutboxEvent.objects.filter(event_type="listing.published").order_by("id")
+    return [event.payload for event in events]
