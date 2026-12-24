@@ -127,3 +127,89 @@ Sur une copie, restaurées après chacune. 15 essayées, 13 détectées, 2 survi
 
 ## Non vérifié
 Node 22 et la CI ; Firefox, Safari, appareils réels ; vrai backend ; `stryker` (mutations manuelles) ; Lighthouse ; suite complète sur la fusion avec c9f8021 ; les « 15 exécutions en échec » annoncées au handoff ; retour sur la modification de vitrine avant la réponse ; agents de relecture spécialisés non lancés.
+
+---
+
+## Contre-revue – corrections
+
+**Date :** 2026-12-24
+**Commit examiné :** 71c44e8579127b34bd47f5842b8ed0c9827cb904 (`git diff f778788..71c44e8`, `origin/main` c9f8021 fusionnée par d5503e8)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 9 (6 nouveaux, 3 reportés)
+
+### Sort des constats
+| Constat | État | Vérification |
+|---|---|---|
+| Majeur 1, connecté devant le formulaire | corrigé | rejoué dans Chromium, réponse avant et après le retour : `/profil` |
+| Mineur 1, texte `Retry-After` | corrigé | conforme au code |
+| Mineur 2, API interne | corrigé | garde-fous détectés par mutation |
+| Mineur 3, `RequireAuth` | reporté (antérieur, documenté) | |
+| Mineur 4, commits rouges | reporté (documenté) | |
+| Mineur 5, `npm audit` | reporté (hors branche, lock inchangé) | |
+
+TDD : `15bbb4a` précède `0fad82b`. Rejoué : 7 échecs sur 88 et `useStillOnPage.test.tsx` qui ne se charge pas, comme annoncé.
+
+### Contrôles (Node 21.0.0)
+| Vérification | Résultat |
+|---|---|
+| `test:cov` | 62 fichiers, 1195 verts ; lignes 99,05 %, branches 92,60 % (voir MINEUR 6) |
+| `lint`, `typecheck`, `api:check` | OK |
+| `build` | `index` 111,84 Ko + `schemas` 40,33 Ko gzip |
+| `CI=1 npx playwright test --workers=1` | 170 passed ; 4173/4174 libres avant et après |
+
+### Parcours dans Chromium (version construite, API simulée)
+| Cas | Résultat |
+|---|---|
+| Connexion : parti, revenu avant ou après la réponse | `/profil`, pas de formulaire |
+| Modification et création : parti, revenu, réponse | `/vitrine` |
+| Session rétablie au rechargement sur `/connexion` | destination demandée (`/vitrine`) |
+| Session ouverte par un autre onglet pendant la saisie | destination demandée |
+| Jeton mort, depuis `/connexion`, `/vitrine`, `/profil` | une seule requête de renouvellement, `/connexion` avec « Votre session a expiré », aucune boucle |
+| Bascule directe de A à B entre onglets | l'onglet relit `me/` avec la session de B |
+
+`RequireAuth` et `LoginPage` lisent la même valeur (`hasSession`) : pas de renvoi sans fin. Depuis `/connexion` avec un jeton mort, un seul aller-retour par `/profil`.
+
+### Se déconnecter
+Atteignable en ligne, y compris profil en chargement ou en erreur (bouton inconditionnel, lu dans le code), et hors ligne si le profil a déjà été lu. Voir MINEUR 11.
+
+### `session.spec.ts` « deux onglets »
+Pas de perte réelle de couverture : la bascule directe reste testée par `SessionIsolation` (« autre compte connecté », « sans déconnexion ») et `tokens.test.ts` (« écriture par écriture »). Mutations détectées : cache par session retiré (8 échecs), événement de l'autre onglet ignoré (7), repère de session ignoré (2). Seul le passage en navigateur réel disparaît (MINEUR 10).
+
+### Mutations
+12, toutes détectées : les trois ci-dessus ; redirection de `LoginPage` retirée, sans `stillOnPage`, `from` ignoré, `from` non filtré ; `useStillOnPage` sans erreur explicite ou toujours vrai ; `basename` ajouté à `main.tsx` ; `useNearMe` sans `mounted` ou sans son rétablissement. Faites sur une copie.
+
+### Problèmes nouveaux
+
+#### [MINEUR] 6. La chute de la couverture des branches est un artefact de mesure
+- **Où :** `frontend/src/lib/useStillOnPage.test.tsx:44-49`.
+- **Observé :** `import.meta.glob(..., { query: '?raw', eager: true })` charge tout le code livré comme texte, et V8 compte ces modules. Des fichiers sans branche tombent à 0 ou 50 % (`brand.ts`, `cx.ts`), des lignes aussi (`useSession.ts` 87,5 %). Sans ce test : 1194 verts, lignes 99,12 %, branches 94,45 %. **Il ne manque pas de tests** (ni la fusion de `main` ni une exclusion ne sont en cause).
+- **Attendu :** lire les sources avec `sourceFiles` et `read` de `src/test/sources.ts`.
+- **Reproduire :** retirer ce troisième test et relancer `npm run test:cov`.
+
+#### [MINEUR] 7. Écran vide après la connexion sur un réseau lent
+- **Où :** `frontend/src/features/auth/LoginPage.tsx:286`.
+- **Observé :** `<Navigate>` ne rend rien ; tant que le code de la destination n'est pas arrivé, le contenu est vide, sans squelette. Vérifié avec `ProfilePage-*.js` retardé de 3 s. Sur ae1a72a, le formulaire restait affiché.
+- **Attendu :** rendre `PageSkeleton` avec `<Navigate>`.
+
+#### [MINEUR] 8. Modification : une nouvelle saisie peut être perdue
+- **Où :** `frontend/src/features/shop/ShopEditPage.tsx:33-35` (même logique dans `ShopCreatePage.tsx`, déduit).
+- **Observé :** enregistrer, partir, revenir, retaper avant la réponse : la réponse de l'ancien envoi mène à `/vitrine` et la saisie disparaît. Cas étroit, introduit par `0fad82b`.
+- **Attendu :** à décider ; rediriger seulement si le formulaire revenu est intact.
+
+#### [MINEUR] 9. Handoff inexact sur `basename`
+- **Où :** `docs/handoffs/FE-015-front.md` §7.
+- **Observé :** « aucun test ne détecterait l'ajout d'un `basename` » : le troisième test échoue sur `<BrowserRouter basename=…>`. La baisse de couverture est chiffrée sans être expliquée.
+
+#### [MINEUR] 10. Bascule directe entre onglets absente des parcours
+- **Où :** `frontend/e2e/session.spec.ts:96-121`.
+- **Attendu :** écrire la session de B dans le stockage depuis le second onglet et vérifier que le premier ne montre plus rien de A.
+
+#### [MINEUR] 11. Hors ligne sans profil en mémoire, pas de « Se déconnecter » (antérieur)
+- **Où :** `frontend/src/features/profile/ProfilePage.tsx:22-29` (non modifié).
+- **Observé :** session enregistrée, profil jamais lu, réseau coupé : seuls le message hors ligne et l'apparence s'affichent. La branche n'aggrave pas le cas (se reconnecter exige le réseau), mais la déconnexion est désormais la seule voie pour changer de compte, et elle fonctionne hors ligne.
+
+### Changement de comportement
+Ouvrir `/connexion` en étant connecté mène au profil. Le handoff le signale « à valider » : la décision revient au responsable du projet.
+
+### Non vérifié
+Node 22 et la CI ; Firefox, Safari, appareils réels ; vrai backend ; `stryker` ; Lighthouse ; hors ligne avec le service worker actif ; agents de relecture spécialisés non lancés.
