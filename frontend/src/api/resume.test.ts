@@ -635,6 +635,12 @@ describe('calendrier des envois (QA FE-014, majeur 2)', () => {
     expect(at).toEqual([0, 1_000, 21_000]);
   });
 
+  it('échecs lents : trois envois au plus par demande, même avec du temps devant elle', async () => {
+    const { at } = timed(() => (clock.advance(10_000), cut()));
+    await page().failure();
+    expect(at).toEqual([0, 10_000, 20_000]);
+  });
+
   it('erreur du serveur : le message ne parle pas de coupure', async () => {
     api(status(503));
     const error = await page().failure();
