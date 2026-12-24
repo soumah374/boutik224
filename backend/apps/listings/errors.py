@@ -39,3 +39,57 @@ class InvalidListingTransitionError(DomainError):
     code = "invalid_transition"
     message = "Ce changement d'état n'est pas autorisé."
     status_code = 409
+
+
+class ListingHiddenError(DomainError):
+    """Annonce inconnue, supprimée ou non publique pour ce demandeur : réponses indiscernables."""
+
+    code = "not_found"
+    message = "Non trouvé."  # texte exact de la 404 de DRF
+    status_code = 404
+
+
+class NotListingOwnerError(DomainError):
+    code = "not_owner"
+    message = "Vous n'êtes pas le propriétaire de cette annonce."
+    status_code = 403
+
+
+class ListingNotProfessionalError(DomainError):
+    code = "not_professional"
+    message = "Seul un compte professionnel peut gérer des annonces."
+    status_code = 403
+
+
+class ListingAccountDeletedError(DomainError):
+    """Compte supprimé pendant la requête (même réponse que pour la vitrine)."""
+
+    code = "account_deleted"
+    message = "Ce compte a été supprimé."
+    status_code = 401
+
+
+class ShopRequiredError(DomainError):
+    code = "shop_required"
+    message = "Créez d'abord votre vitrine."
+    status_code = 409
+
+
+class ShopClosedError(DomainError):
+    code = "shop_closed"
+    message = "La vitrine est fermée."
+    status_code = 409
+
+
+class ListingNotModifiableError(DomainError):
+    code = "invalid_transition"
+    message = "Une annonce archivée n'est plus modifiable."
+    status_code = 409
+
+
+class InvalidListingError(DomainError):
+    """Règle entre champs : même forme qu'une erreur de validation (`details` par champ)."""
+
+    code = "validation_error"
+    message = "Données invalides."
+    status_code = 400

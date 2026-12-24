@@ -1,5 +1,7 @@
 """apps.shops.selectors : lectures."""
 
+from collections.abc import Sequence
+
 from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from .models import Shop, ShopPhoto, ShopRealization
@@ -21,6 +23,14 @@ def get_shop_of(owner_id: int) -> Shop | None:
 def get_shop_row(shop_id: int) -> Shop | None:
     """La vitrine seule, sans relations (galerie)."""
     return Shop.objects.filter(pk=shop_id).first()
+
+
+def summary_shops(shop_ids: Sequence[int]) -> QuerySet[Shop]:
+    return (
+        Shop.objects.filter(pk__in=shop_ids)
+        .select_related("quartier__commune")
+        .prefetch_related("trades")
+    )
 
 
 def realizations_of(shop_id: int) -> QuerySet[ShopRealization]:
