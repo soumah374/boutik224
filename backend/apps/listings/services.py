@@ -371,3 +371,40 @@ def retry_storage_failures() -> int:
             publish_event(EVENT_UPLOADED, {"media_id": str(locked.pk)})
         requeued += 1
     return requeued
+
+
+# ------------------------------------------------------- service public pour les autres modules
+STATE_READY = str(Media.Status.READY)
+STATE_PENDING = str(Media.Status.PENDING)
+STATE_UPLOADED = str(Media.Status.UPLOADED)
+STATE_FAILED = str(Media.Status.FAILED)
+
+
+@dataclass(frozen=True)
+class PublicImage:
+    url: str
+    width: int
+    height: int
+
+
+def media_state(owner_id: int, media_id: uuid.UUID) -> str | None:
+    """État du média de `owner_id` ; None s'il est inconnu, supprimé ou à un autre compte."""
+    media = selectors.get_media_of(owner_id, media_id)
+    return None if media is None else str(media.status)
+
+
+def public_images(media_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[str, PublicImage]]:
+    """Miniatures publiques des médias « prêts » (les autres sont absents du résultat).
+
+    Une seule requête quel que soit le nombre de médias ; seules des clés `media/` sont exposées.
+    """
+    store = get_storage()
+    result: dict[uuid.UUID, dict[str, PublicImage]] = {}
+    for media in selectors.ready_media(media_ids):
+        images = {}
+        for variant in VARIANT_WIDTHS:
+            width, height = imaging.variant_size(media.width or 1, media.height or 1, variant)
+            url = store.public_url(variant_key(media.pk, variant))
+            images[str(variant)] = PublicImage(url=url, width=width, height=height)
+        result[media.pk] = images
+    return result

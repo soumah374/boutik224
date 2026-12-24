@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -94,9 +95,42 @@ def _webp(image: Image.Image, *, quality: int) -> bytes:
     return buffer.getvalue()
 
 
+def _fit(size: tuple[int, int], box: tuple[int, int]) -> tuple[int, int]:
+    """Dimensions obtenues par `Image.thumbnail` (ratio conservé, jamais d'agrandissement)."""
+    width, height = size
+    x, y = box
+    if x >= width and y >= height:
+        return width, height
+    aspect = width / height
+    if x / y >= aspect:
+        number = y * aspect
+        x = max(min(math.floor(number), math.ceil(number), key=lambda n: abs(aspect - n / y)), 1)
+    else:
+        number = x / aspect
+        y = max(
+            min(
+                math.floor(number),
+                math.ceil(number),
+                key=lambda n: 0 if n == 0 else abs(aspect - x / n),
+            ),
+            1,
+        )
+    return x, y
+
+
+def _variant_box(size: tuple[int, int], width: int) -> tuple[int, int]:
+    return width, 10 * max(size)
+
+
+def variant_size(width: int, height: int, variant_width: int) -> tuple[int, int]:
+    """Taille de la miniature produite pour une image de `width` x `height`, sans la relire."""
+    master = _fit((width, height), (MASTER_MAX_SIDE, MASTER_MAX_SIDE))
+    return _fit(master, _variant_box(master, variant_width))
+
+
 def _encode(image: Image.Image, width: int) -> bytes:
     resized = image.copy()
-    resized.thumbnail((width, 10 * max(image.size)), Image.Resampling.LANCZOS)
+    resized.thumbnail(_variant_box(image.size, width), Image.Resampling.LANCZOS)
     return _webp(resized, quality=WEBP_QUALITY)
 
 
