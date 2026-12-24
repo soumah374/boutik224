@@ -21,8 +21,9 @@ from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
-from apps.core.log_filters import mask_free_text
+from apps.core.log_filters import mask_phone_numbers
 from apps.core.outbox import publish_event
+from apps.core.public_text import clean_public_text
 from apps.core.rate_limit import hit
 from apps.listings import services as media_services
 from apps.referentials.models import Quartier, Trade
@@ -254,8 +255,8 @@ def _ensure_open(shop: Shop) -> None:
 
 
 def _clean_caption(caption: str) -> str:
-    """Légende publique : les numéros de téléphone et jetons collés dans le texte sont masqués."""
-    return mask_free_text(caption)[:CAPTION_MAX_LENGTH].strip()
+    """Légende publique : sans caractères invisibles, numéros de téléphone masqués."""
+    return mask_phone_numbers(clean_public_text(caption))[:CAPTION_MAX_LENGTH].strip()
 
 
 def _ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
