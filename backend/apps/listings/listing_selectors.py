@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
 from django.db.models import QuerySet
 
@@ -41,3 +42,14 @@ def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
     """Médias référencés par au moins une annonce (pour le nettoyage, BE-021-d)."""
     used = ListingPhoto.objects.filter(media_id__in=media_ids)
     return set(used.values_list("media_id", flat=True))
+
+
+def listing_ids_using(media_id: uuid.UUID) -> list[int]:
+    """Annonces (tous états) qui utilisent ce média, dans l'ordre des verrous."""
+    photos = ListingPhoto.objects.filter(media_id=media_id).order_by("listing_id")
+    return list(photos.values_list("listing_id", flat=True))
+
+
+def processing_listings() -> list[tuple[int, datetime]]:
+    rows = Listing.objects.filter(status=Listing.Status.PROCESSING, deleted_at__isnull=True)
+    return list(rows.order_by("pk").values_list("pk", "status_changed_at"))

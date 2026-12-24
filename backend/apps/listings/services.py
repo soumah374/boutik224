@@ -38,6 +38,8 @@ from .storage import (
 logger = logging.getLogger(__name__)
 
 EVENT_UPLOADED = "media.uploaded"
+EVENT_READY = "media.ready"  # miniatures disponibles
+EVENT_FAILED = "media.failed"  # un média envoyé ne sera pas traité
 SNIFF_BYTES = 16
 RETRY_BATCH_SIZE = 500
 _THROTTLING_CODES = frozenset(
@@ -104,9 +106,12 @@ def _fail(media: Media, reason: str) -> bool:
         locked = Media.objects.select_for_update().get(pk=media.pk)
         if locked.status not in (Media.Status.PENDING, Media.Status.UPLOADED):
             return False
+        was_uploaded = locked.status == Media.Status.UPLOADED  # sinon rien ne l'attend
         locked.failure_reason = reason
         locked.save(update_fields=["failure_reason", "updated_at"])
         locked.transition_to(Media.Status.FAILED)
+        if was_uploaded:
+            publish_event(EVENT_FAILED, {"media_id": str(locked.pk)})
     if reason != STORAGE_ERROR:  # sinon l'original sert à la reprise ; le cycle de vie le purge
         _delete_original_quietly(media.original_key)
     return True
@@ -236,6 +241,7 @@ def process_media(media_id: uuid.UUID) -> None:
             locked.width, locked.height = result.width, result.height
             locked.save(update_fields=["width", "height", "updated_at"])
             locked.transition_to(Media.Status.READY)
+            publish_event(EVENT_READY, {"media_id": str(locked.pk)})
     if not proceed:
         if locked.status == Media.Status.DELETED:  # compte anonymisé pendant le traitement
             _delete_objects(locked)  # hors transaction ; un échec relance la tâche (cf. ci-dessus)

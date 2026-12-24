@@ -239,6 +239,10 @@ MEDIA_RETRY_WINDOW_HOURS = env.int("MEDIA_RETRY_WINDOW_HOURS", default=20)
 MEDIA_UPLOAD_LIMIT = env.int("MEDIA_UPLOAD_LIMIT", default=60)
 MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=3600)
 
+# Annonces (BE-024) : au-delà, une publication qui attend toujours ses photos revient en
+# brouillon ; la reprise (beat) passe toutes les 10 minutes.
+LISTING_PROCESSING_TIMEOUT_HOURS = env.int("LISTING_PROCESSING_TIMEOUT_HOURS", default=24)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
@@ -335,6 +339,10 @@ EVENT_HANDLER_BACKOFF_MAX = env.float("EVENT_HANDLER_BACKOFF_MAX", default=300.0
 # nettement supérieur à EVENT_HANDLER_BACKOFF_MAX.
 EVENT_RETRYING_STALE_AFTER = env.float("EVENT_RETRYING_STALE_AFTER", default=3600.0)
 CELERY_BEAT_SCHEDULE = {
+    "listings-resume-processing": {
+        "task": "apps.listings.tasks.resume_processing_listings",
+        "schedule": 600.0,
+    },
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",
         "schedule": 600.0,

@@ -119,3 +119,9 @@ class ListingMediaFailedError(DomainError):
     code = "media_failed"
     message = "Cette image a été refusée."
     status_code = 422
+
+
+class ShopNotActiveError(DomainError):
+    code = "shop_not_active"
+    message = "Activez votre vitrine avant de publier."
+    status_code = 409

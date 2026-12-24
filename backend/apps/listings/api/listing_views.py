@@ -62,3 +62,9 @@ class ListingDetailView(APIView):
         body.is_valid(raise_exception=True)
         services.update_listing(_user(request), listing_id, **body.validated_data)
         return Response(_represent(listing_id))
+
+
+class ListingPublishView(APIView):
+    def post(self, request: Request, listing_id: int) -> Response:
+        services.publish_listing(_user(request), listing_id)
+        return Response(_represent(listing_id))

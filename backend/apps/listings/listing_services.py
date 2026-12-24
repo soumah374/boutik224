@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core.log_filters import mask_phone_numbers
+from apps.core.outbox import publish_event
 from apps.core.public_text import clean_public_text
 from apps.shops import services as shop_services
 
@@ -28,14 +33,25 @@ from .errors import (
     ListingPhotoLimitError,
     NotListingOwnerError,
     ShopClosedError,
+    ShopNotActiveError,
     ShopRequiredError,
 )
 from .models import (
     DESCRIPTION_MAX_LENGTH,
     MAX_LISTING_PHOTOS,
     TITLE_MAX_LENGTH,
+    Actor,
     Listing,
     ListingPhoto,
+)
+
+logger = logging.getLogger(__name__)
+
+EVENT_PUBLISHED = "listing.published"
+EVENT_VERSION = 1
+# Demander la publication d'une annonce déjà là est sans effet (rejeu sur réseau instable).
+ALREADY_PUBLISHING = frozenset(
+    {Listing.Status.PROCESSING, Listing.Status.PUBLISHED, Listing.Status.BOOSTED}
 )
 
 _BLANK_LINES = re.compile(r"\n{3,}")
@@ -185,4 +201,88 @@ def update_listing(actor: User, listing_id: int, **changes: Any) -> Listing:
     listing.save(update_fields=[*[n for n in EDITABLE_FIELDS if n in changes], "updated_at"])
     if "photos" in changes:
         _set_photos(listing, actor, changes["photos"])
+        if listing.status == Listing.Status.PROCESSING:
+            _settle(listing)
     return listing
+
+
+# ------------------------------------------------------------- publication (Séquence 3.2)
+def _record_publication_error(listing: Listing, error: str) -> None:
+    listing.publication_error = error
+    listing.save(update_fields=["publication_error", "updated_at"])
+
+
+def _abort_publication(listing: Listing, error: str) -> None:
+    listing.transition_to(Listing.Status.DRAFT, Actor.SYSTEM)
+    _record_publication_error(listing, error)
+
+
+def _settle(listing: Listing) -> None:
+    """Conclut le traitement d'après l'état ACTUEL des photos (l'ordre des messages est sans
+    importance). `listing` : verrouillée et « en traitement ». Les médias sont verrouillés."""
+    media_ids = [photo.media_id for photo in listing.photos.all()]
+    states = media_services.media_states(media_ids, lock=True)
+    found = [states.get(media_id) for media_id in media_ids]
+    if any(state is None or state == media_services.STATE_FAILED for state in found):
+        _abort_publication(listing, Listing.PublicationError.MEDIA_FAILED)
+    elif all(state == media_services.STATE_READY for state in found):
+        listing.transition_to(Listing.Status.PUBLISHED, Actor.SYSTEM)
+        publish_event(
+            EVENT_PUBLISHED,
+            {"version": EVENT_VERSION, "listing_id": listing.pk, "shop_id": listing.shop_id},
+        )
+
+
+@transaction.atomic
+def publish_listing(actor: User, listing_id: int) -> Listing:
+    """Demande de publication : « en traitement », puis publiée dès que les photos sont prêtes
+    (immédiatement si rien n'est à attendre)."""
+    listing = _lock_own(actor, listing_id)
+    _require_professional(actor)
+    if listing.status in ALREADY_PUBLISHING:
+        return listing
+    listing.transition_to(Listing.Status.PROCESSING, Actor.OWNER)
+    shop = shop_services.owner_shop(actor.pk)
+    if shop is None or shop.status != shop_services.STATE_ACTIVE:
+        raise ShopNotActiveError(details={"status": None if shop is None else shop.status})
+    _record_publication_error(listing, Listing.PublicationError.NONE)
+    _settle(listing)
+    return listing
+
+
+@transaction.atomic
+def settle_listing(listing_id: int) -> None:
+    """Réévalue une annonce « en traitement » ; sans effet dans tout autre état (rejouable)."""
+    listing = selectors.locked_listing(listing_id)
+    if listing is not None and listing.status == Listing.Status.PROCESSING:
+        _settle(listing)
+
+
+def on_media_settled(media_id: uuid.UUID) -> None:
+    """Un média est prêt ou refusé. Les annonces qui l'utilisent sont verrouillées quel que soit
+    leur état : une publication en cours de validation est ainsi attendue, pas manquée."""
+    for listing_id in selectors.listing_ids_using(media_id):
+        settle_listing(listing_id)
+
+
+def resume_processing_listings() -> None:
+    """Filet périodique : message perdu (on conclut) ou traitement sans fin (retour en
+    brouillon après `LISTING_PROCESSING_TIMEOUT_HOURS`). Un échec n'arrête pas le reste."""
+    limit = timezone.now() - timedelta(hours=int(settings.LISTING_PROCESSING_TIMEOUT_HOURS))
+    for listing_id, since in selectors.processing_listings():
+        try:
+            settle_listing(listing_id)
+            if since < limit:
+                _time_out(listing_id)
+        except Exception as error:
+            # Identifiant et type seuls : le message d'erreur peut contenir des données.
+            logger.error(
+                "listing_resume_failed listing=%s error=%s", listing_id, type(error).__name__
+            )
+
+
+@transaction.atomic
+def _time_out(listing_id: int) -> None:
+    listing = selectors.locked_listing(listing_id)
+    if listing is not None and listing.status == Listing.Status.PROCESSING:
+        _abort_publication(listing, Listing.PublicationError.MEDIA_TIMEOUT)
