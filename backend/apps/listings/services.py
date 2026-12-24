@@ -371,3 +371,27 @@ def retry_storage_failures() -> int:
             publish_event(EVENT_UPLOADED, {"media_id": str(locked.pk)})
         requeued += 1
     return requeued
+
+
+# ------------------------------------------------------- service public pour les autres modules
+STATE_READY = str(Media.Status.READY)
+STATE_PENDING = str(Media.Status.PENDING)
+STATE_UPLOADED = str(Media.Status.UPLOADED)
+STATE_FAILED = str(Media.Status.FAILED)
+
+
+@dataclass(frozen=True)
+class PublicImage:
+    url: str
+    width: int
+    height: int
+
+
+def media_state(owner_id: int, media_id: uuid.UUID) -> str | None:
+    """Squelette (BE-022)."""
+    return None
+
+
+def public_images(media_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[str, PublicImage]]:
+    """Squelette (BE-022)."""
+    return {}
