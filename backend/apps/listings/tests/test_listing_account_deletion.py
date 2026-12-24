@@ -153,3 +153,32 @@ def test_the_deletion_takes_the_listings_before_the_shop(s3):
     thread.join(timeout=10)
 
     assert Listing.objects.get(pk=listing_id).status == "archived"
+
+
+@pytest.mark.parametrize("count", [1, 40])
+def test_the_erasure_costs_the_same_whatever_the_number_of_listings(
+    s3, count, django_assert_num_queries
+):
+    shop = ActiveShopFactory()
+    for state in (STATES * 5)[:count]:
+        make(shop, state)
+
+    # Point de reprise, verrou des annonces, mise à jour, photos, fin.
+    with django_assert_num_queries(5):
+        listing_services.erase_owner_listings(shop.owner.pk)
+
+    assert not Listing.objects.filter(deleted_at__isnull=True).exists()
+    assert not Listing.objects.exclude(title="").exists()
+    assert not ListingPhoto.objects.exists()
+
+
+def test_the_erasure_only_dates_the_listings_it_archives(s3):
+    shop = ActiveShopFactory()
+    archived, published = make(shop, "archived"), make(shop, "published")
+    before = dict(Listing.objects.values_list("pk", "status_changed_at"))
+
+    listing_services.erase_owner_listings(shop.owner.pk)
+
+    after = dict(Listing.objects.values_list("pk", "status_changed_at"))
+    assert after[archived] == before[archived]
+    assert after[published] > before[published]
