@@ -47,3 +47,29 @@ test('une position arrivée après avoir quitté l’accueil ne ramène pas en a
   await expect(page.getByRole('heading', { name: /cartes de fidélité/ })).toBeVisible();
   await expect(page).toHaveURL(/\/cartes$/);
 });
+
+test('connexion quittée puis retrouvée avant la réponse : on arrive au profil', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/auth/otp/', (route) =>
+    route.fulfill({ status: 202, json: { detail: 'Code envoyé.', expires_in: 300 } }),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/auth/verify/', async (route) => {
+    await held;
+    await route.fulfill({ json: { access: 'a', refresh: 'r' } });
+  });
+  await page.goto('/connexion');
+  await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
+  await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  await page.getByLabel('Code reçu par SMS').fill('048213');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.getByRole('link', { name: 'Mes cartes' }).first().click();
+  // La page des cartes affichée : celle qui a envoyé le code a disparu.
+  await expect(page.getByRole('heading', { name: /cartes de fidélité/ })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/connexion$/);
+  release();
+  await expect(page).toHaveURL(/\/profil$/);
+});

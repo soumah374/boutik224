@@ -2,13 +2,17 @@
  * FE-015 : une position reçue après avoir quitté l'accueil ne change jamais l'adresse. La page
  * suivante est chargée à la demande : l'adresse a déjà changé alors que l'accueil est encore là.
  */
-import { act, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLayoutEffect } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { AppProviders } from '../../app/AppProviders';
+import { createServices } from '../../app/services';
 import '../../i18n';
-import { renderApp } from '../../test/render';
-import { server } from '../../test/server';
+import { memoryStorage, renderApp } from '../../test/render';
+import { API, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
+import HomePage from './HomePage';
 
 /** La vitrine d'exemple, dont le code n'arrive que quand le test le décide. */
 const chunk = vi.hoisted(() => {
@@ -98,4 +102,27 @@ it('page quittée puis rouverte : la réponse de la demande d’avant est ignor�
   await screen.findByRole('button', { name: 'Près de chez moi' });
   act(give);
   expect(address()).toBe('/');
+});
+
+it('en StrictMode (développement), la position reçue sur l’accueil est appliquée', async () => {
+  const coords = { latitude: 9.5049, longitude: -13.7151, accuracy: 30 };
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: {
+      getCurrentPosition: (ok: PositionCallback) => ok({ coords } as GeolocationPosition),
+    },
+  });
+  render(
+    <StrictMode>
+      <MemoryRouter>
+        <AppProviders services={createServices({ baseUrl: API, storage: memoryStorage() })}>
+          <HomePage demo={null} />
+        </AppProviders>
+      </MemoryRouter>
+    </StrictMode>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Près de chez moi' }));
+  expect(screen.getByRole('combobox', { name: 'Votre quartier' })).toHaveValue(
+    'kaloum/kaloum-boulbinet',
+  );
 });

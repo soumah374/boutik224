@@ -196,3 +196,24 @@ it.each([
   await act(() => delay(50));
   expect(screen.getByTestId('location')).toHaveTextContent(/^\/cartes$/);
 });
+
+it('page quittée puis retrouvée avant la réponse : la vitrine enregistrée s’affiche', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.patch(`${API}/api/v1/shops/7/`, async () => {
+      await held;
+      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
+      return HttpResponse.json(exampleShop, { status: 200 });
+    }),
+  );
+  const { user, back } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), ' Neuf');
+  await save(user);
+  await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  await back();
+  await screen.findByLabelText('Nom de la vitrine');
+  release();
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+});
