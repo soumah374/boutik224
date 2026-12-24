@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -18,22 +19,30 @@ from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
+from apps.core.log_filters import mask_free_text
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
+from apps.listings import services as media_services
 from apps.referentials.models import Quartier, Trade
 
 from . import qr
 from .errors import (
     InvalidQrTokenError,
     InvalidShopTransitionError,
+    MediaAlreadyUsedError,
+    MediaFailedError,
+    MediaNotReadyError,
+    MediaUnknownError,
     NotProfessionalError,
     NotShopOwnerError,
     PhotoLimitError,
+    RealizationLimitError,
     ShopAlreadyExistsError,
+    ShopHiddenError,
     ShopIncompleteError,
     ShortCodeUnavailableError,
 )
-from .models import Shop, ShopPhoto
+from .models import CAPTION_MAX_LENGTH, MAX_REALIZATIONS, Shop, ShopPhoto, ShopRealization
 
 logger = logging.getLogger(__name__)
 
@@ -202,6 +211,68 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
         raise ShopIncompleteError(["photo"])
     photo.delete()
     return True
+
+
+# ------------------------------------------------------------- galerie de réalisations (F-11)
+def ensure_can_manage_gallery(actor: User, shop: Shop) -> None:
+    """Propriétaire seul. Un tiers n'apprend rien d'une vitrine qui n'est pas publique (404)."""
+    if shop.owner_id != actor.pk:
+        if shop.status != Shop.Status.ACTIVE:
+            raise ShopHiddenError()
+        raise NotShopOwnerError()
+
+
+def _lock_gallery(actor: User, shop: Shop) -> Shop:
+    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées."""
+    locked = _lock(shop)
+    ensure_can_manage_gallery(actor, locked)
+    return locked
+
+
+def _ensure_open(shop: Shop) -> None:
+    if shop.status == Shop.Status.CLOSED:
+        raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
+
+
+def _clean_caption(caption: str) -> str:
+    """Légende publique : les numéros de téléphone et jetons collés dans le texte sont masqués."""
+    return mask_free_text(caption)[:CAPTION_MAX_LENGTH].strip()
+
+
+def _ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
+    state = media_services.media_state(actor.pk, media_id)
+    if state is None:
+        raise MediaUnknownError()
+    if state == media_services.STATE_FAILED:
+        raise MediaFailedError()
+    if state != media_services.STATE_READY:
+        raise MediaNotReadyError(details={"status": state})
+
+
+@transaction.atomic
+def add_realization(
+    actor: User, shop: Shop, media_id: uuid.UUID, caption: str = ""
+) -> tuple[ShopRealization, bool]:
+    """Ajoute un média prêt en fin de galerie ; renvoie `(réalisation, créée)`.
+
+    Rejouer la même demande (réseau instable) renvoie la réalisation existante.
+    """
+    locked = _lock_gallery(actor, shop)
+    _ensure_open(locked)
+    caption = _clean_caption(caption)
+    _ensure_media_attachable(actor, media_id)
+    existing = ShopRealization.objects.filter(media_id=media_id).first()
+    if existing is not None:
+        if existing.shop_id == locked.pk and existing.caption == caption:
+            return existing, False
+        raise MediaAlreadyUsedError()
+    count = locked.realizations.count()
+    if count >= MAX_REALIZATIONS:
+        raise RealizationLimitError(details={"max": MAX_REALIZATIONS})
+    realization = ShopRealization.objects.create(
+        shop=locked, media_id=media_id, caption=caption, position=count
+    )
+    return realization, True
 
 
 # ------------------------------------------------------------------ QR code et lien court (F-12)

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.phone import PhoneNumberError, normalize_phone
+from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
 from .. import validators
-from ..models import Shop, ShopPhoto
+from ..models import CAPTION_MAX_LENGTH, Shop, ShopPhoto, ShopRealization
 from . import schema  # noqa: F401  (extensions OpenAPI)
 
 MAX_TRADES = 5
@@ -63,7 +66,19 @@ class OpeningHoursField(_JsonValidatedField):
     validator = staticmethod(validators.validate_opening_hours)
 
 
-class ShopWriteSerializer(serializers.Serializer):
+class _StrictFieldsMixin:
+    """Tout champ inconnu (ou non modifiable) est refusé (400)."""
+
+    def to_internal_value(self, data: Any) -> Any:
+        if isinstance(data, dict):
+            unknown = set(data) - set(self.fields)  # type: ignore[attr-defined]
+            if unknown:
+                message = "Champ non modifiable ou inconnu."
+                raise serializers.ValidationError({name: [message] for name in sorted(unknown)})
+        return super().to_internal_value(data)  # type: ignore[misc]
+
+
+class ShopWriteSerializer(_StrictFieldsMixin, serializers.Serializer):
     """Création et PATCH. Seuls ces champs sont acceptés : tout autre (status, owner...) -> 400."""
 
     name = StrictCharField(max_length=100, help_text="Nom de la vitrine (100 car. max).")
@@ -95,14 +110,6 @@ class ShopWriteSerializer(serializers.Serializer):
     whatsapp = _PhoneField(
         help_text="Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur."
     )
-
-    def to_internal_value(self, data: Any) -> Any:
-        if isinstance(data, dict):
-            unknown = set(data) - set(self.fields)
-            if unknown:
-                message = "Champ non modifiable ou inconnu."
-                raise serializers.ValidationError({name: [message] for name in sorted(unknown)})
-        return super().to_internal_value(data)
 
     def validate_trades(self, codes: list[str]) -> list[Any]:
         unique = list(dict.fromkeys(codes))
@@ -203,3 +210,65 @@ class QrLinksSerializer(serializers.Serializer):
     qr_url = serializers.URLField()
     version = serializers.IntegerField()
     rotated_at = serializers.DateTimeField(allow_null=True)
+
+
+class _CaptionField(StrictCharField):
+    """Texte brut sur une ligne : blancs réunis, caractères de contrôle refusés."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(
+            max_length=CAPTION_MAX_LENGTH,
+            allow_blank=True,
+            help_text="Texte brut, 200 caractères au plus ; les numéros de téléphone sont masqués.",
+            **kwargs,
+        )
+
+    def to_internal_value(self, data: object) -> str:
+        value = " ".join(super().to_internal_value(data).split())
+        if any(unicodedata.category(char) == "Cc" for char in value):
+            raise serializers.ValidationError("Caractères non autorisés.")
+        return value
+
+
+class RealizationCreateSerializer(_StrictFieldsMixin, serializers.Serializer):
+    media_id = serializers.UUIDField(
+        help_text="Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`)."
+    )
+    caption = _CaptionField(required=False, default="")
+
+
+class _ThumbnailSerializer(serializers.Serializer):
+    url = serializers.URLField()
+    width = serializers.IntegerField()
+    height = serializers.IntegerField()
+
+
+class _ThumbnailsSerializer(serializers.Serializer):
+    def get_fields(self) -> dict[str, serializers.Field]:
+        # Les noms (largeurs maximales) ne sont pas des identifiants Python.
+        return {width: _ThumbnailSerializer() for width in ("200", "600", "1200")}
+
+
+class RealizationSerializer(serializers.ModelSerializer):
+    """`context["images"]` : résultat de `listings.services.public_images` (un seul appel)."""
+
+    images = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShopRealization
+        fields = ["id", "caption", "position", "images"]
+
+    @extend_schema_field(_ThumbnailsSerializer)
+    def get_images(self, obj: ShopRealization) -> dict[str, dict[str, Any]]:
+        images = self.context["images"].get(obj.media_id, {})
+        return {
+            key: {"url": image.url, "width": image.width, "height": image.height}
+            for key, image in images.items()
+        }
+
+
+def serialize_realizations(realizations: list[ShopRealization]) -> list[dict[str, Any]]:
+    """Représentation d'une liste : les miniatures sont lues en une fois (pas de N+1)."""
+    images = media_services.public_images([item.media_id for item in realizations])
+    visible = [item for item in realizations if item.media_id in images]
+    return list(RealizationSerializer(visible, many=True, context={"images": images}).data)

@@ -124,3 +124,40 @@ class ShopPhoto(models.Model):
 
     def __str__(self) -> str:
         return f"Photo {self.pk}"
+
+
+MAX_REALIZATIONS = 30
+CAPTION_MAX_LENGTH = 200
+
+
+class ShopRealization(models.Model):
+    """Réalisation de la galerie (portfolio, F-11) : un média et sa légende.
+
+    Distincte de `ShopPhoto` (photos de présentation, requises pour l'activation). `media_id`
+    désigne un `listings.Media` sans clé étrangère (frontière de module) : la ligne du média n'est
+    jamais supprimée (état `deleted`), son propriétaire et son état sont contrôlés à l'ajout.
+    """
+
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="realizations")
+    media_id = models.UUIDField(unique=True)
+    caption = models.CharField(max_length=CAPTION_MAX_LENGTH, blank=True)
+    position = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            # Différée : le réordonnancement échange des positions dans une même transaction.
+            models.UniqueConstraint(
+                fields=["shop", "position"],
+                name="uniq_realization_position_per_shop",
+                deferrable=models.Deferrable.DEFERRED,
+            ),
+            # Avec l'unicité ci-dessus : jamais plus de 30 réalisations, garanti par la base.
+            models.CheckConstraint(
+                condition=models.Q(position__lt=MAX_REALIZATIONS), name="realization_position_max"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Réalisation {self.pk}"
