@@ -38,7 +38,6 @@
   color: var(--brand);
 }
 .top .list {
-  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .top .item {

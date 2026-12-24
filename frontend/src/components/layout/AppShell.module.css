@@ -109,8 +109,9 @@
 }
 /* Grand écran : le profil, absent de la maquette, sort de la rangée pour ne rien y décaler.
    Seuil en rem, comme la largeur de la rangée : il suit la taille de police du navigateur.
-   Avec une petite police, jamais sur téléphone, où la rangée n'a pas ces marges. */
-@media (min-width: 80rem) and (min-width: 768px) {
+   Avec une petite police, il faut aussi la place de l'icône (48 px) de chaque côté, et jamais sur
+   téléphone, où la rangée n'a pas ces marges. */
+@media (min-width: 80rem) and (min-width: calc(72rem + 96px)) and (min-width: 768px) {
   .sign {
     position: relative;
   }
@@ -121,8 +122,8 @@
   }
 }
 /* Très petit écran, ou police agrandie : le bouton de thème garde son nom pour les lecteurs, pas à
-   l'écran. 21.1875rem : 339 px à la police normale. */
-@media (max-width: 21.1875rem) {
+   l'écran. 21.4375rem : 343 px à la police normale, la largeur où le mot ne tient plus sur la ligne. */
+@media (max-width: 21.4375rem) {
   .tool span {
     position: absolute;
     width: 1px;
