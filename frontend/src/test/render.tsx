@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react';
-import { cleanup, render } from '@testing-library/react';
-import { MemoryRouter, type MemoryRouterProps, useLocation } from 'react-router-dom';
+import { act, cleanup, render } from '@testing-library/react';
+import {
+  MemoryRouter,
+  type MemoryRouterProps,
+  type NavigateFunction,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { AppProviders } from '../app/AppProviders';
 import { createServices, type Services } from '../app/services';
 import { AppRoutes } from '../routes/AppRoutes';
@@ -20,8 +26,9 @@ export function memoryStorage(initial: Record<string, string> = {}): Storage {
   };
 }
 
-/** Adresse courante, lisible par les tests. */
-function LocationProbe() {
+/** Adresse courante, lisible par les tests ; donne aussi le retour arrière. */
+function LocationProbe({ history }: { history: { navigate?: NavigateFunction } }) {
+  history.navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
   return <output data-testid="location" hidden>{`${pathname}${search}${hash}`}</output>;
 }
@@ -64,15 +71,18 @@ export function renderApp(
   });
   opened.push(services);
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
+  const history: { navigate?: NavigateFunction } = {};
   const view = render(
     <MemoryRouter initialEntries={[route]}>
       <AppProviders services={services}>
         <AppRoutes />
-        <LocationProbe />
+        <LocationProbe history={history} />
       </AppProviders>
     </MemoryRouter>,
   );
-  return { ...view, services, storage };
+  /** Bouton « retour » du téléphone. */
+  const back = () => act(async () => void history.navigate!(-1));
+  return { ...view, services, storage, back };
 }
 
 /** Rend un composant isolé avec les services (client API simulé par MSW) et une session. */

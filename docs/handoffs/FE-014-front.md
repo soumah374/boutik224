@@ -162,7 +162,7 @@ Aucun changement, aucun nouvel appel.
 
 ## 6. Écrans et parcours
 
-Aucun nouvel écran. Nouveaux messages d'erreur (`errors.ts`, avec le bouton « Réessayer » existant). Un appui peut patienter jusqu'à 8 s (créneau) avant d'envoyer. Si la personne touche « Réessayer » après les 35 s, elle arrive à la connexion avec « Votre session a expiré » : le message l'annonce, mais le libellé du bouton ne change pas tout seul à l'échéance.
+Aucun nouvel écran. Nouveaux messages d'erreur (`errors.ts`, avec le bouton « Réessayer » existant). Un appui peut patienter jusqu'à 8 s (créneau) avant d'envoyer. Pendant une reprise (un envoi précédent resté au sort inconnu), après une réponse portant `Retry-After` (429, mais aussi 503 ou autre statut), il patiente jusqu'à l'instant imposé, s'il tient dans la fenêtre : un peu moins de 35 s au pire, sous verrou (les autres onglets abandonnent à 20 s avec « Le réseau met trop de temps à répondre », session conservée). Attente gardée volontairement, voir FE-015. Si la personne touche « Réessayer » après les 35 s, elle arrive à la connexion avec « Votre session a expiré » : le message l'annonce, mais le libellé du bouton ne change pas tout seul à l'échéance.
 
 ## 7. Risques nouveaux à faire accepter et cas restants
 
