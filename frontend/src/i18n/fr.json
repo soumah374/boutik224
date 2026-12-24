@@ -29,6 +29,17 @@
       "refused": "La demande de SMS pour le {{phone}} a été refusée. Elle n’a pas remplacé votre code.",
       "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Elle a pu quand même annuler le code reçu avant."
     },
+    "block": {
+      "wait": "Trop d’essais. Réessayez dans {{wait}}. Un nouveau code par SMS ne lève pas ce blocage.",
+      "waitUnknown": "Trop d’essais. Patientez quelques minutes, puis réessayez.",
+      "teamCode": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans {{wait}}.",
+      "teamCodeUnknown": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans quelques minutes.",
+      "teamCodeRefused": "Trop d’essais. Votre code n’a pas été lu. Réessayez dans {{wait}}. S’il ne marche plus, rappelez l’équipe.",
+      "teamCodeRefusedUnknown": "Trop d’essais. Votre code n’a pas été lu. Patientez quelques minutes. S’il ne marche plus, rappelez l’équipe.",
+      "haveTeamCode": "L’équipe m’a donné un nouveau code",
+      "phoneHint": "Si l’équipe {{brand}} vous a donné un nouveau code, touchez « J’ai déjà un code ».",
+      "over": "Vous pouvez réessayer."
+    },
     "code": {
       "label": "Code reçu par SMS",
       "directLabel": "Code à 6 chiffres",

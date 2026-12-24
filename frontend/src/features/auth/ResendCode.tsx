@@ -6,13 +6,21 @@ interface ResendCodeProps {
   needsConfirmation: boolean;
   disabled: boolean;
   onResend: () => void;
+  /** La personne garde son code : la confirmation se referme. */
+  onKeep: () => void;
 }
 
 /**
  * Renvoi d'un code. Avec confirmation, il faut ouvrir, cocher puis envoyer : trois gestes à des
  * endroits différents, qu'un double ou triple toucher ne peut pas enchaîner.
  */
-export function ResendCode({ label, needsConfirmation, disabled, onResend }: ResendCodeProps) {
+export function ResendCode({
+  label,
+  needsConfirmation,
+  disabled,
+  onResend,
+  onKeep,
+}: ResendCodeProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [accepted, setAccepted] = useState(false);
@@ -66,6 +74,7 @@ export function ResendCode({ label, needsConfirmation, disabled, onResend }: Res
             onClick={() => {
               cancelled.current = true;
               close();
+              onKeep();
             }}
           >
             {t('auth.code.confirm.keep')}
