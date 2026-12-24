@@ -495,6 +495,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/realizations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Galerie de réalisations d'une vitrine
+         * @description Publique pour une vitrine `active` ; sinon visible de son seul propriétaire (404 pour les autres). Triée par `position`. 30 éléments au plus : tout tient dans la première page. `images` donne, par largeur maximale, l'adresse et la taille réelle de chaque miniature (jamais agrandie).
+         */
+        get: operations["shops_realizations_list"];
+        put?: never;
+        /**
+         * Ajouter une réalisation à ma galerie
+         * @description Propriétaire uniquement. `media_id` : un de ses médias à l'état `ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre `ready`). La réalisation est placée en fin de galerie. Rejouer la même demande (même média, même légende) renvoie 200 sans doublon. 30 réalisations au plus.
+         */
+        post: operations["shops_realizations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/realizations/{realization_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retirer une réalisation de ma galerie
+         * @description Les positions suivantes sont resserrées. Le média n'est pas effacé : il peut être rajouté. Possible même sur une vitrine fermée.
+         */
+        delete: operations["shops_realizations_delete"];
+        options?: never;
+        head?: never;
+        /** Modifier la légende d'une réalisation */
+        patch: operations["shops_realizations_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/realizations/order/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Réordonner ma galerie
+         * @description `ids` contient TOUTES les réalisations, une fois chacune, dans le nouvel ordre. Sinon 400 `invalid_order` (`details` : `missing`, `unknown`, `duplicates`) et rien ne change : relire la galerie puis recommencer.
+         */
+        put: operations["shops_realizations_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/mine/": {
         parameters: {
             query?: never;
@@ -680,6 +745,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Device"][];
         };
+        PaginatedRealizationList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/realizations/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/realizations/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Realization"][];
+        };
         PatchedConsentsUpdateRequest: {
             /** @description `true` pour consentir, `false` pour retirer. */
             marketing?: boolean;
@@ -694,6 +772,11 @@ export interface components {
              *     * `fr` - Français
              */
             language?: components["schemas"]["LanguageEnum"];
+        };
+        /** @description Nouvelle légende (vide pour l'effacer). */
+        PatchedRealizationUpdateRequest: {
+            /** @description Texte brut, 200 caractères au plus ; les numéros de téléphone sont masqués. */
+            caption?: string;
         };
         /** @description Création et PATCH. Seuls ces champs sont acceptés : tout autre (status, owner...) -> 400. */
         PatchedShopWriteRequest: {
@@ -768,6 +851,34 @@ export interface components {
             name: string;
             readonly centroid: components["schemas"]["Centroid"] | null;
         };
+        /** @description Réalisation de la galerie : légende, rang et miniatures publiques. */
+        Realization: {
+            readonly id: number;
+            readonly caption: string;
+            readonly position: number;
+            readonly images: components["schemas"]["Thumbnails"];
+        };
+        /** @description Média à ajouter à la galerie et sa légende. */
+        RealizationCreateRequest: {
+            /**
+             * Format: uuid
+             * @description Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`).
+             */
+            media_id: string;
+            /**
+             * @description Texte brut, 200 caractères au plus ; les numéros de téléphone sont masqués.
+             * @default
+             */
+            caption: string;
+        };
+        /** @description Nouvel ordre de la galerie. */
+        RealizationOrderRequest: {
+            /** @description Tous les identifiants de la galerie, dans l'ordre voulu. */
+            ids: number[];
+        };
+        RealizationOrderResponse: {
+            results: components["schemas"]["Realization"][];
+        };
         RefreshRequestRequest: {
             /** @description Jeton de rafraîchissement reçu à la connexion ou au dernier tour. */
             refresh: string;
@@ -841,6 +952,17 @@ export interface components {
         SubCategory: {
             code: string;
             name: string;
+        };
+        Thumbnail: {
+            /** Format: uri */
+            url: string;
+            width: number;
+            height: number;
+        };
+        Thumbnails: {
+            200: components["schemas"]["Thumbnail"];
+            600: components["schemas"]["Thumbnail"];
+            1200: components["schemas"]["Thumbnail"];
         };
         TokenPair: {
             /** @description JWT d'accès, à envoyer en `Authorization: Bearer`. */
@@ -2509,6 +2631,368 @@ export interface operations {
                 };
             };
             /** @description Vitrine inconnue. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine fermée (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_realizations_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (30 par défaut et au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRealizationList"];
+                };
+            };
+            /** @description Vitrine inconnue ou non publique. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_realizations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RealizationCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RealizationCreateRequest"];
+                "multipart/form-data": components["schemas"]["RealizationCreateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Realization"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Realization"];
+                };
+            };
+            /** @description Saisie invalide (`validation_error`) ou galerie complète. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine (`not_found`) ou média (`media_not_found`) introuvable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Média en traitement (`media_not_ready`), déjà dans la galerie (`media_already_used`) ou vitrine fermée (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Image refusée au traitement (`media_failed`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_realizations_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                realization_id: number;
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine ou réalisation introuvable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_realizations_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                realization_id: number;
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedRealizationUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedRealizationUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedRealizationUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Realization"];
+                };
+            };
+            /** @description Saisie invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine ou réalisation introuvable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine fermée (`invalid_transition`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_realizations_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RealizationOrderRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RealizationOrderRequest"];
+                "multipart/form-data": components["schemas"]["RealizationOrderRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealizationOrderResponse"];
+                };
+            };
+            /** @description Ordre incomplet ou invalide (`invalid_order`, `validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine ou réalisation introuvable. */
             404: {
                 headers: {
                     [name: string]: unknown;
