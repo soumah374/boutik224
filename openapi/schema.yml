@@ -542,6 +542,819 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/:
+    post:
+      operationId: listings_create
+      description: 'Réservé aux comptes professionnels qui ont une vitrine non fermée.
+        L''annonce naît `draft` : la publier avec `POST /listings/{id}/publish/`.
+        Un produit exige `price` et `category` ; un service peut être « sur devis
+        » (`price` nul) et n''a pas de `stock`. `photos` : médias envoyés et confirmés
+        (`uploaded` ou `ready`), 5 au plus.'
+      summary: Créer une annonce (brouillon)
+      tags:
+      - Annonces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListingCreateRequest'
+            examples:
+              Requête:
+                value:
+                  kind: product
+                  title: Boubou brodé
+                  description: Bazin riche, fait à la main.
+                  price: 150000
+                  category: vetements
+                  stock: 3
+                  photos:
+                  - 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ListingCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ListingCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TropDePhotos:
+                  value:
+                    code: photo_limit
+                    message: Une annonce a 5 photos au plus.
+                    details:
+                      max: 5
+                  summary: Trop de photos
+          description: Saisie invalide (`validation_error`) ou plus de 5 photos (`photo_limit`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé
+            pendant la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Photo inconnue ou d'un autre compte (`media_not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`)
+            ou photo pas encore confirmée (`media_not_ready`).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Image refusée au traitement (`media_failed`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/{listing_id}/:
+    get:
+      operationId: listings_retrieve
+      description: Publique si `published` ou `boosted` dans une vitrine `active`
+        ; sinon visible de son seul propriétaire (404 pour les autres).
+      summary: Consulter une annonce
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+              examples:
+                Annonce:
+                  value:
+                    id: 42
+                    shop:
+                      id: 7
+                      name: Atelier Mariama
+                      quartier:
+                        code: almamya
+                        name: Almamya
+                      commune:
+                        code: kaloum
+                        name: Kaloum
+                      trades:
+                      - couture
+                    kind: product
+                    title: Boubou brodé
+                    description: Bazin riche, fait à la main.
+                    price: 150000
+                    category:
+                      code: vetements
+                      name: Vêtements
+                    stock: 3
+                    status: published
+                    publication_error: null
+                    photos:
+                    - media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                      position: 0
+                      status: ready
+                      images:
+                        '200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                          width: 200
+                          height: 150
+                        '600':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                          width: 600
+                          height: 450
+                        '1200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                          width: 1200
+                          height: 900
+                    published_at: '2026-12-24T10:00:00Z'
+                    created_at: '2026-12-24T09:58:00Z'
+                    updated_at: '2026-12-24T10:00:00Z'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Introuvable ou non publique.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      operationId: listings_partial_update
+      description: Champs absents inchangés ; `kind` et l'état ne se modifient pas.
+        `photos` remplace la liste dans l'ordre donné (`[]` les retire). Sur une annonce
+        `published`, `boosted` ou `suspended`, les changements sont immédiats et les
+        photos doivent être `ready`. En `processing`, la publication est réévaluée.
+      summary: Modifier mon annonce (partiel)
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedListingUpdateRequest'
+            examples:
+              Requête:
+                value:
+                  price: 120000
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedListingUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedListingUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+              examples:
+                Annonce:
+                  value:
+                    id: 42
+                    shop:
+                      id: 7
+                      name: Atelier Mariama
+                      quartier:
+                        code: almamya
+                        name: Almamya
+                      commune:
+                        code: kaloum
+                        name: Kaloum
+                      trades:
+                      - couture
+                    kind: product
+                    title: Boubou brodé
+                    description: Bazin riche, fait à la main.
+                    price: 150000
+                    category:
+                      code: vetements
+                      name: Vêtements
+                    stock: 3
+                    status: published
+                    publication_error: null
+                    photos:
+                    - media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                      position: 0
+                      status: ready
+                      images:
+                        '200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                          width: 200
+                          height: 150
+                        '600':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                          width: 600
+                          height: 450
+                        '1200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                          width: 1200
+                          height: 900
+                    published_at: '2026-12-24T10:00:00Z'
+                    created_at: '2026-12-24T09:58:00Z'
+                    updated_at: '2026-12-24T10:00:00Z'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Saisie invalide (`validation_error`) ou plus de 5 photos (`photo_limit`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`) ou compte non pro (`not_professional`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce introuvable (`not_found`). Photo inconnue ou d'un autre
+            compte (`media_not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce archivée (`invalid_transition`) ou photo pas prête.
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Image refusée au traitement (`media_failed`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: listings_delete
+      description: 'Définitif, depuis tout état : l''annonce disparaît de toutes les
+        lectures, son texte et ses photos sont retirés. Les médias eux-mêmes ne sont
+        pas effacés ici.'
+      summary: Supprimer mon annonce
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire d'une annonce publique (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce inconnue, supprimée, ou non publique et vous n'en êtes
+            pas propriétaire.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/{listing_id}/archive/:
+    post:
+      operationId: listings_archive
+      description: 'Depuis tout état. Définitif : une annonce archivée ne se modifie
+        ni ne se republie. Redemander dans l''état atteint est sans effet (200).'
+      summary: Archiver mon annonce
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire d'une annonce publique (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce inconnue, supprimée, ou non publique et vous n'en êtes
+            pas propriétaire.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TransitionInterdite:
+                  value:
+                    code: invalid_transition
+                    message: Ce changement d'état n'est pas autorisé.
+                    details:
+                      from: suspended
+                      to: sold
+                  summary: Transition interdite
+          description: Transition interdite (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/{listing_id}/cancel-publication/:
+    post:
+      operationId: listings_cancel_publication
+      description: '`processing` vers `draft`. Redemander dans l''état atteint est
+        sans effet (200).'
+      summary: Annuler une publication en cours
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire d'une annonce publique (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce inconnue, supprimée, ou non publique et vous n'en êtes
+            pas propriétaire.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TransitionInterdite:
+                  value:
+                    code: invalid_transition
+                    message: Ce changement d'état n'est pas autorisé.
+                    details:
+                      from: suspended
+                      to: sold
+                  summary: Transition interdite
+          description: Transition interdite (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/{listing_id}/publish/:
+    post:
+      operationId: listings_publish
+      description: 'Depuis `draft`, `sold` ou `expired`. Réponse `published` si les
+        photos sont prêtes (ou absentes), sinon `processing` : relire l''annonce jusqu''à
+        `published`, ou `draft` avec `publication_error`. Exige une vitrine `active`.
+        Redemander dans l''état atteint est sans effet (200).'
+      summary: Publier ou remettre en vente
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire d'une annonce publique (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce inconnue, supprimée, ou non publique et vous n'en êtes
+            pas propriétaire.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TransitionInterdite:
+                  value:
+                    code: invalid_transition
+                    message: Ce changement d'état n'est pas autorisé.
+                    details:
+                      from: suspended
+                      to: sold
+                  summary: Transition interdite
+          description: Transition interdite (`invalid_transition`) ou vitrine non
+            active (`shop_not_active`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/{listing_id}/sold/:
+    post:
+      operationId: listings_sold
+      description: '`published` ou `boosted` vers `sold`. Redemander dans l''état
+        atteint est sans effet (200).'
+      summary: Marquer comme vendue
+      parameters:
+      - in: path
+        name: listing_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire d'une annonce publique (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce inconnue, supprimée, ou non publique et vous n'en êtes
+            pas propriétaire.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TransitionInterdite:
+                  value:
+                    code: invalid_transition
+                    message: Ce changement d'état n'est pas autorisé.
+                    details:
+                      from: suspended
+                      to: sold
+                  summary: Transition interdite
+          description: Transition interdite (`invalid_transition`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/listings/mine/:
+    get:
+      operationId: listings_mine
+      description: Toutes mes annonces non supprimées, des plus récentes aux plus
+        anciennes.
+      summary: Mes annonces
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20 par défaut, 100 au plus).
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - archived
+          - boosted
+          - draft
+          - expired
+          - processing
+          - published
+          - sold
+          - suspended
+        description: Filtre par état.
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedListingList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: État inconnu (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/me/:
     get:
       operationId: me_retrieve
@@ -1575,6 +2388,54 @@ paths:
                       missing:
                       - photo
           description: Vitrine incomplète (`shop_incomplete`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/listings/:
+    get:
+      operationId: shops_listings_list
+      description: Annonces `published` et `boosted` d'une vitrine `active`, des plus
+        récentes aux plus anciennes. Le propriétaire peut aussi les prévisualiser
+        quand sa vitrine n'est pas active.
+      summary: Annonces d'une vitrine
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20 par défaut, 100 au plus).
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Annonces
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedListingList'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue ou non publique.
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -2897,11 +3758,237 @@ components:
       description: |-
         * `ok` - ok
         * `degraded` - degraded
+    KindEnum:
+      enum:
+      - product
+      - service
+      type: string
+      description: |-
+        * `product` - Produit
+        * `service` - Service
     LanguageEnum:
       enum:
       - fr
       type: string
       description: '* `fr` - Français'
+    Listing:
+      type: object
+      description: Une annonce. `publication_error` explique un retour en brouillon.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        shop:
+          allOf:
+          - $ref: '#/components/schemas/ListingShop'
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        price:
+          type: integer
+          readOnly: true
+          nullable: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/ListingRef'
+          nullable: true
+        stock:
+          type: integer
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ListingStatusEnum'
+          readOnly: true
+        publication_error:
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/PublicationErrorEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingPhoto'
+          readOnly: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - created_at
+      - description
+      - id
+      - kind
+      - photos
+      - price
+      - publication_error
+      - published_at
+      - shop
+      - status
+      - stock
+      - title
+      - updated_at
+    ListingCreateRequest:
+      type: object
+      description: 'PATCH : champs absents inchangés. Le type (`kind`) et l''état
+        ne se modifient pas.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Texte brut ; les numéros de téléphone sont masqués.
+          maxLength: 100
+        description:
+          type: string
+          description: Texte brut sur plusieurs lignes ; les numéros de téléphone
+            sont masqués.
+          maxLength: 2000
+        price:
+          type: integer
+          maximum: 10000000000
+          minimum: 1
+          format: int64
+          nullable: true
+          description: Prix en GNF, entier. `null` = sur devis (services seulement).
+        category:
+          type: string
+          nullable: true
+          minLength: 1
+          description: Code (`GET /api/v1/ref/categories/`). Obligatoire pour un produit.
+          maxLength: 60
+        stock:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          nullable: true
+          description: Produits seulement ; `null` = stock non suivi.
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: 'Identifiants de médias du propriétaire, dans l''ordre d''affichage
+            (5 au plus). La liste remplace les photos ; absente : inchangées.'
+          maxItems: 20
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+      required:
+      - kind
+      - title
+    ListingImages:
+      type: object
+      properties:
+        '200':
+          $ref: '#/components/schemas/Thumbnail'
+        '600':
+          $ref: '#/components/schemas/Thumbnail'
+        '1200':
+          $ref: '#/components/schemas/Thumbnail'
+    ListingPhoto:
+      type: object
+      properties:
+        media_id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ListingPhotoStatusEnum'
+        images:
+          allOf:
+          - $ref: '#/components/schemas/ListingImages'
+          description: Vide tant que `status` != `ready`.
+      required:
+      - images
+      - media_id
+      - position
+      - status
+    ListingPhotoStatusEnum:
+      enum:
+      - uploaded
+      - ready
+      - failed
+      - deleted
+      type: string
+      description: |-
+        * `uploaded` - uploaded
+        * `ready` - ready
+        * `failed` - failed
+        * `deleted` - deleted
+    ListingRef:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    ListingShop:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        quartier:
+          allOf:
+          - $ref: '#/components/schemas/ListingRef'
+          nullable: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/ListingRef'
+          nullable: true
+        trades:
+          type: array
+          items:
+            type: string
+      required:
+      - commune
+      - id
+      - name
+      - quartier
+      - trades
+    ListingStatusEnum:
+      enum:
+      - draft
+      - processing
+      - published
+      - boosted
+      - suspended
+      - sold
+      - expired
+      - archived
+      type: string
+      description: |-
+        * `draft` - Brouillon
+        * `processing` - En traitement
+        * `published` - Publiée
+        * `boosted` - Boostée
+        * `suspended` - Suspendue
+        * `sold` - Vendue
+        * `expired` - Expirée
+        * `archived` - Archivée
     Media:
       type: object
       properties:
@@ -2948,6 +4035,9 @@ components:
         * `ready` - Prêt
         * `failed` - Échec
         * `deleted` - Supprimé
+    NullEnum:
+      enum:
+      - null
     OtpExpiry:
       type: object
       properties:
@@ -3014,6 +4104,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Device'
+    PaginatedListingList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/listings/mine/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/listings/mine/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Listing'
     PaginatedRealizationList:
       type: object
       required:
@@ -3039,6 +4148,48 @@ components:
         marketing:
           type: boolean
           description: '`true` pour consentir, `false` pour retirer.'
+    PatchedListingUpdateRequest:
+      type: object
+      description: 'PATCH : champs absents inchangés. Le type (`kind`) et l''état
+        ne se modifient pas.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Texte brut ; les numéros de téléphone sont masqués.
+          maxLength: 100
+        description:
+          type: string
+          description: Texte brut sur plusieurs lignes ; les numéros de téléphone
+            sont masqués.
+          maxLength: 2000
+        price:
+          type: integer
+          maximum: 10000000000
+          minimum: 1
+          format: int64
+          nullable: true
+          description: Prix en GNF, entier. `null` = sur devis (services seulement).
+        category:
+          type: string
+          nullable: true
+          minLength: 1
+          description: Code (`GET /api/v1/ref/categories/`). Obligatoire pour un produit.
+          maxLength: 60
+        stock:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          nullable: true
+          description: Produits seulement ; `null` = stock non suivi.
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: 'Identifiants de médias du propriétaire, dans l''ordre d''affichage
+            (5 au plus). La liste remplace les photos ; absente : inchangées.'
+          maxItems: 20
     PatchedProfileUpdateRequest:
       type: object
       description: 'PATCH partiel : seuls `full_name` et `language`. Tout autre champ
@@ -3262,6 +4413,18 @@ components:
       - marketing_consent_at
       - phone_masked
       - role
+    PublicationErrorEnum:
+      enum:
+      - media_failed
+      - media_timeout
+      - shop_not_active
+      - not_professional
+      type: string
+      description: |-
+        * `media_failed` - Photo refusée ou indisponible
+        * `media_timeout` - Traitement des photos trop long
+        * `shop_not_active` - Vitrine non active à la fin du traitement
+        * `not_professional` - Compte non professionnel à la fin du traitement
     QrLinks:
       type: object
       properties:

@@ -350,6 +350,65 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     return ordered
 
 
+# ------------------------------------------------------- service public pour les autres modules
+STATE_ACTIVE = str(Shop.Status.ACTIVE)
+STATE_CLOSED = str(Shop.Status.CLOSED)
+
+
+@dataclass(frozen=True)
+class ShopRef:
+    id: int
+    status: str
+    owner_id: int
+
+
+@dataclass(frozen=True)
+class PlaceRef:
+    code: str
+    name: str
+
+
+@dataclass(frozen=True)
+class ShopSummary:
+    """Ce qu'un autre module peut afficher d'une vitrine (ni contact ni propriétaire)."""
+
+    id: int
+    name: str
+    quartier: PlaceRef | None
+    commune: PlaceRef | None
+    trades: list[str]
+
+
+def _ref(**lookup: int) -> ShopRef | None:
+    row = Shop.objects.filter(**lookup).values_list("pk", "status", "owner_id").first()
+    return None if row is None else ShopRef(id=row[0], status=row[1], owner_id=row[2])
+
+
+def owner_shop(owner_id: int) -> ShopRef | None:
+    return _ref(owner_id=owner_id)
+
+
+def shop_ref(shop_id: int) -> ShopRef | None:
+    return _ref(pk=shop_id)
+
+
+def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
+    """Résumés en deux requêtes, quel que soit le nombre de vitrines."""
+    result = {}
+    for shop in selectors.summary_shops(shop_ids):
+        quartier = shop.quartier
+        result[shop.pk] = ShopSummary(
+            id=shop.pk,
+            name=shop.name,
+            quartier=None if quartier is None else PlaceRef(quartier.code, quartier.name),
+            commune=None
+            if quartier is None
+            else PlaceRef(quartier.commune.code, quartier.commune.name),
+            trades=[trade.code for trade in shop.trades.all()],
+        )
+    return result
+
+
 # --------------------------------------------------------- suppression du compte (BE-015-a)
 @transaction.atomic
 def erase_owner_shop(user_id: int) -> None:

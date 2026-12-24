@@ -8,7 +8,7 @@ from typing import Any
 from celery import shared_task
 from django.conf import settings
 
-from . import services
+from . import listing_services, services
 
 logger = logging.getLogger(__name__)
 
@@ -69,3 +69,9 @@ def purge_user_media(self: Any, user_id: int) -> None:
         raise error
 
     _run_with_storage_retries(self, lambda: services.purge_user_media(user_id), raise_error)
+
+
+@shared_task(name="apps.listings.tasks.resume_processing_listings")
+def resume_processing_listings() -> None:
+    """Reprise périodique (beat) des annonces restées « en traitement »."""
+    listing_services.resume_processing_listings()

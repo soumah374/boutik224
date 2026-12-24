@@ -9,6 +9,8 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.phone import PhoneNumberError, normalize_phone
+from apps.core.api.fields import StrictCharField, StrictFieldsMixin, StrictIntegerField
+from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
@@ -23,22 +25,6 @@ from ..models import (
 from . import schema  # noqa: F401  (extensions OpenAPI)
 
 MAX_TRADES = 5
-
-
-class StrictCharField(serializers.CharField):
-    def to_internal_value(self, data: object) -> str:
-        if not isinstance(data, str):
-            self.fail("invalid")
-        return super().to_internal_value(data)
-
-
-class StrictIntegerField(serializers.IntegerField):
-    """Entier JSON seulement (ni chaîne, ni booléen, ni décimal)."""
-
-    def to_internal_value(self, data: object) -> int:
-        if type(data) is not int:
-            self.fail("invalid")
-        return super().to_internal_value(data)
 
 
 class _PhoneField(StrictCharField):
@@ -81,19 +67,7 @@ class OpeningHoursField(_JsonValidatedField):
     validator = staticmethod(validators.validate_opening_hours)
 
 
-class _StrictFieldsMixin:
-    """Tout champ inconnu (ou non modifiable) est refusé (400)."""
-
-    def to_internal_value(self, data: Any) -> Any:
-        if isinstance(data, dict):
-            unknown = set(data) - set(self.fields)  # type: ignore[attr-defined]
-            if unknown:
-                message = "Champ non modifiable ou inconnu."
-                raise serializers.ValidationError({name: [message] for name in sorted(unknown)})
-        return super().to_internal_value(data)  # type: ignore[misc]
-
-
-class ShopWriteSerializer(_StrictFieldsMixin, serializers.Serializer):
+class ShopWriteSerializer(StrictFieldsMixin, serializers.Serializer):
     """Création et PATCH. Seuls ces champs sont acceptés : tout autre (status, owner...) -> 400."""
 
     name = StrictCharField(max_length=100, help_text="Nom de la vitrine (100 car. max).")
@@ -245,7 +219,7 @@ class _CaptionField(StrictCharField):
         return value
 
 
-class RealizationCreateSerializer(_StrictFieldsMixin, serializers.Serializer):
+class RealizationCreateSerializer(StrictFieldsMixin, serializers.Serializer):
     """Média à ajouter à la galerie et sa légende."""
 
     media_id = serializers.UUIDField(
@@ -254,13 +228,13 @@ class RealizationCreateSerializer(_StrictFieldsMixin, serializers.Serializer):
     caption = _CaptionField(required=False, default="")
 
 
-class RealizationUpdateSerializer(_StrictFieldsMixin, serializers.Serializer):
+class RealizationUpdateSerializer(StrictFieldsMixin, serializers.Serializer):
     """Nouvelle légende (vide pour l'effacer)."""
 
     caption = _CaptionField()
 
 
-class RealizationOrderSerializer(_StrictFieldsMixin, serializers.Serializer):
+class RealizationOrderSerializer(StrictFieldsMixin, serializers.Serializer):
     """Nouvel ordre de la galerie."""
 
     ids = serializers.ListField(
@@ -269,12 +243,6 @@ class RealizationOrderSerializer(_StrictFieldsMixin, serializers.Serializer):
         max_length=MAX_REALIZATIONS,
         help_text="Tous les identifiants de la galerie, dans l'ordre voulu.",
     )
-
-
-class ThumbnailSerializer(serializers.Serializer):
-    url = serializers.URLField()
-    width = serializers.IntegerField()
-    height = serializers.IntegerField()
 
 
 class ThumbnailsSerializer(serializers.Serializer):

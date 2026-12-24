@@ -1,4 +1,4 @@
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 
 from .models import Category, Commune, Quartier, Trade
 
@@ -29,3 +29,9 @@ def active_trades() -> QuerySet[Trade]:
 
 def active_quartiers() -> QuerySet[Quartier]:
     return Quartier.objects.filter(is_active=True, commune__is_active=True)
+
+
+def active_category(code: str) -> Category | None:
+    """Catégorie choisissable : active, et sa racine aussi (comme la liste publique)."""
+    reachable = Q(parent__isnull=True) | Q(parent__is_active=True)
+    return Category.objects.filter(reachable, code=code, is_active=True).first()

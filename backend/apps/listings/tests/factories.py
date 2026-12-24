@@ -10,7 +10,9 @@ import factory
 from factory.django import DjangoModelFactory
 
 from apps.accounts.tests.factories import ProUserFactory
-from apps.listings.models import Media
+from apps.listings.models import Listing, Media
+from apps.referentials.tests.factories import CategoryFactory
+from apps.shops.tests.factories import ActiveShopFactory
 
 
 class MediaFactory(DjangoModelFactory):
@@ -34,3 +36,16 @@ class ReadyMediaFactory(MediaFactory):
         media.transition_to(Media.Status.UPLOADED)
         media.transition_to(Media.Status.READY)
         return media
+
+
+class ListingFactory(DjangoModelFactory):
+    """Brouillon minimal. Les autres états s'obtiennent par les services, pas par `status=`."""
+
+    class Meta:
+        model = Listing
+
+    shop = factory.SubFactory(ActiveShopFactory)
+    kind = "product"
+    title = factory.Sequence(lambda n: f"Annonce {n}")
+    price = 150_000
+    category = factory.SubFactory(CategoryFactory)
