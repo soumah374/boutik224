@@ -40,7 +40,7 @@ _ITEM_EXAMPLE = {
 class RealizationPagination(DefaultCursorPagination):
     """Une seule page suffit : la galerie est bornée à 30 éléments."""
 
-    ordering = ("position", "id")
+    ordering = ("position", "id")  # type: ignore[assignment]
     page_size = MAX_REALIZATIONS
     max_page_size = MAX_REALIZATIONS
     schema_example_url = "http://api.example.org/api/v1/shops/7/realizations/"
@@ -71,6 +71,8 @@ def _shop_or_404(shop_id: int) -> Shop:
 
 
 class ShopRealizationListView(APIView):
+    pagination_class = RealizationPagination  # lu aussi par le générateur de schéma
+
     def get_permissions(self) -> list[Any]:
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
             return [AllowAny()]
@@ -103,7 +105,7 @@ class ShopRealizationListView(APIView):
         is_owner = request.user.is_authenticated and shop.owner_id == request.user.pk
         if shop.status != Shop.Status.ACTIVE and not is_owner:
             raise Http404
-        paginator = RealizationPagination()
+        paginator = self.pagination_class()
         page = paginator.paginate_queryset(selectors.realizations_of(shop.pk), request, view=self)
         return paginator.get_paginated_response(
             serializers.serialize_realizations(list(page or []))

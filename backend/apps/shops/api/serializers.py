@@ -246,6 +246,8 @@ class _CaptionField(StrictCharField):
 
 
 class RealizationCreateSerializer(_StrictFieldsMixin, serializers.Serializer):
+    """Média à ajouter à la galerie et sa légende."""
+
     media_id = serializers.UUIDField(
         help_text="Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`)."
     )
@@ -253,10 +255,14 @@ class RealizationCreateSerializer(_StrictFieldsMixin, serializers.Serializer):
 
 
 class RealizationUpdateSerializer(_StrictFieldsMixin, serializers.Serializer):
+    """Nouvelle légende (vide pour l'effacer)."""
+
     caption = _CaptionField()
 
 
 class RealizationOrderSerializer(_StrictFieldsMixin, serializers.Serializer):
+    """Nouvel ordre de la galerie."""
+
     ids = serializers.ListField(
         child=StrictIntegerField(min_value=1),
         allow_empty=True,
@@ -265,28 +271,31 @@ class RealizationOrderSerializer(_StrictFieldsMixin, serializers.Serializer):
     )
 
 
-class _ThumbnailSerializer(serializers.Serializer):
+class ThumbnailSerializer(serializers.Serializer):
     url = serializers.URLField()
     width = serializers.IntegerField()
     height = serializers.IntegerField()
 
 
-class _ThumbnailsSerializer(serializers.Serializer):
+class ThumbnailsSerializer(serializers.Serializer):
     def get_fields(self) -> dict[str, serializers.Field]:
         # Les noms (largeurs maximales) ne sont pas des identifiants Python.
-        return {width: _ThumbnailSerializer() for width in ("200", "600", "1200")}
+        return {width: ThumbnailSerializer() for width in ("200", "600", "1200")}
 
 
 class RealizationSerializer(serializers.ModelSerializer):
-    """`context["images"]` : résultat de `listings.services.public_images` (un seul appel)."""
+    """Réalisation de la galerie : légende, rang et miniatures publiques."""
 
+    # `context["images"]` : résultat de `listings.services.public_images` (un seul appel).
+    caption = serializers.CharField(read_only=True)
+    position = serializers.IntegerField(read_only=True)
     images = serializers.SerializerMethodField()
 
     class Meta:
         model = ShopRealization
         fields = ["id", "caption", "position", "images"]
 
-    @extend_schema_field(_ThumbnailsSerializer)
+    @extend_schema_field(ThumbnailsSerializer)
     def get_images(self, obj: ShopRealization) -> dict[str, dict[str, Any]]:
         images = self.context["images"].get(obj.media_id, {})
         return {

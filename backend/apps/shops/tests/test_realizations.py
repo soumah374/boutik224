@@ -278,3 +278,15 @@ def test_listing_uses_a_constant_number_of_queries(count, django_assert_num_quer
     fill(shop, count)
     with django_assert_num_queries(3):  # vitrine, réalisations, médias
         assert len(captions(listing(shop))) == count
+
+
+def test_the_gallery_can_be_walked_with_the_cursor():
+    shop = ActiveShopFactory()
+    fill(shop, 7)
+    client = client_for(None)
+    seen, address = [], f"{url(shop)}?limit=3"
+    while address:
+        body = client.get(address).json()
+        seen += [item["caption"] for item in body["results"]]
+        address = body["next"]
+    assert seen == [str(n) for n in range(7)]
