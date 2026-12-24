@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
+import { PageSkeleton } from '../../components/layout/AppShell';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useStillHere } from '../../lib/useStillHere';
@@ -42,7 +43,11 @@ export default function ShopCreatePage() {
       </main>
     );
     if (profile.data && profile.data.role !== 'pro') return titled(<NotProfessional />);
-    if (mine.data) return <Navigate to="/vitrine" replace state={{ notice: 'exists' }} />;
+    if (mine.data) {
+      // Page déjà quittée, encore affichée le temps de charger la suivante : ne pas rediriger.
+      if (!stillHere()) return <PageSkeleton />;
+      return <Navigate to="/vitrine" replace state={{ notice: 'exists' }} />;
+    }
     if ((mine.data === undefined || !profile.data) && !online) {
       return titled(<p role="status">{t('shop.form.offline')}</p>);
     }
