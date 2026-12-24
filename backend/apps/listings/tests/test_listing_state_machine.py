@@ -2,6 +2,7 @@
 
 import itertools
 import uuid
+from typing import cast
 
 import pytest
 from django.db import IntegrityError, transaction
@@ -43,7 +44,7 @@ ALLOWED = {
 
 
 def in_state(state: str) -> Listing:
-    listing = ListingFactory()
+    listing = cast(Listing, ListingFactory())
     Listing.objects.filter(pk=listing.pk).update(status=state)  # arrangement de test seulement
     listing.refresh_from_db()
     return listing

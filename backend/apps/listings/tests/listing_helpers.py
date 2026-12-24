@@ -1,9 +1,11 @@
 """Aides des tests des annonces (BE-024)."""
 
+from typing import cast
+
 from apps.accounts.models import User
 from apps.core.models import OutboxEvent
 from apps.core.tasks import dispatch_event
-from apps.listings.models import Listing
+from apps.listings.models import Listing, Media
 from apps.listings.tests.factories import MediaFactory
 from apps.referentials.tests.factories import CategoryFactory
 from apps.shops.tests.factories import ActiveShopFactory
@@ -43,7 +45,7 @@ def payload(**overrides) -> dict:
 
 def media(owner, state: str = "ready"):
     """Média d'`owner` amené à l'état voulu par la machine d'états."""
-    item = MediaFactory(owner=owner)
+    item = cast(Media, MediaFactory(owner=owner))
     steps = {
         "pending": [],
         "uploaded": ["uploaded"],
