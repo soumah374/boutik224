@@ -93,3 +93,9 @@ class InvalidListingError(DomainError):
     code = "validation_error"
     message = "Données invalides."
     status_code = 400
+
+
+class ListingPhotoLimitError(DomainError):
+    code = "photo_limit"
+    message = "Une annonce a 5 photos au plus."
+    status_code = 400

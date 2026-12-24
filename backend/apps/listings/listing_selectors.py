@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
+
 from django.db.models import QuerySet
 
 from .models import Listing
@@ -32,3 +35,7 @@ def locked_listing(listing_id: int) -> Listing | None:
 
 def is_public(listing: Listing) -> bool:
     return False
+
+
+def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    return set()

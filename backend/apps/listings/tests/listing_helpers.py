@@ -1,6 +1,8 @@
 """Aides des tests des annonces (BE-024)."""
 
 from apps.accounts.models import User
+from apps.listings.models import Listing
+from apps.listings.tests.factories import MediaFactory
 from apps.referentials.tests.factories import CategoryFactory
 from apps.shops.tests.factories import ActiveShopFactory
 
@@ -35,3 +37,25 @@ def payload(**overrides) -> dict:
     }
     data.update(overrides)
     return data
+
+
+def media(owner, state: str = "ready"):
+    """Média d'`owner` amené à l'état voulu par la machine d'états."""
+    item = MediaFactory(owner=owner)
+    steps = {
+        "pending": [],
+        "uploaded": ["uploaded"],
+        "ready": ["uploaded", "ready"],
+        "failed": ["uploaded", "failed"],
+        "deleted": ["deleted"],
+    }[state]
+    item.width, item.height = 1600, 1200
+    item.save(update_fields=["width", "height"])
+    for target in steps:
+        item.transition_to(target)
+    return item
+
+
+def force_status(listing_id: int, state: str) -> None:
+    """Arrangement de test seulement, pour les états que l'API n'atteint pas directement."""
+    Listing.objects.filter(pk=listing_id).update(status=state)
