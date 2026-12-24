@@ -340,3 +340,30 @@ def test_a_message_waits_for_the_request_holding_the_listing(shop, client):
     thread.join(timeout=10)
 
     assert state_of(listing_id) == ("published", "")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_message_takes_every_listing_before_any_media(shop, client):
+    """Ordre des verrous (annonces puis médias) : sinon une publication concurrente sur une
+    autre annonce du même média provoquerait un interblocage."""
+    item = media(shop.owner, "uploaded")
+    first, second = draft(client, item), draft(client, item)
+    publish(client, first)
+    publish(client, second)
+    item.transition_to("ready")
+
+    def consume():  # comme la consommation d'événement : une seule transaction
+        with transaction.atomic():
+            listing_services.on_media_settled(item.pk)
+
+    with transaction.atomic():
+        Listing.objects.select_for_update().get(pk=second)
+        thread = in_thread(consume)
+        thread.join(timeout=1)
+        assert thread.is_alive()
+        # La publication de la seconde annonce pourrait encore verrouiller le média.
+        Media.objects.select_for_update(nowait=True).get(pk=item.pk)
+    thread.join(timeout=10)
+
+    assert state_of(first) == ("published", "")
+    assert state_of(second) == ("published", "")
