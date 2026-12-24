@@ -367,3 +367,14 @@ def test_a_message_takes_every_listing_before_any_media(shop, client):
 
     assert state_of(first) == ("published", "")
     assert state_of(second) == ("published", "")
+
+
+def test_an_account_no_longer_professional_cannot_publish(shop, client):
+    listing_id = draft(client)
+    type(shop.owner).objects.filter(pk=shop.owner.pk).update(role="client")
+    shop.owner.refresh_from_db()
+
+    response = publish(client_for(shop.owner), listing_id)
+
+    assert (response.status_code, response.json()["code"]) == (403, "not_professional")
+    assert state_of(listing_id) == ("draft", "")
