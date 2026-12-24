@@ -22,6 +22,11 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
+let clock: typeof clock;
+beforeEach(() => {
+  clock = fakeClocks();
+});
+
 const err = (code: string) => ({ code, message: 'm', details: {} });
 const pair = (n: number) => ({
   access: `A${n}`,
@@ -82,7 +87,10 @@ function page(storage = seeded(), options: Partial<ApiClientOptions> = {}) {
     baseUrl: BASE,
     tokens,
     onSessionExpired,
-    sleep: async (ms) => void sleeps.push(ms),
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      clock.advance(ms);
+    },
     ...options,
   });
   const me = () => client.GET('/api/v1/me/');
@@ -135,19 +143,6 @@ describe('sort inconnu : le même jeton repart dans le délai', () => {
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
 
-  it('cinq envois au plus pour un même jeton, puis reconnexion', async () => {
-    const { sent } = api(cut);
-    const { failure, tokens, onSessionExpired } = page();
-    await failure();
-    const last = await failure();
-    expect(sent).toHaveLength(5);
-    expect(last).toMatchObject({ reconnect: true });
-    await expect(failure()).resolves.toMatchObject({ code: 'invalid_token' });
-    expect(sent).toHaveLength(5);
-    expect(tokens.hasSession()).toBe(false);
-    expect(onSessionExpired).toHaveBeenCalledTimes(1);
-  });
-
   it('le jeton ne passe ni par l’URL ni par la console, et rien d’autre n’est stocké', async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
       vi.spyOn(console, level),
@@ -160,7 +155,7 @@ describe('sort inconnu : le même jeton repart dans le délai', () => {
     logs.forEach((log) => expect(log).not.toHaveBeenCalled());
     // Un horodatage, un compte et la fin du jeton déjà stocké, rien d'autre.
     expect(written.mock.calls.map(([key]) => key)).toEqual([SENT, SENT, SENT]);
-    written.mock.calls.forEach(([, value]) => expect(value).toMatch(/^\d{13}:\d:R0$/));
+    written.mock.calls.forEach(([, value]) => expect(value).toMatch(/^\d{13}:\d:\d+:R0$/));
   });
 });
 
@@ -170,7 +165,7 @@ describe('limite comptée depuis le premier envoi', () => {
     [35_000, 1],
     [60_000, 1],
   ])('après %i ms : %i envoi(s) au total', async (elapsed, total) => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api((n) => (n === 1 ? cut() : ok()));
     // Une seule tentative automatique possible : l'attente fait passer le temps voulu.
     const { me } = page(seeded(), { sleep: async () => clocks.advance(elapsed) });
@@ -179,7 +174,7 @@ describe('limite comptée depuis le premier envoi', () => {
   });
 
   it('un renvoi ne repousse pas la limite', async () => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api(cut);
     const { failure, storage } = page(seeded(), {
       sleep: async () => clocks.advance(12_000),
@@ -188,7 +183,7 @@ describe('limite comptée depuis le premier envoi', () => {
     const error = await failure();
     // 0, 12 et 24 s. Le troisième envoi n'a pas déplacé l'origine.
     expect(sent).toHaveLength(3);
-    expect(marker(storage)).toBe(`${first}:3:R0`);
+    expect(marker(storage)).toBe(`${first}:3:32000:R0`);
     expect(error).toMatchObject({ resumable: true });
     clocks.advance(11_000);
     await expect(failure()).resolves.toMatchObject({ code: 'invalid_token' });
@@ -196,7 +191,7 @@ describe('limite comptée depuis le premier envoi', () => {
   });
 
   it('la fenêtre raccourcit quand le délai maximal d’une requête s’allonge', async () => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api(cut);
     const { failure } = page(seeded(), {
       timeoutMs: 30_000,
@@ -208,7 +203,7 @@ describe('limite comptée depuis le premier envoi', () => {
   });
 
   it('une attente étirée (onglet en arrière-plan) annule le renvoi', async () => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api(cut);
     const { failure, tokens } = page(seeded(), { sleep: async () => clocks.advance(600_000) });
     await expect(failure()).resolves.toMatchObject({ reconnect: true });
@@ -218,8 +213,8 @@ describe('limite comptée depuis le premier envoi', () => {
 });
 
 describe('après un rechargement', () => {
-  async function lostThenReload(wait: (clocks: ReturnType<typeof fakeClocks>) => void) {
-    const clocks = fakeClocks();
+  async function lostThenReload(wait: (clocks: typeof clock) => void) {
+    const clocks = clock;
     let failing = true;
     const spy = api(() => (failing ? cut() : ok()));
     const storage = seeded();
@@ -238,10 +233,10 @@ describe('après un rechargement', () => {
   });
 
   it.each([
-    ['délai dépassé', (c: ReturnType<typeof fakeClocks>) => c.advance(35_000)],
+    ['délai dépassé', (c: typeof clock) => c.advance(35_000)],
     ['heure reculée avant le premier envoi', (c) => c.shiftWall(-600_000)],
     ['heure avancée', (c) => c.shiftWall(3_600_000)],
-  ] as [string, (c: ReturnType<typeof fakeClocks>) => void][])(
+  ] as [string, (c: typeof clock) => void][])(
     '%s : session fermée sans envoi',
     async (_name, wait) => {
       const { sent, next, storage } = await lostThenReload(wait);
@@ -269,7 +264,7 @@ describe('doute sur l’horloge : pas de renvoi', () => {
     ['heure reculée', -10_000],
     ['heure avancée, ou veille', 10_000],
   ])('%s pendant la page', async (_name, shift) => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api(cut);
     const { failure, storage } = page(seeded(), { sleep: async () => clocks.shiftWall(shift) });
     await expect(failure()).resolves.toMatchObject({ reconnect: true });
@@ -279,7 +274,7 @@ describe('doute sur l’horloge : pas de renvoi', () => {
   });
 
   it('un petit ajustement de l’heure ne gêne pas', async () => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api((n) => (n === 1 ? cut() : ok()));
     await page(seeded(), { sleep: async () => clocks.shiftWall(500) }).me();
     expect(sent).toHaveLength(2);
@@ -302,8 +297,12 @@ describe('hors ligne puis retour du réseau', () => {
   it('hors ligne pendant l’attente : rien ne part, puis le jeton repart au retour', async () => {
     const state = network();
     const { sent } = api((n) => (n === 1 ? cut() : ok()));
+    let drop = true;
     const { me, failure, tokens } = page(seeded(), {
-      sleep: async () => void (state.onLine = false),
+      sleep: async () => {
+        if (drop) state.onLine = false;
+        drop = false;
+      },
     });
     await expect(failure()).resolves.toMatchObject({ resumable: true });
     await expect(failure()).resolves.toMatchObject({ code: 'network_error', resumable: true });
@@ -315,7 +314,7 @@ describe('hors ligne puis retour du réseau', () => {
   });
 
   it('retour après le délai : session fermée sans renvoi', async () => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const state = network();
     const { sent } = api(cut);
     const { failure } = page(seeded(), { sleep: async () => void (state.onLine = false) });
@@ -356,7 +355,7 @@ describe('réponses à un renvoi', () => {
   });
 
   it('429 à un renvoi : le premier envoi a pu aboutir, le marqueur reste', async () => {
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api((n) => (n === 1 ? cut() : status(429)()));
     const { failure, storage } = page();
     await failure();
@@ -533,7 +532,7 @@ describe('deux onglets déjà ouverts sur le même stockage (QA BE-013-b, intég
 
   it('sans Web Locks, envoi d’un autre onglet resté sans réponse : fermeture après son délai', async () => {
     noLocks();
-    const clocks = fakeClocks();
+    const clocks = clock;
     const { sent } = api(cut);
     const storage = seeded();
     await page(storage).failure();
@@ -557,5 +556,132 @@ describe('stockage qui refuse toute écriture (navigation privée)', () => {
     await tab.me();
     expect(tab.tokens.getRefresh()).toBe('R2');
     expect(tab.onSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+describe('calendrier des envois (QA FE-014, majeur 2)', () => {
+  /** Instants des envois, en ms depuis le premier. */
+  function timed(respond: Respond) {
+    const start = clock.now();
+    const at: number[] = [];
+    const spy = api((n, refresh) => {
+      at.push(clock.now() - start);
+      return respond(n, refresh);
+    });
+    return { ...spy, at, start };
+  }
+
+  it('un appui pendant une coupure brève ne condamne pas la session', async () => {
+    let online = false;
+    const { at } = timed(() => (online ? ok() : cut()));
+    const { me, failure, onSessionExpired } = page();
+    await failure();
+    clock.advance(1_000);
+    await expect(failure()).resolves.toMatchObject({ resumable: true, reconnect: false });
+    online = true;
+    await me();
+    expect(at).toEqual([0, 1_000, 4_000, 12_000, 20_000]);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('une demande trop précoce attend son créneau au lieu de compter un essai', async () => {
+    const { at } = timed(cut);
+    const { failure, sleeps } = page();
+    await failure();
+    await failure();
+    expect(at).toEqual([0, 1_000, 4_000, 12_000]);
+    expect(sleeps).toEqual([1_000, 3_000, 8_000]);
+  });
+
+  it('sept envois au plus pour un jeton, le dernier à 34 s ; la session tient jusque-là', async () => {
+    const { at, sent } = timed(cut);
+    const { failure, tokens, onSessionExpired } = page();
+    let last = await failure();
+    while (last.resumable) {
+      expect(tokens.hasSession()).toBe(true);
+      last = await failure();
+    }
+    expect(at).toEqual([0, 1_000, 4_000, 12_000, 20_000, 28_000, 34_000]);
+    expect(last).toMatchObject({ reconnect: true });
+    await expect(failure()).resolves.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toHaveLength(7);
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('deux onglets et un rechargement partagent le même calendrier', async () => {
+    const { at } = timed(cut);
+    const storage = seeded();
+    await page(storage).failure();
+    await page(storage).failure();
+    await page(storage).failure();
+    expect(at).toEqual([0, 1_000, 4_000, 12_000, 20_000]);
+  });
+
+  it('429 au troisième envoi avec une longue attente : reconnexion annoncée', async () => {
+    const limited = status(429, { 'Retry-After': '600' });
+    api((n) => (n < 3 ? cut() : limited()));
+    const error = await page().failure();
+    expect(error).toMatchObject({ reconnect: true, resumable: false });
+    expect(messageFor(error)).not.toMatch(/dans 10 minutes/);
+  });
+
+  it('Retry-After qui tient dans la fenêtre : la demande suivante l’attend aussi', async () => {
+    const limited = status(429, { 'Retry-After': '20' });
+    const { at } = timed((n) => [cut(), limited(), ok()][n - 1]!);
+    const { me, failure } = page();
+    await expect(failure()).resolves.toMatchObject({ status: 429, resumable: true });
+    await me();
+    expect(at).toEqual([0, 1_000, 21_000]);
+  });
+
+  it('erreur du serveur : le message ne parle pas de coupure', async () => {
+    api(status(503));
+    const error = await page().failure();
+    expect(messageFor(error)).toMatch(/service rencontre un problème.*tout de suite/i);
+    expect(messageFor(error)).not.toMatch(/coupé/);
+  });
+});
+
+describe('jeton déjà parti, puis rechargement (QA FE-014, majeur 3)', () => {
+  it.each([429, 400])('un %i ne l’innocente pas : marqueur et origine conservés', async (code) => {
+    let reached = false;
+    api(() => (reached ? status(code)() : cut()));
+    const storage = seeded();
+    const first = clock.now();
+    await page(storage).failure();
+    reached = true;
+    await page(storage).failure();
+    expect(marker(storage)).toMatch(new RegExp(`^${first}:4:`));
+  });
+});
+
+describe('écritures concurrentes et jeton non conservé (QA FE-014, mineur 3)', () => {
+  it('jeton remplacé ailleurs pendant l’envoi : notre réponse ne l’écrase pas', async () => {
+    const storage = seeded();
+    const other = createTokenStore(storage);
+    api(() => {
+      other.rotate(pair(7));
+      return ok();
+    });
+    await page(storage).me();
+    expect(storage.getItem(REFRESH)).toBe('R7');
+  });
+
+  it('nouveau jeton non écrit : ses envois ne touchent pas au marqueur conservé', async () => {
+    api((n) => (n === 1 ? ok() : cut()));
+    const storage = seeded();
+    const write = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      if (key === REFRESH) throw new Error('quota');
+      write(key, value);
+    };
+    const tab = page(storage);
+    await tab.me();
+    const kept = marker(storage);
+    expect(kept).toMatch(/:R0$/);
+    tab.tokens.set({ access: '', refresh: tab.tokens.getRefresh()! });
+    const written = vi.spyOn(storage, 'setItem');
+    await tab.failure();
+    expect(written.mock.calls.filter(([key]) => key === SENT)).toEqual([]);
   });
 });

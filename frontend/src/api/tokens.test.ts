@@ -187,7 +187,7 @@ describe('plusieurs onglets sur le même stockage', () => {
 
   it('connexion ailleurs, écriture par écriture : jamais l’ancien refresh sous la nouvelle session', () => {
     const states = replay((there) => {
-      there.setSent({ first: 1, count: 1 });
+      there.setSent({ first: 1, count: 1, notBefore: 0 });
       there.set(pair('2'));
     });
     expect(states.filter((state) => state.startsWith('nouvelle R1'))).toEqual([]);
@@ -196,7 +196,7 @@ describe('plusieurs onglets sur le même stockage', () => {
 
   it('rafraîchissement ailleurs, écriture par écriture : le nouveau refresh n’est pas dit envoyé', () => {
     const states = replay((there) => {
-      there.setSent({ first: 1, count: 1 });
+      there.setSent({ first: 1, count: 1, notBefore: 0 });
       there.rotate(pair('2'));
     });
     expect(states.at(-1)).toBe('même R2 false');
