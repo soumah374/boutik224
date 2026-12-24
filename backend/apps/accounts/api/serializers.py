@@ -2,6 +2,7 @@ import uuid
 from typing import Any
 
 from django.core.validators import RegexValidator
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from ..models import Device, User
@@ -99,13 +100,27 @@ class RefreshedTokensSerializer(serializers.Serializer):
     refresh_expires_in = serializers.IntegerField(help_text="Durée du rafraîchissement (secondes).")
 
 
+@extend_schema_serializer(deprecate_fields=["last_seen_at"])
 class DeviceSerializer(serializers.Serializer):
     id = serializers.UUIDField(
         source="device_id", help_text="Identifiant d'installation (celui envoyé à la connexion)."
     )
     name = serializers.CharField(help_text="Nom d'appareil, vide si non fourni.")
     created_at = serializers.DateTimeField()
-    last_seen_at = serializers.DateTimeField(help_text="Dernière connexion ou rafraîchissement.")
+    last_login_at = serializers.DateTimeField(
+        source="shown_last_login_at",
+        help_text=(
+            "Dernière connexion par code (UTC). Un renouvellement de session ne la change pas. "
+            "Connexion antérieure à ce champ : date de création de l'appareil."
+        ),
+    )
+    last_seen_at = serializers.DateTimeField(
+        source="shown_last_login_at",
+        help_text=(
+            "Obsolète : même valeur que `last_login_at`, ce n'est PAS la dernière activité. "
+            "Utiliser `last_login_at`."
+        ),
+    )
     revoked = serializers.SerializerMethodField(help_text="Vrai si l'appareil est déconnecté.")
     is_current = serializers.SerializerMethodField(
         help_text="Vrai pour l'appareil qui fait la requête."

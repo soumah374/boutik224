@@ -23,7 +23,7 @@ function DeviceItem({
       {device.is_current && <span className="badge">{t('profile.devices.current')}</span>}
       {device.revoked && <span className="badge badge-muted">{t('profile.devices.revoked')}</span>}
       <br />
-      <small>{t('profile.devices.lastSeen', { date: formatDate(device.last_seen_at) })}</small>
+      <small>{t('profile.devices.lastLogin', { date: formatDate(device.last_login_at) })}</small>
       {!device.revoked && (
         <button
           type="button"

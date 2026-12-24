@@ -21,6 +21,8 @@ def test_nothing_sensitive_is_logged_on_session_paths(api_client, sms_outbox, ca
     a = login(api_client, sms_outbox, device_id=DEVICE)
     b = login(api_client, sms_outbox, device_id=OTHER_DEVICE)
     r2 = refresh(api_client, a["refresh"]).json()
+    replay = refresh(api_client, a["refresh"]).json()  # rejeu dans le délai (BE-013-b)
+    settings.REFRESH_REUSE_GRACE_SECONDS = 0
     refresh(api_client, a["refresh"])  # réutilisation
     refresh(api_client, "garbage")
     list_devices(api_client, b["access"])
@@ -35,6 +37,7 @@ def test_nothing_sensitive_is_logged_on_session_paths(api_client, sms_outbox, ca
         chunks += [record.getMessage(), str(record.__dict__), record.exc_text or ""]
     logged = "\n".join(chunks)
     assert any(r.getMessage() == "refresh_token_reuse_detected" for r in caplog.records)
+    assert any(r.getMessage() == "refresh_token_replay_accepted" for r in caplog.records)
     for secret in (
         a["access"],
         a["refresh"],
@@ -42,6 +45,8 @@ def test_nothing_sensitive_is_logged_on_session_paths(api_client, sms_outbox, ca
         b["refresh"],
         r2["access"],
         r2["refresh"],
+        replay["access"],
+        replay["refresh"],
         *jtis,
     ):
         assert str(secret) not in logged

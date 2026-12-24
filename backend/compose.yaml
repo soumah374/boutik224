@@ -118,6 +118,8 @@ services:
       SHOP_QR_SIGNING_KEY: ${SHOP_QR_SIGNING_KEY:-dev-only-insecure-shop-qr-signing-key-00}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${API_PORT:-8001}}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-dev-only-insecure-jwt-signing-key-0000000}
+      # Délai de grâce au renouvellement de session (BE-013-b) : 0 à 60 s, 0 le désactive.
+      REFRESH_REUSE_GRACE_SECONDS: ${REFRESH_REUSE_GRACE_SECONDS:-60}
       # Médias : MinIO local (S3_ENDPOINT_URL = adresse interne ; S3_PUBLIC_ENDPOINT_URL = adresse
       # joignable depuis l'hôte, utilisée pour signer les URL présignées). Clés de DÉVELOPPEMENT.
       S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}

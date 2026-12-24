@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Lister mes appareils connectés
-         * @description Appareils de l'utilisateur (révoqués compris), du plus récent au plus ancien, paginés par curseur. `id` est l'identifiant d'installation envoyé à la connexion. Aucun jeton ni identifiant de jeton n'est jamais exposé.
+         * @description Appareils de l'utilisateur (révoqués compris), du plus récent au plus ancien, paginés par curseur. `id` est l'identifiant d'installation envoyé à la connexion. `last_login_at` est la dernière connexion par code de l'appareil, pas sa dernière activité : un renouvellement de session ne la change pas, pour qu'on ne puisse pas déduire de cette liste l'instant d'une rotation. Quand la connexion est antérieure à ce champ, c'est la date de création de l'appareil. `last_seen_at`, obsolète, porte la même valeur. Aucun jeton ni identifiant de jeton n'est jamais exposé.
          */
         get: operations["auth_devices_list"];
         put?: never;
@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Renouveler les jetons (rotation du jeton de rafraîchissement)
-         * @description Échange un jeton de rafraîchissement contre un NOUVEAU couple access + refresh. L'ancien refresh cesse d'être valable : le client doit enregistrer le nouveau avant de l'utiliser. Présenter un refresh déjà remplacé est une RÉUTILISATION (vol possible) : 401 `invalid_token` ET révocation de toute la session de l'appareil (le refresh obtenu par rotation ne marche plus non plus) ; l'utilisateur doit se reconnecter par OTP. Attention aux nouvelles tentatives après un délai dépassé : si la première requête a abouti côté serveur, la seconde est une réutilisation. Jeton forgé, expiré, appareil révoqué, compte désactivé : MÊME 401 `invalid_token` (sans révocation pour un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par IP.
+         * @description Échange un jeton de rafraîchissement contre un NOUVEAU couple access + refresh. L'ancien refresh cesse d'être valable : le client doit enregistrer le nouveau avant de l'utiliser. Réponse perdue (réseau) : un délai de grâce (60 s par défaut, réglable de 0 à 60 s par l'exploitation) court à partir de la rotation. Pendant ce délai, renvoyer le DERNIER refresh remplacé répond 200 avec le refresh COURANT (sans nouvelle rotation ; `refresh_expires_in` est la durée restante) et un access neuf ; le délai n'est pas prolongé. Toute autre présentation d'un refresh remplacé (délai dépassé, jeton plus ancien) est une RÉUTILISATION (vol possible) : 401 `invalid_token` ET révocation de toute la session de l'appareil (le refresh obtenu par rotation ne marche plus non plus) ; l'utilisateur doit se reconnecter par OTP. Jeton forgé, expiré, appareil révoqué, compte désactivé : MÊME 401 `invalid_token` (sans révocation pour un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par IP.
          */
         post: operations["auth_refresh"];
         delete?: never;
@@ -666,7 +666,13 @@ export interface components {
             created_at: string;
             /**
              * Format: date-time
-             * @description Dernière connexion ou rafraîchissement.
+             * @description Dernière connexion par code (UTC). Un renouvellement de session ne la change pas. Connexion antérieure à ce champ : date de création de l'appareil.
+             */
+            last_login_at: string;
+            /**
+             * Format: date-time
+             * @deprecated
+             * @description Obsolète : même valeur que `last_login_at`, ce n'est PAS la dernière activité. Utiliser `last_login_at`.
              */
             last_seen_at: string;
             /** @description Vrai si l'appareil est déconnecté. */
