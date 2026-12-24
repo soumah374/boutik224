@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
+import { PageSkeleton } from '../../components/layout/AppShell';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
+import { useStillOnPage } from '../../lib/useStillOnPage';
 import { useProfile } from '../profile/profileApi';
 import { NotProfessional } from './NotProfessional';
 import { ReferentialsGate } from './ReferentialsGate';
@@ -21,6 +23,7 @@ export default function ShopCreatePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const create = useCreateShop();
+  const stillOnPage = useStillOnPage();
   const initial = useMemo(emptyValues, []);
   // Les référentiels sont publics : ces appels révèlent une session à renouveler, un compte qui
   // ne peut pas créer de vitrine ou une vitrine déjà là, avant que la personne remplisse.
@@ -40,7 +43,11 @@ export default function ShopCreatePage() {
       </main>
     );
     if (profile.data && profile.data.role !== 'pro') return titled(<NotProfessional />);
-    if (mine.data) return <Navigate to="/vitrine" replace state={{ notice: 'exists' }} />;
+    if (mine.data) {
+      // Page déjà quittée, encore affichée le temps de charger la suivante : ne pas rediriger.
+      if (!stillOnPage()) return <PageSkeleton />;
+      return <Navigate to="/vitrine" replace state={{ notice: 'exists' }} />;
+    }
     if ((mine.data === undefined || !profile.data) && !online) {
       return titled(<p role="status">{t('shop.form.offline')}</p>);
     }
@@ -82,12 +89,16 @@ export default function ShopCreatePage() {
                   await create.mutateAsync(createPayload(values));
                 } catch (error) {
                   if (error instanceof ApiError && error.code === 'shop_exists') {
-                    navigate('/vitrine', { replace: true, state: { notice: 'exists' } });
+                    if (stillOnPage()) {
+                      navigate('/vitrine', { replace: true, state: { notice: 'exists' } });
+                    }
                     return;
                   }
                   throw error;
                 }
-                navigate('/vitrine', { replace: true, state: { notice: 'created' } });
+                if (stillOnPage()) {
+                  navigate('/vitrine', { replace: true, state: { notice: 'created' } });
+                }
               }}
             />
           </>

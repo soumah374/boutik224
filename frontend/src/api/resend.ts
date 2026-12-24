@@ -27,6 +27,8 @@ const CLOCK_TOLERANCE_MS = 2_000;
 
 /** Écart minimal après le premier envoi, le deuxième, puis chacun des suivants. */
 const SPACING_MS = [1_000, 3_000, 8_000];
+/** Borne par jeton : une minuterie en avance d'une milliseconde ouvrirait sinon un huitième envoi. */
+const MAX_SENDS = 7;
 /** Le dernier créneau précède la fin de la fenêtre de cette durée. */
 const LAST_SEND_MARGIN_MS = 1_000;
 
@@ -43,7 +45,7 @@ export const resendWindowMs = (timeoutMs: number) =>
  */
 export function nextSendAt(count: number, elapsed: number, windowMs: number): number {
   const latest = windowMs - LAST_SEND_MARGIN_MS;
-  if (elapsed >= latest) return windowMs;
+  if (count >= MAX_SENDS || elapsed >= latest) return windowMs;
   const spacing = SPACING_MS[Math.min(count, SPACING_MS.length) - 1] ?? 0;
   return Math.min(elapsed + spacing, latest);
 }

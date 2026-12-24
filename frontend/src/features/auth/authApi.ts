@@ -18,14 +18,19 @@ export function useRequestOtp(onSettled?: (error: unknown) => void) {
   });
 }
 
+/**
+ * Où aller une fois connecté : la page demandée avant la connexion, sinon le profil. Un chemin de
+ * l'application seulement : ni adresse externe, ni antibarre, ni caractère de contrôle (que les
+ * navigateurs ignorent ou lisent comme un « / »).
+ */
+export function useLoginDestination(): string {
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  return typeof from === 'string' && /^\/(?![/\\])[^\\\p{Cc}]*$/u.test(from) ? from : '/profil';
+}
+
+/** La session ouverte, c'est `LoginPage` qui quitte le formulaire. */
 export function useVerifyOtp() {
   const { api, tokens, sessionExpired, storage, verifyBlocks } = useServices();
-  const navigate = useNavigate();
-  const from = (useLocation().state as { from?: unknown } | null)?.from;
-  // Un chemin de l'application seulement : ni adresse externe, ni antibarre, ni caractère de
-  // contrôle (que les navigateurs ignorent ou lisent comme un « / »).
-  const destination =
-    typeof from === 'string' && /^\/(?![/\\])[^\\\p{Cc}]*$/u.test(from) ? from : '/profil';
   return useMutation({
     networkMode: 'always',
     mutationFn: async (input: { phone: string; code: string }) => {
@@ -46,7 +51,6 @@ export function useVerifyOtp() {
       verifyBlocks.clear(phone);
       tokens.set({ access: data.access, refresh: data.refresh });
       sessionExpired.set(false);
-      navigate(destination, { replace: true });
     },
   });
 }

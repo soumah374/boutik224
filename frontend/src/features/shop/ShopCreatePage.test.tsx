@@ -566,3 +566,49 @@ describe('professionnel qui a déjà une vitrine', () => {
     server.use(noShop());
   });
 });
+
+it.each([
+  ['créée', () => HttpResponse.json(exampleShop, { status: 201 })],
+  ['déjà existante', () => HttpResponse.json(apiError('shop_exists', 'x'), { status: 409 })],
+])('page quittée avant la réponse (%s) : l’adresse ne change pas', async (_name, answer) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let answered = false;
+  server.use(
+    http.post(`${API}/api/v1/shops/`, async () => {
+      await held;
+      answered = true;
+      return answer();
+    }),
+  );
+  const { user } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  await submit(user);
+  await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  release();
+  await waitFor(() => expect(answered).toBe(true));
+  await act(() => delay(50));
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/cartes$/);
+});
+
+it('page quittée puis retrouvée avant la réponse : la vitrine créée s’affiche', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post(`${API}/api/v1/shops/`, async () => {
+      await held;
+      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
+      return HttpResponse.json(exampleShop, { status: 201 });
+    }),
+  );
+  const { user, back } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  await submit(user);
+  await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  await back();
+  await screen.findByLabelText('Nom de la vitrine');
+  release();
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+});

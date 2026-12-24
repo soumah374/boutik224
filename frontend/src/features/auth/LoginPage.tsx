@@ -1,11 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
-import { useServices } from '../../app/ServicesContext';
 import { ApiError, messageFor, verifyMessageFor } from '../../api/errors';
-import { useRequestOtp, useVerifyOtp } from './authApi';
+import { useServices } from '../../app/ServicesContext';
+import { PageSkeleton } from '../../components/layout/AppShell';
+import { useStillOnPage } from '../../lib/useStillOnPage';
+import { useLoginDestination, useRequestOtp, useVerifyOtp } from './authApi';
 import { LateRequests, lateOutcome, type LateRequest } from './LateRequests';
 import { ResendCode } from './ResendCode';
 import { useSession } from './useSession';
@@ -260,7 +263,9 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { sessionExpired } = useSession();
+  const { isAuthenticated, sessionExpired } = useSession();
+  const destination = useLoginDestination();
+  const stillOnPage = useStillOnPage();
   // Numéro et code restent en mémoire : ni URL, ni stockage.
   const [step, setStep] = useState<{ phone: string; smsRequested: boolean } | null>(null);
   const [cameBack, setCameBack] = useState(false);
@@ -274,6 +279,12 @@ export default function LoginPage() {
   };
   const settleLate = (id: number, outcome: LateRequest['outcome']) =>
     setLate((list) => list.map((item) => (item.id === id ? { ...item, outcome } : item)));
+
+  // Une personne connectée ne reste jamais devant le formulaire ; si elle a déjà demandé une
+  // autre page, encore en chargement, elle n'en est pas détournée.
+  if (isAuthenticated) {
+    return stillOnPage() ? <Navigate to={destination} replace /> : <PageSkeleton />;
+  }
 
   return (
     <main>
