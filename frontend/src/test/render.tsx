@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter, type MemoryRouterProps, useLocation } from 'react-router-dom';
 import { AppProviders } from '../app/AppProviders';
-import { createServices } from '../app/services';
+import { createServices, type Services } from '../app/services';
 import { AppRoutes } from '../routes/AppRoutes';
 import { API } from './server';
 
@@ -26,12 +26,23 @@ function LocationProbe() {
   return <output data-testid="location" hidden>{`${pathname}${search}${hash}`}</output>;
 }
 
+/**
+ * Une requête en attente de nouvelle tentative survit à la page de son test : sans session, elle ne
+ * peut plus demander de rafraîchissement au serveur simulé du test suivant.
+ */
+const opened: Services[] = [];
+afterEach(() => {
+  cleanup();
+  opened.splice(0).forEach((services) => services.tokens.clear());
+});
+
 export function renderApp(
   route: NonNullable<MemoryRouterProps['initialEntries']>[number] = '/',
   options: { storage?: Storage; withSession?: boolean } = {},
 ) {
   const storage = options.storage ?? memoryStorage();
   const services = createServices({ baseUrl: API, storage, timeoutMs: 2000 });
+  opened.push(services);
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
   const view = render(
     <MemoryRouter initialEntries={[route]}>
@@ -47,6 +58,7 @@ export function renderApp(
 /** Rend un composant isolé avec les services (client API simulé par MSW) et une session. */
 export function renderWithServices(ui: ReactNode, options: { withSession?: boolean } = {}) {
   const services = createServices({ baseUrl: API, storage: memoryStorage(), timeoutMs: 2000 });
+  opened.push(services);
   if (options.withSession !== false) {
     services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
   }
