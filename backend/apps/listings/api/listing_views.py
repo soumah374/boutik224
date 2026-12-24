@@ -17,6 +17,7 @@ from apps.shops import services as shop_services
 from .. import listing_selectors as selectors
 from .. import listing_services as services
 from ..models import Listing
+from . import listing_schema as schema
 from . import listing_serializers as serializers
 
 
@@ -46,6 +47,7 @@ def _represent(listing_id: int) -> dict[str, Any]:
 
 
 class ListingCreateView(APIView):
+    @schema.create
     def post(self, request: Request) -> Response:
         body = serializers.ListingCreateSerializer(data=request.data)
         body.is_valid(raise_exception=True)
@@ -56,6 +58,7 @@ class ListingCreateView(APIView):
 class MyListingsView(APIView):
     pagination_class = ListingPagination
 
+    @schema.mine
     def get(self, request: Request) -> Response:
         query = serializers.MyListingsQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
@@ -69,6 +72,7 @@ class ShopListingsView(APIView):
     permission_classes = [AllowAny]
     pagination_class = ListingPagination
 
+    @schema.shop_listings
     def get(self, request: Request, shop_id: int) -> Response:
         shop = shop_services.shop_ref(shop_id)
         if shop is None:
@@ -87,6 +91,7 @@ class ListingDetailView(APIView):
             return [AllowAny()]
         return [IsAuthenticated()]
 
+    @schema.retrieve
     def get(self, request: Request, listing_id: int) -> Response:
         listing = _listing_or_404(listing_id)
         is_owner = request.user.is_authenticated and listing.shop.owner_id == request.user.pk
@@ -94,6 +99,7 @@ class ListingDetailView(APIView):
             raise Http404
         return Response(serializers.serialize_listings([listing])[0])
 
+    @schema.update
     def patch(self, request: Request, listing_id: int) -> Response:
         listing = _listing_or_404(listing_id)
         services.ensure_can_manage(_user(request), listing)  # avant le corps : rien ne filtre
@@ -102,30 +108,35 @@ class ListingDetailView(APIView):
         services.update_listing(_user(request), listing_id, **body.validated_data)
         return Response(_represent(listing_id))
 
+    @schema.delete
     def delete(self, request: Request, listing_id: int) -> Response:
         services.delete_listing(_user(request), listing_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ListingPublishView(APIView):
+    @schema.publish
     def post(self, request: Request, listing_id: int) -> Response:
         services.publish_listing(_user(request), listing_id)
         return Response(_represent(listing_id))
 
 
 class ListingSoldView(APIView):
+    @schema.sold
     def post(self, request: Request, listing_id: int) -> Response:
         services.mark_sold(_user(request), listing_id)
         return Response(_represent(listing_id))
 
 
 class ListingCancelPublicationView(APIView):
+    @schema.cancel_publication
     def post(self, request: Request, listing_id: int) -> Response:
         services.cancel_publication(_user(request), listing_id)
         return Response(_represent(listing_id))
 
 
 class ListingArchiveView(APIView):
+    @schema.archive
     def post(self, request: Request, listing_id: int) -> Response:
         services.archive_listing(_user(request), listing_id)
         return Response(_represent(listing_id))

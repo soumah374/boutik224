@@ -10,6 +10,7 @@ from rest_framework import serializers
 
 from apps.accounts.phone import PhoneNumberError, normalize_phone
 from apps.core.api.fields import StrictCharField, StrictFieldsMixin, StrictIntegerField
+from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
@@ -242,12 +243,6 @@ class RealizationOrderSerializer(StrictFieldsMixin, serializers.Serializer):
         max_length=MAX_REALIZATIONS,
         help_text="Tous les identifiants de la galerie, dans l'ordre voulu.",
     )
-
-
-class ThumbnailSerializer(serializers.Serializer):
-    url = serializers.URLField()
-    width = serializers.IntegerField()
-    height = serializers.IntegerField()
 
 
 class ThumbnailsSerializer(serializers.Serializer):

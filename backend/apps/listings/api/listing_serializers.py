@@ -9,6 +9,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.core.api.fields import StrictCharField, StrictFieldsMixin, StrictIntegerField
+from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.referentials import selectors as ref_selectors
 from apps.shops import services as shop_services
 
@@ -94,7 +95,7 @@ class MyListingsQuerySerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Listing.Status.choices, required=False)
 
 
-class _RefSerializer(serializers.Serializer):
+class ListingRefSerializer(serializers.Serializer):
     code = serializers.CharField()
     name = serializers.CharField()
 
@@ -102,35 +103,31 @@ class _RefSerializer(serializers.Serializer):
 class ListingShopSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
-    quartier = _RefSerializer(allow_null=True)
-    commune = _RefSerializer(allow_null=True)
+    quartier = ListingRefSerializer(allow_null=True)
+    commune = ListingRefSerializer(allow_null=True)
     trades = serializers.ListField(child=serializers.CharField())
 
 
-class _ThumbnailSerializer(serializers.Serializer):
-    url = serializers.URLField()
-    width = serializers.IntegerField()
-    height = serializers.IntegerField()
-
-
-class _ThumbnailsSerializer(serializers.Serializer):
+class ListingImagesSerializer(serializers.Serializer):
     def get_fields(self) -> dict[str, serializers.Field]:
         # Les noms (largeurs maximales) ne sont pas des identifiants Python.
-        return {width: _ThumbnailSerializer(required=False) for width in ("200", "600", "1200")}
+        return {width: ThumbnailSerializer(required=False) for width in ("200", "600", "1200")}
 
 
 class ListingPhotoSerializer(serializers.Serializer):
     media_id = serializers.UUIDField()
     position = serializers.IntegerField()
     status = serializers.ChoiceField(choices=["uploaded", "ready", "failed", "deleted"])
-    images = _ThumbnailsSerializer(help_text="Vide tant que `status` != `ready`.")
+    images = ListingImagesSerializer(help_text="Vide tant que `status` != `ready`.")
 
 
 class ListingSerializer(serializers.ModelSerializer):
-    """Une annonce. `context` : vitrines, états et miniatures des médias, lus en une fois."""
+    """Une annonce. `publication_error` explique un retour en brouillon."""
+
+    # `context` : vitrines, états et miniatures des médias, lus en une fois.
 
     shop = serializers.SerializerMethodField()
-    category = _RefSerializer(allow_null=True)
+    category = ListingRefSerializer(allow_null=True)
     publication_error = serializers.SerializerMethodField()
     photos = serializers.SerializerMethodField()
 
