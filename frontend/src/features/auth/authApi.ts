@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
+import { useStillHere } from '../../lib/useStillHere';
 
 export function useRequestOtp(onSettled?: (error: unknown) => void) {
   const { api } = useServices();
@@ -21,6 +22,7 @@ export function useRequestOtp(onSettled?: (error: unknown) => void) {
 export function useVerifyOtp() {
   const { api, tokens, sessionExpired, storage, verifyBlocks } = useServices();
   const navigate = useNavigate();
+  const stillHere = useStillHere();
   const from = (useLocation().state as { from?: unknown } | null)?.from;
   // Un chemin de l'application seulement : ni adresse externe, ni antibarre, ni caractère de
   // contrôle (que les navigateurs ignorent ou lisent comme un « / »).
@@ -44,9 +46,11 @@ export function useVerifyOtp() {
     },
     onSuccess: (data, { phone }) => {
       verifyBlocks.clear(phone);
+      // Avant `tokens.set`, qui remonte tout l'écran avec la nouvelle session.
+      const here = stillHere();
       tokens.set({ access: data.access, refresh: data.refresh });
       sessionExpired.set(false);
-      navigate(destination, { replace: true });
+      if (here) navigate(destination, { replace: true });
     },
   });
 }

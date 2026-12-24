@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useStillHere } from '../../lib/useStillHere';
 import type { Commune } from '../shop/referentialsApi';
 import { nearestQuartier } from './nearest';
 
@@ -18,7 +19,7 @@ export function useNearMe(
   onFound: (commune: string, quartier: string) => void,
 ) {
   const [state, setState] = useState<NearState>({ kind: 'idle' });
-  const mounted = useRef(true);
+  const stillHere = useStillHere();
   /** Seule la réponse de la demande en cours compte. */
   const request = useRef(0);
   // La réponse arrive plus tard : elle s'applique à l'adresse et aux listes du moment, pas à
@@ -27,12 +28,6 @@ export function useNearMe(
   useEffect(() => {
     latest.current = { communes, onFound };
   });
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   /** Un choix fait à la main l'emporte sur une position encore attendue. */
   const cancel = () => {
@@ -44,8 +39,14 @@ export function useNearMe(
     if (!navigator.geolocation) return setState({ kind: 'unsupported' });
     setState({ kind: 'locating' });
     const id = ++request.current;
-    // Page quittée ou demande abandonnée : ne rien modifier.
-    const current = () => mounted.current && id === request.current;
+    // Demande abandonnée : ne rien modifier. Page quittée : ne pas toucher à l'adresse, mais finir
+    // l'attente, car on peut y revenir avant même qu'elle ait disparu.
+    const current = () => {
+      if (id !== request.current) return false;
+      if (stillHere()) return true;
+      setState({ kind: 'idle' });
+      return false;
+    };
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         if (!current()) return;
