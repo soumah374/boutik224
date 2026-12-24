@@ -290,3 +290,64 @@ def _time_out(listing_id: int) -> None:
     listing = selectors.locked_listing(listing_id)
     if listing is not None and listing.status == Listing.Status.PROCESSING:
         _abort_publication(listing, Listing.PublicationError.MEDIA_TIMEOUT)
+
+
+# ------------------------------------------------------- actions du propriétaire et du staff
+def _move_own(actor: User, listing_id: int, target: str) -> Listing:
+    """Change l'état à la demande du propriétaire. Déjà dans cet état : sans effet (rejeu).
+
+    Sans condition de rôle : retirer son contenu reste toujours possible.
+    """
+    listing = _lock_own(actor, listing_id)
+    if listing.status != target:
+        listing.transition_to(target, Actor.OWNER)
+    return listing
+
+
+@transaction.atomic
+def mark_sold(actor: User, listing_id: int) -> Listing:
+    return _move_own(actor, listing_id, Listing.Status.SOLD)
+
+
+@transaction.atomic
+def cancel_publication(actor: User, listing_id: int) -> Listing:
+    """Abandonne une publication en attente de ses photos : retour en brouillon."""
+    return _move_own(actor, listing_id, Listing.Status.DRAFT)
+
+
+@transaction.atomic
+def archive_listing(actor: User, listing_id: int) -> Listing:
+    return _move_own(actor, listing_id, Listing.Status.ARCHIVED)
+
+
+def _erase(listing: Listing, actor: str) -> None:
+    """Retire définitivement : archivée, texte et photos effacés. La ligne (et son prix) reste."""
+    if listing.status != Listing.Status.ARCHIVED:
+        listing.transition_to(Listing.Status.ARCHIVED, actor)
+    listing.title = listing.description = listing.publication_error = ""
+    listing.deleted_at = timezone.now()
+    listing.save(
+        update_fields=["title", "description", "publication_error", "deleted_at", "updated_at"]
+    )
+    listing.photos.all().delete()
+
+
+@transaction.atomic
+def delete_listing(actor: User, listing_id: int) -> None:
+    _erase(_lock_own(actor, listing_id), Actor.OWNER)
+
+
+@transaction.atomic
+def suspend_listing(listing_id: int) -> Listing:
+    """Décision de modération (backoffice, BE-063) : publiée ou boostée -> suspendue."""
+    listing = _lock(listing_id)
+    listing.transition_to(Listing.Status.SUSPENDED, Actor.STAFF)
+    return listing
+
+
+@transaction.atomic
+def reinstate_listing(listing_id: int) -> Listing:
+    """Levée de suspension : suspendue -> publiée."""
+    listing = _lock(listing_id)
+    listing.transition_to(Listing.Status.PUBLISHED, Actor.STAFF)
+    return listing

@@ -41,7 +41,7 @@ class ListingCreateView(APIView):
 
 
 class ListingDetailView(APIView):
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def get_permissions(self) -> list[Any]:
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
@@ -63,8 +63,30 @@ class ListingDetailView(APIView):
         services.update_listing(_user(request), listing_id, **body.validated_data)
         return Response(_represent(listing_id))
 
+    def delete(self, request: Request, listing_id: int) -> Response:
+        services.delete_listing(_user(request), listing_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class ListingPublishView(APIView):
     def post(self, request: Request, listing_id: int) -> Response:
         services.publish_listing(_user(request), listing_id)
+        return Response(_represent(listing_id))
+
+
+class ListingSoldView(APIView):
+    def post(self, request: Request, listing_id: int) -> Response:
+        services.mark_sold(_user(request), listing_id)
+        return Response(_represent(listing_id))
+
+
+class ListingCancelPublicationView(APIView):
+    def post(self, request: Request, listing_id: int) -> Response:
+        services.cancel_publication(_user(request), listing_id)
+        return Response(_represent(listing_id))
+
+
+class ListingArchiveView(APIView):
+    def post(self, request: Request, listing_id: int) -> Response:
+        services.archive_listing(_user(request), listing_id)
         return Response(_represent(listing_id))
