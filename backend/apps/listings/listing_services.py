@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 import uuid
 from collections.abc import Sequence
 from datetime import timedelta
@@ -64,7 +65,8 @@ READY_PHOTOS_ONLY = frozenset(
 
 def _clean_title(title: str) -> str:
     cleaned = mask_phone_numbers(clean_public_text(title))[:TITLE_MAX_LENGTH].strip()
-    if not cleaned:
+    # Lettre, chiffre, ponctuation ou symbole : ni accent seul, ni variante, ni usage privé.
+    if not any(unicodedata.category(char)[0] in "LNPS" for char in cleaned):
         raise InvalidListingError(details={"title": ["Ce champ ne peut être vide."]})
     return cleaned
 
