@@ -1472,7 +1472,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1551,7 +1552,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1655,7 +1657,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1726,7 +1729,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine ou photo inconnue.
+          description: Vitrine ou photo inconnue, ou non publique et vous n'en êtes
+            pas le propriétaire.
         '422':
           content:
             application/json:
@@ -1808,7 +1812,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1880,7 +1885,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1952,7 +1958,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -2024,7 +2031,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
