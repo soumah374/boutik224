@@ -4,6 +4,7 @@
 **Commit examiné :** `381bb194cd292f246ffa667219d07180a38d3a2e`
 **VERDICT : APPROUVÉ**
 BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 6
+**Contre-revue (section 10) : APPROUVÉ sur `a87baadb6ee90a1dc9b53986b279d8b77be60698`** — BLOQUANT : 0 · MAJEUR : 1 (préexistant, reporté) · MINEUR : 4
 
 Revue QA, sécurité et RGPD. `origin/main` a avancé depuis le départ de la branche (`d466013`, FE-015) : la fusion simulée (`git merge-tree`) est sans conflit, mais les résultats ci-dessous portent sur `381bb19`, pas sur la fusion.
 
@@ -129,3 +130,60 @@ Aucune n'est requise pour fusionner.
 2. Reprise ou alerte pour la purge des médias, contrôle dans la procédure (M2, m4).
 3. Chiffres adlam et n'ko (m1) ; test instable (m6) ; `account_deleted` au contrat (m5).
 4. Décisions 2 à 5 avant ouverture au public.
+
+## 10. Contre-revue de `381bb19` à `a87baad`
+
+**VERDICT : APPROUVÉ** sur `a87baadb6ee90a1dc9b53986b279d8b77be60698`.
+
+Les sections 1 à 9 décrivent `381bb19`. Conteneurs, base, Redis et stockage simulé dédiés `be015cr-*`, sur des copies de HEAD.
+
+### 10.1 Sort des réserves
+| Réserve | État | Vérification |
+|---|---|---|
+| M1 sélection sous-testée | **soldée** | les 8 mutations survivantes sont tuées (1 échec sur 19 chacune) ; sélecteur, commande et service inchangés depuis `381bb19` |
+| M2 purge des médias | **procédure soldée, reprise automatique reportée** (`BE-021-e`) | contrôle et relance exécutés (10.3) |
+| m1 adlam et n'ko | **soldée** | chiffres enregistrés tels quels, numéros masqués, prix conservés |
+| m2 faux négatifs | accepté, inchangé | 200 000 légendes ASCII : masquage identique à `381bb19` |
+| m3 durée de réponse | notée au handoff §7, non corrigée | — |
+| m4 procédure | **soldée** | 10.3 |
+| m5 `account_deleted` | **soldée** | une seule réponse du contrat change (`POST /shops/`, 401) ; les deux exemples BE-013-a restent ; client identique |
+| m6 test instable | **soldée** | millisecondes forcées à 621 : ancienne assertion en échec, nouvelle réussie ; masquage coupé : 3 échecs ; 20 exécutions vertes |
+
+### 10.2 Résultats
+| Vérification | Résultat |
+|---|---|
+| `scripts/ci_checks.sh all` sur `a87baad` | `EXIT=0`, 2374 réussis, 98,50 %, mypy 368 fichiers, bandit, pip-audit (1 exception), migrations et schéma OK |
+| Frontend | `api:generate` sans écart, `lint`, `typecheck` OK ; 62 fichiers, 1195 tests réussis, 99,04 % |
+| Fusion de `d466013` (`69bf572`) | `--remerge-diff` vide ; `patch-id` des deux côtés identique : rien de perdu |
+| Masquage des journaux | 200 000 chaînes : `redact_text` et `mask_free_text` identiques à `c9f8021` |
+| Écritures adlam, n'ko, arabe | masquage équivalent à celui des chiffres latins sur les mêmes chaînes aléatoires |
+| TDD | tests avant correctifs pour M1 (tests seuls), m1 et m5 ; les essais abandonnés de m5 sont déclarés au handoff §12 ; rouges de cette tranche non rejoués, remplacés par mutation |
+| Fiche `BE-021-e` et suivi | exacts ; aucun identifiant en double |
+
+### 10.3 Procédure de production (handoff §8)
+Les 5 blocs de commandes ont été extraits du handoff et exécutés tels quels (seul `<api>` remplacé), avec `config.settings.prod`, des secrets factices, PostGIS, Redis et un MinIO local en https. Jeu : 3 comptes supprimés à l'ancienne manière (dont un à vitrine suspendue) et 1 compte vivant, avec leurs objets.
+
+| Étape | Résultat |
+|---|---|
+| Essai à blanc | 3 |
+| Suspendues | 1 |
+| Reprise, puis essai à blanc | 3 effacées, 0 échec ; 0 |
+| Contrôle des médias | 3 |
+| Relance, stockage arrêté | 3 `PurgeIncompleteError`, restants 3 |
+| Relance, stockage rétabli | restants 0 ; contrôle 0 |
+| État final | objets des 3 comptes supprimés effacés ; vitrine et 4 objets du compte vivant intacts |
+
+Aucune commande fausse ni dangereuse. La relance n'efface que les médias des comptes anonymisés. La variante de développement (`docker compose ... exec`) n'a pas été exécutée.
+
+### 10.4 Mineurs restants issus de la contre-revue
+**[MINEUR] n1 Deux angles encore non testés sur la sélection** (`backend/apps/shops/tests/test_erase_command.py`). Code correct.
+- Élargir le filtre (`anonymisé OU suspendue`, `OU fermée`, `OU staff`, `OU numéro non vérifié`) laisse le fichier vert : aucun compte vivant dans ces états n'y figure.
+- Confondre identifiant de vitrine et identifiant de compte (`values_list("pk", "pk")`, ou `filter(pk=user_id)`) laisse aussi le fichier vert lancé seul, les identifiants coïncidant. La suite `shops` le détecte (13 et 31 échecs), mais par le décalage des séquences dû aux tests précédents. Un test qui force `shop.pk != owner_id` le rendrait certain.
+
+**[MINEUR] n2 La décision 2 prend effet au déploiement, pas à la commande.** Dès la nouvelle version, toute suppression vide aussi une vitrine suspendue ; le §8.1 ne la présente qu'avant la reprise.
+
+Sans changement : m2 (compromis accepté) et m3 (durée).
+
+### 10.5 Décisions et non vérifié
+Les décisions de la section 7 restent ouvertes ; aucune ne bloque la fusion. `BE-021-e` (reprise et alertes) est à planifier avant l'ouverture au public.
+Non vérifié : S3/CDN et production réels, worker et `beat` réels, déploiement à deux versions exécuté (tableau §8.5 vérifié sur le code), Playwright, sauvegardes.
