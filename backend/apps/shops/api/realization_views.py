@@ -20,7 +20,8 @@ from apps.core.api.schema_hooks import ERROR_REF
 from apps.core.pagination import DefaultCursorPagination
 
 from .. import selectors, services
-from ..models import MAX_REALIZATIONS, Shop
+from ..errors import MediaUnknownError
+from ..models import MAX_REALIZATIONS, Shop, ShopRealization
 from . import serializers
 
 TAG = "Vitrines"
@@ -68,6 +69,16 @@ def _shop_or_404(shop_id: int) -> Shop:
     if shop is None:
         raise Http404
     return shop
+
+
+def _represent(
+    realization: ShopRealization, missing: Exception | None = None
+) -> dict[str, Any]:
+    """Une réalisation ; son média a pu être purgé entre l'écriture et la réponse."""
+    items = serializers.serialize_realizations([realization])
+    if not items:
+        raise missing or Http404
+    return items[0]
 
 
 class ShopRealizationListView(APIView):
@@ -167,7 +178,7 @@ class ShopRealizationListView(APIView):
         body.is_valid(raise_exception=True)
         realization, created = services.add_realization(_user(request), shop, **body.validated_data)
         return Response(
-            serializers.serialize_realizations([realization])[0],
+            _represent(realization, missing=MediaUnknownError()),
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
@@ -209,7 +220,7 @@ class ShopRealizationDetailView(APIView):
         )
         if realization is None:
             raise Http404
-        return Response(serializers.serialize_realizations([realization])[0])
+        return Response(_represent(realization))
 
     @extend_schema(
         operation_id="shops_realizations_delete",

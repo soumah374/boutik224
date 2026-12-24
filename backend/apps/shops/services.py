@@ -301,7 +301,8 @@ def update_realization_caption(
     locked = _lock_gallery(actor, shop)
     _ensure_open(locked)
     realization = locked.realizations.filter(pk=realization_id).first()
-    if realization is None:
+    # Un média qui n'est plus prêt rend la réalisation invisible : elle n'existe plus pour l'API.
+    if realization is None or not media_services.public_images([realization.media_id]):
         return None
     realization.caption = _clean_caption(caption)
     realization.save(update_fields=["caption"])
@@ -326,10 +327,17 @@ def remove_realization(actor: User, shop: Shop, realization_id: int) -> bool:
 
 @transaction.atomic
 def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[ShopRealization]:
-    """Applique l'ordre de `ids`, liste complète et sans doublon de la galerie (tout ou rien)."""
+    """Applique l'ordre de `ids`, liste complète et sans doublon de la galerie (tout ou rien).
+
+    « Complète » : les réalisations visibles. Celles dont le média n'est plus prêt, que le
+    propriétaire ne voit pas, sont placées après.
+    """
     locked = _lock_gallery(actor, shop)
     _ensure_open(locked)
-    items = {item.pk: item for item in locked.realizations.all()}
+    everything = list(locked.realizations.all())
+    images = media_services.public_images([item.media_id for item in everything])
+    items = {item.pk: item for item in everything if item.media_id in images}
+    hidden = [item for item in everything if item.media_id not in images]
     requested = set(ids)
     details = {
         "missing": [pk for pk in items if pk not in requested],
@@ -339,7 +347,7 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     if any(details.values()):
         raise InvalidOrderError(details=details)
     ordered = [items[pk] for pk in ids]
-    for position, item in enumerate(ordered):
+    for position, item in enumerate([*ordered, *hidden]):
         if item.position != position:
             item.position = position
             item.save(update_fields=["position"])
