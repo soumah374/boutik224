@@ -81,7 +81,7 @@ def test_simultaneous_additions_never_exceed_thirty():
     assert ShopRealization.objects.filter(shop=shop).count() == 30
 
 
-def visible_gallery(size: int = 3):
+def visible_gallery(size=3):
     shop = ShopFactory()
     items = [
         ShopRealizationFactory(
