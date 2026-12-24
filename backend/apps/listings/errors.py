@@ -33,3 +33,9 @@ class NotProfessionalError(DomainError):
     code = "not_professional"
     message = "Seul un compte professionnel peut envoyer des médias."
     status_code = 403
+
+
+class InvalidListingTransitionError(DomainError):
+    code = "invalid_transition"
+    message = "Ce changement d'état n'est pas autorisé."
+    status_code = 409

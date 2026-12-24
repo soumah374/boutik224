@@ -53,7 +53,9 @@ def test_the_states_are_those_of_the_diagram():
     assert tuple(Listing.Status.values) == STATES
 
 
-@pytest.mark.parametrize(("source", "target", "actor"), itertools.product(STATES, STATES, ACTORS))
+@pytest.mark.parametrize(
+    ("source", "target", "actor"), list(itertools.product(STATES, STATES, ACTORS))
+)
 def test_only_the_listed_transitions_are_allowed(source, target, actor):
     listing = in_state(source)
     if actor in ALLOWED.get((source, target), set()):
