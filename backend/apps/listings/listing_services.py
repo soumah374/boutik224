@@ -258,10 +258,14 @@ def settle_listing(listing_id: int) -> None:
         _settle(listing)
 
 
+@transaction.atomic
 def on_media_settled(media_id: uuid.UUID) -> None:
     """Un média est prêt ou refusé. Les annonces qui l'utilisent sont verrouillées quel que soit
-    leur état : une publication en cours de validation est ainsi attendue, pas manquée."""
-    for listing_id in selectors.listing_ids_using(media_id):
+    leur état : une publication en cours de validation est ainsi attendue, pas manquée. Toutes
+    le sont avant le premier média (même ordre partout : pas d'interblocage)."""
+    listing_ids = selectors.listing_ids_using(media_id)
+    selectors.lock_listings(listing_ids)
+    for listing_id in listing_ids:
         settle_listing(listing_id)
 
 

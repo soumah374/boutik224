@@ -53,3 +53,9 @@ def listing_ids_using(media_id: uuid.UUID) -> list[int]:
 def processing_listings() -> list[tuple[int, datetime]]:
     rows = Listing.objects.filter(status=Listing.Status.PROCESSING, deleted_at__isnull=True)
     return list(rows.order_by("pk").values_list("pk", "status_changed_at"))
+
+
+def lock_listings(listing_ids: Sequence[int]) -> None:
+    """À appeler dans une transaction : verrouille ces annonces, dans l'ordre des identifiants."""
+    rows = Listing.objects.select_for_update().filter(pk__in=listing_ids).order_by("pk")
+    list(rows.values_list("pk", flat=True))
