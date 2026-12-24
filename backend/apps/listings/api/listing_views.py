@@ -2,6 +2,7 @@
 
 from typing import Any, cast
 
+from django.db.models import QuerySet
 from django.http import Http404
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -10,6 +11,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.pagination import DefaultCursorPagination
+from apps.shops import services as shop_services
 
 from .. import listing_selectors as selectors
 from .. import listing_services as services
@@ -28,6 +31,16 @@ def _listing_or_404(listing_id: int) -> Listing:
     return listing
 
 
+class ListingPagination(DefaultCursorPagination):
+    schema_example_url = "http://api.example.org/api/v1/listings/mine/"
+
+
+def _page(view: APIView, request: Request, queryset: QuerySet[Listing]) -> Response:
+    paginator = ListingPagination()
+    page = paginator.paginate_queryset(queryset, request, view=view)
+    return paginator.get_paginated_response(serializers.serialize_listings(list(page or [])))
+
+
 def _represent(listing_id: int) -> dict[str, Any]:
     return serializers.serialize_listings([_listing_or_404(listing_id)])[0]
 
@@ -38,6 +51,32 @@ class ListingCreateView(APIView):
         body.is_valid(raise_exception=True)
         listing = services.create_listing(_user(request), **body.validated_data)
         return Response(_represent(listing.pk), status=status.HTTP_201_CREATED)
+
+
+class MyListingsView(APIView):
+    pagination_class = ListingPagination
+
+    def get(self, request: Request) -> Response:
+        query = serializers.MyListingsQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        queryset = selectors.listings_of_owner(
+            _user(request).pk, query.validated_data.get("status")
+        )
+        return _page(self, request, queryset)
+
+
+class ShopListingsView(APIView):
+    permission_classes = [AllowAny]
+    pagination_class = ListingPagination
+
+    def get(self, request: Request, shop_id: int) -> Response:
+        shop = shop_services.shop_ref(shop_id)
+        if shop is None:
+            raise Http404
+        is_owner = request.user.is_authenticated and shop.owner_id == request.user.pk
+        if shop.status != shop_services.STATE_ACTIVE and not is_owner:
+            raise Http404
+        return _page(self, request, selectors.public_state_listings(shop_id))
 
 
 class ListingDetailView(APIView):

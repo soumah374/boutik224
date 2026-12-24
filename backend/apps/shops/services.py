@@ -359,6 +359,7 @@ STATE_CLOSED = str(Shop.Status.CLOSED)
 class ShopRef:
     id: int
     status: str
+    owner_id: int
 
 
 @dataclass(frozen=True)
@@ -378,9 +379,17 @@ class ShopSummary:
     trades: list[str]
 
 
+def _ref(**lookup: int) -> ShopRef | None:
+    row = Shop.objects.filter(**lookup).values_list("pk", "status", "owner_id").first()
+    return None if row is None else ShopRef(id=row[0], status=row[1], owner_id=row[2])
+
+
 def owner_shop(owner_id: int) -> ShopRef | None:
-    row = Shop.objects.filter(owner_id=owner_id).values_list("pk", "status").first()
-    return None if row is None else ShopRef(id=row[0], status=row[1])
+    return _ref(owner_id=owner_id)
+
+
+def shop_ref(shop_id: int) -> ShopRef | None:
+    return _ref(pk=shop_id)
 
 
 def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:

@@ -8,7 +8,11 @@ from datetime import datetime
 
 from django.db.models import QuerySet
 
+from apps.shops import services as shop_services
+
 from .models import Listing, ListingPhoto
+
+PUBLIC_STATES = (Listing.Status.PUBLISHED, Listing.Status.BOOSTED)
 
 
 def listings() -> QuerySet[Listing]:
@@ -35,7 +39,22 @@ def locked_listing(listing_id: int) -> Listing | None:
 
 
 def is_public(listing: Listing) -> bool:
-    return False
+    """Publiée ou boostée, dans une vitrine active. `listing.shop` doit être chargée."""
+    return (
+        listing.status in PUBLIC_STATES
+        and listing.deleted_at is None
+        and listing.shop.status == shop_services.STATE_ACTIVE
+    )
+
+
+def public_state_listings(shop_id: int) -> QuerySet[Listing]:
+    """Annonces publiées ou boostées d'une vitrine (l'appelant contrôle l'accès à la vitrine)."""
+    return listings().filter(shop_id=shop_id, status__in=PUBLIC_STATES)
+
+
+def listings_of_owner(owner_id: int, status: str | None = None) -> QuerySet[Listing]:
+    queryset = listings().filter(shop__owner_id=owner_id)
+    return queryset if status is None else queryset.filter(status=status)
 
 
 def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:

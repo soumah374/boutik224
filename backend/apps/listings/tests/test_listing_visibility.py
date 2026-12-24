@@ -137,14 +137,16 @@ def test_my_listings_need_an_account_and_are_empty_without_a_shop(s3, anonymous)
     assert listed(client_for(ProUserFactory(verified=True)).get(MINE_URL)) == []
 
 
-@pytest.mark.parametrize("url", ["shop", "mine"])
-def test_lists_cost_the_same_whatever_their_size(shop, client, url, django_assert_num_queries):
+@pytest.mark.parametrize(("url", "queries"), [("shop", 7), ("mine", 6)])
+def test_lists_cost_the_same_whatever_their_size(
+    shop, client, url, queries, django_assert_num_queries
+):
     address = shop_listings_url(shop.pk) if url == "shop" else MINE_URL
     make(shop, photos=1)
-    with django_assert_num_queries(8 if url == "shop" else 6) as captured:
+    with django_assert_num_queries(queries):
         client.get(address)
     for _ in range(3):
         make(shop, photos=5)
 
-    with django_assert_num_queries(len(captured.captured_queries)):
+    with django_assert_num_queries(queries):
         assert len(listed(client.get(address))) == 4

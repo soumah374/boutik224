@@ -90,6 +90,10 @@ class ListingCreateSerializer(ListingUpdateSerializer):
     kind = serializers.ChoiceField(choices=Listing.Kind.choices)
 
 
+class MyListingsQuerySerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Listing.Status.choices, required=False)
+
+
 class _RefSerializer(serializers.Serializer):
     code = serializers.CharField()
     name = serializers.CharField()

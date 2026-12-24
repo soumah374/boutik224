@@ -4,6 +4,7 @@ from . import listing_views as views
 
 urlpatterns = [
     path("", views.ListingCreateView.as_view(), name="listings-create"),
+    path("mine/", views.MyListingsView.as_view(), name="listings-mine"),
     path("<int:listing_id>/", views.ListingDetailView.as_view(), name="listings-detail"),
     path("<int:listing_id>/publish/", views.ListingPublishView.as_view(), name="listings-publish"),
     path(
