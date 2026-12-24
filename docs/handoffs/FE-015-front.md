@@ -68,14 +68,12 @@ Majeur de la QA, commit `15bbb4a` : 7 tests Vitest en échec (`Unable to find ro
 
 ## 5. Résultats
 
-Sur `2bb3980` (dernier commit hors ce handoff), Node 21.0.0 (22 absent de la machine) :
+Après la revue QA, sur `3115ff6` (dernier commit hors ces résultats), `origin/main` c9f8021 fusionnée, Node 21.0.0 (22 absent de la machine) :
 ```
-npm run test:cov   61 fichiers, 1183 verts ; lignes 99,09 %, branches 94,44 %
-                   useStillHere.ts, useNearMe.ts, ShopEditPage.tsx, VitrinesPage.tsx 100 % (lignes)
+npm run test:cov   62 fichiers, 1195 verts ; lignes 99,05 %, branches 92,60 %
 npm run lint, typecheck, api:check   OK
 npm run build      OK ; index 111,84 Ko + schemas 40,33 Ko gzip (< 200 Ko)
-CI=1 npx playwright test --workers=1   169 passed
-home-leave.spec.ts --repeat-each 3     3 passed (sur e788ef3)
+CI=1 npx playwright test --workers=1   170 passed
 ```
 
 ## 6. Contrat, écrans
@@ -102,3 +100,9 @@ Aucun changement d'API, aucun nouvel écran ni texte.
 - `480d3fb` test(api): corrige l'horaire du test de l'envoi de 34 s
 - `2bb3980` docs(front): handoff FE-015, attente après Retry-After et statut
 - ce handoff, résultats
+- `1e39b97` docs(qa): FE-015, front approuvée avec un majeur à corriger
+- `d5503e8` Merge remote-tracking branch 'origin/main' into fix/FE-015-accueil-page-quittee
+- `15bbb4a` test(front): une personne connectée ne reste pas devant le formulaire de connexion
+- `0fad82b` fix(front): une personne connectée ne reste jamais devant le formulaire de connexion
+- `3115ff6` docs(front): handoffs après la revue QA de FE-015
+- résultats après la revue QA
