@@ -388,10 +388,23 @@ class PublicImage:
 
 
 def media_state(owner_id: int, media_id: uuid.UUID) -> str | None:
-    """Squelette (BE-022)."""
-    return None
+    """État du média de `owner_id` ; None s'il est inconnu, supprimé ou à un autre compte."""
+    media = selectors.get_media_of(owner_id, media_id)
+    return None if media is None else str(media.status)
 
 
 def public_images(media_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[str, PublicImage]]:
-    """Squelette (BE-022)."""
-    return {}
+    """Miniatures publiques des médias « prêts » (les autres sont absents du résultat).
+
+    Une seule requête quel que soit le nombre de médias ; seules des clés `media/` sont exposées.
+    """
+    store = get_storage()
+    result: dict[uuid.UUID, dict[str, PublicImage]] = {}
+    for media in selectors.ready_media(media_ids):
+        images = {}
+        for variant in VARIANT_WIDTHS:
+            width, height = imaging.variant_size(media.width or 1, media.height or 1, variant)
+            url = store.public_url(variant_key(media.pk, variant))
+            images[str(variant)] = PublicImage(url=url, width=width, height=height)
+        result[media.pk] = images
+    return result
