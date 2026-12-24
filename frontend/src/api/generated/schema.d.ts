@@ -2141,7 +2141,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2216,7 +2216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2306,7 +2306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2372,7 +2372,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine ou photo inconnue. */
+            /** @description Vitrine ou photo inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2438,7 +2438,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2504,7 +2504,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2570,7 +2570,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2636,7 +2636,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue. */
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
             404: {
                 headers: {
                     [name: string]: unknown;
