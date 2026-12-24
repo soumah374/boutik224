@@ -1,6 +1,6 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { renderApp } from '../../test/render';
@@ -170,4 +170,29 @@ describe('Modification de la vitrine', () => {
     await save(user);
     expect(await screen.findByRole('alert')).toHaveTextContent('propriétaire');
   });
+});
+
+it.each([
+  ['enregistrement', () => HttpResponse.json(exampleShop)],
+  ['vitrine inchangée côté serveur', () => HttpResponse.json(activeShop)],
+])('page quittée avant la réponse (%s) : l’adresse ne change pas', async (_name, answer) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let answered = false;
+  server.use(
+    http.patch(`${API}/api/v1/shops/7/`, async () => {
+      await held;
+      answered = true;
+      return answer();
+    }),
+  );
+  const { user } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), ' Neuf');
+  await save(user);
+  await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  release();
+  await waitFor(() => expect(answered).toBe(true));
+  await act(() => delay(50));
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/cartes$/);
 });

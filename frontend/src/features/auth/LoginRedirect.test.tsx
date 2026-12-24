@@ -1,6 +1,6 @@
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import '../../i18n';
 import { renderApp } from '../../test/render';
 import { API, exampleProfile, server } from '../../test/server';
@@ -62,4 +62,23 @@ it('le retour après connexion garde la requête et l’ancre', async () => {
   await signIn();
   expect(await screen.findByLabelText('Nom de la vitrine')).toBeInTheDocument();
   expect(screen.getByTestId('location')).toHaveTextContent('/vitrine/nouvelle?origine=sms#haut');
+});
+
+it('page de connexion quittée avant la réponse : connecté, sans changer d’adresse', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post(`${API}/api/v1/auth/verify/`, async () => {
+      await held;
+      return HttpResponse.json({ access: 'a', refresh: 'r' });
+    }),
+  );
+  const { services } = renderApp('/connexion');
+  await signIn();
+  await userEvent.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  release();
+  await waitFor(() => expect(services.tokens.getRefresh()).toBe('r'));
+  await act(() => delay(50));
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/cartes$/);
 });
