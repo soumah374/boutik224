@@ -6,7 +6,6 @@
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { fakeClocks } from '../test/clocks';
-import { memoryStorage } from '../test/render';
 import { createApiClient, type ApiClientOptions } from './client';
 import { ApiError, messageFor } from './errors';
 import { createTokenStore } from './tokens';
@@ -43,6 +42,15 @@ const truncated = () =>
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
   );
+
+const memoryStorage = (initial: Record<string, string> = {}): Storage => {
+  const m = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => void m.set(k, v),
+    removeItem: (k) => void m.delete(k),
+  } as Storage;
+};
 
 type Respond = (n: number, refresh: string) => Response | Promise<Response>;
 
@@ -150,9 +158,9 @@ describe('sort inconnu : le même jeton repart dans le délai', () => {
     await page(storage).failure();
     expect(urls).toEqual(Array(3).fill(`${BASE}/api/v1/auth/refresh/`));
     logs.forEach((log) => expect(log).not.toHaveBeenCalled());
-    // Un horodatage et un compte, rien d'autre.
+    // Un horodatage, un compte et la fin du jeton déjà stocké, rien d'autre.
     expect(written.mock.calls.map(([key]) => key)).toEqual([SENT, SENT, SENT]);
-    written.mock.calls.forEach(([, value]) => expect(value).toMatch(/^\d{13}:\d$/));
+    written.mock.calls.forEach(([, value]) => expect(value).toMatch(/^\d{13}:\d:R0$/));
   });
 });
 
@@ -180,7 +188,7 @@ describe('limite comptée depuis le premier envoi', () => {
     const error = await failure();
     // 0, 12 et 24 s. Le troisième envoi n'a pas déplacé l'origine.
     expect(sent).toHaveLength(3);
-    expect(marker(storage)).toBe(`${first}:3`);
+    expect(marker(storage)).toBe(`${first}:3:R0`);
     expect(error).toMatchObject({ resumable: true });
     clocks.advance(11_000);
     await expect(failure()).resolves.toMatchObject({ code: 'invalid_token' });
@@ -451,8 +459,10 @@ describe('plusieurs onglets', () => {
 
   it('verrou non obtenu à temps : rien ne part, la session reste', async () => {
     const { sent } = api(() => ok());
-    void navigator.locks.request('boutik224.refresh', {}, () => new Promise(() => undefined));
-    const { failure, tokens } = page(seeded(), { timeoutMs: 30 });
+    void navigator.locks.request('boutik224.refresh:s1', {}, () => new Promise(() => undefined));
+    const storage = seeded();
+    storage.setItem('boutik224.session', 's1');
+    const { failure, tokens } = page(storage, { timeoutMs: 30 });
     await expect(failure()).resolves.toMatchObject({ code: 'timeout', reconnect: false });
     expect(sent).toEqual([]);
     expect(tokens.hasSession()).toBe(true);
@@ -469,5 +479,66 @@ describe('plusieurs onglets', () => {
     await expect(failure()).resolves.toMatchObject({ code: 'invalid_token' });
     expect(sent).toEqual(['R0']);
     expect(sleeps).toEqual([]);
+  });
+});
+
+describe('deux onglets déjà ouverts sur le même stockage (QA BE-013-b, intégration)', () => {
+  const delayed = () =>
+    api(async (n) => {
+      await delay(20);
+      return ok(n);
+    });
+  const noLocks = () =>
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+
+  it('avec Web Locks : le même jeton n’est envoyé qu’une fois', async () => {
+    const { sent } = delayed();
+    const storage = seeded();
+    const [first, second] = [page(storage), page(storage)];
+    await Promise.all([first.me(), second.me()]);
+    expect(sent.filter((token) => token === 'R0')).toHaveLength(1);
+  });
+
+  it('sans Web Locks : un seul envoi, et la session de personne n’est fermée', async () => {
+    noLocks();
+    const { sent } = delayed();
+    const storage = seeded();
+    const [first, second] = [page(storage), page(storage)];
+    const [, blocked] = await Promise.all([first.me(), second.failure()]);
+    expect(sent).toEqual(['R0']);
+    expect(blocked).toMatchObject({ code: 'timeout', reconnect: false });
+    expect(second.onSessionExpired).not.toHaveBeenCalled();
+    expect(storage.getItem(REFRESH)).toBe('R1');
+    // Le jeton reçu par le premier sert au second, sans nouveau code.
+    await second.me();
+    expect(sent).toEqual(['R0', 'R1']);
+  });
+
+  it('sans Web Locks, envoi d’un autre onglet resté sans réponse : fermeture après son délai', async () => {
+    noLocks();
+    const clocks = fakeClocks();
+    const { sent } = api(cut);
+    const storage = seeded();
+    await page(storage).failure();
+    const other = page(storage);
+    await expect(other.failure()).resolves.toMatchObject({ code: 'timeout' });
+    clocks.advance(20_000);
+    await expect(other.failure()).resolves.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toEqual(['R0']);
+  });
+});
+
+describe('stockage qui refuse toute écriture (navigation privée)', () => {
+  it('le renouvellement n’est pas pris pour une déconnexion', async () => {
+    api((n) => (n === 1 ? cut() : ok(n)));
+    const refuse = () => {
+      throw new Error('quota');
+    };
+    const storage = { getItem: () => null, setItem: refuse, removeItem: refuse } as unknown;
+    const tab = page(storage as Storage);
+    tab.tokens.set({ access: '', refresh: 'R0' });
+    await tab.me();
+    expect(tab.tokens.getRefresh()).toBe('R2');
+    expect(tab.onSessionExpired).not.toHaveBeenCalled();
   });
 });

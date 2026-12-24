@@ -826,7 +826,7 @@ describe('refresh au sort inconnu : message honnête (réserve QA FE-001-b)', ()
     ['200 vide', () => new HttpResponse('', { status: 200 })],
     ['204', () => new HttpResponse(null, { status: 204 })],
     ['200 HTML', () => new HttpResponse('<html>', { status: 200 })],
-  ] as [string, () => Response][])(
+  ] as [string, (n: number) => Response][])(
     '%s après le délai : demande de se reconnecter, sans requête anonyme ni second envoi',
     async (_name, respond) => {
       // La réponse n'arrive qu'après le délai de grâce : plus aucun renvoi possible.

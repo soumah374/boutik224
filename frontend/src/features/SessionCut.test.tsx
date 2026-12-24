@@ -93,9 +93,11 @@ it('réseau revenu : « Réessayer » reprend la session sans nouveau code', asy
     storage: memoryStorage({ 'boutik224.refresh': 'r0' }),
     sleep: async () => undefined,
   });
-  const retry = await screen.findAllByRole('button', { name: /Réessayer/ });
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /Réessayer/ })).toHaveLength(3));
+  const retry = screen.getAllByRole('button', { name: /Réessayer/ });
   online = true;
-  await userEvent.click(retry[0]!);
+  // Chaque section du profil a son bouton ; l'ordre d'affichage n'importe pas ici.
+  for (const button of retry) await userEvent.click(button);
   expect(
     await screen.findByRole('heading', { name: exampleProfile.full_name }),
   ).toBeInTheDocument();
