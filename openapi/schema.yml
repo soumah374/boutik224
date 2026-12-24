@@ -4417,10 +4417,14 @@ components:
       enum:
       - media_failed
       - media_timeout
+      - shop_not_active
+      - not_professional
       type: string
       description: |-
         * `media_failed` - Photo refusée ou indisponible
         * `media_timeout` - Traitement des photos trop long
+        * `shop_not_active` - Vitrine non active à la fin du traitement
+        * `not_professional` - Compte non professionnel à la fin du traitement
     QrLinks:
       type: object
       properties:

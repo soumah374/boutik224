@@ -87,3 +87,8 @@ def lock_listings_of_owner(owner_id: int) -> list[int]:
         shop__owner_id=owner_id, deleted_at__isnull=True
     )
     return list(rows.order_by("pk").values_list("pk", flat=True))
+
+
+def media_ids_of(listing_ids: Sequence[int]) -> list[uuid.UUID]:
+    photos = ListingPhoto.objects.filter(listing_id__in=listing_ids)
+    return list(photos.values_list("media_id", flat=True).distinct().order_by())

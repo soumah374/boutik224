@@ -160,6 +160,8 @@ class Listing(models.Model):
         NONE = "", "Aucune"
         MEDIA_FAILED = "media_failed", "Photo refusée ou indisponible"
         MEDIA_TIMEOUT = "media_timeout", "Traitement des photos trop long"
+        SHOP_NOT_ACTIVE = "shop_not_active", "Vitrine non active à la fin du traitement"
+        NOT_PROFESSIONAL = "not_professional", "Compte non professionnel à la fin du traitement"
 
     _O, _S, _Y = Actor.OWNER, Actor.STAFF, Actor.SYSTEM
     # (origine) -> cible -> acteurs autorisés. Tout le reste est refusé.

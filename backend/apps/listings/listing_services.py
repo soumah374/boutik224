@@ -217,6 +217,16 @@ def _abort_publication(listing: Listing, error: str) -> None:
     _record_publication_error(listing, error)
 
 
+def _publication_obstacle(listing: Listing) -> str:
+    """Conditions de la demande, revérifiées à la fin du traitement : vitrine active et compte
+    professionnel. Vide si rien ne s'oppose à la publication."""
+    shop = shop_services.shop_ref(listing.shop_id)
+    if shop is None or shop.status != shop_services.STATE_ACTIVE:
+        return Listing.PublicationError.SHOP_NOT_ACTIVE
+    owner = User.objects.filter(pk=shop.owner_id, role=User.Role.PRO, anonymized_at__isnull=True)
+    return "" if owner.exists() else Listing.PublicationError.NOT_PROFESSIONAL
+
+
 def _settle(listing: Listing) -> None:
     """Conclut le traitement d'après l'état ACTUEL des photos (l'ordre des messages est sans
     importance). `listing` : verrouillée et « en traitement ». Les médias sont verrouillés."""
@@ -226,6 +236,10 @@ def _settle(listing: Listing) -> None:
     if any(state is None or state == media_services.STATE_FAILED for state in found):
         _abort_publication(listing, Listing.PublicationError.MEDIA_FAILED)
     elif all(state == media_services.STATE_READY for state in found):
+        obstacle = _publication_obstacle(listing)
+        if obstacle:
+            _abort_publication(listing, obstacle)
+            return
         listing.transition_to(Listing.Status.PUBLISHED, Actor.SYSTEM)
         publish_event(
             EVENT_PUBLISHED,
@@ -262,9 +276,11 @@ def settle_listing(listing_id: int) -> None:
 def on_media_settled(media_id: uuid.UUID) -> None:
     """Un média est prêt ou refusé. Les annonces qui l'utilisent sont verrouillées quel que soit
     leur état : une publication en cours de validation est ainsi attendue, pas manquée. Toutes
-    le sont avant le premier média (même ordre partout : pas d'interblocage)."""
+    le sont avant le premier média, et tous leurs médias en une fois (même ordre partout : pas
+    d'interblocage)."""
     listing_ids = selectors.listing_ids_using(media_id)
     selectors.lock_listings(listing_ids)
+    media_services.media_states(selectors.media_ids_of(listing_ids), lock=True)
     for listing_id in listing_ids:
         settle_listing(listing_id)
 

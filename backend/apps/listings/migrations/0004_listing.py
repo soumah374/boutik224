@@ -24,7 +24,7 @@ class Migration(migrations.Migration):
                 ('price', models.BigIntegerField(blank=True, null=True)),
                 ('stock', models.PositiveIntegerField(blank=True, null=True)),
                 ('status', models.CharField(choices=[('draft', 'Brouillon'), ('processing', 'En traitement'), ('published', 'Publiée'), ('boosted', 'Boostée'), ('suspended', 'Suspendue'), ('sold', 'Vendue'), ('expired', 'Expirée'), ('archived', 'Archivée')], default='draft', max_length=12)),
-                ('publication_error', models.CharField(blank=True, choices=[('', 'Aucune'), ('media_failed', 'Photo refusée ou indisponible'), ('media_timeout', 'Traitement des photos trop long')], max_length=20)),
+                ('publication_error', models.CharField(blank=True, choices=[('', 'Aucune'), ('media_failed', 'Photo refusée ou indisponible'), ('media_timeout', 'Traitement des photos trop long'), ('shop_not_active', 'Vitrine non active à la fin du traitement'), ('not_professional', 'Compte non professionnel à la fin du traitement')], max_length=20)),
                 ('status_changed_at', models.DateTimeField(default=django.utils.timezone.now)),
                 ('published_at', models.DateTimeField(blank=True, null=True)),
                 ('deleted_at', models.DateTimeField(blank=True, null=True)),
