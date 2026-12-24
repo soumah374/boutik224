@@ -5,7 +5,7 @@ import { Link, Navigate } from 'react-router-dom';
 import button from '../../components/ui/Button.module.css';
 import { cx } from '../../components/ui/cx';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
-import { useStillHere } from '../../lib/useStillHere';
+import { useStillOnPage } from '../../lib/useStillOnPage';
 import { useSession } from '../auth/useSession';
 import { useProfile } from '../profile/profileApi';
 import styles from './VitrinesPage.module.css';
@@ -23,7 +23,7 @@ export default function VitrinesPage() {
   const { isAuthenticated } = useSession();
   const profile = useProfile({ enabled: isAuthenticated });
   const role = profile.data?.role;
-  const stillHere = useStillHere();
+  const stillOnPage = useStillOnPage();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), ROLE_WAIT_MS);
@@ -32,7 +32,7 @@ export default function VitrinesPage() {
   useDocumentTitle(t('vitrines.title'));
   const toOwnShop = isAuthenticated && role === 'pro';
   // Rôle connu après le départ, la page encore affichée : ne pas rediriger.
-  if (toOwnShop && stillHere()) return <Navigate to="/vitrine" replace />;
+  if (toOwnShop && stillOnPage()) return <Navigate to="/vitrine" replace />;
   // Lecture en cours seulement : hors ligne ou en échec, la page s'affiche.
   if (toOwnShop || (isAuthenticated && profile.isLoading && !slow)) {
     return (

@@ -105,6 +105,11 @@ test('deux onglets : la connexion de B dans l’un fait passer l’autre à B', 
 
   api.next = 'b';
   const other = await context.newPage();
+  // Connecté, pas de formulaire (FE-015) : pour changer de compte, on se déconnecte.
+  await other.goto(`${PROD}/connexion`);
+  await expect(heading(other, A.full_name)).toBeVisible();
+  await other.getByRole('button', { name: 'Se déconnecter' }).click();
+  await expect(heading(page, 'Connexion')).toBeVisible();
   await other.goto(`${PROD}/connexion`);
   await signIn(other);
   await expect(heading(other, B.full_name)).toBeVisible();

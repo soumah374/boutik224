@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useStillHere } from '../../lib/useStillHere';
+import { useStillOnPage } from '../../lib/useStillOnPage';
 import type { Commune } from '../shop/referentialsApi';
 import { nearestQuartier } from './nearest';
 
@@ -19,7 +19,8 @@ export function useNearMe(
   onFound: (commune: string, quartier: string) => void,
 ) {
   const [state, setState] = useState<NearState>({ kind: 'idle' });
-  const stillHere = useStillHere();
+  const stillOnPage = useStillOnPage();
+  const mounted = useRef(true);
   /** Seule la réponse de la demande en cours compte. */
   const request = useRef(0);
   // La réponse arrive plus tard : elle s'applique à l'adresse et aux listes du moment, pas à
@@ -28,6 +29,13 @@ export function useNearMe(
   useEffect(() => {
     latest.current = { communes, onFound };
   });
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   /** Un choix fait à la main l'emporte sur une position encore attendue. */
   const cancel = () => {
@@ -42,8 +50,9 @@ export function useNearMe(
     // Demande abandonnée : ne rien modifier. Page quittée : ne pas toucher à l'adresse, mais finir
     // l'attente, car on peut y revenir avant même qu'elle ait disparu.
     const current = () => {
-      if (id !== request.current) return false;
-      if (stillHere()) return true;
+      // Une page rouverte est une autre instance : la demande de l'ancienne ne la concerne pas.
+      if (!mounted.current || id !== request.current) return false;
+      if (stillOnPage()) return true;
       setState({ kind: 'idle' });
       return false;
     };

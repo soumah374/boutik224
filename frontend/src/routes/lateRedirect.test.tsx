@@ -17,7 +17,7 @@ const chunks = vi.hoisted(() => {
     const arrived = new Promise<void>((resolve) => (arrive = resolve));
     return { arrived, arrive: () => arrive() };
   };
-  return { cards: gate(), home: gate() };
+  return { cards: gate(), home: gate(), shop: gate() };
 });
 vi.mock('../features/loyalty/CardsPage', async () => {
   await chunks.cards.arrived;
@@ -26,6 +26,11 @@ vi.mock('../features/loyalty/CardsPage', async () => {
 vi.mock('../features/home/HomePage', async () => {
   await chunks.home.arrived;
   return { default: () => <h1>Accueil arrivé</h1> };
+});
+
+vi.mock('../features/shop-public/PublicShopPage', async () => {
+  await chunks.shop.arrived;
+  return { default: () => <h1>Vitrine arrivée</h1> };
 });
 
 /** Retient la réponse de `url` ; la donne sur appel, et attend qu'elle soit traitée. */
@@ -76,4 +81,30 @@ it('« Vitrines » : le rôle connu après le départ ne redirige pas', async ()
   await act(async () => chunks.home.arrive());
   expect(await screen.findByRole('heading', { name: 'Accueil arrivé' })).toBeInTheDocument();
   expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+});
+
+it('connexion : la session ouverte après le départ ne détourne pas la page demandée', async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post(`${API}/api/v1/auth/verify/`, async () => {
+      await gate;
+      return HttpResponse.json({ access: 'a', refresh: 'r' });
+    }),
+  );
+  const user = userEvent.setup();
+  const { services } = renderApp('/connexion');
+  await user.type(await screen.findByLabelText('Numéro de téléphone'), '622 12 34 56');
+  await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
+  await user.type(await screen.findByLabelText('Code reçu par SMS'), '048213');
+  await user.click(screen.getByRole('button', { name: 'Se connecter' }));
+  // La vitrine d'exemple : page dont le code n'est pas encore arrivé.
+  await user.click(screen.getAllByRole('link', { name: 'Vitrine' })[0]!);
+  release();
+  await waitFor(() => expect(services.tokens.getRefresh()).toBe('r'));
+  await act(() => delay(50));
+  expect(screen.queryByLabelText('Code reçu par SMS')).not.toBeInTheDocument();
+  await act(async () => chunks.shop.arrive());
+  expect(await screen.findByRole('heading', { name: 'Vitrine arrivée' })).toBeInTheDocument();
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/shops\/demo-aissatou$/);
 });

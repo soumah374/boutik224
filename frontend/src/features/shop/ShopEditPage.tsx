@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
-import { useStillHere } from '../../lib/useStillHere';
+import { useStillOnPage } from '../../lib/useStillOnPage';
 import { NoShop } from './NoShop';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
@@ -14,7 +14,7 @@ function EditForm({ shop }: { shop: Shop }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const update = useUpdateShop(shop.id);
-  const stillHere = useStillHere();
+  const stillOnPage = useStillOnPage();
   const initial = useMemo(() => valuesFromShop(shop), [shop]);
 
   return (
@@ -30,7 +30,7 @@ function EditForm({ shop }: { shop: Shop }) {
             const patch = patchPayload(initial, values);
             if (Object.keys(patch).length === 0) return t('shop.form.unchanged');
             await update.mutateAsync(patch);
-            if (stillHere()) {
+            if (stillOnPage()) {
               navigate('/vitrine', { replace: true, state: { notice: 'saved' } });
             }
           }}
