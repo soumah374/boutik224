@@ -62,7 +62,7 @@ npm run api:generate                           # après tout changement d'openap
 ```
 `make front-check` (à la racine) : client à jour, lint, typage, tests avec couverture ; Playwright est à lancer en plus.
 
-- La CI (`.github/workflows/backend.yml`, contrôle requis `backend-ci-ok`) ne vérifie que le backend : une PR frontend au vert n'a exécuté aucun de ses tests.
+- CI : `backend.yml` et `frontend.yml` (`.github/workflows/`) répondent sur toute PR par un contrôle unique, `backend-ci-ok` et `frontend-ci-ok`. Vert sur une PR qui ne touche pas à la partie concernée veut dire « rien à contrôler », pas « tests passés ».
 - Tous les worktrees partagent le même projet compose (`backend`) : `make test` y exécute le code du checkout qui a lancé la pile. Depuis un autre worktree, utiliser une pile séparée (`docker compose -p <nom>`, autres ports). De même, Playwright réutilise un serveur déjà ouvert sur 4173 ou 4174, même s'il sert un autre checkout.
 - Hooks pre-commit (`.pre-commit-config.yaml`) : installation facultative, à l'initiative de l'utilisateur ; `make precommit-run` les lance sur tout le dépôt.
 
