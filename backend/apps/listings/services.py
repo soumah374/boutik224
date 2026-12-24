@@ -393,6 +393,17 @@ def media_state(owner_id: int, media_id: uuid.UUID) -> str | None:
     return None if media is None else str(media.status)
 
 
+def media_states(
+    media_ids: Sequence[uuid.UUID], *, owner_id: int | None = None, lock: bool = False
+) -> dict[uuid.UUID, str]:
+    """États des médias (ceux d'`owner_id` si précisé) ; les supprimés et inconnus sont absents.
+
+    `lock` (dans une transaction) verrouille les lignes dans l'ordre des identifiants : le worker
+    ne peut pas faire changer un état tant que l'appelant n'a pas validé.
+    """
+    return dict(selectors.media_states(media_ids, owner_id=owner_id, lock=lock))
+
+
 def public_images(media_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[str, PublicImage]]:
     """Miniatures publiques des médias « prêts » (les autres sont absents du résultat).
 

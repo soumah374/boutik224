@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from django.db import transaction
@@ -13,20 +15,35 @@ from apps.core.public_text import clean_public_text
 from apps.shops import services as shop_services
 
 from . import listing_selectors as selectors
+from . import services as media_services
 from .errors import (
     InvalidListingError,
     ListingAccountDeletedError,
     ListingHiddenError,
+    ListingMediaFailedError,
+    ListingMediaNotReadyError,
+    ListingMediaUnknownError,
     ListingNotModifiableError,
     ListingNotProfessionalError,
+    ListingPhotoLimitError,
     NotListingOwnerError,
     ShopClosedError,
     ShopRequiredError,
 )
-from .models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, Listing
+from .models import (
+    DESCRIPTION_MAX_LENGTH,
+    MAX_LISTING_PHOTOS,
+    TITLE_MAX_LENGTH,
+    Listing,
+    ListingPhoto,
+)
 
 _BLANK_LINES = re.compile(r"\n{3,}")
 EDITABLE_FIELDS = ("title", "description", "price", "category", "stock")
+# États visibles (ou rétablissables sans repasser par le traitement) : photos prêtes exigées.
+READY_PHOTOS_ONLY = frozenset(
+    {Listing.Status.PUBLISHED, Listing.Status.BOOSTED, Listing.Status.SUSPENDED}
+)
 
 
 def _clean_title(title: str) -> str:
@@ -99,8 +116,43 @@ def _lock_own(actor: User, listing_id: int) -> Listing:
     return listing
 
 
+def _set_photos(listing: Listing, owner: User, media_ids: Sequence[uuid.UUID]) -> None:
+    """Remplace les photos par `media_ids`, dans cet ordre (tout ou rien).
+
+    À appeler avec la ligne de l'annonce verrouillée (ou juste créée).
+    """
+    if len(media_ids) > MAX_LISTING_PHOTOS:
+        raise ListingPhotoLimitError(details={"max": MAX_LISTING_PHOTOS})
+    if len(set(media_ids)) != len(media_ids):
+        raise InvalidListingError(details={"photos": ["Chaque photo une seule fois."]})
+    states = media_services.media_states(media_ids, owner_id=owner.pk, lock=True)
+    for media_id in media_ids:
+        state = states.get(media_id)
+        if state is None:
+            raise ListingMediaUnknownError()
+        if state == media_services.STATE_FAILED:
+            raise ListingMediaFailedError()
+        too_early = state == media_services.STATE_PENDING or (
+            listing.status in READY_PHOTOS_ONLY and state != media_services.STATE_READY
+        )
+        if too_early:
+            raise ListingMediaNotReadyError(details={"status": state})
+    listing.photos.all().delete()
+    ListingPhoto.objects.bulk_create(
+        ListingPhoto(listing=listing, media_id=media_id, position=position)
+        for position, media_id in enumerate(media_ids)
+    )
+
+
 @transaction.atomic
-def create_listing(owner: User, *, kind: str, title: str, **fields: Any) -> Listing:
+def create_listing(
+    owner: User,
+    *,
+    kind: str,
+    title: str,
+    photos: Sequence[uuid.UUID] = (),
+    **fields: Any,
+) -> Listing:
     """Crée un brouillon dans la vitrine du professionnel."""
     _require_professional(owner)
     _lock_live_account(owner)
@@ -114,6 +166,7 @@ def create_listing(owner: User, *, kind: str, title: str, **fields: Any) -> List
     listing = Listing(shop_id=shop.id, kind=kind, **fields)
     _check_coherence(listing)
     listing.save()
+    _set_photos(listing, owner, photos)
     return listing
 
 
@@ -130,4 +183,6 @@ def update_listing(actor: User, listing_id: int, **changes: Any) -> Listing:
             setattr(listing, name, changes[name])
     _check_coherence(listing)
     listing.save(update_fields=[*[n for n in EDITABLE_FIELDS if n in changes], "updated_at"])
+    if "photos" in changes:
+        _set_photos(listing, actor, changes["photos"])
     return listing

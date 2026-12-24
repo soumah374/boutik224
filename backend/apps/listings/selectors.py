@@ -20,3 +20,14 @@ def get_media_of(owner_id: int, media_id: uuid.UUID) -> Media | None:
 
 def ready_media(media_ids: Sequence[uuid.UUID]) -> QuerySet[Media]:
     return Media.objects.filter(pk__in=media_ids, status=Media.Status.READY)
+
+
+def media_states(
+    media_ids: Sequence[uuid.UUID], *, owner_id: int | None, lock: bool
+) -> QuerySet[Media, tuple[uuid.UUID, str]]:
+    queryset = Media.objects.filter(pk__in=media_ids).exclude(status=Media.Status.DELETED)
+    if owner_id is not None:
+        queryset = queryset.filter(owner_id=owner_id)
+    if lock:
+        queryset = queryset.select_for_update().order_by("pk")
+    return queryset.values_list("pk", "status")

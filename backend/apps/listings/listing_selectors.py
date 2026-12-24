@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from django.db.models import QuerySet
 
-from .models import Listing
+from .models import Listing, ListingPhoto
 
 
 def listings() -> QuerySet[Listing]:
@@ -38,4 +38,6 @@ def is_public(listing: Listing) -> bool:
 
 
 def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
-    return set()
+    """Médias référencés par au moins une annonce (pour le nettoyage, BE-021-d)."""
+    used = ListingPhoto.objects.filter(media_id__in=media_ids)
+    return set(used.values_list("media_id", flat=True))

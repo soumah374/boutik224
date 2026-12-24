@@ -99,3 +99,23 @@ class ListingPhotoLimitError(DomainError):
     code = "photo_limit"
     message = "Une annonce a 5 photos au plus."
     status_code = 400
+
+
+class ListingMediaUnknownError(DomainError):
+    """Média inconnu, supprimé ou à un autre compte : réponse identique."""
+
+    code = "media_not_found"
+    message = "Photo introuvable."
+    status_code = 404
+
+
+class ListingMediaNotReadyError(DomainError):
+    code = "media_not_ready"
+    message = "L'image est encore en cours de traitement."
+    status_code = 409
+
+
+class ListingMediaFailedError(DomainError):
+    code = "media_failed"
+    message = "Cette image a été refusée."
+    status_code = 422
