@@ -17,7 +17,11 @@ def on_media_uploaded(event_id: str, payload: dict[str, Any]) -> None:
 
 @register_handler("account.anonymized")
 def on_account_anonymized(event_id: str, payload: dict[str, Any]) -> None:
-    """RGPD : les médias d'un compte anonymisé (photos, visages possibles) sont supprimés."""
+    """RGPD : les médias d'un compte anonymisé (photos, visages possibles) sont supprimés.
+
+    Les annonces sont déjà effacées dans la transaction de suppression ; ce rejeu couvre une
+    suppression faite par une version antérieure (déploiement progressif)."""
+    listing_services.erase_owner_listings(int(payload["user_id"]))
     purge_user_media.delay(int(payload["user_id"]))
 
 

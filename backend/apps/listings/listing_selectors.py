@@ -78,3 +78,11 @@ def lock_listings(listing_ids: Sequence[int]) -> None:
     """À appeler dans une transaction : verrouille ces annonces, dans l'ordre des identifiants."""
     rows = Listing.objects.select_for_update().filter(pk__in=listing_ids).order_by("pk")
     list(rows.values_list("pk", flat=True))
+
+
+def locked_listings_of_owner(owner_id: int) -> list[Listing]:
+    """À appeler dans une transaction : annonces non supprimées, verrouillées dans l'ordre."""
+    rows = Listing.objects.select_for_update(of=("self",)).filter(
+        shop__owner_id=owner_id, deleted_at__isnull=True
+    )
+    return list(rows.order_by("pk"))

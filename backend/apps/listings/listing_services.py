@@ -351,3 +351,11 @@ def reinstate_listing(listing_id: int) -> Listing:
     listing = _lock(listing_id)
     listing.transition_to(Listing.Status.PUBLISHED, Actor.STAFF)
     return listing
+
+
+# ------------------------------------------------------------------ suppression du compte
+@transaction.atomic
+def erase_owner_listings(user_id: int) -> None:
+    """Efface toutes les annonces d'un compte supprimé. Rejouable."""
+    for listing in selectors.locked_listings_of_owner(user_id):
+        _erase(listing, Actor.SYSTEM)
