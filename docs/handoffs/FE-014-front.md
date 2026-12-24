@@ -152,6 +152,8 @@ CI=1 npx playwright test                       168 passed
 session-reload.spec.ts --repeat-each 20        120 passed
 ```
 
+**Un échec intermittent observé, une fois** (`test:cov` sur `24b9ca2`, machine très chargée) : `HomePage.test.tsx`, « page quittée avant la réponse » (l'adresse gardait `?commune=…`). Ensuite : fichier seul 25/25 sur la branche et 25/25 sur `main`, suite complète 8/8, `test:cov` 1168/1168. Non reproduit. Ce test n'utilise ni session ni renouvellement ; cause probable, non démontrée : la position arrive avant le démontage effectif de l'accueil.
+
 Mutations sur les corrections (12 : compte total, `sync`, `!saved`, écarts, dernier créneau, `Retry-After`, limites automatiques, 400, revérification, message 5xx) : toutes détectées, après ajout d'un test pour la limite de renvois par demande. Les 16 mutations du premier passage portaient sur le code d'avant le calendrier et n'ont pas été rejouées.
 
 ## 5. Contrat d'API
