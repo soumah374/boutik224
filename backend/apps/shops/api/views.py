@@ -71,9 +71,7 @@ class ShopCreateView(APIView):
         responses={
             201: serializers.ShopSerializer,
             400: _error("Champ invalide ou inconnu (`validation_error`)."),
-            401: _error(
-                "Non authentifié, ou compte supprimé pendant la requête (`account_deleted`)."
-            ),
+            401: _error("Non authentifié."),
             403: _error("Compte non professionnel (`not_professional`)."),
             409: _error("Vitrine déjà existante (`shop_exists`)."),
             503: _error(
@@ -93,6 +91,16 @@ class ShopCreateView(APIView):
                     "whatsapp": "+224 622 12 34 56",
                 },
                 request_only=True,
+            ),
+            OpenApiExample(
+                "Compte supprimé pendant la requête",
+                value={
+                    "code": "account_deleted",
+                    "message": "Ce compte a été supprimé.",
+                    "details": {},
+                },
+                response_only=True,
+                status_codes=["401"],
             ),
             OpenApiExample(
                 "Vitrine", value=_SHOP_EXAMPLE, response_only=True, status_codes=["201"]

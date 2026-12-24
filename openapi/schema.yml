@@ -1319,6 +1319,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
+                CompteSuppriméPendantLaRequête:
+                  value:
+                    code: account_deleted
+                    message: Ce compte a été supprimé.
+                    details: {}
+                  summary: Compte supprimé pendant la requête
                 not_authenticated:
                   summary: En-tête Authorization absent
                   value:
