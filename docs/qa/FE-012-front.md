@@ -2,7 +2,7 @@
 
 **Date :** 2026-12-24
 **Commit examiné :** 08052c5 (branche `fix/FE-012-entete-police-agrandie`, base `origin/main` 3a8864f)
-**VERDICT : APPROUVÉ**
+**VERDICT : APPROUVÉ** (première revue, 08052c5). **Verdict en vigueur : APPROUVÉ sur 3ec08ab**, voir « Contre-revue » en fin de rapport.
 BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 4
 
 Le débordement signalé par la contre-revue de FE-010 est corrigé de 16 à 32 px. Le MAJEUR 1 est une petite régression à la police normale, corrigeable en une ligne : à traiter de préférence avant la fusion.
@@ -80,3 +80,66 @@ La limite du handoff (« Appeler » et « WhatsApp ») est incomplète. À 30-32
 
 ## 7. Non vérifié
 Firefox, Safari, zoom de texte d'Android, appareil réel, vrai lecteur d'écran, Lighthouse, couverture (non relancée), axe hors de l'en-tête, comparaison pixel à pixel (positions et tailles des éléments comparées).
+
+---
+
+# Contre-revue
+
+**Date :** 2026-12-24
+**Commit examiné :** 3ec08abd749122dd163cd90194f741fe3fc52550
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
+
+## A. Constats de la première revue
+| Constat | État | Vérification |
+|---------|------|--------------|
+| MAJEUR 1, deux lignes de 340 à 343 px | **levé** | 339 à 345 px : 73 px de haut ; le mot s'affiche à partir de 344 px |
+| MINEUR 1, « Profil » hors écran à 10 et 11 px | **levé** avec barres de défilement superposées (mobile, macOS) | 800-815 et 880-887 px : plus rien ; reste un cas avec barres classiques (MINEUR 1 ci-dessous) |
+| MINEUR 2, corrections sans test | **levé** | les six retraits ci-dessous font échouer au moins un test |
+| MINEUR 3, mot du thème masqué dès 17 px | laissé, décision à confirmer | |
+| MINEUR 4, liens étroits à 9-11 px | laissé, préexistant | |
+
+## B. TDD et détection
+- 4687f53 sur le code approuvé : **4 échecs, 5 réussites** (10, 11, 32 px, police normale). 244fe46 vient après.
+- 828c55e sur le même code : **3 échecs, 6 réussites**. Le seul échec retiré est « 320 : déborde de 15, 0 hors écran » à 32 px, dû au contenu de l'accueil.
+- **La mesure sur l'en-tête n'affaiblit pas la détection.** Sur le CSS de la base, l'ancienne et la nouvelle mesure échouent toutes deux sur 7 tests, avec 50 défauts aux mêmes largeurs (cinq diffèrent de 1 px).
+
+| Mutation du CSS de HEAD | Résultat |
+|-------------------------|----------|
+| Condition `calc()` retirée | 2 échecs |
+| `min-width: 768px` retiré | 1 échec |
+| Seuil ramené à 339 px / 21.1875rem / 21.375rem | 2 / 1 / 1 échecs |
+| `flex-wrap` de `.sign` retiré | 3 échecs |
+
+## C. `calc()` dans la media query
+Présent dans les CSS construits (production et démo) : `@media(min-width:80rem)and (min-width: calc(72rem + 96px))and (min-width:768px)`. Il est bien appliqué par Chromium (retrait détecté). La valeur est juste : bord droit de « Profil » = (L - 75rem) / 2 + 73,5rem + 48 px, qui tient dans L dès 72rem + 96 px, hors barre de défilement. À 12 px et au-delà, la condition ne change rien.
+
+## D. Balayage et police normale
+| Point | Résultat |
+|-------|----------|
+| 9 à 32 px (tous les entiers), 320 à 1920 px et abords des seuils, deux thèmes | production 6 762 mesures, démo 9 016 : **0 anomalie** (en-tête débordant, élément hors écran, chevauchement, libellé coupé) |
+| 16 px, chaque pixel de 320 à 1920, base contre HEAD | seules différences : **340 à 343 px**, où le mot du thème cède la place au pictogramme (la base l'affichait en mordant de 4 px sur la marge) |
+| Captures de l'en-tête à 16 px | 120 identiques au pixel près, 16 différentes, toutes à 340 ou 343 px |
+
+Retrait du `flex-wrap` de `.top .list` : aucun élément ne sort de l'écran. En démo seulement (4 entrées), à 32 px et 768 px, la navigation s'arrête à 14 px du bord au lieu de 48.
+
+## E. Résultats automatiques (Node 21.0.0)
+| Vérification | Résultat |
+|--------------|----------|
+| `npm test` | 1097 passés |
+| `lint`, `typecheck` | sans erreur |
+| `build` | OK ; `index` 110,63 Ko + `schemas` 40,33 Ko + CSS 3,34 Ko gzip |
+| `CI=1 npx playwright test` | **164 passés** |
+
+## F. Problème restant
+### [MINEUR] 1. Avec des barres de défilement classiques, « Profil » dépasse encore de 8 px
+- **Où :** `frontend/src/components/layout/AppShell.module.css`, condition `calc(72rem + 96px)`.
+- **Observé :** une media query compte la barre de défilement, pas la largeur utile. Barre de 15 px imposée par CSS dans Chromium : 8 px de trop à 10 px (816-830), 11 px (888-902) et 12 px, réglage « Petite » (960-974). La base était égale ou pire (jusqu'à 16 px, et 21 px à 18 px de police).
+- **Attendu :** aucun débordement.
+- **Piste (non essayée) :** `calc(72rem + 112px)`.
+- **Limite de la preuve :** barre simulée, pas de Windows réel.
+
+Les MINEUR 3 et 4 de la première revue restent ouverts.
+
+## G. Non vérifié
+Firefox, Safari, Windows réel, zoom de texte d'Android, appareil réel, vrai lecteur d'écran, Lighthouse, couverture. axe, ordre de tabulation et téléphone couché n'ont pas été rejoués à part (la suite Playwright passe).
