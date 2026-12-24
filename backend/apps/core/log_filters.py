@@ -22,7 +22,6 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
-from functools import partial
 from typing import Any
 
 from pythonjsonlogger.json import JsonFormatter
@@ -217,10 +216,12 @@ def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> boo
     )
 
 
-def _mask_run(run: re.Match[str], keep: Callable[..., bool] = _never) -> str:
+def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[tuple[int, int]]:
+    """Positions des mobiles d'une suite de groupes de chiffres."""
     text = run.string
     groups = list(_DIGITS.finditer(text, run.start(), run.end()))
-    pieces, kept_from, first = [], run.start(), 0
+    spans: list[tuple[int, int]] = []
+    kept_from, first = run.start(), 0
     while first < len(groups):
         last = _mobile_end(text, groups, first)
         if last is None:
@@ -229,19 +230,46 @@ def _mask_run(run: re.Match[str], keep: Callable[..., bool] = _never) -> str:
         start = groups[first].start()
         while start > kept_from and text[start - 1] in "(+":
             start -= 1
-        if keep(text, groups[first : last + 1], start):
-            first = last + 1
-            continue
-        pieces += [text[kept_from:start], PHONE_MASK]
-        kept_from, first = groups[last].end(), last + 1
-    return "".join([*pieces, text[kept_from : run.end()]])
+        if not keep(text, groups[first : last + 1], start):
+            spans.append((start, groups[last].end()))
+            kept_from = groups[last].end()
+        first = last + 1
+    return spans
+
+
+def _replace_spans(text: str, spans: list[tuple[int, int]], begin: int, end: int) -> str:
+    """`text[begin:end]` avec chaque position (triées, disjointes) remplacée par le masque."""
+    pieces = []
+    for start, stop in spans:
+        pieces += [text[begin:start], PHONE_MASK]
+        begin = stop
+    return "".join([*pieces, text[begin:end]])
+
+
+def _mask_run(run: re.Match[str]) -> str:
+    return _replace_spans(run.string, _number_spans(run, _never), run.start(), run.end())
+
+
+def _ascii_digits(text: str) -> str:
+    """Copie de même longueur avec les chiffres de toute écriture en ASCII (détection seule)."""
+    return "".join(str(int(char)) if char.isdecimal() else char for char in text)
 
 
 def mask_phone_numbers(text: str) -> str:
     """Pour un texte publié : masque les numéros de mobile seulement (ni jetons ni mots-clés),
-    en laissant les prix et les cotes."""
-    text = _PHONE_INTL.sub(PHONE_MASK, text)  # indicatif : jamais un montant
-    return _DIGIT_RUN.sub(partial(_mask_run, keep=_is_price_or_size), text)
+    en laissant les prix et les cotes. Les numéros sont reconnus quelle que soit l'écriture des
+    chiffres ; le texte conservé reste tel que saisi."""
+    shadow = _ascii_digits(text)
+    # Indicatif d'abord : jamais un montant.
+    spans = [match.span() for match in _PHONE_INTL.finditer(shadow)]
+    text = _replace_spans(text, spans, 0, len(text))
+    shadow = _replace_spans(shadow, spans, 0, len(shadow))
+    spans = [
+        span
+        for run in _DIGIT_RUN.finditer(shadow)
+        for span in _number_spans(run, _is_price_or_size)
+    ]
+    return _replace_spans(text, spans, 0, len(text))
 
 
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:

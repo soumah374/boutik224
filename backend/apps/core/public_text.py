@@ -17,17 +17,17 @@ def _joins_emoji(text: str, index: int) -> bool:
 
 
 def _visible(char: str) -> str:
-    """Forme ordinaire d'un caractère : chiffres ASCII, pas de formes pleine chasse."""
-    if unicodedata.category(char) == "Nd":
-        return str(unicodedata.decimal(char))
-    if "\uff01" <= char <= "\uff5e":
+    """Formes de compatibilité (pleine chasse, chiffres « mathématiques ») ramenées à l'ordinaire.
+    Les chiffres d'une écriture (adlam, n'ko, arabe...) ne sont pas transcrits."""
+    decorated_digit = unicodedata.category(char) == "Nd" and unicodedata.decomposition(char)
+    if decorated_digit or "\uff01" <= char <= "\uff5e":
         return unicodedata.normalize("NFKC", char)
     return char
 
 
 def clean_public_text(text: str) -> str:
-    """Retire les caractères invisibles ou qui changent le sens d'écriture, ramène chiffres et
-    caractères pleine chasse à l'ASCII, réunit les blancs. Le reste (« m² », « ½ ») est intact."""
+    """Retire les caractères invisibles ou qui changent le sens d'écriture, ramène les formes de
+    compatibilité à l'ordinaire, réunit les blancs. Le reste (« m² », « ½ ») est intact."""
     kept = []
     for index, char in enumerate(text):
         if char == _JOINER and _joins_emoji(text, index):
