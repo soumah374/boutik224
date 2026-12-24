@@ -39,11 +39,13 @@ class ListingPagination(DefaultCursorPagination):
 def _page(view: APIView, request: Request, queryset: QuerySet[Listing]) -> Response:
     paginator = ListingPagination()
     page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response(serializers.serialize_listings(list(page or [])))
+    items = serializers.serialize_listings(list(page or []), request.user.pk)
+    return paginator.get_paginated_response(items)
 
 
-def _represent(listing_id: int) -> dict[str, Any]:
-    return serializers.serialize_listings([_listing_or_404(listing_id)])[0]
+def _represent(request: Request, listing_id: int) -> dict[str, Any]:
+    listing = _listing_or_404(listing_id)
+    return serializers.serialize_listings([listing], request.user.pk)[0]
 
 
 class ListingCreateView(APIView):
@@ -52,7 +54,7 @@ class ListingCreateView(APIView):
         body = serializers.ListingCreateSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         listing = services.create_listing(_user(request), **body.validated_data)
-        return Response(_represent(listing.pk), status=status.HTTP_201_CREATED)
+        return Response(_represent(request, listing.pk), status=status.HTTP_201_CREATED)
 
 
 class MyListingsView(APIView):
@@ -97,7 +99,7 @@ class ListingDetailView(APIView):
         is_owner = request.user.is_authenticated and listing.shop.owner_id == request.user.pk
         if not is_owner and not selectors.is_public(listing):
             raise Http404
-        return Response(serializers.serialize_listings([listing])[0])
+        return Response(serializers.serialize_listings([listing], request.user.pk)[0])
 
     @schema.update
     def patch(self, request: Request, listing_id: int) -> Response:
@@ -106,7 +108,7 @@ class ListingDetailView(APIView):
         body = serializers.ListingUpdateSerializer(data=request.data, partial=True)
         body.is_valid(raise_exception=True)
         services.update_listing(_user(request), listing_id, **body.validated_data)
-        return Response(_represent(listing_id))
+        return Response(_represent(request, listing_id))
 
     @schema.delete
     def delete(self, request: Request, listing_id: int) -> Response:
@@ -118,25 +120,25 @@ class ListingPublishView(APIView):
     @schema.publish
     def post(self, request: Request, listing_id: int) -> Response:
         services.publish_listing(_user(request), listing_id)
-        return Response(_represent(listing_id))
+        return Response(_represent(request, listing_id))
 
 
 class ListingSoldView(APIView):
     @schema.sold
     def post(self, request: Request, listing_id: int) -> Response:
         services.mark_sold(_user(request), listing_id)
-        return Response(_represent(listing_id))
+        return Response(_represent(request, listing_id))
 
 
 class ListingCancelPublicationView(APIView):
     @schema.cancel_publication
     def post(self, request: Request, listing_id: int) -> Response:
         services.cancel_publication(_user(request), listing_id)
-        return Response(_represent(listing_id))
+        return Response(_represent(request, listing_id))
 
 
 class ListingArchiveView(APIView):
     @schema.archive
     def post(self, request: Request, listing_id: int) -> Response:
         services.archive_listing(_user(request), listing_id)
-        return Response(_represent(listing_id))
+        return Response(_represent(request, listing_id))

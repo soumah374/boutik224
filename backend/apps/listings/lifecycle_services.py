@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from time import monotonic
 
 from django.conf import settings
@@ -18,6 +19,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.core.outbox import publish_event
+from apps.shops import services as shop_services
 
 from . import listing_selectors as selectors
 from .lifecycle_rules import lifecycle_rules
@@ -28,6 +30,20 @@ logger = logging.getLogger(__name__)
 EVENT_EXPIRED = "listing.expired"
 EVENT_ARCHIVED = "listing.archived"
 EVENT_VERSION = 1
+
+
+def lifecycle_dates(listing: Listing) -> tuple[datetime | None, datetime | None]:
+    """(expiration, archivage) prévus : à partir de ces dates, à la prochaine exécution de la
+    tâche. Rien pour un état sans échéance ou une vitrine masquée (délai gelé).
+    `listing.shop` doit être chargée."""
+    if listing.shop.status != shop_services.STATE_ACTIVE:
+        return None, None
+    rules = lifecycle_rules()
+    if listing.status in selectors.PUBLIC_STATES:
+        return listing.refreshed_at + rules.expire_after, None
+    if listing.status == Listing.Status.EXPIRED:
+        return None, listing.status_changed_at + rules.archive_after
+    return None, None
 
 
 @dataclass

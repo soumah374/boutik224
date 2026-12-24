@@ -47,6 +47,8 @@ _LISTING_EXAMPLE = {
         }
     ],
     "published_at": "2026-12-24T10:00:00Z",
+    "expires_at": "2027-02-22T10:00:00Z",
+    "archives_at": None,
     "created_at": "2026-12-24T09:58:00Z",
     "updated_at": "2026-12-24T10:00:00Z",
 }
@@ -129,7 +131,11 @@ mine = extend_schema(
     operation_id="listings_mine",
     tags=[TAG],
     summary="Mes annonces",
-    description="Toutes mes annonces non supprimées, des plus récentes aux plus anciennes.",
+    description=(
+        "Toutes mes annonces non supprimées, des plus récentes aux plus anciennes. Une annonce "
+        "publiée sans mise à jour expire (`expires_at`), puis est archivée (`archives_at`) si "
+        "elle n'est pas remise en vente."
+    ),
     parameters=[
         OpenApiParameter("status", str, enum=Listing.Status.values, description="Filtre par état."),
         *_PAGE_PARAMETERS,
