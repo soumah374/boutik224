@@ -118,3 +118,11 @@ def due_to_archive(limit: datetime) -> QuerySet[Listing]:
         shop__owner__anonymized_at__isnull=True,
         shop__owner__is_active=True,
     )
+
+
+def lock_free_rows(due: QuerySet[Listing], size: int) -> list[Listing]:
+    """À appeler dans une transaction : au plus `size` annonces de `due`, verrouillées (elles
+    seules, `of=self`). Une ligne tenue par une autre écriture est sautée, et les conditions sont
+    revérifiées sur la version validée : la tâche n'attend ni n'écrase personne."""
+    rows = due.select_for_update(skip_locked=True, of=("self",)).order_by("pk")
+    return list(rows[:size])

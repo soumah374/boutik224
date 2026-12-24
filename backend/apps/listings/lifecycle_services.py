@@ -51,7 +51,7 @@ def _move_batch(
 ) -> _Batch:
     """Un lot d'une vitrine. L'échec d'une annonce n'annule que son point de sauvegarde."""
     size = int(settings.LISTING_LIFECYCLE_BATCH_SIZE)
-    found = list(due.filter(shop_id=shop_id).exclude(pk__in=skip).order_by("pk")[:size])
+    found = selectors.lock_free_rows(due.filter(shop_id=shop_id).exclude(pk__in=skip), size)
     moved: list[int] = []
     failed: list[int] = []
     for listing in found:
