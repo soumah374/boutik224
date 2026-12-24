@@ -1,5 +1,9 @@
+from base64 import b64encode
+from urllib.parse import quote
+
 import pytest
 from rest_framework.generics import ListAPIView
+from rest_framework.pagination import CursorPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.serializers import ModelSerializer
 from rest_framework.test import APIRequestFactory
@@ -129,3 +133,58 @@ def test_walking_all_pages_yields_each_row_once():
         url = _path(page.data["next"]) if page.data["next"] else None
     assert len(seen) == len(set(seen)) == 45
     assert seen == sorted(seen, reverse=True)
+
+
+def _cursor(query: str) -> str:
+    return quote(b64encode(query.encode()).decode())
+
+
+BROKEN_CURSORS = {
+    "position_text": _cursor("p=abc"),
+    "position_decimal": _cursor("p=1.5"),
+    "position_nul": _cursor("p=\x00"),
+    "position_huge": _cursor("p=" + "9" * 5000),
+    "position_reversed": _cursor("r=1&p=abc"),
+    "offset_text": _cursor("o=abc"),
+    "offset_negative": _cursor("o=-1"),
+    "reverse_text": _cursor("r=abc"),
+    "not_base64": "%21%21%21",
+    "not_ascii": "%C3%A9",
+    "not_utf8": quote(b64encode(b"p=%ff%fe").decode()),
+}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("cursor", BROKEN_CURSORS.values(), ids=BROKEN_CURSORS.keys())
+def test_a_broken_cursor_is_never_a_server_error(cursor):
+    OutboxEvent.objects.create(event_type="x", payload={})
+
+    response = _get(f"/events/?cursor={cursor}")
+
+    assert response.status_code in (200, 404)
+    if response.status_code == 404:
+        assert response.data["code"] == "not_found"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "name", ["position_text", "position_decimal", "position_nul", "position_reversed"]
+)
+def test_an_unusable_position_is_not_found(name):
+    response = _get(f"/events/?cursor={BROKEN_CURSORS[name]}")
+
+    assert response.status_code == 404
+    assert response.data["code"] == "not_found"
+
+
+@pytest.mark.django_db
+def test_an_error_without_cursor_is_not_hidden(monkeypatch):
+    """Seul un curseur fourni par le client explique l'échec ; le reste doit rester visible."""
+
+    def broken(self, queryset, request, view=None):
+        raise ValueError("défaut de programmation")
+
+    monkeypatch.setattr(CursorPagination, "paginate_queryset", broken)
+
+    with pytest.raises(ValueError):
+        _get("/events/")

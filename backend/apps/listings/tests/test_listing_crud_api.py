@@ -233,3 +233,34 @@ def test_a_demoted_account_can_no_longer_modify(shop, client):
     response = client_for(shop.owner).patch(listing_url(listing_id), {"price": 5}, format="json")
 
     assert (response.status_code, response.json()["code"]) == (403, "not_professional")
+
+
+@pytest.mark.parametrize("title", ["\ufe0f", "\u0301\u0301", "\ue000", " \u200d\ufe0f\u0300 "])
+def test_a_title_without_any_visible_character_is_refused(client, title):
+    response = create(client, title=title)
+
+    assert response.status_code == 400
+    assert "title" in response.json()["details"]
+
+
+@pytest.mark.parametrize("title", ["\U0001f389", "7", "?", "e\u0301"])
+def test_a_title_with_one_visible_character_is_accepted(client, title):
+    assert create(client, title=title).status_code == 201
+
+
+def test_a_subcategory_of_an_inactive_root_is_refused(client):
+    child = CategoryFactory(parent=CategoryFactory(is_active=False))
+    listing_id = create(client).json()["id"]
+
+    refused = create(client, category=child.code)
+    changed = client.patch(listing_url(listing_id), {"category": child.code}, format="json")
+
+    for response in (refused, changed):
+        assert response.status_code == 400
+        assert "category" in response.json()["details"]
+
+
+def test_a_subcategory_of_an_active_root_is_accepted(client):
+    child = CategoryFactory(parent=CategoryFactory())
+
+    assert create(client, category=child.code).status_code == 201
