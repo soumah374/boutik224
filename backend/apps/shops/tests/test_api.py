@@ -211,13 +211,13 @@ def test_patch_changes_quartier_trades_and_location(refs):
     assert body["whatsapp_url"] is None
 
 
-def test_patch_by_another_user_is_403(refs):
+def test_patch_of_an_unpublished_shop_by_another_user_is_404(refs):
     owner_client = client_for(make_pro())
     shop_id = create(owner_client, refs).json()["id"]
     other = client_for(make_pro(OTHER_PHONE))
     response = other.patch(shop_url(shop_id), {"name": "Piraté"}, format="json")
-    assert response.status_code == 403
-    assert response.json()["code"] == "not_owner"
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
     assert Shop.objects.get(pk=shop_id).name == "Atelier Mariama"
 
 
@@ -312,9 +312,9 @@ def test_activate_from_registered_is_a_conflict(refs):
     assert response.json()["code"] == "invalid_transition"
 
 
-def test_activate_by_another_user_is_403_and_anonymous_401(refs):
+def test_activate_by_another_user_is_404_and_anonymous_401(refs):
     shop_id = create(client_for(make_pro()), refs).json()["id"]
-    assert client_for(make_pro(OTHER_PHONE)).post(shop_url(shop_id, "activate/")).status_code == 403
+    assert client_for(make_pro(OTHER_PHONE)).post(shop_url(shop_id, "activate/")).status_code == 404
     assert client_for(None).post(shop_url(shop_id, "activate/")).status_code == 401
 
 
@@ -345,12 +345,12 @@ def test_photo_add_and_remove(refs):
     assert client.delete(shop_url(shop_id, f"photos/{photo_id}/")).status_code == 404
 
 
-def test_photos_by_another_user_is_403(refs):
+def test_photos_of_an_unpublished_shop_by_another_user_are_404(refs):
     shop_id = create(client_for(make_pro()), refs).json()["id"]
     other = client_for(make_pro(OTHER_PHONE))
     key = PHOTO_KEY.format(shop_id=shop_id)
-    assert other.post(shop_url(shop_id, "photos/"), {"key": key}, format="json").status_code == 403
-    assert other.delete(shop_url(shop_id, "photos/1/")).status_code == 403
+    assert other.post(shop_url(shop_id, "photos/"), {"key": key}, format="json").status_code == 404
+    assert other.delete(shop_url(shop_id, "photos/1/")).status_code == 404
 
 
 def test_remove_last_photo_of_active_shop_refused(refs):

@@ -55,7 +55,7 @@ def _links_response(links: services.QrLinks) -> Response:
 _OWNER_ERRORS = {
     401: _error("Non authentifié."),
     403: _error("Pas le propriétaire (`not_owner`)."),
-    404: _error("Vitrine inconnue."),
+    404: _error("Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire."),
     409: _error("Vitrine fermée (`invalid_transition`)."),
 }
 

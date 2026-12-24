@@ -78,8 +78,11 @@ def _lock_live_account(user: User) -> None:
         raise AccountDeletedError()
 
 
-def _ensure_owner(actor: User, shop: Shop) -> None:
+def ensure_can_manage(actor: User, shop: Shop) -> None:
+    """Propriétaire seul. Un tiers n'apprend rien d'une vitrine qui n'est pas publique (404)."""
     if shop.owner_id != actor.pk:
+        if shop.status != Shop.Status.ACTIVE:
+            raise ShopHiddenError()
         raise NotShopOwnerError()
 
 
@@ -149,7 +152,7 @@ def update_shop(
 ) -> Shop:
     """Modifie les champs fournis (partiel). Une vitrine active reste complète."""
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     if locked.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
     if locked.status == Shop.Status.ACTIVE:
@@ -182,7 +185,7 @@ def update_shop(
 @transaction.atomic
 def activate_shop(actor: User, shop: Shop) -> Shop:
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     _change_status(locked, Shop.Status.ACTIVE)
     return locked
 
@@ -207,7 +210,7 @@ def reinstate_shop(shop_id: int) -> Shop:
 @transaction.atomic
 def add_photo(actor: User, shop: Shop, storage_key: str) -> ShopPhoto:
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     if locked.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
     count = locked.photos.count()
@@ -223,7 +226,7 @@ def add_photo(actor: User, shop: Shop, storage_key: str) -> ShopPhoto:
 def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
     """Supprime la photo ; refuse de retirer la dernière d'une vitrine active."""
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     photo = locked.photos.filter(pk=photo_id).first()
     if photo is None:
         return False
@@ -234,18 +237,10 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
 
 
 # ------------------------------------------------------------- galerie de réalisations (F-11)
-def ensure_can_manage_gallery(actor: User, shop: Shop) -> None:
-    """Propriétaire seul. Un tiers n'apprend rien d'une vitrine qui n'est pas publique (404)."""
-    if shop.owner_id != actor.pk:
-        if shop.status != Shop.Status.ACTIVE:
-            raise ShopHiddenError()
-        raise NotShopOwnerError()
-
-
 def _lock_gallery(actor: User, shop: Shop) -> Shop:
     """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées."""
     locked = _lock(shop)
-    ensure_can_manage_gallery(actor, locked)
+    ensure_can_manage(actor, locked)
     return locked
 
 
@@ -438,7 +433,7 @@ def _qr_links(shop: Shop) -> QrLinks:
 
 
 def _ensure_qr_allowed(actor: User, shop: Shop) -> None:
-    _ensure_owner(actor, shop)
+    ensure_can_manage(actor, shop)
     if shop.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'a plus de QR code.")
 

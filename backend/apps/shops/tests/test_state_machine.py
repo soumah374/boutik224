@@ -8,7 +8,7 @@ from apps.core.models import OutboxEvent
 from apps.shops import services
 from apps.shops.errors import (
     InvalidShopTransitionError,
-    NotShopOwnerError,
+    ShopHiddenError,
     ShopIncompleteError,
 )
 from apps.shops.models import Shop
@@ -127,7 +127,7 @@ def test_activation_refused_for_other_user():
     refs = make_refs()
     owner = make_pro()
     shop = complete_shop(owner, refs)
-    with pytest.raises(NotShopOwnerError):
+    with pytest.raises(ShopHiddenError):
         services.activate_shop(make_pro(OTHER_PHONE), shop)
     shop.refresh_from_db()
     assert shop.status == S.PHONE_VERIFIED
