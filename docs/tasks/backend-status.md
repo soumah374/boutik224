@@ -55,7 +55,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-021-a | Correctif : application des choix produit sur les médias (copie maîtresse, sRGB, envoi réservé aux pros, cycle de vie `uploads/`, reprise `storage_error`) | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 6 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021-a.md` · `docs/qa/BE-021-a-backend.md` (branche `fix/BE-021-a-choix-medias`) |
 | BE-021-b | Correctif de BE-021-a : purge sûre du stockage (échecs par objet, préfixes valides, garde du modèle) | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021-b.md` · `docs/qa/BE-021-b-backend.md` (branche `fix/BE-021-b-purge-sure`) |
 | BE-021-c | Correctif de BE-021-b : purge RGPD isolée par média (échecs repris, abandon avec décompte, validation d'identifiant harmonisée) | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021-c.md` · `docs/qa/BE-021-c-backend.md` (branche `fix/BE-021-c-purge-isolee`, empilée sur `fix/BE-021-b-purge-sure`) |
-| BE-022 | Galerie de réalisations | À faire | — | — | — |
+| BE-022 | Galerie de réalisations | En cours | — | — | branche `feat/BE-022-galerie-realisations` |
 | BE-023 | QR code et lien court de la vitrine | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR ; 1re revue REJETÉ) | 2026-12-21 | `docs/handoffs/BE-023.md` · `docs/qa/BE-023-backend.md` |
 | BE-024 | Annonces et cycle de vie | À faire | — | — | — |
 | BE-025 | Expiration et archivage automatiques | À faire | — | — | — |
