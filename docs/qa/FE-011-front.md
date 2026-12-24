@@ -2,7 +2,7 @@
 
 **Date :** 2026-12-24
 **Commit examiné :** 31bf650 (branche `fix/FE-011-blocage-connexion`, base `origin/main` 8079a4b)
-**VERDICT : REJETÉ**
+**VERDICT : REJETÉ** (première revue, 31bf650). **Verdict en vigueur : APPROUVÉ sur 005e13d**, voir « Seconde revue » en fin de rapport.
 BLOQUANT : 1 · MAJEUR : 1 · MINEUR : 6
 
 Le blocage lui-même fonctionne. Le rejet tient à un message d'erreur en anglais introduit par le nouveau bouton de l'équipe ; la correction attendue est petite.
@@ -103,3 +103,87 @@ Si le quota global de l'IP est atteint, le code de l'équipe n'est pas lu et l'�
 
 ## 8. Non vérifié
 Vrai lecteur d'écran, vrai backend, vrai code d'administration, appareil réel et clavier mobile réel, Firefox et Safari, Node 22, Lighthouse, Stryker, `docs/specs` (absent d'après la QA BE-012-a).
+
+---
+
+# Seconde revue
+
+**Date :** 2026-12-24
+**Commit examiné :** 005e13d (diff `eb5f083..005e13d`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
+
+## A. Constats de la première revue
+| Constat | État | Vérification rejouée |
+|---------|------|----------------------|
+| BLOQUANT 1, message en anglais | **levé** | SMS et direct ; clic, Entrée sur le bouton, Entrée dans le champ vide : « Le code compte 6 chiffres. » dans les 6 cas, aucune requête |
+| MAJEUR 1, horloge reculée | **levé** | voir C |
+| MINEUR 1, focus perdu | **levé** pour le blocage | après le clic sur « Se connecter » et après « Garder mon code » : focus sur le champ du code (effet de bord : MINEUR 1 ci-dessous) |
+| MINEUR 2, message lu deux fois | **levé** | annonce vidée après 3 s, champ décrit par la seule consigne (effet de bord : MINEUR 2 ci-dessous) |
+| MINEUR 3, étape du numéro | **levé** | plus de « Saisissez le code » ; la consigne « J'ai déjà un code » est annoncée |
+| MINEUR 4, `Retry-After` démesuré | **levé** pour la vérification | 86400, 1e21, 400 chiffres : « 60 minutes » |
+| MINEUR 5, comportements sans test | **levé** | les quatre comportements ont un test |
+| MINEUR 6, second 429 | **levé** | « Votre code n'a pas été lu… », avec et sans `Retry-After` |
+
+## B. TDD
+| Comportement | Commit test | Commit feat | Ordre respecté |
+|--------------|-------------|-------------|----------------|
+| Corrections des constats | 2507362 | 092abec | oui |
+| Course dans « connexion réussie » | 532eeaf | 092abec | oui |
+
+- 2507362 ne contient que des tests. Rejoué (code identique à eb5f083) : **14 échecs, 26 réussites** ; Playwright **1 échec, 6 réussites**, comme annoncé.
+- Le parcours d'horloge y échoue d'abord sur le focus, avant d'atteindre l'horloge. En retirant cette seule assertion, il échoue encore : « Réessayez dans 65 minutes » au lieu de 5. La preuve sur l'horloge est donc établie.
+- 532eeaf n'affaiblit rien : il attend le retour à `/` avant de cliquer « Profil » ; les assertions sont inchangées.
+
+## C. Compte à rebours
+| Scénario (Chromium) | Résultat |
+|---------------------|----------|
+| Reculée 1 h, puis 16 min | 15 min affichées, puis débloqué |
+| Reculée puis veille ; veille puis reculée de 2 h | la veille compte, fin à l'échéance |
+| Trois reculs de 10 min intercalés | 15, 10, 5 min, puis fin |
+| Oscillation de ± 60 s | chaque avance est comptée : fin anticipée, jamais prolongée |
+| Avancée 1 h, puis reculée | débloqué, ne se rebloque pas tout seul |
+| Arrière-plan jusqu'à l'échéance | débloqué |
+| Sans horloge simulée, seule `Date.now` décalée de -24 h, 0, +24 h, délai 6 s | fin après 6,3 s, 6,3 s, 1,3 s |
+
+Aucun cas plus long que le délai imposé, aucun blocage sans fin. Une fin anticipée est sans gravité : le serveur répond de nouveau 429.
+
+## D. Régressions recherchées
+- **401, 403, 503, hors ligne :** messages, boutons actifs et code conservé. Le focus va à `body` après un clic, comme avant cette tâche (bouton désactivé pendant l'envoi).
+- **429 de la demande de code :** toujours distinct. Sa durée n'est pas bornée (« 16666667 minutes » avec une valeur absurde) : préexistant et déclaré.
+- **Focus :** jamais sur un champ désactivé ; aucun déplacement pendant le décompte ni à l'échéance.
+- **`defaultValues` :** seul le formulaire du code est réinitialisé ; saisie et validation correctes.
+
+## E. Résultats automatiques
+| Vérification | Résultat |
+|--------------|----------|
+| `vitest run --coverage` puis 5 `npm test` | 6 passages sur 6 : **1097 passés** ; 99,06 % des lignes, `features/auth` 100 % ; aucun test instable vu |
+| `lint`, `typecheck`, `api:check` | sans erreur ; `openapi/` et `package*.json` inchangés |
+| `build` | OK ; `index` 110,62 Ko + `schemas` 40,33 Ko + CSS 3,32 Ko gzip |
+| `CI=1 npx playwright test` | **155 passés** |
+| axe et mise en page | 96 états (320, 360, 768, 1280 px ; polices 16, 24, 32 px ; deux thèmes ; bloqué, équipe, code non lu, numéro) : aucune violation axe, aucune cible sous 48 px. Seule anomalie : le titre à 320 px / 32 px, déjà relevé, hors zone modifiée |
+| Mutations manuelles (19, code nouveau) | 16 tuées, 1 équivalente, 2 survivantes (MINEUR 3) |
+
+## F. Problèmes
+### [MINEUR] 1. Le focus est repris à la personne quand le 429 arrive
+- **Où :** `frontend/src/features/auth/LoginPage.tsx:171`.
+- **Observé :** pendant un envoi lent, si le focus est sur « Accueil » ou sur la case de confirmation du renvoi, il saute au champ du code à l'arrivée du 429. Sur mobile, ce focus pourrait ouvrir le clavier et masquer une partie du message (non vérifiable ici).
+- **Attendu :** ne reprendre le focus que s'il est sur `body` ou sur le bouton désactivé.
+
+### [MINEUR] 2. Après le bouton de l'équipe, le message n'est plus transmis au lecteur d'écran
+- **Où :** `LoginPage.tsx:208` (champ sans `verify-wait`) et absence d'annonce dans cet état.
+- **Observé :** le focus arrive sur « Code à 6 chiffres » avec la seule consigne ; « Saisissez le code de l'équipe. Envoi d'un SMS possible dans… » n'est ni annoncé ni rattaché à un élément atteignable au clavier (« Se connecter » l'est encore, une fois atteint).
+- **Attendu :** rattacher `verify-wait` à la description du champ dans le seul état « code de l'équipe ».
+
+### [MINEUR] 3. Deux mutations survivent
+- `verifyBlocks.ts:49` : sans `monotonic = nextMonotonic`, le temps écoulé est recompté à chaque lecture et le blocage fond ; aucun test ne le voit (il faudrait plusieurs lectures successives avec une attente vérifiée entre elles).
+- `VerifyBlockNotice.tsx:34` : « Votre code n'a pas été lu » pourrait apparaître à l'étape du numéro sans faire échouer de test.
+
+## G. Suivi et décisions
+- Regrouper les trois MINEUR ; borner aussi le délai du 429 de la demande ; simuler `/ref/communes/` dans le test « connexion réussie » (avertissement MSW dans la sortie).
+- Les deux décisions de la première revue restent à confirmer par l'utilisateur (écart « bouton de l'équipe », blocage en mémoire seulement). La mesure du quota IP est inchangée.
+
+## H. Non vérifié
+Vrai lecteur d'écran (dont l'effet du focus simultané sur l'annonce), appareil et clavier mobile réels, veille réelle d'un appareil, vrai backend et vrai code d'administration, Firefox, Safari, Node 22, Lighthouse, Stryker.
+
+`qa_scratch/` (mon seul fichier) a été supprimé ; son contenu est repris par le test « Entrée sur le champ vide reste en français ».
