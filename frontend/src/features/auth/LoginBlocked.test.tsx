@@ -452,7 +452,8 @@ describe('Levée du blocage', () => {
     await user.click(screen.getByRole('button', { name: TEAM_CODE }));
     await submitCode(user, input);
     await user.click(await screen.findByRole('button', { name: 'Se déconnecter' }));
-    await user.click(await screen.findByRole('link', { name: 'Profil' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
     await toCodeStep(user);
     expect(verifyButton()).toBeEnabled();
     expect(screen.queryByTestId('verify-wait')).not.toBeInTheDocument();
