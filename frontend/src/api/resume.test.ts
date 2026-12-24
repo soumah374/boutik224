@@ -10,6 +10,8 @@ import { createApiClient, type ApiClientOptions } from './client';
 import { ApiError, messageFor } from './errors';
 import { createTokenStore } from './tokens';
 
+type Clocks = ReturnType<typeof fakeClocks>;
+
 const BASE = 'http://api.test';
 const REFRESH = 'boutik224.refresh';
 const SENT = 'boutik224.refresh_sent';
@@ -22,7 +24,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-let clock: typeof clock;
+let clock: Clocks;
 beforeEach(() => {
   clock = fakeClocks();
 });
@@ -213,7 +215,7 @@ describe('limite comptée depuis le premier envoi', () => {
 });
 
 describe('après un rechargement', () => {
-  async function lostThenReload(wait: (clocks: typeof clock) => void) {
+  async function lostThenReload(wait: (clocks: Clocks) => void) {
     const clocks = clock;
     let failing = true;
     const spy = api(() => (failing ? cut() : ok()));
@@ -233,19 +235,16 @@ describe('après un rechargement', () => {
   });
 
   it.each([
-    ['délai dépassé', (c: typeof clock) => c.advance(35_000)],
+    ['délai dépassé', (c: Clocks) => c.advance(35_000)],
     ['heure reculée avant le premier envoi', (c) => c.shiftWall(-600_000)],
     ['heure avancée', (c) => c.shiftWall(3_600_000)],
-  ] as [string, (c: typeof clock) => void][])(
-    '%s : session fermée sans envoi',
-    async (_name, wait) => {
-      const { sent, next, storage } = await lostThenReload(wait);
-      await expect(next.failure()).resolves.toMatchObject({ code: 'invalid_token' });
-      expect(sent).toEqual([]);
-      expect(storage.getItem(REFRESH)).toBeNull();
-      expect(next.onSessionExpired).toHaveBeenCalledTimes(1);
-    },
-  );
+  ] as [string, (c: Clocks) => void][])('%s : session fermée sans envoi', async (_name, wait) => {
+    const { sent, next, storage } = await lostThenReload(wait);
+    await expect(next.failure()).resolves.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toEqual([]);
+    expect(storage.getItem(REFRESH)).toBeNull();
+    expect(next.onSessionExpired).toHaveBeenCalledTimes(1);
+  });
 
   it.each(['1', 'abc', '12:', ':1', '-5:1'])(
     'marqueur « %s » (ancienne version ou illisible) : aucun renvoi',
@@ -337,10 +336,12 @@ describe('réponses à un renvoi', () => {
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('429 : attend Retry-After avant de renvoyer', async () => {
+  // Au-delà de 3 s, la demande ne patiente pas d'elle-même : la suivante attend le créneau.
+  it('429 : le renvoi attend Retry-After', async () => {
     const limited = status(429, { 'Retry-After': '7' });
     const { sent } = api((n) => [cut(), limited(), ok()][n - 1]!);
-    const { me, sleeps } = page();
+    const { me, failure, sleeps } = page();
+    await expect(failure()).resolves.toMatchObject({ status: 429, resumable: true });
     await me();
     expect(sleeps).toEqual([1000, 7000]);
     expect(sent).toHaveLength(3);
@@ -683,5 +684,39 @@ describe('écritures concurrentes et jeton non conservé (QA FE-014, mineur 3)',
     const written = vi.spyOn(storage, 'setItem');
     await tab.failure();
     expect(written.mock.calls.filter(([key]) => key === SENT)).toEqual([]);
+  });
+});
+
+describe('pendant l’attente d’un créneau, avant tout envoi de la demande', () => {
+  /** Une demande perdue, puis une seconde qui doit attendre son créneau. */
+  async function waiting(during: (tokens: ReturnType<typeof createTokenStore>) => void) {
+    const spy = api(cut);
+    let second = false;
+    const tab = page(seeded(), {
+      sleep: async (ms) => {
+        clock.advance(ms);
+        if (second) during(tab.tokens);
+      },
+    });
+    await tab.failure();
+    spy.sent.length = 0;
+    second = true;
+    return { ...spy, tab };
+  }
+
+  it('onglet ralenti au-delà de la fenêtre : reconnexion annoncée, rien ne part', async () => {
+    const { sent, tab } = await waiting(() => clock.advance(600_000));
+    const error = await tab.failure();
+    expect(error).toMatchObject({ reconnect: true });
+    expect(messageFor(error)).toMatch(/reconnecter/);
+    expect(sent).toEqual([]);
+  });
+
+  it('nouvelle connexion : rien ne part au nom de l’ancienne', async () => {
+    const { sent, tab } = await waiting((tokens) => tokens.set({ access: 'B0', refresh: 'S0' }));
+    await tab.me().catch(() => undefined);
+    expect(sent).toEqual([]);
+    expect(tab.storage.getItem(REFRESH)).toBe('S0');
+    expect(tab.onSessionExpired).not.toHaveBeenCalled();
   });
 });
