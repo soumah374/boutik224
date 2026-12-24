@@ -1,7 +1,7 @@
 /**
  * Client HTTP typé (openapi-fetch) au-dessus du schéma généré.
  * - jeton d'accès Bearer, rafraîchissement unique et partagé sur 401 de session ;
- * - un refresh au sort inconnu n'est renvoyé que dans le délai de grâce, un nombre borné de fois,
+ * - un refresh au sort inconnu n'est renvoyé que dans une fenêtre courte, à intervalles imposés,
  *   sous un verrou commun aux onglets (voir resend.ts) ; refus certain avant consommation mis à part ;
  * - toute réponse non 2xx devient une `ApiError` (voir errors.ts) ;
  * - délai maximal par requête ; nouvelles tentatives des requêtes idempotentes, le
@@ -10,7 +10,13 @@
 import createClient, { type Client } from 'openapi-fetch';
 import { ApiError, CLIENT_ERROR_CODES, parseErrorResponse } from './errors';
 import type { paths } from './generated/schema';
-import { createSendClock, MAX_SENDS, RESEND_DELAYS_MS, resendWindowMs } from './resend';
+import {
+  AUTO_RESENDS,
+  createSendClock,
+  MAX_AUTO_WAIT_MS,
+  nextSendAt,
+  resendWindowMs,
+} from './resend';
 import { withSessionLock } from './sessionLock';
 import type { TokenStore } from './tokens';
 
@@ -187,14 +193,17 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   /**
-   * Temps écoulé depuis le premier envoi si le jeton courant, déjà parti, peut repartir ; sinon
-   * `null`. Un refus dû au temps est définitif : le reculer de l'horloge ne le lèvera pas.
+   * Temps écoulé depuis le premier envoi et attente avant le prochain, si le jeton courant, déjà
+   * parti, peut repartir ; sinon `null`. Un refus dû au temps est définitif : reculer l'horloge ne
+   * le lèvera pas.
    */
-  function resendElapsed(exclusive: boolean): number | null {
+  function resendSlot(exclusive: boolean): { elapsed: number; wait: number } | null {
     const sent = tokens.getSent();
-    if (!exclusive || !sent || sent === 'unknown' || sent.count >= MAX_SENDS) return null;
+    if (!exclusive || !sent || sent === 'unknown') return null;
     const elapsed = sinceFirstSend(sent.first);
-    if (elapsed !== null && elapsed < windowMs) return elapsed;
+    if (elapsed !== null && elapsed < windowMs && sent.notBefore < windowMs) {
+      return { elapsed, wait: Math.max(0, sent.notBefore - elapsed) };
+    }
     tokens.setSent('unknown');
     return null;
   }
@@ -214,9 +223,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   function recordSend(): number {
     const sent = tokens.getSent();
     const previous = sent && sent !== 'unknown' ? sent : { first: Date.now(), count: 0 };
-    tokens.setSent({ first: previous.first, count: previous.count + 1 });
-    sinceFirstSend(previous.first);
-    return previous.count + 1;
+    const { first } = previous;
+    const count = previous.count + 1;
+    const elapsed = Math.round(sinceFirstSend(first) ?? 0);
+    tokens.setSent({ first, count, notBefore: nextSendAt(count, elapsed, windowMs) });
+    return count;
   }
 
   /** Un envoi ; la réponse est appliquée si la session n'a pas changé entre-temps. */
@@ -230,8 +241,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   /**
    * Envoie le jeton courant ; au sort inconnu (coupure, délai, corps tronqué ou inexploitable,
-   * 5xx), le renvoie tant que resend.ts l'autorise. Sinon la session est conservée le temps
-   * d'afficher ce qu'il faut faire, puis fermée à la demande suivante, sans renvoi.
+   * 5xx), le renvoie aux créneaux de resend.ts. Sinon la session est conservée le temps d'afficher
+   * ce qu'il faut faire, puis fermée à la demande suivante, sans renvoi.
    */
   async function rotate(exclusive: boolean): Promise<void> {
     const session = tokens.sessionId();
@@ -243,63 +254,76 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return tokens.sessionId() === session && tokens.getRefresh() === refresh;
     };
 
-    if (tokens.getSent() && resendElapsed(exclusive) === null) {
+    let slot = resendSlot(exclusive);
+    if (tokens.getSent() && !slot) {
       if (isOffline()) throw offline();
       if (maybeInFlightElsewhere(exclusive, refresh)) throw stillWaiting();
       endSession();
       throw sessionGone();
     }
-    if (isOffline()) throw offline(tokens.getSent() !== null);
+    if (isOffline()) throw offline(slot !== null);
 
     let failure: unknown;
     for (let retry = 0; ; retry++) {
+      // Jeton déjà parti : son créneau d'abord, puis tout est revérifié (veille, réseau, session).
+      if (slot && slot.wait > 0) {
+        await sleep(slot.wait);
+        if (!unchanged()) {
+          if (failure) throw failure;
+          return;
+        }
+        if (isOffline() || !resendSlot(exclusive)) break;
+      }
       const count = recordSend();
       try {
         return await sendRefresh(refresh);
       } catch (error) {
         if (!unchanged()) throw error;
         failure = error;
-        const wait = resendDelay(error, count, retry, exclusive);
-        if (wait === null) break;
-        await sleep(wait);
-        if (!unchanged()) throw failure;
-        // Vérifié juste avant le départ : veille, onglet ralenti, réseau perdu.
-        if (isOffline() || resendElapsed(exclusive) === null) break;
+        slot = afterFailure(error, count, exclusive);
+        // Un 400 se répéterait à l'identique : pas de renvoi de soi-même.
+        const invalid = error instanceof ApiError && error.status === 400;
+        if (!slot || invalid || retry >= AUTO_RESENDS || slot.wait > MAX_AUTO_WAIT_MS) break;
       }
     }
-    lost = { refresh, error: unconfirmed(failure, resendElapsed(exclusive) !== null) };
+    const resumable = resendSlot(exclusive) !== null;
+    // Rien n'a été envoyé par cette demande : réseau perdu, ou fenêtre passée pendant l'attente.
+    if (!failure) throw isOffline() ? offline(resumable) : unconfirmed(undefined, resumable);
+    lost = { refresh, error: unconfirmed(failure, resumable) };
     throw lost.error;
   }
 
   /**
-   * Suite d'un envoi en échec : l'attente avant de renvoyer, ou `null` pour arrêter. Lève l'erreur
-   * telle quelle quand le sort du jeton est connu (session refusée, ou jeton intact).
+   * Créneau du renvoi après un envoi en échec, ou `null` s'il n'y en aura plus. Lève l'erreur telle
+   * quelle quand le sort du jeton est connu (session refusée, ou jeton intact).
    */
-  function resendDelay(
+  function afterFailure(
     error: unknown,
     count: number,
-    retry: number,
     exclusive: boolean,
-  ): number | null {
+  ): { elapsed: number; wait: number } | null {
     const { status, retryAfter = 0 } =
       error instanceof ApiError ? error : { status: 0, retryAfter: 0 };
     if (status === 401) {
       endSession();
       throw error;
     }
-    // Refus avant rotation : sans envoi antérieur, le jeton est intact.
+    // Refus avant rotation : sans envoi antérieur (tous comptés), le jeton est intact.
     if (count === 1 && REFRESH_REFUSED_UNUSED.has(status)) {
       tokens.setSent(null);
       throw error;
     }
-    const delayMs = RESEND_DELAYS_MS[retry];
-    const elapsed = resendElapsed(exclusive);
-    if (status === 400 || delayMs === undefined || elapsed === null) return null;
-    const wait = Math.max(delayMs, retryAfter * 1000);
-    if (elapsed + wait < windowMs) return wait;
-    // Le serveur demande d'attendre plus que le délai : ce jeton ne repartira plus.
-    if (retryAfter * 1000 > delayMs) tokens.setSent('unknown');
-    return null;
+    const slot = resendSlot(exclusive);
+    const sent = tokens.getSent();
+    if (!slot || !sent || sent === 'unknown' || retryAfter === 0) return slot;
+    // Le serveur impose une attente : notée pour toutes les demandes, ou définitive.
+    const notBefore = Math.max(sent.notBefore, Math.ceil(slot.elapsed + retryAfter * 1000));
+    if (notBefore >= windowMs) {
+      tokens.setSent('unknown');
+      return null;
+    }
+    tokens.setSent({ ...sent, notBefore });
+    return resendSlot(exclusive);
   }
 
   /**
@@ -313,7 +337,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (inflight?.session === session) return inflight.done;
     // Hors ligne avéré : rien ne part, le jeton reste utilisable au retour du réseau.
     if (isOffline()) {
-      return Promise.reject(offline(resendElapsed(Boolean(navigator.locks)) !== null));
+      return Promise.reject(offline(resendSlot(Boolean(navigator.locks)) !== null));
     }
 
     const lock = `boutik224.refresh:${tokens.sessionMarker() ?? ''}`;

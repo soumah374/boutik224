@@ -6,7 +6,8 @@
 const REFRESH_KEY = 'boutik224.refresh';
 /**
  * Présent tant que le refresh conservé a été envoyé sans que son remplaçant soit reçu :
- * `<instant du premier envoi>:<nombre d'envois>:<fin du jeton>`. La fin du jeton (déjà conservé
+ * `<instant du premier envoi>:<nombre d'envois>:<prochain envoi permis, en ms après le premier>:
+ * <fin du jeton>`. La fin du jeton (déjà conservé
  * à côté) évite qu'un onglet qui lit entre deux écritures attribue les envois de l'ancien au
  * nouveau. Toute autre forme interdit le renvoi.
  */
@@ -22,16 +23,17 @@ export interface TokenPairValue {
 }
 
 /** `unknown` : parti, sans que l'on sache quand (ancienne version, doute sur l'horloge). */
-export type SentRefresh = { first: number; count: number } | 'unknown';
+export type SentRefresh = { first: number; count: number; notBefore: number } | 'unknown';
 
 const tail = (refresh: string | null) => (refresh ?? '').slice(-12);
 
 /** `null` : les envois notés sont ceux d'un autre jeton. */
 function parseSent(value: string, refresh: string | null): SentRefresh | null {
-  const match = /^(\d+):(\d+):(.+)$/.exec(value);
+  const match = /^(\d+):(\d+):(\d+):(.+)$/.exec(value);
   if (!match) return 'unknown';
-  if (match[3] !== tail(refresh)) return null;
-  return { first: Number(match[1]), count: Number(match[2]) };
+  const [, first, count, notBefore, end] = match;
+  if (end !== tail(refresh)) return null;
+  return { first: Number(first), count: Number(count), notBefore: Number(notBefore) };
 }
 
 export interface TokenStore {
@@ -102,7 +104,10 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     // Le marqueur conservé est celui du jeton conservé : on n'y touche pas pour un autre.
     if (!storage || !saved) return;
     const text =
-      value && (value === 'unknown' ? '1' : `${value.first}:${value.count}:${tail(refresh)}`);
+      value &&
+      (value === 'unknown'
+        ? '1'
+        : `${value.first}:${value.count}:${value.notBefore}:${tail(refresh)}`);
     safely(() => (text ? storage.setItem(SENT_KEY, text) : storage.removeItem(SENT_KEY)));
   }
 

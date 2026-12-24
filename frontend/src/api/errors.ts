@@ -113,7 +113,7 @@ const GENERIC = 'Une erreur est survenue. Réessayez.';
 const RECONNECT =
   "Votre session n'a pas pu être renouvelée. Par sécurité, il faut vous reconnecter avec un nouveau code.";
 
-const RESUME = 'La connexion a coupé. Réessayez tout de suite, sinon il faudra vous reconnecter.';
+const RESUME = 'Réessayez tout de suite, sinon il faudra vous reconnecter.';
 
 /** Vrai quand « Réessayer » ne peut plus aboutir (voir `refreshOnce` dans client.ts). */
 export const needsReconnect = (error: unknown): boolean =>
@@ -126,7 +126,11 @@ export function messageFor(error: unknown): string {
   if (error.code === 'rate_limited') {
     return `Trop de tentatives. Réessayez dans ${waitText(error.retryAfter)}.`;
   }
-  if (error.resumable) return RESUME;
+  if (error.resumable) {
+    const cause =
+      error.status >= 500 ? 'Le service rencontre un problème.' : 'La connexion a coupé.';
+    return `${cause} ${RESUME}`;
+  }
   const known = MESSAGES[error.code] ?? SHOP_MESSAGES[error.code];
   if (known) return known;
   if (error.status >= 500) return 'Le service rencontre un problème. Réessayez plus tard.';
