@@ -1319,12 +1319,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
-                CompteSuppriméPendantLaRequête:
-                  value:
-                    code: account_deleted
-                    message: Ce compte a été supprimé.
-                    details: {}
-                  summary: Compte supprimé pendant la requête
                 not_authenticated:
                   summary: En-tête Authorization absent
                   value:
@@ -1341,7 +1335,8 @@ paths:
             Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
             cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
-            une fois puis rejouer la requête.'
+            une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé
+            pendant la requête.'
         '403':
           content:
             application/json:

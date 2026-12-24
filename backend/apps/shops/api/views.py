@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.core.api.schema_hooks import ERROR_REF
+from apps.core.api.schema_hooks import ERROR_REF, EXTRA_401_PREFIX
 
 from .. import selectors, services
 from ..models import Shop
@@ -71,7 +71,9 @@ class ShopCreateView(APIView):
         responses={
             201: serializers.ShopSerializer,
             400: _error("Champ invalide ou inconnu (`validation_error`)."),
-            401: _error("Non authentifié."),
+            401: _error(
+                f"{EXTRA_401_PREFIX}`account_deleted`, compte supprimé pendant la requête."
+            ),
             403: _error("Compte non professionnel (`not_professional`)."),
             409: _error("Vitrine déjà existante (`shop_exists`)."),
             503: _error(
@@ -91,16 +93,6 @@ class ShopCreateView(APIView):
                     "whatsapp": "+224 622 12 34 56",
                 },
                 request_only=True,
-            ),
-            OpenApiExample(
-                "Compte supprimé pendant la requête",
-                value={
-                    "code": "account_deleted",
-                    "message": "Ce compte a été supprimé.",
-                    "details": {},
-                },
-                response_only=True,
-                status_codes=["401"],
             ),
             OpenApiExample(
                 "Vitrine", value=_SHOP_EXAMPLE, response_only=True, status_codes=["201"]
