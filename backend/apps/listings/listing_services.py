@@ -200,7 +200,11 @@ def update_listing(actor: User, listing_id: int, **changes: Any) -> Listing:
         if name in changes:
             setattr(listing, name, changes[name])
     _check_coherence(listing)
-    listing.save(update_fields=[*[n for n in EDITABLE_FIELDS if n in changes], "updated_at"])
+    fields = [n for n in EDITABLE_FIELDS if n in changes]
+    if changes:  # une requête vide ne repousse pas l'expiration
+        listing.refreshed_at = timezone.now()
+        fields.append("refreshed_at")
+    listing.save(update_fields=[*fields, "updated_at"])
     if "photos" in changes:
         _set_photos(listing, actor, changes["photos"])
         if listing.status == Listing.Status.PROCESSING:

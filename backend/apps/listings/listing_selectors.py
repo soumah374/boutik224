@@ -92,3 +92,29 @@ def lock_listings_of_owner(owner_id: int) -> list[int]:
 def media_ids_of(listing_ids: Sequence[int]) -> list[uuid.UUID]:
     photos = ListingPhoto.objects.filter(listing_id__in=listing_ids)
     return list(photos.values_list("media_id", flat=True).distinct().order_by())
+
+
+# ------------------------------------------------------------- expiration et archivage (BE-025)
+def due_to_expire(limit: datetime) -> QuerySet[Listing]:
+    """Publiées ou boostées sans mise à jour depuis `limit`. Une vitrine masquée gèle le délai :
+    son propriétaire ne pourrait pas remettre en vente."""
+    return Listing.objects.filter(
+        status__in=PUBLIC_STATES,
+        refreshed_at__lte=limit,
+        deleted_at__isnull=True,
+        shop__status=shop_services.STATE_ACTIVE,
+        shop__owner__anonymized_at__isnull=True,
+    )
+
+
+def due_to_archive(limit: datetime) -> QuerySet[Listing]:
+    """Expirées depuis `limit`. Archiver est définitif : seulement si le propriétaire peut encore
+    agir (vitrine active, compte actif)."""
+    return Listing.objects.filter(
+        status=Listing.Status.EXPIRED,
+        status_changed_at__lte=limit,
+        deleted_at__isnull=True,
+        shop__status=shop_services.STATE_ACTIVE,
+        shop__owner__anonymized_at__isnull=True,
+        shop__owner__is_active=True,
+    )
