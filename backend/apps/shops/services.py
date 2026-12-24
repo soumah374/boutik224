@@ -27,7 +27,7 @@ from apps.core.rate_limit import hit
 from apps.listings import services as media_services
 from apps.referentials.models import Quartier, Trade
 
-from . import qr
+from . import qr, selectors
 from .errors import (
     AccountDeletedError,
     InvalidOrderError,
@@ -358,6 +358,31 @@ def erase_owner_shop(user_id: int) -> None:
     shop = _locked_shops().filter(owner_id=user_id).first()
     if shop is not None:
         _erase(shop)
+
+
+@dataclass(frozen=True)
+class ErasureReport:
+    erased: int
+    failed: int
+
+
+def erase_leftover_shops(batch_size: int) -> ErasureReport:
+    """Reprise des comptes anonymisés avant BE-015-a. Une transaction (un verrou) par vitrine,
+    parcours par identifiant croissant : un échec n'arrête pas le reste et sera repris."""
+    pending = selectors.shops_left_to_erase().order_by("pk").values_list("pk", "owner_id")
+    erased = failed = last_pk = 0
+    while batch := list(pending.filter(pk__gt=last_pk)[:batch_size]):
+        for shop_id, owner_id in batch:
+            try:
+                erase_owner_shop(owner_id)
+            except Exception as exc:
+                failed += 1
+                # Identifiant et type seuls : le message d'erreur peut contenir des données.
+                logger.error("shop_erasure_failed shop=%s error=%s", shop_id, type(exc).__name__)
+            else:
+                erased += 1
+        last_pk = batch[-1][0]
+    return ErasureReport(erased=erased, failed=failed)
 
 
 def _erase(shop: Shop) -> None:
