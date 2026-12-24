@@ -436,6 +436,8 @@ describe('réseau', () => {
       ),
       http.post(`${API}/api/v1/auth/refresh/`, () => {
         refreshes++;
+        // La réponse arrive après le délai de grâce : plus de renvoi, il faut se reconnecter.
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
         return new HttpResponse(null, { status: 500 });
       }),
     );
@@ -449,6 +451,7 @@ describe('réseau', () => {
     await waitFor(() => expect(refreshes).toBe(1));
     await delay(50);
     expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier');
+    expect(refreshes).toBe(1);
   });
 });
 

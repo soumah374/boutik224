@@ -1,14 +1,23 @@
 /**
  * Client HTTP typé (openapi-fetch) au-dessus du schéma généré.
  * - jeton d'accès Bearer, rafraîchissement unique et partagé sur 401 de session ;
- * - un refresh token parti n'est jamais renvoyé, sauf refus certain avant sa consommation ;
+ * - un refresh au sort inconnu n'est renvoyé que dans une fenêtre courte, à intervalles imposés,
+ *   sous un verrou commun aux onglets (voir resend.ts) ; refus certain avant consommation mis à part ;
  * - toute réponse non 2xx devient une `ApiError` (voir errors.ts) ;
- * - délai maximal par requête ; nouvelles tentatives pour les seules requêtes idempotentes,
- *   jamais pour le rafraîchissement (un refresh rejoué est une réutilisation côté serveur).
+ * - délai maximal par requête ; nouvelles tentatives des requêtes idempotentes, le
+ *   rafraîchissement suivant ses propres règles (rejoué trop tard, c'est une réutilisation).
  */
 import createClient, { type Client } from 'openapi-fetch';
 import { ApiError, CLIENT_ERROR_CODES, parseErrorResponse } from './errors';
 import type { paths } from './generated/schema';
+import {
+  AUTO_RESENDS,
+  createSendClock,
+  MAX_AUTO_WAIT_MS,
+  nextSendAt,
+  resendWindowMs,
+} from './resend';
+import { withSessionLock } from './sessionLock';
 import type { TokenStore } from './tokens';
 
 export type ApiClient = Client<paths>;
@@ -61,8 +70,8 @@ function isTokenPair(data: unknown): data is { access: string; refresh: string }
   return [pair?.access, pair?.refresh].every((token) => typeof token === 'string' && token !== '');
 }
 
-/** La même erreur, marquée : le jeton a pu être consommé, il faudra se reconnecter. */
-function unconfirmed(cause: unknown): ApiError {
+/** La même erreur, marquée : le jeton a pu être consommé. `resumable` : il peut encore repartir. */
+function unconfirmed(cause: unknown, resumable = false): ApiError {
   const { status, code, message, details, retryAfter } =
     cause instanceof ApiError
       ? cause
@@ -72,10 +81,20 @@ function unconfirmed(cause: unknown): ApiError {
     code,
     message,
     details,
-    reconnect: true,
+    resumable,
+    reconnect: !resumable,
     ...(retryAfter !== undefined && { retryAfter }),
   });
 }
+
+const isOffline = () => globalThis.navigator?.onLine === false;
+
+/** Un autre onglet attend peut-être encore la réponse : réessayer dans un instant. */
+const stillWaiting = () =>
+  new ApiError({ status: 0, code: CLIENT_ERROR_CODES.timeout, message: 'Délai dépassé.' });
+
+const offline = (resumable = false) =>
+  new ApiError({ status: 0, code: CLIENT_ERROR_CODES.network, message: 'Hors ligne.', resumable });
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -159,68 +178,177 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     },
   });
 
-  /** Rafraîchissement en cours, rattaché au jeton qu'il a envoyé. */
-  let inflight: { refresh: string; done: Promise<void> } | null = null;
+  /** Rafraîchissement en cours, rattaché à la session qui l'a demandé. */
+  let inflight: { session: number; done: Promise<void> } | null = null;
 
   /** Dernier rafraîchissement au sort inconnu. */
   let lost: { refresh: string; error: ApiError } | null = null;
+
+  const windowMs = resendWindowMs(timeoutMs);
+  const sinceFirstSend = createSendClock();
 
   function endSession() {
     tokens.clear();
     onSessionExpired();
   }
 
-  /** Envoie le refresh et applique la réponse, si la session n'a pas changé entre-temps. */
-  async function rotate(refresh: string): Promise<void> {
-    // Noté avant l'envoi : quoi qu'il arrive ensuite, le serveur a pu consommer ce jeton.
-    tokens.setRefreshSent(true);
-    try {
-      const { data } = await refreshClient.POST('/api/v1/auth/refresh/', { body: { refresh } });
-      if (tokens.getRefresh() !== refresh) return;
-      if (!isTokenPair(data)) throw unconfirmed(undefined);
-      tokens.rotate({ access: data.access, refresh: data.refresh });
-    } catch (error) {
-      if (tokens.getRefresh() !== refresh) throw error;
-      const status = error instanceof ApiError ? error.status : 0;
-      if (status === 401) endSession();
-      else if (REFRESH_REFUSED_UNUSED.has(status)) tokens.setRefreshSent(false);
-      else {
-        lost = { refresh, error: unconfirmed(error) };
-        throw lost.error;
-      }
-      throw error;
+  /**
+   * Temps écoulé depuis le premier envoi et attente avant le prochain, si le jeton courant, déjà
+   * parti, peut repartir ; sinon `null`. Un refus dû au temps est définitif : reculer l'horloge ne
+   * le lèvera pas.
+   */
+  function resendSlot(exclusive: boolean): { elapsed: number; wait: number } | null {
+    const sent = tokens.getSent();
+    if (!exclusive || !sent || sent === 'unknown') return null;
+    const elapsed = sinceFirstSend(sent.first);
+    if (elapsed !== null && elapsed < windowMs && sent.notBefore < windowMs) {
+      return { elapsed, wait: Math.max(0, sent.notBefore - elapsed) };
     }
+    tokens.setSent('unknown');
+    return null;
   }
 
   /**
-   * Un seul rafraîchissement par jeton. Sa réponse est ignorée si la session a changé pendant
-   * qu'il était en vol (déconnexion, nouvelle connexion) : elle ne doit ni la ressusciter,
-   * ni l'écraser, ni la fermer.
-   *
-   * Sort inconnu (coupure, délai, corps tronqué ou inexploitable, 5xx) : la session est
-   * conservée le temps d'afficher qu'il faut se reconnecter, puis fermée à la demande suivante,
-   * sans renvoyer le jeton. Le rejouer serait traité comme un vol par le serveur
-   * (`/auth/refresh/`, schema.yml).
+   * Sans verrou, un envoi noté par un autre onglet depuis moins que la durée d'une requête est
+   * peut-être encore en vol : on attend sa réponse, sans l'envoyer ni fermer la session.
+   */
+  function maybeInFlightElsewhere(exclusive: boolean, refresh: string): boolean {
+    const sent = tokens.getSent();
+    if (exclusive || !sent || sent === 'unknown' || lost?.refresh === refresh) return false;
+    const elapsed = sinceFirstSend(sent.first);
+    return elapsed !== null && elapsed < timeoutMs;
+  }
+
+  /** Note l'envoi avant qu'il parte : quoi qu'il arrive, le serveur a pu consommer ce jeton. */
+  function recordSend(): number {
+    const sent = tokens.getSent();
+    const previous = sent && sent !== 'unknown' ? sent : { first: Date.now(), count: 0 };
+    const { first } = previous;
+    const count = previous.count + 1;
+    const elapsed = Math.round(sinceFirstSend(first) ?? 0);
+    tokens.setSent({ first, count, notBefore: nextSendAt(count, elapsed, windowMs) });
+    return count;
+  }
+
+  /** Un envoi ; la réponse est appliquée si la session n'a pas changé entre-temps. */
+  async function sendRefresh(refresh: string): Promise<void> {
+    const { data } = await refreshClient.POST('/api/v1/auth/refresh/', { body: { refresh } });
+    tokens.sync();
+    if (tokens.getRefresh() !== refresh) return;
+    if (!isTokenPair(data)) throw unconfirmed(undefined);
+    tokens.rotate({ access: data.access, refresh: data.refresh });
+  }
+
+  /**
+   * Envoie le jeton courant ; au sort inconnu (coupure, délai, corps tronqué ou inexploitable,
+   * 5xx), le renvoie aux créneaux de resend.ts. Sinon la session est conservée le temps d'afficher
+   * ce qu'il faut faire, puis fermée à la demande suivante, sans renvoi.
+   */
+  async function rotate(exclusive: boolean): Promise<void> {
+    const session = tokens.sessionId();
+    const refresh = tokens.getRefresh();
+    if (!refresh) throw sessionGone();
+    /** Ni déconnexion, ni autre connexion, ni rotation ailleurs depuis le départ. */
+    const unchanged = () => {
+      tokens.sync();
+      return tokens.sessionId() === session && tokens.getRefresh() === refresh;
+    };
+
+    let slot = resendSlot(exclusive);
+    if (tokens.getSent() && !slot) {
+      if (isOffline()) throw offline();
+      if (maybeInFlightElsewhere(exclusive, refresh)) throw stillWaiting();
+      endSession();
+      throw sessionGone();
+    }
+    if (isOffline()) throw offline(slot !== null);
+
+    let failure: unknown;
+    for (let retry = 0; ; retry++) {
+      // Jeton déjà parti : son créneau d'abord, puis tout est revérifié (veille, réseau, session).
+      if (slot && slot.wait > 0) {
+        await sleep(slot.wait);
+        if (!unchanged()) {
+          if (failure) throw failure;
+          return;
+        }
+        if (isOffline() || !resendSlot(exclusive)) break;
+      }
+      const count = recordSend();
+      try {
+        return await sendRefresh(refresh);
+      } catch (error) {
+        if (!unchanged()) throw error;
+        failure = error;
+        slot = afterFailure(error, count, exclusive);
+        // Un 400 se répéterait à l'identique : pas de renvoi de soi-même.
+        const invalid = error instanceof ApiError && error.status === 400;
+        if (!slot || invalid || retry >= AUTO_RESENDS || slot.wait > MAX_AUTO_WAIT_MS) break;
+      }
+    }
+    const resumable = resendSlot(exclusive) !== null;
+    // Rien n'a été envoyé par cette demande : réseau perdu, ou fenêtre passée pendant l'attente.
+    if (!failure) throw isOffline() ? offline(resumable) : unconfirmed(undefined, resumable);
+    lost = { refresh, error: unconfirmed(failure, resumable) };
+    throw lost.error;
+  }
+
+  /**
+   * Créneau du renvoi après un envoi en échec, ou `null` s'il n'y en aura plus. Lève l'erreur telle
+   * quelle quand le sort du jeton est connu (session refusée, ou jeton intact).
+   */
+  function afterFailure(
+    error: unknown,
+    count: number,
+    exclusive: boolean,
+  ): { elapsed: number; wait: number } | null {
+    const { status, retryAfter = 0 } =
+      error instanceof ApiError ? error : { status: 0, retryAfter: 0 };
+    if (status === 401) {
+      endSession();
+      throw error;
+    }
+    // Refus avant rotation : sans envoi antérieur (tous comptés), le jeton est intact.
+    if (count === 1 && REFRESH_REFUSED_UNUSED.has(status)) {
+      tokens.setSent(null);
+      throw error;
+    }
+    const slot = resendSlot(exclusive);
+    const sent = tokens.getSent();
+    if (!slot || !sent || sent === 'unknown' || retryAfter === 0) return slot;
+    // Le serveur impose une attente : notée pour toutes les demandes, ou définitive.
+    const notBefore = Math.max(sent.notBefore, Math.ceil(slot.elapsed + retryAfter * 1000));
+    if (notBefore >= windowMs) {
+      tokens.setSent('unknown');
+      return null;
+    }
+    tokens.setSent({ ...sent, notBefore });
+    return resendSlot(exclusive);
+  }
+
+  /**
+   * Un seul rafraîchissement par session dans l'onglet, et un seul à la fois entre les onglets de la
+   * session. La réponse est ignorée si la session a changé pendant qu'elle était attendue : elle ne
+   * doit ni la ressusciter, ni l'écraser, ni la fermer.
    */
   function refreshOnce(): Promise<void> {
-    const refresh = tokens.getRefresh();
-    if (!refresh) return Promise.reject(sessionGone());
-    if (inflight?.refresh === refresh) return inflight.done;
+    if (!tokens.getRefresh()) return Promise.reject(sessionGone());
+    const session = tokens.sessionId();
+    if (inflight?.session === session) return inflight.done;
     // Hors ligne avéré : rien ne part, le jeton reste utilisable au retour du réseau.
-    if (globalThis.navigator?.onLine === false) {
-      return Promise.reject(
-        new ApiError({ status: 0, code: CLIENT_ERROR_CODES.network, message: 'Hors ligne.' }),
-      );
-    }
-    if (tokens.isRefreshSent()) {
-      endSession();
-      return Promise.reject(sessionGone());
+    if (isOffline()) {
+      return Promise.reject(offline(resendSlot(Boolean(navigator.locks)) !== null));
     }
 
-    const done: Promise<void> = rotate(refresh).finally(() => {
+    const lock = `boutik224.refresh:${tokens.sessionMarker() ?? ''}`;
+    const done: Promise<void> = withSessionLock(lock, timeoutMs, async (exclusive) => {
+      // Pendant l'attente du verrou, un autre onglet a pu renouveler, ou changer de session.
+      tokens.sync();
+      if (tokens.sessionId() === session) await rotate(exclusive);
+    }).finally(() => {
       if (inflight?.done === done) inflight = null;
     });
-    inflight = { refresh, done };
+    inflight = { session, done };
     return done;
   }
 

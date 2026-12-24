@@ -15,6 +15,7 @@ import {
   uploadUrlResponse,
   uploadedMedia,
 } from './mediaMocks';
+import { fakeClocks } from '../../test/clocks';
 
 const TIMING = { completeRetryDelaysMs: [1, 1], pollDelaysMs: [1, 1, 2], pollTimeoutMs: 400 };
 const photo = (size = 2000, type = 'image/jpeg', name = 'photo.jpg') =>
@@ -389,12 +390,19 @@ describe('ImageUploader', () => {
 });
 
 describe('ImageUploader, session à renouveler', () => {
-  it('refresh coupé : propose de se reconnecter, pas de réessayer', async () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // FE-014 : « Réessayer » reprend désormais la session dans le délai ; passé le délai, inchangé.
+  it('refresh coupé et délai passé : propose de se reconnecter, pas de réessayer', async () => {
+    const clocks = fakeClocks();
     server.use(
       http.post(`${API}/api/v1/media/upload-url/`, () =>
         HttpResponse.json(apiError('token_not_valid', 'Expiré.'), { status: 401 }),
       ),
-      http.post(`${API}/api/v1/auth/refresh/`, () => HttpResponse.error()),
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        clocks.advance(60_000);
+        return HttpResponse.error();
+      }),
       ...allMediaHandlers(),
     );
     const { user } = setup();

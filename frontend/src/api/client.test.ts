@@ -4,11 +4,15 @@ import { setupServer } from 'msw/node';
 import { ApiError, messageFor } from './errors';
 import { createApiClient } from './client';
 import { createTokenStore } from './tokens';
+import { fakeClocks } from '../test/clocks';
 
 const BASE = 'http://api.test';
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.restoreAllMocks();
+});
 afterAll(() => server.close());
 
 const memoryStorage = (): Storage => {
@@ -326,7 +330,9 @@ describe('rafraîchissement de session', () => {
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('ne retente jamais le rafraîchissement (503 : une seule requête, session conservée)', async () => {
+  // FE-014 : le serveur accepte le renvoi pendant son délai de grâce ; « une seule requête » devient
+  // « trois au plus par demande, le même jeton ».
+  it('503 sur le rafraîchissement : trois envois au plus, session conservée', async () => {
     let refreshCalls = 0;
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
@@ -340,12 +346,12 @@ describe('rafraîchissement de session', () => {
     const { api, tokens, onSessionExpired } = setup();
     tokens.set({ access: 'A0', refresh: 'R0' });
     await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ status: 503 });
-    expect(refreshCalls).toBe(1);
+    expect(refreshCalls).toBe(3);
     expect(tokens.getRefresh()).toBe('R0');
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
 
-  it('ne retente pas le rafraîchissement après un délai dépassé ou une coupure', async () => {
+  it('après un délai dépassé : renvois bornés, session conservée', async () => {
     let refreshCalls = 0;
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
@@ -360,7 +366,7 @@ describe('rafraîchissement de session', () => {
     const { api, tokens, onSessionExpired } = setup({ timeoutMs: 50 });
     tokens.set({ access: 'A0', refresh: 'R0' });
     await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'timeout' });
-    expect(refreshCalls).toBe(1);
+    expect(refreshCalls).toBe(3);
     expect(tokens.hasSession()).toBe(true);
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
@@ -551,7 +557,9 @@ describe('délai pendant la lecture du corps (réserve QA M2)', () => {
   });
 });
 
-describe('un refresh token n’est jamais envoyé deux fois (réserve QA FE-005)', () => {
+// FE-014 : la règle « jamais deux envois » (réserve QA FE-005) devient « jamais au-delà du délai, et
+// un nombre borné de fois ». La protection après le délai est conservée telle quelle.
+describe('un refresh token parti ne repart que dans le délai (réserve QA FE-005, FE-014)', () => {
   const RELOAD_KEY = 'boutik224.refresh';
 
   /** Page rechargée : seul le refresh a survécu, dans le stockage. */
@@ -603,56 +611,64 @@ describe('un refresh token n’est jamais envoyé deux fois (réserve QA FE-005)
   ];
 
   it.each(failures)(
-    'au rechargement, %s : un seul envoi, erreur remontée sans requête anonyme',
+    'au rechargement, %s : envois bornés du même jeton, sans requête anonyme',
     async (_name, respond, expected) => {
       const { sent, protectedCalls } = spy(respond);
       const { api, onSessionExpired } = reloaded();
       await expect(api.GET('/api/v1/me/')).rejects.toMatchObject(expected);
-      expect(sent).toEqual(['R0']);
+      expect(sent).toEqual(['R0', 'R0', 'R0']);
       expect(protectedCalls).toEqual([]);
       expect(onSessionExpired).not.toHaveBeenCalled();
     },
   );
 
   it.each(failures)(
-    'après %s, la demande suivante ferme la session sans renvoyer le jeton',
+    'après %s et le délai passé, la demande suivante ferme la session sans renvoyer le jeton',
     async (_name, respond) => {
+      const clocks = fakeClocks();
       const { sent } = spy(respond);
       const { api, tokens, storage, onSessionExpired } = reloaded();
       await api.GET('/api/v1/me/').catch(() => undefined);
+      clocks.advance(60_000);
+      sent.length = 0;
       await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({
         status: 401,
         code: 'invalid_token',
       });
-      expect(sent).toEqual(['R0']);
+      expect(sent).toEqual([]);
       expect(tokens.hasSession()).toBe(false);
       expect(storage.getItem(RELOAD_KEY)).toBeNull();
       expect(onSessionExpired).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('un 200 illisible consomme aussi le jeton', async () => {
+  it('un 200 illisible consomme aussi le jeton : rien ne repart après le délai', async () => {
+    const clocks = fakeClocks();
     const { sent } = spy(() => new HttpResponse('<html>', { status: 200 }));
     const { api } = reloaded();
     await api.GET('/api/v1/me/').catch(() => undefined);
+    clocks.advance(60_000);
+    sent.length = 0;
     await api.GET('/api/v1/me/').catch(() => undefined);
-    expect(sent).toEqual(['R0']);
+    expect(sent).toEqual([]);
   });
 
-  it('page rechargée pendant un refresh : le jeton déjà parti n’est pas renvoyé', async () => {
+  // Deux pages vivantes sur le même stockage : la seconde attend la première, puis se sert du jeton
+  // reçu. Le rechargement qui interrompt l'envoi est couvert par resume.test.ts et l'e2e.
+  it('seconde page pendant un refresh : le jeton en vol n’est pas envoyé une seconde fois', async () => {
     let markStarted!: () => void;
     const started = new Promise<void>((r) => (markStarted = r));
     const { sent } = spy(async () => {
       markStarted();
       await delay(60);
-      return HttpResponse.json(tokensBody(1));
+      return HttpResponse.json(tokensBody(sent.length));
     });
-    const first = reloaded();
+    const first = reloaded(undefined, { timeoutMs: 1000 });
     const pending = first.api.GET('/api/v1/me/').catch(() => undefined);
     await started;
-    const second = reloaded(first.storage);
-    await expect(second.api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'invalid_token' });
-    expect(sent).toEqual(['R0']);
+    const second = reloaded(first.storage, { timeoutMs: 1000 });
+    await second.api.GET('/api/v1/me/');
+    expect(sent).toEqual(['R0', 'R1']);
     await pending;
   });
 
@@ -810,10 +826,12 @@ describe('refresh au sort inconnu : message honnête (réserve QA FE-001-b)', ()
     ['200 vide', () => new HttpResponse('', { status: 200 })],
     ['204', () => new HttpResponse(null, { status: 204 })],
     ['200 HTML', () => new HttpResponse('<html>', { status: 200 })],
-  ] as [string, () => Response][])(
-    '%s : demande de se reconnecter, sans requête anonyme ni second envoi',
+  ] as [string, (n: number) => Response][])(
+    '%s après le délai : demande de se reconnecter, sans requête anonyme ni second envoi',
     async (_name, respond) => {
-      const { sent, protectedCalls } = respondRefresh(respond);
+      // La réponse n'arrive qu'après le délai de grâce : plus aucun renvoi possible.
+      const clocks = fakeClocks();
+      const { sent, protectedCalls } = respondRefresh((n) => (clocks.advance(60_000), respond(n)));
       const { api, tokens } = reload();
       const error = await api.GET('/api/v1/me/').catch((e: unknown) => e);
       expect(error).toBeInstanceOf(ApiError);
@@ -865,12 +883,13 @@ describe('refresh au sort inconnu : message honnête (réserve QA FE-001-b)', ()
     tokens.set({ access: 'A0', refresh: 'R0' });
     const first = api.GET('/api/v1/me/').catch((e: unknown) => e);
     const late = api.GET('/api/v1/me/').catch((e: unknown) => e);
-    await expect(first).resolves.toMatchObject({ reconnect: true });
+    await expect(first).resolves.toMatchObject({ resumable: true });
     release();
-    await expect(late).resolves.toMatchObject({ reconnect: true, code: 'network_error' });
+    await expect(late).resolves.toMatchObject({ resumable: true, code: 'network_error' });
     expect(tokens.hasSession()).toBe(true);
     expect(onSessionExpired).not.toHaveBeenCalled();
-    expect(sent).toEqual(['R0']);
+    // Le 401 tardif ne relance rien de plus que les trois envois de la première demande.
+    expect(sent).toEqual(['R0', 'R0', 'R0']);
   });
 });
 

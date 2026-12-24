@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { expect } from 'vitest';
 import * as axeMatchers from 'vitest-axe/matchers';
+import { createLocks } from './locks';
 
 expect.extend(axeMatchers);
 
@@ -30,3 +31,11 @@ if (typeof Blob !== 'undefined' && typeof Blob.prototype.stream !== 'function') 
     });
   };
 }
+
+// Web Locks, comme dans un navigateur : un verrou neuf par test.
+beforeEach(() => {
+  Object.defineProperty(globalThis.navigator, 'locks', {
+    configurable: true,
+    value: createLocks(),
+  });
+});

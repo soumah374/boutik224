@@ -213,3 +213,70 @@ Constat de la seconde revue, inchangé et déclaré au handoff §8 : fusionner e
 
 ### Tâches de suivi
 Libellé et champ de la liste des appareils côté frontend ; test de la déconnexion ; alerte sur les deux compteurs.
+
+---
+
+## Quatrième revue – intégration avec `main`
+
+**Date :** 2026-12-24
+**Commit examiné :** 390894390286b7878ab1e09deb4ed5f9a5e32c26 (branche `fix/BE-013-b-integration`, `origin/main` b17e75f, PR #46)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 (antérieur, hors diff) · MINEUR : 3
+
+### Fusion
+`a572670` (74928fc + b17e75f) : arbre identique à la fusion automatique (`git merge-tree`, `--remerge-diff` vide), donc sans résolution manuelle. `login_with_otp`, les remboursements de quota, la limite par numéro, la rotation et le rejeu sont présents.
+
+Interactions vérifiées par un essai temporaire (vert) : connexion réussie = `last_login_at` écrit et compteurs d'échecs à 0 ; renouvellement et rejeu ne touchent ni la date ni les compteurs ; un blocage 429 ne change ni la session ni la date ; le code admin lève le blocage, écrit la date et fait oublier l'ancien jeton.
+
+### TDD
+`6613fb9` (rouge) précède `95ff6ad`. Rejoué : `1 failed, 9 passed`, seul le nouveau test échoue.
+
+### Résultats observés
+Conteneurs `qa013bi-*` et réseau dédiés (retirés ensuite), copies `git archive`.
+
+| Vérification | Résultat |
+|---|---|
+| `ci_checks.sh all` (backend, sur 418fe60 ; backend inchangé ensuite) | code 0 ; **2154 passed** ; couverture 98,35 % ; ruff, mypy (349 fichiers), bandit, pip-audit (1 exception existante), migrations, schéma OK |
+| Grâce, concurrence, quota, dernière connexion, compteurs x8 | 104 passed à chaque passage |
+| Client régénéré | identique au fichier commité |
+| Lint, typage (sur 3908943) | OK |
+| Tests frontend (sur 3908943) | 1098/1098, couverture 99,06 %, puis trois autres passages à 1098/1098 (Node 21 en local) |
+| Playwright (sur 3908943, `CI=1`) | 164 passed, ports 4173/4174 libres avant et après |
+| Bundle (sur 418fe60) | `index` 111 Ko + `schemas` 40 Ko gzip |
+
+**Migrations 0009 et 0010 sur données** (3000 appareils, base créée par `main`) : chaîne linéaire 0008, 0009, 0010 ; aller : empreinte des anciennes colonnes identique, nouvelles colonnes vides ou NULL ; le code de `main` crée et modifie des appareils sur le nouveau schéma ; retour à 0008 puis nouvel aller : empreinte identique. La durée des `ALTER TABLE` en volume n'est pas mesurée.
+
+### Commit `3908943` (test uniquement)
+Diagnostic **confirmé**. Avec 1,7 s d'attente avant le retour du réseau et un jeton distinct par session de test :
+
+| `render.tsx` | Exécution | Envois |
+|---|---|---|
+| ancien | fichier entier | 2 : `refresh-client27` puis `refresh-client29` |
+| ancien | test seul | 1 |
+| corrigé | fichier entier | 1 |
+
+Les deux envois viennent de deux clients, avec deux stockages : un test précédent laissait une nouvelle tentative de GET en attente. Ce n'est pas un client qui renvoie son jeton. Le correctif n'agit qu'après la fin d'un test et ne masque pas de défaut du produit.
+
+### MAJEUR de la troisième revue
+Traité : `DevicesSection.tsx` lit `last_login_at` sous « Dernière connexion ».
+
+### [MAJEUR] 1. Deux onglets peuvent envoyer le même jeton
+- **Où :** `frontend/src/api/tokens.ts` (`onStorage` ignore `boutik224.refresh_sent`, `isRefreshSent` lit la mémoire) ; `client.ts` (`refreshOnce`, dédoublonnage par instance). Antérieur à cette branche.
+- **Observé (essai temporaire) :** deux clients ouverts sur le même stockage envoient `["R0","R0"]`.
+- **Attendu :** un seul renouvellement à la fois entre onglets.
+- **Effet :** avec un délai de 60 s, les deux reçoivent 200. Avec 0, le second est une réutilisation : appareil révoqué (déduit du code et des tests serveur, non joué de bout en bout).
+- **Conséquence documentaire :** « le client web n'utilise pas encore ce délai » (handoff §7) est vrai pour la reprise après coupure, mais le délai protège déjà ce cas. « Il ne renvoie jamais un jeton déjà envoyé » est inexact entre onglets.
+
+### `docs/tasks/FE-014.md` et `refreshOnce`
+Exact pour un seul onglet : sort inconnu, marqueur conservé, session fermée à la demande suivante sans renvoi (seuls 400, 429 et hors ligne laissent le jeton réutilisable). Le critère « y compris entre onglets » couvre le MAJEUR 1 ; il faudrait le nommer comme défaut actuel.
+
+### Fusionner avant FE-014 ?
+**Recommandation : oui, en gardant 60 s.** Le client actuel ne régresse pas. Mettre 0 jusqu'à FE-014 supprimerait la fenêtre offerte à un voleur, mais aussi la protection des onglets simultanés. La valeur 0 reste nécessaire pendant un déploiement progressif (handoff §5). Le choix reste au responsable du projet, le risque étant déjà accepté.
+
+### MINEURS
+1. `ShopCreatePage.test.tsx:449-451` : le nombre de renouvellements n'est pas revérifié après l'attente ; un second envoi tardif passerait.
+2. `src/test/render.tsx` : la nouvelle tentative du GET part toujours dans le test suivant (seul le renouvellement est empêché) ; un test qui compte les GET resterait exposé.
+3. Report de la troisième revue : « la déconnexion n'écrit pas `last_login_at` » n'est toujours pas testé.
+
+### Non vérifié
+Node 22 en local (couvert par la CI), bout en bout frontend avec le vrai backend, déploiement à deux versions, schemathesis, Lighthouse, `mutmut`, `docs/specs/` absent.
