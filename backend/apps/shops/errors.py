@@ -58,3 +58,51 @@ class ShortCodeUnavailableError(DomainError):
     code = "short_code_unavailable"
     message = "Création momentanément impossible, réessayez."
     status_code = 503
+
+
+class ShopHiddenError(DomainError):
+    """Vitrine non publique visée par un tiers : même réponse qu'une vitrine inconnue."""
+
+    code = "not_found"
+    message = "Non trouvé."  # texte exact de la 404 de DRF : réponses indiscernables
+    status_code = 404
+
+
+class RealizationLimitError(DomainError):
+    code = "realization_limit"
+    message = "La galerie est complète."
+    status_code = 400
+
+
+class MediaUnknownError(DomainError):
+    """Média inconnu, supprimé ou appartenant à un autre compte (réponse identique)."""
+
+    code = "media_not_found"
+    message = "Média introuvable."
+    status_code = 404
+
+
+class MediaNotReadyError(DomainError):
+    code = "media_not_ready"
+    message = "L'image est encore en cours de traitement."
+    status_code = 409
+
+
+class MediaFailedError(DomainError):
+    code = "media_failed"
+    message = "Cette image a été refusée : envoyez-en une autre."
+    status_code = 422
+
+
+class MediaAlreadyUsedError(DomainError):
+    code = "media_already_used"
+    message = "Cette image est déjà dans la galerie."
+    status_code = 409
+
+
+class InvalidOrderError(DomainError):
+    """L'ordre demandé n'est pas la liste exacte de la galerie : rien n'est modifié."""
+
+    code = "invalid_order"
+    message = "La liste doit contenir chaque réalisation de la galerie, une seule fois."
+    status_code = 400

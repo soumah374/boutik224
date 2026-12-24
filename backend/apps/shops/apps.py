@@ -6,6 +6,6 @@ class ShopsConfig(AppConfig):
     name = "apps.shops"
 
     def ready(self) -> None:
-        from . import qr
+        from . import events, qr  # noqa: F401  (enregistre les consommateurs d'événements)
 
         qr.check_configuration()
