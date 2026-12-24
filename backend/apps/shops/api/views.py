@@ -71,7 +71,9 @@ class ShopCreateView(APIView):
         responses={
             201: serializers.ShopSerializer,
             400: _error("Champ invalide ou inconnu (`validation_error`)."),
-            401: _error("Non authentifié."),
+            401: _error(
+                "Non authentifié, ou compte supprimé pendant la requête (`account_deleted`)."
+            ),
             403: _error("Compte non professionnel (`not_professional`)."),
             409: _error("Vitrine déjà existante (`shop_exists`)."),
             503: _error(
