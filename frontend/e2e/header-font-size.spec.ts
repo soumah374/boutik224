@@ -2,9 +2,13 @@
 import { expect, test } from '@playwright/test';
 
 const DEMO = 'http://localhost:4174';
-const WIDTHS = [320, 360, 412, 600, 720, 740, 767, 768, 900, 1024, 1279, 1280, 1440];
+// Largeurs courantes, et voisinage des seuils de l'en-tête (libellé du thème, place du profil).
+const WIDTHS = [
+  320, 339, 340, 343, 344, 360, 412, 600, 720, 740, 767, 768, 800, 815, 816, 880, 887, 888, 900,
+  1024, 1279, 1280, 1440,
+];
 
-for (const size of [9, 16, 20, 24, 32])
+for (const size of [9, 10, 11, 16, 20, 24, 32])
   test(`police à ${size} px : l'en-tête tient à l'écran, sans chevauchement`, async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Page.setFontSizes', { fontSizes: { standard: size } });
@@ -45,5 +49,22 @@ test('police normale : une seule ligne de 72 px à toutes les largeurs', async (
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
     await expect(row).toHaveCSS('height', '72px');
+  }
+});
+
+test('le mot du bouton de thème cède la place quand la police grandit, pas son nom', async ({
+  page,
+}) => {
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const [size, shown] of [
+    [16, true],
+    [20, false],
+  ] as const) {
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: size } });
+    await page.goto(DEMO);
+    const button = page.getByRole('banner').getByRole('button', { name: 'Sombre' });
+    const word = (await button.getByText('Sombre').boundingBox())!;
+    expect(word.width > 1).toBe(shown);
   }
 });
