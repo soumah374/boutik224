@@ -8,7 +8,7 @@ import environ
 from celery.schedules import crontab
 from kombu import Exchange, Queue
 
-from .prod_checks import validate_trusted_proxy_count
+from .prod_checks import validate_int_range, validate_trusted_proxy_count
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -242,6 +242,24 @@ MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=360
 # Annonces (BE-024) : au-delà, une publication qui attend toujours ses photos revient en
 # brouillon ; la reprise (beat) passe toutes les 10 minutes.
 LISTING_PROCESSING_TIMEOUT_HOURS = env.int("LISTING_PROCESSING_TIMEOUT_HOURS", default=24)
+
+# Expiration puis archivage (BE-025). Une annonce publiée expire sans mise à jour du
+# propriétaire ; archivée (définitif) tant de jours après son expiration. Le minimum de 7 jours
+# évite qu'une faute de frappe retire tout le catalogue.
+LISTING_EXPIRY_DAYS = validate_int_range(
+    "LISTING_EXPIRY_DAYS", env("LISTING_EXPIRY_DAYS", default="60"), 7, 730
+)
+LISTING_ARCHIVE_AFTER_DAYS = validate_int_range(
+    "LISTING_ARCHIVE_AFTER_DAYS", env("LISTING_ARCHIVE_AFTER_DAYS", default="90"), 7, 730
+)
+# Tâche quotidienne : annonces par transaction, et temps au-delà duquel elle rend la main et se
+# replanifie.
+LISTING_LIFECYCLE_BATCH_SIZE = validate_int_range(
+    "LISTING_LIFECYCLE_BATCH_SIZE", env("LISTING_LIFECYCLE_BATCH_SIZE", default="50"), 1, 500
+)
+LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
+    "LISTING_LIFECYCLE_MAX_SECONDS", env("LISTING_LIFECYCLE_MAX_SECONDS", default="600"), 10, 3600
+)
 
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
