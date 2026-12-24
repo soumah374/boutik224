@@ -76,7 +76,8 @@ export async function parseErrorResponse(response: Response): Promise<ApiError> 
   });
 }
 
-function waitText(seconds: number | undefined): string {
+/** Durée d'attente lisible : secondes sous la minute, sinon minutes arrondies au-dessus. */
+export function waitText(seconds: number | undefined): string {
   if (seconds === undefined) return 'quelques instants';
   if (seconds < 60) return `${seconds} seconde${seconds > 1 ? 's' : ''}`;
   const minutes = Math.ceil(seconds / 60);

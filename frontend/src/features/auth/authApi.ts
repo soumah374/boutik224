@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { ApiError } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
 
@@ -18,7 +19,7 @@ export function useRequestOtp(onSettled?: (error: unknown) => void) {
 }
 
 export function useVerifyOtp() {
-  const { api, tokens, sessionExpired, storage } = useServices();
+  const { api, tokens, sessionExpired, storage, verifyBlocks } = useServices();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: unknown } | null)?.from;
   // Un chemin de l'application seulement : ni adresse externe, ni antibarre, ni caractère de
@@ -34,7 +35,15 @@ export function useVerifyOtp() {
       if (!data) throw new Error('Réponse vide.');
       return data;
     },
-    onSuccess: (data) => {
+    onMutate: ({ phone }) => verifyBlocks.clearExpired(phone),
+    onError: (error, { phone }) => {
+      if (!(error instanceof ApiError)) return;
+      if (error.status === 429) verifyBlocks.block(phone, error.retryAfter);
+      // Code lu puis refusé (ou compte désactivé) : le blocage de ce numéro est levé.
+      else if (error.status === 401 || error.status === 403) verifyBlocks.clear(phone);
+    },
+    onSuccess: (data, { phone }) => {
+      verifyBlocks.clear(phone);
       tokens.set({ access: data.access, refresh: data.refresh });
       sessionExpired.set(false);
       navigate(destination, { replace: true });

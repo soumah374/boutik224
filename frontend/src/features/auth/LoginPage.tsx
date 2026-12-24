@@ -1,13 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
+import { useServices } from '../../app/ServicesContext';
 import { ApiError, messageFor, verifyMessageFor } from '../../api/errors';
 import { useRequestOtp, useVerifyOtp } from './authApi';
 import { LateRequests, lateOutcome, type LateRequest } from './LateRequests';
 import { ResendCode } from './ResendCode';
 import { useSession } from './useSession';
+import { VerifyBlockNotice } from './VerifyBlockNotice';
+import { useVerifyBlock } from './verifyBlocks';
 
 // Mêmes caractères que le backend ; 9 chiffres au moins pour un mobile guinéen. Le reste (préfixe,
 // longueur exacte) est contrôlé par le serveur, qui fait foi.
@@ -58,6 +61,9 @@ function PhoneStep(props: PhoneStepProps) {
     (request.error ? (serverPhoneError(request.error) ?? messageFor(request.error)) : undefined);
   const sendFailed =
     request.error && !(request.error instanceof ApiError && request.error.status === 400);
+  const { verifyBlocks } = useServices();
+  const typed = useWatch({ control: form.control, name: 'phone' }) ?? '';
+  const { block, remaining, active } = useVerifyBlock(verifyBlocks, typed);
   const { setFocus } = form;
   useEffect(() => {
     if (focusOnMount) setFocus('phone');
@@ -66,9 +72,10 @@ function PhoneStep(props: PhoneStepProps) {
   return (
     <form
       noValidate
-      onSubmit={form.handleSubmit(({ phone }) =>
-        request.mutate(phone, { onSuccess: () => onSent(phone) }),
-      )}
+      onSubmit={form.handleSubmit(({ phone }) => {
+        // Un SMS serait payé pour un code refusé.
+        if (!active) request.mutate(phone, { onSuccess: () => onSent(phone) });
+      })}
     >
       <p>{t('auth.phone.firstTime')}</p>
       <label htmlFor="phone">{t('auth.phone.label')}</label>
@@ -93,7 +100,14 @@ function PhoneStep(props: PhoneStepProps) {
         </p>
       )}
       <p id="phone-warning">{t('auth.phone.warning')}</p>
-      <button type="submit" aria-describedby="phone-warning" disabled={request.isPending}>
+      {block && active && (
+        <VerifyBlockNotice block={block} remaining={remaining} hint={t('auth.block.phoneHint')} />
+      )}
+      <button
+        type="submit"
+        aria-describedby={active ? 'phone-warning verify-wait' : 'phone-warning'}
+        disabled={request.isPending || active}
+      >
         {request.isPending ? t('auth.phone.submitting') : t('auth.phone.submit')}
       </button>
       <p aria-live="polite">{sendFailed ? t('auth.phone.haveCodeHint') : ''}</p>
@@ -125,19 +139,36 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
   const needsConfirmation = !smsRequested;
   const schema = z.object({ code: z.string().regex(/^\d{6}$/, t('auth.code.invalid')) });
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  const { verifyBlocks } = useServices();
+  const { block, remaining, active } = useVerifyBlock(verifyBlocks, phone);
+  const locked = active && !block?.teamCode;
+  // Le 429 de la vérification a son propre affichage, celui du blocage.
+  const verifyError =
+    verify.error instanceof ApiError && verify.error.status === 429 ? null : verify.error;
   // Sans demande de SMS, le serveur contrôle le numéro pour la première fois à la vérification.
   const numberError = serverPhoneError(verify.error);
   const error =
     form.formState.errors.code?.message ??
-    (verify.error && !numberError ? verifyMessageFor(verify.error) : undefined) ??
-    (resend.error ? messageFor(resend.error) : undefined);
+    (verifyError && !numberError ? verifyMessageFor(verifyError) : undefined) ??
+    (resend.error && !active ? messageFor(resend.error) : undefined);
+  const described = ['code-intro', error && 'code-error', active && 'verify-wait'];
+  let status = '';
+  if (!active && resend.isSuccess) status = t('auth.code.resent');
+  else if (block && !active) status = t('auth.block.over');
   const { setFocus } = form;
   useEffect(() => {
     setFocus('code');
   }, [setFocus]);
 
   return (
-    <form noValidate onSubmit={form.handleSubmit(({ code }) => verify.mutate({ phone, code }))}>
+    <form
+      noValidate
+      onSubmit={form.handleSubmit(({ code }) => {
+        if (locked) return;
+        if (!resend.isPending) resend.reset();
+        verify.mutate({ phone, code });
+      })}
+    >
       <p id="code-intro">
         {t(smsRequested ? 'auth.code.sentTo' : 'auth.code.enterFor', { phone })}
       </p>
@@ -163,7 +194,7 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
         autoComplete="one-time-code"
         maxLength={6}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? 'code-intro code-error' : 'code-intro'}
+        aria-describedby={described.filter(Boolean).join(' ')}
         {...form.register('code', {
           onChange: () => {
             if (!verify.isPending) verify.reset();
@@ -175,20 +206,39 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
           {error}
         </p>
       )}
-      <button type="submit" disabled={verify.isPending}>
+      {block && active && <VerifyBlockNotice block={block} remaining={remaining} />}
+      <button
+        type="submit"
+        aria-describedby={active ? 'verify-wait' : undefined}
+        disabled={verify.isPending || locked}
+      >
         {verify.isPending ? t('auth.code.submitting') : t('auth.code.submit')}
       </button>
+      {/* Un code généré par l'équipe lève le blocage avant la fin du délai. */}
+      {locked && (
+        <button
+          type="button"
+          onClick={() => {
+            verifyBlocks.allowTeamCode(phone);
+            verify.reset();
+            form.resetField('code');
+            setFocus('code');
+          }}
+        >
+          {t('auth.block.haveTeamCode')}
+        </button>
+      )}
       <ResendCode
         label={t(smsRequested ? 'auth.code.resend' : 'auth.code.requestNew')}
         needsConfirmation={needsConfirmation}
-        disabled={resend.isPending || verify.isPending}
+        disabled={resend.isPending || verify.isPending || active}
         onResend={() => {
           verify.reset();
           resend.mutate(phone);
           if (needsConfirmation) setFocus('code');
         }}
       />
-      <p role="status">{resend.isSuccess ? t('auth.code.resent') : ''}</p>
+      <p role="status">{status}</p>
     </form>
   );
 }
