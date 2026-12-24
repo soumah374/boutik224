@@ -756,8 +756,10 @@ def anonymize_account(user: User) -> None:
         )
         # Dans la transaction : la vitrine n'est plus publique dès la réponse, sans dépendre du
         # relais d'événements ; si elle ne peut pas être vidée, le compte n'est pas supprimé.
-        shop_services.erase_owner_shop(locked.pk)
+        # Annonces avant la vitrine : même ordre de verrous qu'une publication (annonce, puis
+        # vitrine par sa clé étrangère).
         listing_services.erase_owner_listings(locked.pk)
+        shop_services.erase_owner_shop(locked.pk)
         publish_event("account.anonymized", {"user_id": locked.pk})
     _discard_quietly(old_phone_hash)
     user.refresh_from_db()
