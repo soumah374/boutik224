@@ -27,14 +27,29 @@ function LocationProbe() {
 }
 
 /**
- * Une requête en attente de nouvelle tentative survit à la page de son test : sans session, elle ne
- * peut plus demander de rafraîchissement au serveur simulé du test suivant.
+ * Une requête en attente de nouvelle tentative survit à la page de son test : son attente ne finit
+ * plus, et sans session elle ne peut plus demander de rafraîchissement au serveur simulé du suivant.
  */
 const opened: Services[] = [];
+let generation = 0;
 afterEach(() => {
+  generation++;
   cleanup();
   opened.splice(0).forEach((services) => services.tokens.clear());
 });
+
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Attente entre deux tentatives, abandonnée avec le test qui l'a commencée. */
+function testSleep(sleep = realSleep) {
+  const mine = generation;
+  return (ms: number) =>
+    new Promise<void>((resolve) => {
+      void sleep(ms).then(() => {
+        if (generation === mine) resolve();
+      });
+    });
+}
 
 export function renderApp(
   route: NonNullable<MemoryRouterProps['initialEntries']>[number] = '/',
@@ -45,7 +60,7 @@ export function renderApp(
     baseUrl: API,
     storage,
     timeoutMs: 2000,
-    ...(options.sleep && { sleep: options.sleep }),
+    sleep: testSleep(options.sleep),
   });
   opened.push(services);
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
@@ -62,7 +77,12 @@ export function renderApp(
 
 /** Rend un composant isolé avec les services (client API simulé par MSW) et une session. */
 export function renderWithServices(ui: ReactNode, options: { withSession?: boolean } = {}) {
-  const services = createServices({ baseUrl: API, storage: memoryStorage(), timeoutMs: 2000 });
+  const services = createServices({
+    baseUrl: API,
+    storage: memoryStorage(),
+    timeoutMs: 2000,
+    sleep: testSleep(),
+  });
   opened.push(services);
   if (options.withSession !== false) {
     services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });

@@ -4,7 +4,12 @@
  * Les onglets partagent ce stockage : chacun suit la session que les autres y écrivent.
  */
 const REFRESH_KEY = 'boutik224.refresh';
-/** Présent tant que le refresh conservé a été envoyé sans que son remplaçant soit reçu. */
+/**
+ * Présent tant que le refresh conservé a été envoyé sans que son remplaçant soit reçu :
+ * `<instant du premier envoi>:<nombre d'envois>:<fin du jeton>`. La fin du jeton (déjà conservé
+ * à côté) évite qu'un onglet qui lit entre deux écritures attribue les envois de l'ancien au
+ * nouveau. Toute autre forme interdit le renvoi.
+ */
 const SENT_KEY = 'boutik224.refresh_sent';
 const DEVICE_KEY = 'boutik224.device_id';
 /** Repère aléatoire de la connexion : change quand on se connecte, pas au rafraîchissement. */
@@ -16,6 +21,19 @@ export interface TokenPairValue {
   refresh: string;
 }
 
+/** `unknown` : parti, sans que l'on sache quand (ancienne version, doute sur l'horloge). */
+export type SentRefresh = { first: number; count: number } | 'unknown';
+
+const tail = (refresh: string | null) => (refresh ?? '').slice(-12);
+
+/** `null` : les envois notés sont ceux d'un autre jeton. */
+function parseSent(value: string, refresh: string | null): SentRefresh | null {
+  const match = /^(\d+):(\d+):(.+)$/.exec(value);
+  if (!match) return 'unknown';
+  if (match[3] !== tail(refresh)) return null;
+  return { first: Number(match[1]), count: Number(match[2]) };
+}
+
 export interface TokenStore {
   getAccess(): string | null;
   getRefresh(): string | null;
@@ -25,9 +43,13 @@ export interface TokenStore {
   rotate(tokens: TokenPairValue): void;
   /** Change à chaque connexion ou déconnexion (ici ou dans un autre onglet), pas au rafraîchissement. */
   sessionId(): number;
-  /** Vrai si le refresh courant est déjà parti : le serveur a pu le consommer. */
-  isRefreshSent(): boolean;
-  setRefreshSent(sent: boolean): void;
+  /** Envois du refresh courant : non nul, le serveur a pu le consommer. */
+  getSent(): SentRefresh | null;
+  setSent(sent: SentRefresh | null): void;
+  /** Reprend ce qu'un autre onglet a écrit, sans attendre d'en être prévenu. */
+  sync(): void;
+  /** Repère aléatoire de la connexion, commun aux onglets. */
+  sessionMarker(): string | null;
   clear(): void;
   hasSession(): boolean;
   subscribe(listener: () => void): () => void;
@@ -62,16 +84,26 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     }
   };
   let marker = peek(SESSION_KEY) ?? null;
-  // Conservé avec le jeton : un rechargement pendant l'envoi ne doit pas le faire repartir.
-  let sent = storage ? safely(() => storage.getItem(SENT_KEY)) !== null : false;
+  /** Copie des envois du jeton courant, si le stockage ne les garde pas. */
+  let sent: SentRefresh | null = null;
+  /** Faux si le refresh courant n'a pas pu être écrit : aucun autre onglet ne le connaît. */
+  let saved = true;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 
-  function setRefreshSent(value: boolean) {
+  /** Lu dans le stockage à chaque fois : un autre onglet a pu envoyer ce jeton. */
+  function getSent(): SentRefresh | null {
+    const stored = saved ? peek(SENT_KEY) : null;
+    return typeof stored === 'string' ? parseSent(stored, refresh) : sent;
+  }
+
+  function setSent(value: SentRefresh | null) {
     sent = value;
-    if (storage) {
-      safely(() => (value ? storage.setItem(SENT_KEY, '1') : storage.removeItem(SENT_KEY)));
-    }
+    // Le marqueur conservé est celui du jeton conservé : on n'y touche pas pour un autre.
+    if (!storage || !saved) return;
+    const text =
+      value && (value === 'unknown' ? '1' : `${value.first}:${value.count}:${tail(refresh)}`);
+    safely(() => (text ? storage.setItem(SENT_KEY, text) : storage.removeItem(SENT_KEY)));
   }
 
   /**
@@ -93,7 +125,8 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     const stored = peek(REFRESH_KEY);
     const theirs = peek(SESSION_KEY);
     if (stored === undefined || theirs === undefined) return;
-    const signedOut = stored === null && theirs === null && refresh !== null;
+    // Sans écriture possible, un stockage vide ne dit rien d'une déconnexion.
+    const signedOut = saved && stored === null && theirs === null && refresh !== null;
     const switched = theirs !== marker || signedOut;
     if (switched) {
       // Autre connexion, ou déconnexion : l'accès en mémoire n'est plus le bon.
@@ -102,8 +135,9 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
       access = null;
     } else if (stored === null || stored === refresh) return;
     refresh = stored;
-    // Un jeton écrit par un autre onglet vient d'arriver : il n'a pas encore servi.
-    sent = false;
+    // Jeton écrit par un autre onglet : ses envois sont dans le stockage.
+    sent = null;
+    saved = true;
     notify();
   }
 
@@ -132,8 +166,8 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
   function apply(tokens: TokenPairValue, login?: string) {
     access = tokens.access;
     refresh = tokens.refresh;
-    if (persist(tokens.refresh)) setRefreshSent(false);
-    else sent = false;
+    saved = persist(tokens.refresh);
+    setSent(null);
     if (login !== undefined) mark(login);
     notify();
   }
@@ -156,13 +190,16 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
       access = null;
       refresh = null;
       if (storage) safely(() => storage.removeItem(REFRESH_KEY));
-      setRefreshSent(false);
+      saved = true;
+      setSent(null);
       mark(null);
       notify();
     },
     sessionId: () => session,
-    isRefreshSent: () => sent,
-    setRefreshSent,
+    getSent,
+    setSent,
+    sync,
+    sessionMarker: () => marker,
     hasSession: () => refresh !== null,
     subscribe(listener) {
       if (listeners.size === 0) globalThis.window?.addEventListener('storage', onStorage);

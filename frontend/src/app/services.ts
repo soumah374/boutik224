@@ -43,6 +43,8 @@ export interface ServicesOptions {
   baseUrl?: string;
   storage?: Storage;
   timeoutMs?: number;
+  /** Attente entre deux tentatives (remplacée par les tests). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export function createServices(options: ServicesOptions = {}): Services {
@@ -56,6 +58,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     tokens,
     onSessionExpired: () => sessionExpired.set(true),
     ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
+    ...(options.sleep && { sleep: options.sleep }),
   });
   return {
     api,
