@@ -29,13 +29,14 @@ from apps.core.client_ip import ip_bucket
 from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_free_text
+from apps.core.otp_dev_log import log_otp_code
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
 from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 
-from . import metrics, otp, tokens
+from . import metrics, otp, tokens, verify_quota
 from .errors import (
     AccountDisabledError,
     AdminOtpBusyError,
@@ -187,6 +188,7 @@ def deliver_otp_sms(delivery_id: str, token: str, *, redelivered: bool = False) 
             return OtpSmsOutcome.ABANDONED
     if not otp.is_current_code(phone_hash, code):
         return OtpSmsOutcome.STALE
+    log_otp_code(phone, code)  # développement local uniquement
     send_sms(phone, otp_sms_text(code), purpose="otp")
     client.set(f"otp:sms:done:{delivery_id}", 1, ex=ttl)
     return OtpSmsOutcome.SENT
@@ -217,10 +219,13 @@ class LoginResult:
 
 
 def enforce_verify_quota(client_ip: str) -> None:
-    """Quota anti-force-brute par IP de POST /auth/verify/ (compte aussi les requêtes invalides)."""
+    """Quota anti-force-brute par IP de POST /auth/verify/ (compte aussi les requêtes invalides).
+
+    La requête est comptée d'avance ; `login_with_otp` la rembourse si la connexion réussit.
+    """
     try:
         _enforce_quota(
-            f"otp:verify:quota:ip:{blind_index(ip_bucket(client_ip))}",
+            verify_quota.ip_key(client_ip),
             limit=int(settings.VERIFY_IP_LIMIT),
             window_seconds=int(settings.VERIFY_IP_WINDOW_SECONDS),
             scope="verify_ip",
@@ -228,6 +233,46 @@ def enforce_verify_quota(client_ip: str) -> None:
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
         raise VerificationUnavailableError() from None
+
+
+def login_with_otp(
+    client_ip: str, raw_phone: str, code: str, device_id: uuid.UUID, device_name: str = ""
+) -> LoginResult:
+    """`verify_otp` sous quotas, pour l'appelant qui a déjà passé `enforce_verify_quota`.
+
+    Au-delà de `VERIFY_NUMBER_IP_LIMIT` échecs d'une IP sur un numéro, la demande est refusée
+    (429) avant de lire le code : elle n'en consomme aucun essai. Une connexion réussie rembourse
+    les deux compteurs ; tout le reste (code faux, compte désactivé, panne) reste compté.
+    """
+    try:
+        phone_hash = blind_index(normalize_phone(raw_phone))
+    except PhoneNumberError:
+        raise InvalidPhoneError() from None
+    number_key = verify_quota.number_ip_key(phone_hash, client_ip)
+    window = int(settings.VERIFY_NUMBER_IP_WINDOW_SECONDS)
+    try:
+        verify_quota.track(phone_hash, number_key, window_seconds=window)
+        _enforce_quota(
+            number_key,
+            limit=int(settings.VERIFY_NUMBER_IP_LIMIT),
+            window_seconds=window,
+            scope="verify_number_ip",
+        )
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise VerificationUnavailableError() from None
+    result = verify_otp(raw_phone, code, device_id, device_name)
+    _release_quietly(number_key, window)
+    _release_quietly(verify_quota.ip_key(client_ip), int(settings.VERIFY_IP_WINDOW_SECONDS))
+    return result
+
+
+def _release_quietly(key: str, window_seconds: int) -> None:
+    """La session est déjà ouverte : une panne ici laisse l'essai compté, sans échouer."""
+    try:
+        verify_quota.release(key, window_seconds=window_seconds)
+    except redis.RedisError:
+        logger.error("verify_quota_refund_failed")
 
 
 def verify_otp(
@@ -430,6 +475,8 @@ def _store_admin_code(phone_hash: str, trace: AdminOtpTrace) -> tuple[str, bool]
     # La trace est validée avant que le code ne soit rendu à l'appelant.
     with transaction.atomic():
         trace(AdminOtpIssue.Outcome.GENERATED)
+        # La personne appelle souvent après s'être trompée : elle doit pouvoir saisir ce code.
+        verify_quota.reset_number(phone_hash)
         otp.store_code(phone_hash, code, admin_issued=True)
     return code, replaced
 

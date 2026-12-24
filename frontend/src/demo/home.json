@@ -1,0 +1,22 @@
+{
+  "demoHome": {
+    "panel": "Un produit. Un métier. Une adresse.",
+    "stepSearch": "Rechercher",
+    "stepShop": "Voir la vitrine",
+    "stepCall": "Appeler",
+    "search": "Rechercher",
+    "searchLabel": "Que cherchez-vous ?",
+    "searchHint": "Ex. retouche, coiffure, réparation",
+    "artisans": "Des savoir-faire à découvrir",
+    "artisansLead": "Appelez directement ou visitez une vitrine.",
+    "noArtisan": "Aucun artisan d’exemple pour ce choix.",
+    "listings": "Annonces récentes",
+    "listingsLead": "Des exemples d’offres publiées par les professionnels.",
+    "count_one": "{{count}} annonce affichée",
+    "count_other": "{{count}} annonces affichées",
+    "seeShop": "Voir la vitrine",
+    "emptyTitle": "Aucune annonce pour cette recherche",
+    "emptyText": "Essayez un autre mot ou choisissez « Tout Conakry ».",
+    "showAll": "Effacer les filtres"
+  }
+}

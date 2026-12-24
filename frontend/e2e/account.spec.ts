@@ -40,7 +40,9 @@ test('suppression du compte avec double confirmation', async ({ page }) => {
   await page.getByRole('checkbox', { name: /Je comprends/ }).check();
   await confirm.click();
 
-  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Artisans et commerces de Conakry' }),
+  ).toBeVisible();
   expect(deleteCalls).toBe(1);
   expect(await page.evaluate(() => localStorage.getItem('boutik224.refresh'))).toBeNull();
 });

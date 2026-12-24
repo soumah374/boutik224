@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { useCommunes, useTrades, type Commune, type Trade } from './referentialsApi';
 
 /** Charge les référentiels du formulaire : squelette, erreur avec « Réessayer », puis contenu. */
@@ -14,15 +15,15 @@ export function ReferentialsGate({
   const { t } = useTranslation();
   const communes = useCommunes();
   const trades = useTrades();
-  const failed = communes.isError ? communes : trades.isError ? trades : undefined;
+  // Des données gardées d'une visite précédente restent utilisables malgré un échec.
+  const lost = (query: typeof communes | typeof trades) => query.isError && !query.data;
+  const failed = lost(communes) ? communes : lost(trades) ? trades : undefined;
 
   if (failed) {
     return (
       <div>
         <p role="alert">{messageFor(failed.error)}</p>
-        <button type="button" onClick={() => void failed.refetch()}>
-          {t('common.retry')}
-        </button>
+        <RetryButton error={failed.error} onRetry={() => void failed.refetch()} />
       </div>
     );
   }

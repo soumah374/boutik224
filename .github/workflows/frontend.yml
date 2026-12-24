@@ -1,0 +1,150 @@
+name: Frontend CI
+
+# Un seul contrôle est à déclarer comme « requis » dans la protection de la branche main :
+# « frontend-ci-ok », en plus de « backend-ci-ok ». Même principe que backend.yml.
+on:
+  # Pas de filtre `paths` : le contrôle requis doit répondre sur TOUTE PR vers main.
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "openapi/**"
+      - ".github/workflows/frontend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: frontend
+
+jobs:
+  detect:
+    name: Détection des changements (frontend)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # base...tête a besoin de la base de fusion
+      - id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # git diff --quiet : 0 = rien de touché, 1 = touché, autre = erreur (le job échoue).
+        run: |
+          rc=1
+          if [ "$EVENT_NAME" = pull_request ]; then
+            rc=0
+            git diff --quiet --no-renames "$BASE_SHA...$HEAD_SHA" -- \
+              frontend openapi .github/workflows/frontend.yml backend/scripts/ci_aggregate.sh || rc=$?
+          fi
+          case "$rc" in
+            0) echo "frontend=false" ;;
+            1) echo "frontend=true" ;;
+            *) echo "Détection impossible (git diff : $rc)" >&2; exit 1 ;;
+          esac | tee -a "$GITHUB_OUTPUT"
+
+  static:
+    name: Client d'API, lint, typage et build
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run api:check
+      - run: npm run lint
+      - run: npm run build # comprend le typage (tsc --noEmit)
+
+  tests:
+    name: Tests unitaires et couverture (frontend)
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run test:cov
+
+  e2e:
+    name: Parcours Playwright
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: frontend/test-results
+          retention-days: 7
+
+  frontend-ci-ok:
+    name: frontend-ci-ok
+    # always() : sans lui, un job amont en échec ferait « sauter » ce job au lieu de le faire
+    # échouer. Logique et tests partagés avec le backend (backend/scripts/ci_aggregate.sh).
+    if: always()
+    needs: [detect, static, tests, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tous les contrôles attendus doivent être verts
+        env:
+          DETECT: ${{ needs.detect.result }}
+          WANT: ${{ needs.detect.outputs.frontend }}
+          R_STATIC: ${{ needs.static.result }}
+          R_TESTS: ${{ needs.tests.result }}
+          R_E2E: ${{ needs.e2e.result }}
+        run: |
+          backend/scripts/ci_aggregate.sh "$DETECT" \
+            "static:$WANT:$R_STATIC" "tests:$WANT:$R_TESTS" "e2e:$WANT:$R_E2E"

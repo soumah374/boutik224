@@ -1,0 +1,26 @@
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+.line {
+  display: block;
+  height: 1.25rem;
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.line:last-child {
+  width: 60%;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line {
+    animation: none;
+  }
+}

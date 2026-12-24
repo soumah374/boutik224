@@ -1,0 +1,76 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: auto;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin: 0;
+  padding: 0.5rem 1.125rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+.button:hover {
+  filter: brightness(0.92);
+}
+/* En chargement, le bouton est `aria-disabled` mais doit rester lisible : il n'est pas atténué. */
+.button:disabled,
+.button[aria-disabled='true']:not([aria-busy='true']) {
+  background: var(--surface-2);
+  border-color: var(--border-input);
+  color: var(--text-muted);
+  opacity: 0.72;
+  filter: none;
+  cursor: not-allowed;
+}
+.button[aria-busy='true'] {
+  cursor: progress;
+}
+.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.secondary {
+  background: var(--surface);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.quiet {
+  background: transparent;
+  color: var(--brand);
+}
+.quiet:hover {
+  background: var(--surface-2);
+}
+/* Danger en contour : sa teinte est trop proche de la terre rouge pour un fond plein. */
+.danger {
+  background: var(--surface);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.icon {
+  flex: none;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+  .button {
+    transition: none;
+  }
+}

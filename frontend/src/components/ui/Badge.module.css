@@ -1,0 +1,27 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  background: var(--surface);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.phone,
+.field {
+  background: color-mix(in srgb, var(--success) 9%, var(--surface));
+  color: var(--success);
+}
+.pro {
+  color: var(--brand);
+}
+.sponsored {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}

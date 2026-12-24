@@ -1,0 +1,87 @@
+.sheetLayer,
+.dialogLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+}
+.sheetLayer {
+  align-items: flex-end;
+}
+.dialogLayer {
+  align-items: center;
+  padding: 1rem;
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+}
+.sheet,
+.dialog {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  animation: rise 0.18s ease-out;
+}
+.sheet {
+  padding: 0.75rem 1rem 1rem;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.dialog {
+  padding: 1rem;
+  border-radius: var(--radius-card);
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.title {
+  margin: 0;
+}
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+/* Un libellé ne se coupe pas : les boutons passent à la ligne. */
+.actions > button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+/* Les actions du panneau restent visibles quand les filtres défilent. */
+.sheet .actions {
+  position: sticky;
+  bottom: -1rem;
+  margin: 0 -1rem -1rem;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .dialog {
+    animation: none;
+  }
+}

@@ -1,31 +1,50 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell, PageSkeleton } from '../components/layout/AppShell';
+import { ComingSoon } from '../components/layout/ComingSoon';
 import { RequireAuth } from '../features/auth/RequireAuth';
 
+const HomePage = lazy(() => import('../features/home/HomePage'));
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
 const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage'));
 const ShopPage = lazy(() => import('../features/shop/ShopPage'));
 const ShopCreatePage = lazy(() => import('../features/shop/ShopCreatePage'));
 const ShopEditPage = lazy(() => import('../features/shop/ShopEditPage'));
-
-function PageSkeleton() {
-  return <div role="status" aria-label="Chargement" className="skeleton" />;
-}
+const VitrinesPage = lazy(() => import('../features/shop/VitrinesPage'));
+const CardsPage = lazy(() => import('../features/loyalty/CardsPage'));
+const PublicShopPage = lazy(() => import('../features/shop-public/PublicShopPage'));
+// Guide de style : développement et version de démonstration (`vite build --mode demo`) seulement.
+// La condition est écrite ici pour que la version de production n'embarque pas la page.
+const StylePage =
+  import.meta.env.DEV || import.meta.env.MODE === 'demo'
+    ? lazy(() => import('../features/style-guide/StylePage'))
+    : null;
 
 export function AppRoutes() {
   return (
     <Suspense fallback={<PageSkeleton />}>
       <Routes>
-        <Route path="/connexion" element={<LoginPage />} />
-        <Route element={<RequireAuth />}>
-          <Route path="/profil" element={<ProfilePage />} />
-          <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
-          <Route path="/vitrine" element={<ShopPage />} />
-          <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
-          <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+        <Route element={<AppShell />}>
+          {StylePage && <Route path="/style" element={<StylePage />} />}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/recherche" element={<ComingSoon page="search" />} />
+          <Route path="/cartes" element={<CardsPage />} />
+          <Route path="/cartes/:cardId" element={<CardsPage />} />
+          {/* Cible des liens courts et des QR codes : publique, sans compte. */}
+          <Route path="/shops/:shopId" element={<PublicShopPage />} />
+          <Route path="/annonces/:listingId" element={<ComingSoon page="listing" />} />
+          <Route path="/vitrines" element={<VitrinesPage />} />
+          <Route path="/connexion" element={<LoginPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="/profil" element={<ProfilePage />} />
+            <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
+            <Route path="/vitrine" element={<ShopPage />} />
+            <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
+            <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-        <Route path="*" element={<Navigate to="/profil" replace />} />
       </Routes>
     </Suspense>
   );

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { formatDate } from './format';
 import { useConsents, useUpdateConsents } from './profileApi';
 
@@ -19,9 +20,11 @@ export function ConsentsSection() {
       {consents.isError && (
         <div>
           <p role="alert">{messageFor(consents.error)}</p>
-          <button type="button" onClick={() => void consents.refetch()}>
-            {t('profile.consents.retry')}
-          </button>
+          <RetryButton
+            error={consents.error}
+            onRetry={() => void consents.refetch()}
+            label={t('profile.consents.retry')}
+          />
         </div>
       )}
       {consents.data && (

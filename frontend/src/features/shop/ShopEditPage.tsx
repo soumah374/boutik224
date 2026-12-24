@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
+import { NoShop } from './NoShop';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
 import { useMyShop, useUpdateShop, type Shop } from './shopApi';
@@ -50,20 +52,11 @@ export default function ShopEditPage() {
     content = (
       <div>
         <p role="alert">{messageFor(mine.error)}</p>
-        <button type="button" onClick={() => void mine.refetch()}>
-          {t('common.retry')}
-        </button>
+        <RetryButton error={mine.error} onRetry={() => void mine.refetch()} />
       </div>
     );
   } else if (mine.data === null) {
-    content = (
-      <>
-        <p>{t('shop.none.text')}</p>
-        <Link className="button" to="/vitrine/nouvelle">
-          {t('shop.none.create')}
-        </Link>
-      </>
-    );
+    content = <NoShop />;
   } else if (mine.data.status === 'closed') {
     content = (
       <>

@@ -2,7 +2,11 @@
   "common": {
     "loading": "Chargement…",
     "retry": "Réessayer",
-    "cancel": "Annuler"
+    "reconnect": "Se reconnecter",
+    "cancel": "Annuler",
+    "pageError": "Impossible d’afficher la page. Vérifiez votre réseau, puis réessayez.",
+    "pageOffline": "Hors ligne. Cet écran a besoin du réseau. Reconnectez-vous, puis réessayez.",
+    "needsNetwork": "Hors ligne. Cet écran a besoin du réseau."
   },
   "auth": {
     "title": "Connexion",
@@ -14,15 +18,27 @@
       "submit": "Recevoir le code",
       "submitting": "Envoi en cours…",
       "haveCode": "J’ai déjà un code",
-      "haveCodeHint": "Si l’équipe Boutik224 vous a donné un code, touchez « J’ai déjà un code ».",
+      "haveCodeHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai déjà un code ».",
       "warning": "Demander un SMS annule un code déjà reçu.",
-      "invalid": "Numéro invalide. Exemple : 622 12 34 56."
+      "invalid": "Numéro invalide. Exemple : 622 12 34 56.",
+      "firstTime": "Première fois ? Votre compte est créé à la première connexion."
     },
     "late": {
       "pending": "Une demande de SMS pour le {{phone}} est encore en cours. Elle peut remplacer le code reçu avant.",
       "accepted": "La demande de SMS pour le {{phone}} a été acceptée. Le code reçu avant a pu être remplacé.",
       "refused": "La demande de SMS pour le {{phone}} a été refusée. Elle n’a pas remplacé votre code.",
       "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Elle a pu quand même annuler le code reçu avant."
+    },
+    "block": {
+      "wait": "Trop d’essais. Réessayez dans {{wait}}. Un nouveau code par SMS ne lève pas ce blocage.",
+      "waitUnknown": "Trop d’essais. Patientez quelques minutes, puis réessayez.",
+      "teamCode": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans {{wait}}.",
+      "teamCodeUnknown": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans quelques minutes.",
+      "teamCodeRefused": "Trop d’essais. Votre code n’a pas été lu. Réessayez dans {{wait}}. S’il ne marche plus, rappelez l’équipe.",
+      "teamCodeRefusedUnknown": "Trop d’essais. Votre code n’a pas été lu. Patientez quelques minutes. S’il ne marche plus, rappelez l’équipe.",
+      "haveTeamCode": "L’équipe m’a donné un nouveau code",
+      "phoneHint": "Si l’équipe {{brand}} vous a donné un nouveau code, touchez « J’ai déjà un code ».",
+      "over": "Vous pouvez réessayer."
     },
     "code": {
       "label": "Code reçu par SMS",
@@ -264,12 +280,205 @@
       },
       "whatsapp": {
         "label": "WhatsApp"
-      }
+      },
+      "offline": "Il faut le réseau pour créer votre vitrine."
     },
     "notice": {
       "exists": "Vous avez déjà une vitrine : la voici.",
       "created": "Votre vitrine est créée.",
       "saved": "Vos modifications sont enregistrées."
+    },
+    "publicLink": "Voir ma vitrine publique",
+    "onlyPro": {
+      "text": "Seuls les comptes professionnels peuvent créer une vitrine.",
+      "later": "L’application ne permet pas encore de passer en compte professionnel."
     }
+  },
+  "ui": {
+    "loading": "Chargement",
+    "checking": "Vérification…",
+    "working": "En cours…",
+    "close": "Fermer",
+    "loadMore": "Charger plus",
+    "loadingMore": "Chargement…",
+    "phonePrefix": "Indicatif +224",
+    "badge": {
+      "phone": "Numéro vérifié",
+      "pro": "Pro",
+      "field": "Vérifié terrain",
+      "sponsored": "Sponsorisé"
+    },
+    "rating": {
+      "value": "{{value}}/5",
+      "count_one": "{{count}} avis",
+      "count_other": "{{count}} avis",
+      "none": "Pas encore de note",
+      "choice_one": "{{count}} étoile sur 5",
+      "choice_other": "{{count}} étoiles sur 5"
+    },
+    "review": {
+      "report": "Signaler"
+    },
+    "loyalty": {
+      "progress": "{{stamps}} tampons sur {{total}}",
+      "left_one": "Encore {{count}} tampon",
+      "left_other": "Encore {{count}} tampons",
+      "ready": "Récompense disponible",
+      "reward": "Votre récompense",
+      "validUntil": "Valable jusqu’au {{date}}",
+      "qrTitle": "Présentez ce QR code au professionnel",
+      "qrHelp": "Il confirme votre prestation et ajoute votre tampon."
+    },
+    "qr": {
+      "error": "QR code indisponible. Réessayez."
+    },
+    "nav": {
+      "main": "Navigation principale"
+    },
+    "filters": {
+      "title": "Filtres",
+      "apply": "Voir les résultats",
+      "reset": "Effacer"
+    },
+    "offline": "Hors ligne. Certaines actions attendent le retour du réseau.",
+    "table": {
+      "empty": "Aucune ligne à afficher."
+    },
+    "otp": {
+      "full": "Code complet. Effacez pour corriger."
+    }
+  },
+  "nav": {
+    "home": "Accueil",
+    "cards": "Mes cartes",
+    "shop": "Vitrine",
+    "profile": "Profil",
+    "skip": "Aller au contenu"
+  },
+  "soon": {
+    "label": "Bientôt disponible",
+    "home": "Retour à l’accueil",
+    "search": "La recherche arrive bientôt",
+    "listing": "Le détail des annonces arrive bientôt"
+  },
+  "home": {
+    "title": "Trouvez les bonnes mains, près de chez vous.",
+    "where": "Votre quartier",
+    "trades": "Métiers",
+    "anyCommune": "Tout Conakry",
+    "chosen": "Quartier choisi : {{quartier}}, {{commune}}.",
+    "nearMe": "Près de chez moi",
+    "locating": "Recherche de votre position…",
+    "private": "Votre position reste sur votre téléphone.",
+    "geo": {
+      "found": "Quartier le plus proche : {{quartier}}, {{commune}}.",
+      "denied": "Position refusée. Choisissez votre quartier dans la liste.",
+      "failed": "Position introuvable. Choisissez votre quartier dans la liste.",
+      "unsupported": "Ce téléphone ne donne pas la position. Choisissez votre quartier dans la liste.",
+      "far": "Vous semblez loin des quartiers de Conakry. Choisissez dans la liste.",
+      "imprecise": "Position trop imprécise pour trouver votre quartier. Choisissez-le dans la liste."
+    },
+    "moreTrades": "Tous les métiers ({{count}})",
+    "lessTrades": "Moins de métiers",
+    "cached": "Dernières données enregistrées.",
+    "communesLoading": "Chargement des quartiers",
+    "tradesLoading": "Chargement des métiers",
+    "communesEmpty": "Aucun quartier disponible pour le moment.",
+    "tradesEmpty": "Aucun métier disponible pour le moment.",
+    "communesOffline": "Hors ligne. Les quartiers s’afficheront au retour du réseau.",
+    "tradesOffline": "Hors ligne. Les métiers s’afficheront au retour du réseau.",
+    "titleNoSearch": "Artisans et commerces de Conakry",
+    "soon": "La recherche par métier et les annonces arrivent bientôt.",
+    "nearUse": "Il choisit seulement votre quartier. La recherche n’est pas encore ouverte.",
+    "city": "Conakry, Guinée",
+    "lead": "Des commerçants et artisans de Conakry, leur savoir-faire et leurs offres.",
+    "leadNoSearch": "Des commerçants et artisans de Conakry et leur savoir-faire.",
+    "wholeCommune": "Tout {{commune}}",
+    "chooseTrade": "Choisissez un métier",
+    "chooseTradeLead": "Allez droit au but avec un pictogramme.",
+    "short": {
+      "couture": "Couture",
+      "coiffure": "Coiffure",
+      "mecanique": "Mécanique",
+      "mecanique-auto": "Mécanique",
+      "electricite-batiment": "Électricité",
+      "restauration-traiteur": "Restauration",
+      "reparation-telephone": "Téléphonie"
+    }
+  },
+  "publicShop": {
+    "unnamed": "Vitrine",
+    "contact": "Contacter",
+    "call": "Appeler",
+    "share": "Partager",
+    "copied": "Lien copié.",
+    "copyByHand": "Copiez ce lien : {{- url}}",
+    "noContact": "Aucun numéro de contact renseigné.",
+    "position": "Position",
+    "positionNote": "Position indiquée par le commerçant : elle peut être approximative.",
+    "directions": "Itinéraire",
+    "hours": "Horaires",
+    "today": "aujourd’hui",
+    "open": "Ouvert maintenant",
+    "closed": "Fermé maintenant",
+    "closesAt": "Ferme à {{time}}",
+    "opensAt": "Ouvre à {{time}}",
+    "opensTomorrow": "Ouvre demain à {{time}}",
+    "opensDay": "Ouvre {{day}} à {{time}}",
+    "notFound": "Vitrine introuvable",
+    "notFoundText": "Elle n’existe pas ou n’est plus publique.",
+    "slow": "Réseau lent. La vitrine arrive…",
+    "offline": "Hors ligne. Ouvrez cette vitrine une fois avec le réseau pour la revoir sans.",
+    "savedCopy": "Version enregistrée sur ce téléphone le {{date}} à {{time}}.",
+    "alwaysOpen": "24 h sur 24",
+    "closesTomorrow": "Ferme demain à {{time}}",
+    "closesDay": "Ferme {{day}} à {{time}}",
+    "opensNextWeek": "Ouvre {{day}} prochain à {{time}}",
+    "todayHours": "Aujourd’hui :",
+    "allHours": "Voir tous les horaires",
+    "hideHours": "Masquer les horaires",
+    "back": "Retour"
+  },
+  "loyalty": {
+    "title": "Mes cartes de fidélité",
+    "back": "Toutes mes cartes",
+    "ready_one": "{{count}} récompense disponible",
+    "ready_other": "{{count}} récompenses disponibles",
+    "howTo": "À chaque passage confirmé, le commerçant ajoute un tampon.",
+    "useReward": "Montrez cette carte au commerçant : il valide votre récompense.",
+    "lastVisit": "Dernier passage :",
+    "notFound": "Carte introuvable",
+    "notFoundText": "Elle n’est pas sur ce téléphone.",
+    "emptyTitle": "Pas encore de carte",
+    "emptyText": "Une carte se crée quand un commerçant confirme votre passage.",
+    "error": "Impossible de lire vos cartes.",
+    "offlineKept": "Vos cartes restent consultables sans réseau.",
+    "offlineEmpty": "Hors ligne. Vos cartes s’afficheront au retour du réseau.",
+    "soonTitle": "Vos cartes de fidélité arrivent bientôt",
+    "use": "À quoi elles serviront",
+    "stepVisit": "Vous passez chez un commerçant.",
+    "stepStamp": "Il confirme votre passage : un tampon s’ajoute.",
+    "stepReward": "Carte pleine : vous recevez la récompense.",
+    "soonOffline": "Vous pourrez les consulter sans réseau.",
+    "soonDocument": "Cartes de fidélité",
+    "subtitle": "Vos tampons restent avec vous, même sans réseau.",
+    "offlineReady": "Disponibles hors ligne sur cet appareil après la première visite de la version publiée.",
+    "list": "Mes cartes"
+  },
+  "theme": {
+    "title": "Apparence",
+    "choices": {
+      "auto": "Automatique (réglage du téléphone)",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "dark": "Sombre",
+    "light": "Clair"
+  },
+  "vitrines": {
+    "title": "Vitrines des artisans",
+    "how": "La vitrine d’un commerçant s’ouvre avec son lien ou son QR code.",
+    "mine": "Vous avez déjà une vitrine ?",
+    "signIn": "Se connecter"
   }
 }

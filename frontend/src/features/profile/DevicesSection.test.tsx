@@ -12,6 +12,10 @@ import {
   server,
 } from '../../test/server';
 import { renderApp } from '../../test/render';
+import { referentialHandlers } from '../../test/shopMocks';
+
+// Après un départ, l'accueil charge les référentiels.
+beforeEach(() => server.use(...referentialHandlers));
 
 const otherDevice = {
   id: '11111111-2222-4333-8444-555555555555',

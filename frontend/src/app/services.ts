@@ -1,5 +1,7 @@
 import { createApiClient, type ApiClient } from '../api/client';
 import { createTokenStore, type TokenStore } from '../api/tokens';
+import { createVerifyBlocks, type VerifyBlocks } from '../features/auth/verifyBlocks';
+import { purgeShops } from '../features/shop-public/shopCache';
 
 /** Petit magasin observable (booléen) compatible avec useSyncExternalStore. */
 export interface Flag {
@@ -30,7 +32,11 @@ export interface Services {
   tokens: TokenStore;
   /** Vrai quand le serveur a refusé définitivement la session (sert à afficher un message). */
   sessionExpired: Flag;
+  /** Vrai pendant qu'un départ volontaire mène à l'accueil (déconnexion, compte supprimé). */
+  leaving: Flag;
   storage: Storage | undefined;
+  /** Numéros dont la vérification du code est bloquée (429). */
+  verifyBlocks: VerifyBlocks;
 }
 
 export interface ServicesOptions {
@@ -41,6 +47,8 @@ export interface ServicesOptions {
 
 export function createServices(options: ServicesOptions = {}): Services {
   const storage = options.storage ?? safeLocalStorage();
+  // La durée de conservation vaut même si aucune vitrine n'est rouverte.
+  purgeShops(storage);
   const tokens = createTokenStore(storage);
   const sessionExpired = createFlag();
   const api = createApiClient({
@@ -49,7 +57,14 @@ export function createServices(options: ServicesOptions = {}): Services {
     onSessionExpired: () => sessionExpired.set(true),
     ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
   });
-  return { api, tokens, sessionExpired, storage };
+  return {
+    api,
+    tokens,
+    sessionExpired,
+    leaving: createFlag(),
+    storage,
+    verifyBlocks: createVerifyBlocks(),
+  };
 }
 
 function safeLocalStorage(): Storage | undefined {

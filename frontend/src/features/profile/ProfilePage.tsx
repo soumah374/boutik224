@@ -1,7 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
+import { useOnline } from '../../components/ui/useOnline';
 import { useLogout } from '../auth/authApi';
+import { AppearanceSection } from './AppearanceSection';
 import { ConsentsSection } from './ConsentsSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
 import { DevicesSection } from './DevicesSection';
@@ -12,6 +15,17 @@ export default function ProfilePage() {
   const { t } = useTranslation();
   const profile = useProfile();
   const logout = useLogout();
+  const online = useOnline();
+
+  // Hors ligne sans données, les requêtes attendent : des squelettes ne finiraient jamais.
+  if (!profile.data && !online) {
+    return (
+      <main>
+        <p role="status">{t('common.needsNetwork')}</p>
+        <AppearanceSection />
+      </main>
+    );
+  }
 
   return (
     <main>
@@ -24,9 +38,7 @@ export default function ProfilePage() {
       {profile.isError && (
         <div>
           <p role="alert">{messageFor(profile.error)}</p>
-          <button type="button" onClick={() => void profile.refetch()}>
-            {t('common.retry')}
-          </button>
+          <RetryButton error={profile.error} onRetry={() => void profile.refetch()} />
         </div>
       )}
       {profile.data && (
@@ -43,6 +55,7 @@ export default function ProfilePage() {
       {profile.data && <ProfileForm profile={profile.data} />}
       <ConsentsSection />
       <DevicesSection />
+      <AppearanceSection />
       {profile.data?.role === 'pro' && (
         <Link className="button" to="/vitrine">
           {t('profile.myShop')}

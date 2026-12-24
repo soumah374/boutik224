@@ -1,8 +1,11 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
+import { useOnline } from '../../components/ui/useOnline';
 import { DAYS, hoursFromApi } from './hours';
 import { useTrades } from './referentialsApi';
+import { NoShop } from './NoShop';
 import { useMyShop, type Shop } from './shopApi';
 
 /** Seuls les liens WhatsApp de wa.me sont affichés : on ne suit jamais une autre URL. */
@@ -68,6 +71,11 @@ function ShopDetails({ shop }: { shop: Shop }) {
       <h2>{t('shop.fields.hours')}</h2>
       <ShopHours opening={shop.opening_hours} />
       <p>{t('shop.laterNote')}</p>
+      {shop.status === 'active' && (
+        <p>
+          <Link to={`/shops/${shop.id}`}>{t('shop.publicLink')}</Link>
+        </p>
+      )}
       {shop.status !== 'closed' && (
         <Link className="button" to="/vitrine/modifier">
           {t('shop.edit')}
@@ -80,8 +88,17 @@ function ShopDetails({ shop }: { shop: Shop }) {
 export default function ShopPage() {
   const { t } = useTranslation();
   const mine = useMyShop();
+  const online = useOnline();
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
 
+  // Hors ligne, la requête attend : un squelette ne finirait jamais.
+  if (mine.data === undefined && !online) {
+    return (
+      <main>
+        <p role="status">{t('common.needsNetwork')}</p>
+      </main>
+    );
+  }
   if (mine.isPending) {
     return (
       <main>
@@ -94,22 +111,14 @@ export default function ShopPage() {
     return (
       <main>
         <p role="alert">{forbidden ? t('shop.notProfessional') : messageFor(mine.error)}</p>
-        {!forbidden && (
-          <button type="button" onClick={() => void mine.refetch()}>
-            {t('common.retry')}
-          </button>
-        )}
+        {!forbidden && <RetryButton error={mine.error} onRetry={() => void mine.refetch()} />}
       </main>
     );
   }
   if (mine.data === null) {
     return (
       <main>
-        <h1>{t('shop.none.title')}</h1>
-        <p>{t('shop.none.text')}</p>
-        <Link className="button" to="/vitrine/nouvelle">
-          {t('shop.none.create')}
-        </Link>
+        <NoShop titled />
       </main>
     );
   }

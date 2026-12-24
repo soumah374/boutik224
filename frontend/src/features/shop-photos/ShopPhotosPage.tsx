@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { useServices } from '../../app/ServicesContext';
 import ImageUploader from '../media/ImageUploader';
 import { removeShopPhoto } from './photoAttachment';
@@ -61,9 +62,7 @@ export default function ShopPhotosPage() {
         ) : (
           <>
             <p role="alert">{messageFor(shop.error)}</p>
-            <button type="button" onClick={() => void shop.refetch()}>
-              {t('common.retry')}
-            </button>
+            <RetryButton error={shop.error} onRetry={() => void shop.refetch()} />
           </>
         )}
       </main>

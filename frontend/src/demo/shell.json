@@ -1,0 +1,12 @@
+{
+  "demoShell": {
+    "footer": "Données de démonstration · Prix, notes et numéros sont fictifs."
+  },
+  "nav": {
+    "components": "Composants"
+  },
+  "publicShop": {
+    "fictitious": "Numéro fictif : aucun appel dans cette version d’essai.",
+    "fictitiousPhone": "+224 6XX XX XX XX"
+  }
+}

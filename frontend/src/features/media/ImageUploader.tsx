@@ -106,7 +106,7 @@ export default function ImageUploader({ onReady, options }: Props) {
           </div>
           {state.failure.retryable ? (
             <button type="button" onClick={retry}>
-              {t('common.retry')}
+              {t(state.failure.reconnect ? 'common.reconnect' : 'common.retry')}
             </button>
           ) : (
             <button type="button" onClick={reset}>

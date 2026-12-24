@@ -1,0 +1,52 @@
+.frame {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-2);
+}
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  color: var(--text-muted);
+}
+.placeholder > :first-child {
+  margin: auto;
+}
+.loading {
+  aspect-ratio: 4 / 3;
+  background: var(--surface-2);
+}
+/* Sans photo : un aplat sable et le pictogramme du métier dans son rond. */
+.frame:has(.featured) {
+  box-sizing: border-box;
+  aspect-ratio: auto;
+  height: 9.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.featured {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--brand);
+}
+.disc {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.disc svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}

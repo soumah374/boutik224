@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, messageFor } from '../../api/errors';
+import { ApiError, messageFor, needsReconnect } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { compressImage } from './compressImage';
 import {
@@ -63,6 +63,8 @@ export interface UploadFailure {
   message: string;
   /** Faux quand réessayer ne servirait à rien : il faut une autre photo. */
   retryable: boolean;
+  /** Session perdue : « Réessayer » mène à la connexion (voir `needsReconnect`). */
+  reconnect?: boolean;
 }
 
 export type UploadState =
@@ -77,6 +79,7 @@ class StepFailure extends Error {
     readonly kind: FailureKind,
     readonly retryable: boolean,
     readonly apiMessage?: string,
+    readonly reconnect = false,
   ) {
     super(kind);
   }
@@ -115,7 +118,8 @@ function classifyApiError(error: unknown): StepFailure {
     if (error.code === 'upload_missing') return new StepFailure('upload_missing', true);
     const transient =
       error.status === 0 || error.status === 409 || error.status === 429 || error.status >= 500;
-    return new StepFailure('api', transient, messageFor(error));
+    const reconnect = needsReconnect(error);
+    return new StepFailure('api', transient || reconnect, messageFor(error), reconnect);
   }
   return new StepFailure('api', true, messageFor(error));
 }
@@ -241,7 +245,9 @@ export function useImageUpload(options: ImageUploadOptions = {}) {
             if (error instanceof Cancelled || error instanceof StepFailure) throw error;
             const failure = classifyApiError(error);
             const passing =
-              error instanceof ApiError && (error.status === 0 || error.status >= 500);
+              error instanceof ApiError &&
+              !error.reconnect &&
+              (error.status === 0 || error.status >= 500);
             if (!passing) throw failure;
           }
           if (Date.now() >= deadline) throw new StepFailure('processing_timeout', true);
@@ -276,6 +282,7 @@ export function useImageUpload(options: ImageUploadOptions = {}) {
             step: failedStep,
             kind: failure.kind,
             retryable: failure.retryable,
+            reconnect: failure.reconnect,
             message: failure.apiMessage ?? t(`media.errors.${failure.kind}`),
           },
         });

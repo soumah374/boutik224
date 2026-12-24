@@ -1,0 +1,87 @@
+/**
+ * Couleurs et formes : seul fichier où une couleur est écrite en dur.
+ * Le thème suit le réglage du téléphone ; `data-theme="light|dark"` le force, sur <html> (bouton
+ * de l'en-tête) ou sur un bloc seul (page /style). Les deux blocs sombres doivent rester
+ * identiques (testé).
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fbf5ea;
+  --surface: #ffffff;
+  --surface-2: #efe2cc;
+  --text: #1c1512;
+  --text-muted: #6a5a4f;
+  --border-input: #8a7768;
+  --primary: #a63d1e;
+  --on-primary: #ffffff;
+  --brand: #1f2a5c;
+  --on-brand: #ffffff;
+  --accent: #f2a91c;
+  --on-accent: #1c1512;
+  --success: #1e6b45;
+  --danger: #b3261e;
+  --motif-ground: #1f2a5c;
+  --motif-shape: #f2a91c;
+  /* QR code : toujours sombre sur clair, sinon certains lecteurs échouent. */
+  --qr-fg: #1c1512;
+  --qr-bg: #ffffff;
+  /* Contour des cartes et séparateurs : la teinte des champs, comme sur la maquette. */
+  --border: #8a7768;
+  /* Voile derrière une fenêtre ou un panneau. */
+  --scrim: rgb(28 21 18 / 60%);
+
+  --radius-card: 12px;
+  --radius-field: 8px;
+  --touch: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #171110;
+    --surface: #251c18;
+    --surface-2: #33271f;
+    --text: #f7ede0;
+    --text-muted: #c9b8a8;
+    --border-input: #a08c7c;
+    --primary: #f08a5d;
+    --on-primary: #171110;
+    --brand: #a9b4f0;
+    --on-brand: #171110;
+    --accent: #f7be4f;
+    --on-accent: #171110;
+    --success: #7ccba0;
+    --danger: #ff9c92;
+    --motif-ground: #a9b4f0;
+    --motif-shape: #f7be4f;
+    --qr-fg: #1c1512;
+    --qr-bg: #ffffff;
+    --border: #a08c7c;
+    --scrim: rgb(0 0 0 / 70%);
+  }
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #171110;
+  --surface: #251c18;
+  --surface-2: #33271f;
+  --text: #f7ede0;
+  --text-muted: #c9b8a8;
+  --border-input: #a08c7c;
+  --primary: #f08a5d;
+  --on-primary: #171110;
+  --brand: #a9b4f0;
+  --on-brand: #171110;
+  --accent: #f7be4f;
+  --on-accent: #171110;
+  --success: #7ccba0;
+  --danger: #ff9c92;
+  --motif-ground: #a9b4f0;
+  --motif-shape: #f7be4f;
+  --qr-fg: #1c1512;
+  --qr-bg: #ffffff;
+  --border: #a08c7c;
+  --scrim: rgb(0 0 0 / 70%);
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { messageFor, isNotFound } from '../../api/errors';
+import { RetryButton } from '../../components/ui/RetryButton';
 import { formatDate } from './format';
 import { useDevices, useRevokeDevice, type Device } from './devicesApi';
 import { useEndSession } from './useEndSession';
@@ -72,9 +73,11 @@ export function DevicesSection() {
       {devices.isError && (
         <div>
           <p role="alert">{messageFor(devices.error)}</p>
-          <button type="button" onClick={() => void devices.refetch()}>
-            {t('profile.devices.retry')}
-          </button>
+          <RetryButton
+            error={devices.error}
+            onRetry={() => void devices.refetch()}
+            label={t('profile.devices.retry')}
+          />
         </div>
       )}
       {devices.data && items.length === 0 && <p>{t('profile.devices.empty')}</p>}

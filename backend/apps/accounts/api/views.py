@@ -125,7 +125,9 @@ class OtpVerifyView(APIView):
             "Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même "
             "réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de "
             "rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil "
-            "remplace l'ancien. Quota : 20 requêtes / 15 min par IP (429 `rate_limited`)."
+            "remplace l'ancien. Quotas, sur les seules tentatives qui n'aboutissent pas à une "
+            "connexion (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et "
+            "6 / 15 min par IP sur un même numéro (le code n'est alors pas lu)."
         ),
         request=serializers.OtpVerifySerializer,
         parameters=[
@@ -191,8 +193,12 @@ class OtpVerifyView(APIView):
         serializer = serializers.OtpVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        result = services.verify_otp(
-            data["phone"], data["code"], data["device_id"], data.get("device_name", "")
+        result = services.login_with_otp(
+            get_client_ip(request),
+            data["phone"],
+            data["code"],
+            data["device_id"],
+            data.get("device_name", ""),
         )
         issued = result.tokens
         return Response(

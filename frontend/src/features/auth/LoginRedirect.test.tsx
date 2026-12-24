@@ -1,0 +1,65 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import '../../i18n';
+import { renderApp } from '../../test/render';
+import { API, exampleProfile, server } from '../../test/server';
+import { referentialHandlers } from '../../test/shopMocks';
+
+// Les écrans de vitrine sont réservés aux professionnels.
+beforeEach(() =>
+  server.use(
+    ...referentialHandlers,
+    http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role: 'pro' })),
+  ),
+);
+
+async function signIn() {
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText('Numéro de téléphone'), '622 12 34 56');
+  await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
+  await user.type(await screen.findByLabelText('Code reçu par SMS'), '048213');
+  await user.click(screen.getByRole('button', { name: 'Se connecter' }));
+}
+
+const noShop = http.get(`${API}/api/v1/shops/mine/`, () =>
+  HttpResponse.json({ code: 'not_found', message: 'Aucune.', details: {} }, { status: 404 }),
+);
+
+it('un lien direct vers une page protégée y revient après la connexion', async () => {
+  server.use(noShop);
+  renderApp('/vitrine');
+  await signIn();
+  expect(
+    await screen.findByRole('heading', { name: "Vous n'avez pas encore de vitrine" }),
+  ).toBeInTheDocument();
+});
+
+it('connexion ouverte directement : le profil', async () => {
+  renderApp('/connexion');
+  await signIn();
+  expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
+});
+
+/* Règle « chemins internes seulement » : `from` vient de l'historique, que rien ne garantit. */
+it.each([
+  'https://evil.example/x',
+  '//evil.example',
+  '/\\evil.example',
+  '/\t/evil.example',
+  '/\n/evil.example',
+  'evil.example',
+  42,
+])('un retour qui n’est pas un chemin de l’application est ignoré : %j', async (from) => {
+  renderApp({ pathname: '/connexion', state: { from } });
+  await signIn();
+  expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
+});
+
+it('le retour après connexion garde la requête et l’ancre', async () => {
+  server.use(noShop);
+  renderApp('/vitrine/nouvelle?origine=sms#haut');
+  await signIn();
+  expect(await screen.findByLabelText('Nom de la vitrine')).toBeInTheDocument();
+  expect(screen.getByTestId('location')).toHaveTextContent('/vitrine/nouvelle?origine=sms#haut');
+});

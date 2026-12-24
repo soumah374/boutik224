@@ -1,0 +1,90 @@
+.rating {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.stars {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+.empty,
+.full {
+  display: inline-flex;
+  gap: 0.125rem;
+  white-space: nowrap;
+}
+.empty {
+  stroke: var(--accent);
+}
+.clip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+}
+/* Étoiles d'or, décoratives : la note est toujours écrite à côté. */
+.full svg {
+  flex: none;
+  stroke: var(--accent);
+  fill: var(--accent);
+}
+.value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.count,
+.none {
+  color: var(--text-muted);
+}
+.input {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.legend {
+  padding: 0;
+  font-weight: 600;
+}
+.choices {
+  display: flex;
+  gap: 0.25rem;
+}
+.choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  margin: 0;
+  border-radius: var(--radius-field);
+  color: var(--border-input);
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--surface-2);
+}
+.radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.on {
+  color: var(--text);
+}
+.on svg {
+  fill: var(--accent);
+}
+.choice:focus-within {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.input:disabled .choice {
+  opacity: 0.55;
+}

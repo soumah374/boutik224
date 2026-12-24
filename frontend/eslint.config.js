@@ -8,10 +8,12 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      'dist-demo',
       'coverage',
       'playwright-report',
       'test-results',
       'dev-dist',
+      '.vite',
       'src/api/generated',
     ],
   },

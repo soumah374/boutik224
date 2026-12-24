@@ -1,10 +1,14 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { API, apiError, exampleProfile, server } from '../../test/server';
 import { renderApp } from '../../test/render';
+import { referentialHandlers } from '../../test/shopMocks';
+
+// Après un départ, l'accueil charge les référentiels.
+beforeEach(() => server.use(...referentialHandlers));
 
 describe('Profil', () => {
   it('redirige vers la connexion sans session', async () => {
@@ -94,7 +98,7 @@ describe('Profil', () => {
     expect(services.tokens.hasSession()).toBe(false);
   });
 
-  it('se déconnecte : appelle le serveur, efface la session, retourne à la connexion', async () => {
+  it('se déconnecte : appelle le serveur, efface la session, retourne à l’accueil', async () => {
     let logoutCalls = 0;
     server.use(
       http.post(`${API}/api/v1/auth/logout/`, () => {
@@ -104,7 +108,9 @@ describe('Profil', () => {
     );
     const { services } = renderApp('/profil', { withSession: true });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Trouvez les bonnes mains, près de chez vous.' }),
+    ).toBeInTheDocument();
     expect(logoutCalls).toBe(1);
     expect(services.tokens.hasSession()).toBe(false);
   });
@@ -121,14 +127,40 @@ describe('Profil', () => {
     const { services } = renderApp('/profil', { withSession: true });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
     await waitFor(() => expect(services.tokens.hasSession()).toBe(false));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Trouvez les bonnes mains, près de chez vous.' }),
+    ).toBeInTheDocument();
   });
 
   it('se déconnecte localement même sans réseau', async () => {
     server.use(http.post(`${API}/api/v1/auth/logout/`, () => HttpResponse.error()));
     const { services } = renderApp('/profil', { withSession: true });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
-    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Trouvez les bonnes mains, près de chez vous.' }),
+    ).toBeInTheDocument();
     expect(services.tokens.hasSession()).toBe(false);
+  });
+});
+
+describe('Profil hors ligne', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+
+  it('sans données : dit qu’il faut le réseau, sans squelette sans fin', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () => HttpResponse.error()),
+      http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.error()),
+      http.get(`${API}/api/v1/auth/devices/`, () => HttpResponse.error()),
+    );
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    renderApp('/profil', { withSession: true });
+    expect(
+      await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
   });
 });

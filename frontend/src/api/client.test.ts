@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
-import { ApiError } from './errors';
+import { ApiError, messageFor } from './errors';
 import { createApiClient } from './client';
 import { createTokenStore } from './tokens';
 
@@ -397,5 +397,608 @@ describe('rafraîchissement de session', () => {
     tokens.set({ access: 'A0', refresh: 'R0' });
     await api.PATCH('/api/v1/me/', { body: { full_name: 'Mariama' } });
     expect(bodies).toEqual([{ full_name: 'Mariama' }, { full_name: 'Mariama' }]);
+  });
+});
+
+describe('déconnexion pendant un rafraîchissement en vol (réserve QA M1)', () => {
+  const expired = () =>
+    http.get(`${BASE}/api/v1/me/`, () =>
+      HttpResponse.json(err('token_not_valid'), { status: 401 }),
+    );
+  /** Rafraîchissement retenu jusqu'à `release()`. */
+  function heldRefresh(respond: () => Response) {
+    let release!: () => void;
+    let markStarted!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
+        markStarted();
+        await released;
+        return respond();
+      }),
+    );
+    return { started, release: () => release() };
+  }
+
+  it('la réponse tardive ne ressuscite pas la session', async () => {
+    server.use(expired());
+    const refresh = heldRefresh(() => HttpResponse.json(tokensBody(1)));
+    const storage = memoryStorage();
+    const tokens = createTokenStore(storage);
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const { api, onSessionExpired } = setup({ tokens });
+    const pending = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await refresh.started;
+    tokens.clear();
+    refresh.release();
+    await expect(pending).resolves.toBeInstanceOf(ApiError);
+    expect(tokens.hasSession()).toBe(false);
+    expect(tokens.getAccess()).toBeNull();
+    expect(storage.getItem('boutik224.refresh')).toBeNull();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('une réponse tardive n’écrase pas une nouvelle connexion', async () => {
+    server.use(expired());
+    const refresh = heldRefresh(() => HttpResponse.json(tokensBody(1)));
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await refresh.started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    refresh.release();
+    await pending;
+    expect(tokens.getAccess()).toBe('B0');
+    expect(tokens.getRefresh()).toBe('S0');
+  });
+
+  it('un refus tardif ne déconnecte pas la nouvelle session', async () => {
+    server.use(expired());
+    const refresh = heldRefresh(() => HttpResponse.json(err('invalid_token'), { status: 401 }));
+    const { api, tokens, onSessionExpired } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await refresh.started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    refresh.release();
+    await pending;
+    expect(tokens.getRefresh()).toBe('S0');
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('la nouvelle session ne réutilise pas le rafraîchissement de l’ancienne', async () => {
+    const sent: unknown[] = [];
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, ({ request }) =>
+        request.headers.get('Authorization') === 'Bearer A2'
+          ? HttpResponse.json(profile)
+          : HttpResponse.json(err('token_not_valid'), { status: 401 }),
+      ),
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        const body = (await request.json()) as { refresh: string };
+        sent.push(body.refresh);
+        if (body.refresh === 'R0') {
+          markStarted();
+          await released;
+          return HttpResponse.json(tokensBody(1));
+        }
+        return HttpResponse.json(tokensBody(2));
+      }),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const old = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    const { data } = await api.GET('/api/v1/me/');
+    expect(data?.id).toBe(42);
+    release();
+    await old;
+    expect(sent).toEqual(['R0', 'S0']);
+    expect(tokens.getRefresh()).toBe('R2');
+  });
+});
+
+describe('délai pendant la lecture du corps (réserve QA M2)', () => {
+  /** En-têtes reçus, corps JSON commencé mais jamais terminé. */
+  const stalledBody = (status: number) =>
+    new HttpResponse(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"'));
+        },
+      }),
+      { status, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  it.each([200, 400])('corps bloqué (%i) : lève une ApiError timeout', async (status) => {
+    server.use(http.post(`${BASE}/api/v1/auth/otp/`, () => stalledBody(status)));
+    const { api } = setup({ timeoutMs: 100 });
+    await expect(
+      api.POST('/api/v1/auth/otp/', { body: { phone: '622123456' } }),
+    ).rejects.toMatchObject({ code: 'timeout', status: 0 });
+  });
+
+  it('corps du rafraîchissement bloqué : délai dépassé, session conservée', async () => {
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, () =>
+        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+      ),
+      http.post(`${BASE}/api/v1/auth/refresh/`, () => stalledBody(200)),
+    );
+    const { api, tokens } = setup({ timeoutMs: 100 });
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'timeout' });
+    expect(tokens.getRefresh()).toBe('R0');
+  });
+
+  it('accepte toujours une réponse sans corps (204)', async () => {
+    server.use(
+      http.post(`${BASE}/api/v1/auth/logout/`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const { response } = await api.POST('/api/v1/auth/logout/');
+    expect(response.status).toBe(204);
+  });
+});
+
+describe('un refresh token n’est jamais envoyé deux fois (réserve QA FE-005)', () => {
+  const RELOAD_KEY = 'boutik224.refresh';
+
+  /** Page rechargée : seul le refresh a survécu, dans le stockage. */
+  function reloaded(storage = memoryStorage(), options: Parameters<typeof setup>[0] = {}) {
+    if (!storage.getItem(RELOAD_KEY)) storage.setItem(RELOAD_KEY, 'R0');
+    const tokens = createTokenStore(storage);
+    return { ...setup({ tokens, timeoutMs: 100, ...options }), tokens, storage };
+  }
+
+  /** Compte les envois du refresh et les appels à la ressource protégée. */
+  function spy(respond: (n: number) => Response | Promise<Response>) {
+    const sent: string[] = [];
+    const protectedCalls: (string | null)[] = [];
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        sent.push(((await request.json()) as { refresh: string }).refresh);
+        return respond(sent.length);
+      }),
+      http.get(`${BASE}/api/v1/me/`, ({ request }) => {
+        protectedCalls.push(request.headers.get('Authorization'));
+        return HttpResponse.json(profile);
+      }),
+    );
+    return { sent, protectedCalls };
+  }
+
+  const unfinished = () =>
+    new HttpResponse(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"'));
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  const failures: [string, () => Response | Promise<Response>, object][] = [
+    ['200 au corps jamais terminé', unfinished, { code: 'timeout' }],
+    ['coupure réseau', () => HttpResponse.error(), { code: 'network_error' }],
+    [
+      'délai dépassé avant la réponse',
+      async () => {
+        await delay(300);
+        return HttpResponse.json(tokensBody(1));
+      },
+      { code: 'timeout' },
+    ],
+    ['504', () => HttpResponse.json(err('gateway_timeout'), { status: 504 }), { status: 504 }],
+  ];
+
+  it.each(failures)(
+    'au rechargement, %s : un seul envoi, erreur remontée sans requête anonyme',
+    async (_name, respond, expected) => {
+      const { sent, protectedCalls } = spy(respond);
+      const { api, onSessionExpired } = reloaded();
+      await expect(api.GET('/api/v1/me/')).rejects.toMatchObject(expected);
+      expect(sent).toEqual(['R0']);
+      expect(protectedCalls).toEqual([]);
+      expect(onSessionExpired).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(failures)(
+    'après %s, la demande suivante ferme la session sans renvoyer le jeton',
+    async (_name, respond) => {
+      const { sent } = spy(respond);
+      const { api, tokens, storage, onSessionExpired } = reloaded();
+      await api.GET('/api/v1/me/').catch(() => undefined);
+      await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({
+        status: 401,
+        code: 'invalid_token',
+      });
+      expect(sent).toEqual(['R0']);
+      expect(tokens.hasSession()).toBe(false);
+      expect(storage.getItem(RELOAD_KEY)).toBeNull();
+      expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('un 200 illisible consomme aussi le jeton', async () => {
+    const { sent } = spy(() => new HttpResponse('<html>', { status: 200 }));
+    const { api } = reloaded();
+    await api.GET('/api/v1/me/').catch(() => undefined);
+    await api.GET('/api/v1/me/').catch(() => undefined);
+    expect(sent).toEqual(['R0']);
+  });
+
+  it('page rechargée pendant un refresh : le jeton déjà parti n’est pas renvoyé', async () => {
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    const { sent } = spy(async () => {
+      markStarted();
+      await delay(60);
+      return HttpResponse.json(tokensBody(1));
+    });
+    const first = reloaded();
+    const pending = first.api.GET('/api/v1/me/').catch(() => undefined);
+    await started;
+    const second = reloaded(first.storage);
+    await expect(second.api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toEqual(['R0']);
+    await pending;
+  });
+
+  it('après une rotation réussie, le nouveau jeton sert au rechargement suivant', async () => {
+    const { sent } = spy((n) => HttpResponse.json(tokensBody(n)));
+    const first = reloaded();
+    await first.api.GET('/api/v1/me/');
+    await reloaded(first.storage).api.GET('/api/v1/me/');
+    expect(sent).toEqual(['R0', 'R1']);
+  });
+
+  it.each([
+    [429, 'rate_limited'],
+    [400, 'validation_error'],
+  ])('un %i est refusé avant toute rotation : le jeton reste utilisable', async (status, code) => {
+    const { sent } = spy((n) =>
+      n === 1 ? HttpResponse.json(err(code), { status }) : HttpResponse.json(tokensBody(1)),
+    );
+    const { api } = reloaded();
+    await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code });
+    await api.GET('/api/v1/me/');
+    expect(sent).toEqual(['R0', 'R0']);
+  });
+
+  it('hors ligne : rien n’est envoyé, la session est conservée pour le retour du réseau', async () => {
+    const { sent } = spy(() => HttpResponse.json(tokensBody(1)));
+    const { api, tokens } = reloaded();
+    const onLine = vi.fn(() => false);
+    vi.stubGlobal('navigator', {
+      get onLine() {
+        return onLine();
+      },
+    });
+    await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'network_error' });
+    expect(sent).toEqual([]);
+    expect(tokens.hasSession()).toBe(true);
+    onLine.mockReturnValue(true);
+    await api.GET('/api/v1/me/');
+    expect(sent).toEqual(['R0']);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('session remplacée pendant une requête (réserve QA)', () => {
+  it('une écriture partie avec l’ancienne session n’est pas rejouée avec la nouvelle', async () => {
+    const seen: (string | null)[] = [];
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    let refreshCalls = 0;
+    server.use(
+      http.patch(`${BASE}/api/v1/me/`, async ({ request }) => {
+        seen.push(request.headers.get('Authorization'));
+        markStarted();
+        await released;
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+      http.post(`${BASE}/api/v1/auth/refresh/`, () => {
+        refreshCalls++;
+        return HttpResponse.json(tokensBody(1));
+      }),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.PATCH('/api/v1/me/', { body: { full_name: 'Ancienne' } });
+    await started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    release();
+    await expect(pending).rejects.toMatchObject({ status: 401, code: 'token_not_valid' });
+    expect(seen).toEqual(['Bearer A0']);
+    expect(refreshCalls).toBe(0);
+    expect(tokens.getRefresh()).toBe('S0');
+  });
+
+  it('la fin de l’ancien refresh n’efface pas celui de la nouvelle session', async () => {
+    const sent: string[] = [];
+    const gates: Record<string, { release: () => void; started: Promise<void> }> = {};
+    const waiters: Record<string, { released: Promise<void>; markStarted: () => void }> = {};
+    for (const key of ['R0', 'S0']) {
+      let release!: () => void;
+      let markStarted!: () => void;
+      const released = new Promise<void>((r) => (release = r));
+      const started = new Promise<void>((r) => (markStarted = r));
+      gates[key] = { release, started };
+      waiters[key] = { released, markStarted };
+    }
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, ({ request }) =>
+        request.headers.get('Authorization') === 'Bearer A2'
+          ? HttpResponse.json(profile)
+          : HttpResponse.json(err('token_not_valid'), { status: 401 }),
+      ),
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        const { refresh } = (await request.json()) as { refresh: string };
+        sent.push(refresh);
+        waiters[refresh]!.markStarted();
+        await waiters[refresh]!.released;
+        return HttpResponse.json(tokensBody(refresh === 'R0' ? 1 : 2));
+      }),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const old = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await gates.R0!.started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    const second = api.GET('/api/v1/me/');
+    await gates.S0!.started;
+    gates.R0!.release();
+    await old;
+    const third = api.GET('/api/v1/me/');
+    await delay(20);
+    gates.S0!.release();
+    const results = await Promise.all([second, third]);
+    expect(results.map((r) => r.data?.id)).toEqual([42, 42]);
+    expect(sent).toEqual(['R0', 'S0']);
+  });
+});
+
+describe('refresh au sort inconnu : message honnête (réserve QA FE-001-b)', () => {
+  const KEY = 'boutik224.refresh';
+  const reload = (storage = seeded()) => {
+    const tokens = createTokenStore(storage);
+    return { ...setup({ tokens }), tokens, storage };
+  };
+  const seeded = () => {
+    const storage = memoryStorage();
+    storage.setItem(KEY, 'R0');
+    return storage;
+  };
+  function respondRefresh(respond: (n: number) => Response) {
+    const sent: string[] = [];
+    const protectedCalls: (string | null)[] = [];
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        sent.push(((await request.json()) as { refresh: string }).refresh);
+        return respond(sent.length);
+      }),
+      http.get(`${BASE}/api/v1/me/`, ({ request }) => {
+        protectedCalls.push(request.headers.get('Authorization'));
+        return HttpResponse.json(profile);
+      }),
+    );
+    return { sent, protectedCalls };
+  }
+
+  it.each([
+    ['coupure', () => HttpResponse.error()],
+    ['503', () => HttpResponse.json(err('service_unavailable'), { status: 503 })],
+    ['200 {}', () => HttpResponse.json({})],
+    ['200 sans refresh', () => HttpResponse.json({ access: 'A1' })],
+    ['200 sans accès', () => HttpResponse.json({ refresh: 'R1' })],
+    ['200 vide', () => new HttpResponse('', { status: 200 })],
+    ['204', () => new HttpResponse(null, { status: 204 })],
+    ['200 HTML', () => new HttpResponse('<html>', { status: 200 })],
+  ] as [string, () => Response][])(
+    '%s : demande de se reconnecter, sans requête anonyme ni second envoi',
+    async (_name, respond) => {
+      const { sent, protectedCalls } = respondRefresh(respond);
+      const { api, tokens } = reload();
+      const error = await api.GET('/api/v1/me/').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ reconnect: true });
+      expect(messageFor(error)).toMatch(/reconnecter/);
+      expect(messageFor(error)).not.toMatch(/réessayez/i);
+      await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'invalid_token' });
+      expect(tokens.hasSession()).toBe(false);
+      expect(sent).toEqual(['R0']);
+      expect(protectedCalls).toEqual([]);
+    },
+  );
+
+  it('un refus avant consommation (429) ne demande pas de se reconnecter', async () => {
+    respondRefresh(() => HttpResponse.json(err('rate_limited'), { status: 429 }));
+    const { api } = reload();
+    const error = await api.GET('/api/v1/me/').catch((e: unknown) => e);
+    expect((error as ApiError).reconnect).toBeFalsy();
+  });
+
+  it('nouveau refresh impossible à écrire : l’ancien ne repart pas au rechargement', async () => {
+    const { sent } = respondRefresh((n) => HttpResponse.json(tokensBody(n)));
+    const storage = seeded();
+    const write = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      if (key === KEY) throw new Error('quota');
+      write(key, value);
+    };
+    const first = reload(storage);
+    await first.api.GET('/api/v1/me/');
+    expect(first.tokens.getRefresh()).toBe('R1');
+    const second = reload(Object.assign(storage, { setItem: write }));
+    await second.api.GET('/api/v1/me/').catch(() => undefined);
+    expect(sent).toEqual(['R0']);
+  });
+
+  it('401 arrivé après l’échec du refresh : la même erreur, la session reste à l’écran', async () => {
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    const { sent } = respondRefresh(() => HttpResponse.error());
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, async () => {
+        if (++calls === 2) await released;
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+    );
+    const { api, tokens, onSessionExpired } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const first = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    const late = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    await expect(first).resolves.toMatchObject({ reconnect: true });
+    release();
+    await expect(late).resolves.toMatchObject({ reconnect: true, code: 'network_error' });
+    expect(tokens.hasSession()).toBe(true);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(sent).toEqual(['R0']);
+  });
+});
+
+describe('gardes de session (réserve QA FE-001-b)', () => {
+  /** PATCH refusé en 401, retenu jusqu'à `release()`. */
+  function heldPatch() {
+    let release!: () => void;
+    let markStarted!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    const seen: (string | null)[] = [];
+    server.use(
+      http.patch(`${BASE}/api/v1/me/`, async ({ request }) => {
+        seen.push(request.headers.get('Authorization'));
+        markStarted();
+        await released;
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+    );
+    return { seen, started, release: () => release() };
+  }
+
+  it('connexion sans déconnexion préalable : l’écriture n’est pas rejouée', async () => {
+    const patch = heldPatch();
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.PATCH('/api/v1/me/', { body: { full_name: 'Ancienne' } });
+    await patch.started;
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    patch.release();
+    await expect(pending).rejects.toMatchObject({ code: 'token_not_valid' });
+    expect(patch.seen).toEqual(['Bearer A0']);
+  });
+
+  it('session remplacée pendant le refresh : l’écriture n’est pas rejouée', async () => {
+    const seen: (string | null)[] = [];
+    let release!: () => void;
+    let markStarted!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    server.use(
+      http.patch(`${BASE}/api/v1/me/`, ({ request }) => {
+        seen.push(request.headers.get('Authorization'));
+        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      }),
+      http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
+        markStarted();
+        await released;
+        return HttpResponse.json(tokensBody(1));
+      }),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const pending = api.PATCH('/api/v1/me/', { body: { full_name: 'Ancienne' } });
+    await started;
+    tokens.clear();
+    tokens.set({ access: 'B0', refresh: 'S0' });
+    release();
+    await expect(pending).rejects.toMatchObject({ code: 'token_not_valid' });
+    expect(seen).toEqual(['Bearer A0']);
+  });
+});
+
+describe('référentiels publics', () => {
+  it.each(['categories', 'communes', 'trades'] as const)(
+    '/ref/%s/ : ni jeton ni rafraîchissement, même avec une session à renouveler',
+    async (name) => {
+      let auth: string | null = 'x';
+      let refreshes = 0;
+      server.use(
+        http.get(`${BASE}/api/v1/ref/${name}/`, ({ request }) => {
+          auth = request.headers.get('Authorization');
+          return HttpResponse.json([]);
+        }),
+        http.post(`${BASE}/api/v1/auth/refresh/`, () => {
+          refreshes++;
+          return HttpResponse.json(tokensBody(1));
+        }),
+      );
+      // Rechargement de page : un refresh conservé, aucun jeton d'accès en mémoire.
+      const storage = memoryStorage();
+      storage.setItem('boutik224.refresh', 'R0');
+      const tokens = createTokenStore(storage);
+      const { api } = setup({ tokens });
+      await api.GET(`/api/v1/ref/${name}/`);
+      expect(auth).toBeNull();
+      expect(refreshes).toBe(0);
+    },
+  );
+});
+
+describe('vitrine publique', () => {
+  const shop = `${BASE}/api/v1/shops/7/`;
+  const staleSession = () => {
+    const storage = memoryStorage();
+    storage.setItem('boutik224.refresh', 'R0');
+    return createTokenStore(storage);
+  };
+
+  it('la lecture ne porte aucun jeton et ne renouvelle rien', async () => {
+    let auth: string | null = 'x';
+    server.use(
+      http.get(shop, ({ request }) => {
+        auth = request.headers.get('Authorization');
+        return HttpResponse.json({ id: 7 });
+      }),
+    );
+    const tokens = staleSession();
+    const { api } = setup({ tokens });
+    await api.GET('/api/v1/shops/{shop_id}/', { params: { path: { shop_id: 7 } } });
+    expect(auth).toBeNull();
+    expect(tokens.getRefresh()).toBe('R0');
+  });
+
+  it('la modification garde son jeton, comme « ma vitrine »', async () => {
+    const sent: (string | null)[] = [];
+    const seen = ({ request }: { request: Request }) => {
+      sent.push(request.headers.get('Authorization'));
+      return HttpResponse.json({ id: 7 });
+    };
+    server.use(http.patch(shop, seen), http.get(`${BASE}/api/v1/shops/mine/`, seen));
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    await api.PATCH('/api/v1/shops/{shop_id}/', {
+      params: { path: { shop_id: 7 } },
+      body: { name: 'x' },
+    });
+    await api.GET('/api/v1/shops/mine/');
+    expect(sent).toEqual(['Bearer A0', 'Bearer A0']);
   });
 });

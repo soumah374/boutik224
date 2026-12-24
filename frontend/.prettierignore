@@ -1,7 +1,9 @@
 dist
+dist-demo
 coverage
 src/api/generated
 playwright-report
 test-results
 dev-dist
 package-lock.json
+.vite

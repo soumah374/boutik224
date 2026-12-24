@@ -1,11 +1,4 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color: #1a1a1a;
-  background: #fff;
-}
-body {
-  margin: 0;
-}
+/* Mise en forme des écrans existants. Base : src/styles/base.css ; couleurs : tokens.css. */
 main {
   max-width: 28rem;
   margin: 0 auto;
@@ -16,63 +9,98 @@ label {
   margin: 1rem 0 0.25rem;
   font-weight: 600;
 }
-input {
+input,
+select {
   width: 100%;
   box-sizing: border-box;
-  padding: 0.9rem;
-  font-size: 1.25rem;
-  border: 2px solid #555;
-  border-radius: 0.5rem;
+  min-height: 48px;
+  padding: 0.75rem;
+  font-size: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-field);
 }
 button {
   display: block;
   width: 100%;
+  min-height: 48px;
   margin-top: 1rem;
-  padding: 1rem;
+  padding: 0.75rem 1rem;
   font-size: 1.1rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: #0b6b3a;
-  color: #fff;
+  font-weight: 600;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-field);
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
 }
-button[type='button'] {
-  background: #fff;
-  color: #0b6b3a;
-  border: 2px solid #0b6b3a;
+button:where([type='button']) {
+  background: var(--surface);
+  color: var(--brand);
+  border-color: var(--brand);
 }
-button:disabled {
+button:where(:disabled) {
   opacity: 0.6;
+  cursor: default;
 }
 [role='alert'] {
-  color: #a40000;
+  color: var(--danger);
   font-weight: 600;
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+/* Pictogramme dessiné en CSS : l'erreur ne repose pas sur la seule couleur. */
+.field-error::before {
+  content: '!';
+  content: '!' / '';
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--danger);
+  border-radius: 50%;
+  line-height: 1.25rem;
+  text-align: center;
 }
 .skeleton {
   height: 1.5rem;
   margin: 0.75rem 0;
   border-radius: 0.25rem;
-  background: #e6e6e6;
+  background: var(--surface-2);
 }
-.switch {
+input:where([type='checkbox']),
+input:where([type='radio']) {
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+}
+/* Case et libellé sur une ligne : la zone tactile est la ligne entière. */
+.switch,
+.choice {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
-.switch input {
-  width: 1.75rem;
-  height: 1.75rem;
-  flex: none;
+  min-height: var(--touch);
 }
 .badge {
   margin-left: 0.5rem;
   padding: 0.1rem 0.5rem;
   border-radius: 1rem;
-  background: #0b6b3a;
-  color: #fff;
+  background: var(--brand);
+  color: var(--bg);
   font-size: 0.85rem;
 }
 .badge-muted {
-  background: #555;
+  background: var(--surface-2);
+  color: var(--text);
 }
 .devices {
   padding: 0;
@@ -80,18 +108,14 @@ button:disabled {
 }
 .devices li {
   padding: 0.75rem 0;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid var(--border);
 }
+/* Danger en contour : sa teinte est trop proche de la terre rouge pour un fond plein. */
 button.danger {
-  background: #a40000;
-  color: #fff;
+  background: var(--surface);
+  color: var(--danger);
+  border: 2px solid var(--danger);
 }
-select {
-  width: 100%;
-  padding: 0.9rem;
-  font-size: 1.25rem;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -108,25 +132,26 @@ select {
   padding: 1rem;
   text-align: center;
   font-size: 1.1rem;
-  border: 2px solid #0b6b3a;
-  border-radius: 0.5rem;
-  color: #0b6b3a;
+  border: 2px solid var(--brand);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--brand);
   cursor: pointer;
 }
 .file-button:focus-within {
-  outline: 3px solid #1a1a1a;
+  outline: 3px solid var(--brand);
   outline-offset: 2px;
 }
 .progress {
   height: 0.75rem;
   margin-top: 0.5rem;
   border-radius: 0.5rem;
-  background: #e6e6e6;
+  background: var(--surface-2);
   overflow: hidden;
 }
 .progress-bar {
   height: 100%;
-  background: #0b6b3a;
+  background: var(--brand);
   transition: width 0.2s;
 }
 .uploaded-photo {
@@ -134,7 +159,7 @@ select {
   max-width: 100%;
   height: auto;
   margin-top: 1rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-card);
 }
 
 .photo-list {
@@ -143,17 +168,28 @@ select {
 }
 .photo-list li {
   padding: 0.5rem 0;
-  border-bottom: 1px solid #e6e6e6;
+  border-bottom: 1px solid var(--border);
 }
 a.button {
   display: block;
   box-sizing: border-box;
+  min-height: 48px;
   margin-top: 1rem;
-  padding: 1rem;
+  padding: 0.75rem 1rem;
   font-size: 1.1rem;
+  font-weight: 600;
   text-align: center;
   text-decoration: none;
-  border-radius: 0.5rem;
-  background: #0b6b3a;
-  color: #fff;
+  border-radius: var(--radius-field);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar {
+    transition: none;
+  }
+}
+/* La navigation basse ne doit pas masquer l'élément qui reçoit le focus. */
+html {
+  scroll-padding-bottom: 5rem;
 }
