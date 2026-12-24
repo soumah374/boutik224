@@ -155,13 +155,20 @@ def test_the_deletion_takes_the_listings_before_the_shop(s3):
     assert Listing.objects.get(pk=listing_id).status == "archived"
 
 
-@pytest.mark.parametrize("count", [1, 40])
+@pytest.mark.parametrize("count", [1, 150])
 def test_the_erasure_costs_the_same_whatever_the_number_of_listings(
     s3, count, django_assert_num_queries
 ):
     shop = ActiveShopFactory()
-    for state in (STATES * 5)[:count]:
-        make(shop, state)
+    listings = Listing.objects.bulk_create(
+        Listing(shop=shop, kind="service", title=f"Annonce {n}", status=STATES[n % len(STATES)])
+        for n in range(count)
+    )
+    ListingPhoto.objects.bulk_create(  # plus de photos qu'un paquet de suppression de Django
+        ListingPhoto(listing=listing, media_id=uuid.uuid4(), position=rank)
+        for listing in listings
+        for rank in range(2)
+    )
 
     # Point de reprise, verrou des annonces, mise à jour, photos, fin.
     with django_assert_num_queries(5):
