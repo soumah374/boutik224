@@ -13,6 +13,7 @@ from apps.core.models import OutboxEvent
 from apps.listings import listing_services, services, storage, tasks
 from apps.listings.models import Listing, Media
 from apps.shops import services as shop_services
+from apps.shops.models import Shop
 from apps.shops.tests.factories import ActiveShopFactory, ShopFactory
 
 from .helpers import client_for, make_image_bytes
@@ -378,3 +379,87 @@ def test_an_account_no_longer_professional_cannot_publish(shop, client):
 
     assert (response.status_code, response.json()["code"]) == (403, "not_professional")
     assert state_of(listing_id) == ("draft", "")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_message_takes_the_media_of_all_its_listings_at_once(shop, client):
+    """Médias verrouillés en une fois, dans l'ordre des identifiants : annonce par annonce, un
+    message tenant le second média et attendant le premier s'interbloque avec une écriture qui
+    attache les deux."""
+    low, high = sorted((media(shop.owner, "uploaded") for _ in range(2)), key=lambda m: m.pk)
+    alone, both = draft(client, high), draft(client, low, high)
+    publish(client, alone)
+    publish(client, both)
+    high.transition_to("ready")
+
+    def consume():
+        with transaction.atomic():
+            listing_services.on_media_settled(high.pk)
+
+    with transaction.atomic():
+        # Une écriture concurrente tient déjà le premier média...
+        Media.objects.select_for_update().get(pk=low.pk)
+        thread = in_thread(consume)
+        thread.join(timeout=1)
+        assert thread.is_alive()
+        # ... et doit pouvoir prendre le second.
+        Media.objects.select_for_update(nowait=True).get(pk=high.pk)
+    thread.join(timeout=10)
+
+    assert state_of(alone) == ("published", "")
+    assert state_of(both) == ("processing", "")
+
+
+def lose_the_shop(shop) -> None:
+    shop_services.suspend_shop(shop.pk)
+
+
+def close_the_shop(shop) -> None:
+    Shop.objects.filter(pk=shop.pk).update(status=Shop.Status.CLOSED)
+
+
+def lose_the_role(shop) -> None:
+    type(shop.owner).objects.filter(pk=shop.owner.pk).update(role="client")
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        (lose_the_shop, "shop_not_active"),
+        (close_the_shop, "shop_not_active"),
+        (lose_the_role, "not_professional"),
+    ],
+)
+@pytest.mark.parametrize("trigger", ["message", "catch_up"])
+def test_conditions_are_checked_again_when_the_processing_ends(
+    shop, client, change, error, trigger
+):
+    item = media(shop.owner, "uploaded")
+    listing_id = draft(client, item)
+    publish(client, listing_id)
+    change(shop)
+    finish(item)
+
+    if trigger == "message":
+        deliver("media.ready")
+    else:
+        tasks.resume_processing_listings()
+
+    assert state_of(listing_id) == ("draft", error)
+    assert published_events() == []
+
+
+def test_the_listing_can_be_published_once_the_shop_is_back(shop, client):
+    item = media(shop.owner, "uploaded")
+    listing_id = draft(client, item)
+    publish(client, listing_id)
+    shop_services.suspend_shop(shop.pk)
+    finish(item)
+    deliver("media.ready")
+    assert client.get(listing_url(listing_id)).json()["publication_error"] == "shop_not_active"
+
+    shop_services.reinstate_shop(shop.pk)
+
+    assert publish(client, listing_id).json()["status"] == "published"
+    assert state_of(listing_id) == ("published", "")
+    assert len(published_events()) == 1
