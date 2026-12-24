@@ -609,6 +609,24 @@ describe('calendrier des envois (QA FE-014, majeur 2)', () => {
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
+  it('minuterie en avance d’une milliseconde : toujours sept envois au plus', async () => {
+    const { at, sent } = timed(() => (clock.advance(5), cut()));
+    const { failure } = page(seeded(), { sleep: async (ms) => clock.advance(ms - 1) });
+    let last = await failure();
+    while (last.resumable) last = await failure();
+    expect(sent).toHaveLength(7);
+    expect(Math.max(...at)).toBeLessThan(35_000);
+  });
+
+  it('l’envoi de 34 s échoue : plus de « Réessayer », reconnexion annoncée aussitôt', async () => {
+    const { at } = timed(cut);
+    const { failure } = page();
+    await failure();
+    clock.advance(34_000 - 4_000);
+    await expect(failure()).resolves.toMatchObject({ resumable: false, reconnect: true });
+    expect(at).toEqual([0, 1_000, 4_000, 34_000]);
+  });
+
   it('deux onglets et un rechargement partagent le même calendrier', async () => {
     const { at } = timed(cut);
     const storage = seeded();
@@ -716,6 +734,14 @@ describe('pendant l’attente d’un créneau, avant tout envoi de la demande', 
     expect(error).toMatchObject({ reconnect: true });
     expect(messageFor(error)).toMatch(/reconnecter/);
     expect(sent).toEqual([]);
+  });
+
+  it('renouvelé par un autre onglet : la demande aboutit avec le nouveau jeton', async () => {
+    const { sent, protectedCalls, tab } = await waiting((tokens) => tokens.rotate(pair(7)));
+    await tab.me();
+    expect(sent).toEqual([]);
+    expect(protectedCalls).toEqual(['Bearer A7']);
+    expect(tab.onSessionExpired).not.toHaveBeenCalled();
   });
 
   it('nouvelle connexion : rien ne part au nom de l’ancienne', async () => {
