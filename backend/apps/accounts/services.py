@@ -35,6 +35,7 @@ from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
 from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
+from apps.shops import services as shop_services
 
 from . import metrics, otp, tokens, verify_quota
 from .errors import (
@@ -724,7 +725,8 @@ def anonymize_account(user: User) -> None:
 
     La ligne `User` est CONSERVÉE (même `id`) pour que les données comptables liées (transactions,
     paiements, écritures de fidélité, avis) gardent leur intégrité référentielle ; seules les
-    données qui identifient la personne disparaissent. Idempotent. Un événement
+    données qui identifient la personne disparaissent. La vitrine est fermée et vidée dans la
+    même transaction (`shops.services.erase_owner_shop`). Idempotent. Un événement
     `account.anonymized` (identifiant seul) est publié dans l'outbox, dans la même transaction,
     pour que les autres modules effacent leurs propres données personnelles.
     """
@@ -751,6 +753,9 @@ def anonymize_account(user: User) -> None:
             rotated_refresh_jti="",
             refresh_rotated_at=None,
         )
+        # Dans la transaction : la vitrine n'est plus publique dès la réponse, sans dépendre du
+        # relais d'événements ; si elle ne peut pas être vidée, le compte n'est pas supprimé.
+        shop_services.erase_owner_shop(locked.pk)
         publish_event("account.anonymized", {"user_id": locked.pk})
     _discard_quietly(old_phone_hash)
     user.refresh_from_db()

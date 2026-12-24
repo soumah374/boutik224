@@ -106,3 +106,11 @@ class InvalidOrderError(DomainError):
     code = "invalid_order"
     message = "La liste doit contenir chaque réalisation de la galerie, une seule fois."
     status_code = 400
+
+
+class AccountDeletedError(DomainError):
+    """Écriture arrivée après la suppression du compte : la session n'est plus valable."""
+
+    code = "account_deleted"
+    message = "Ce compte a été supprimé."
+    status_code = 401

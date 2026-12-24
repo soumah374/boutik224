@@ -14,7 +14,7 @@ import redis
 from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -29,6 +29,7 @@ from apps.referentials.models import Quartier, Trade
 
 from . import qr
 from .errors import (
+    AccountDeletedError,
     InvalidOrderError,
     InvalidQrTokenError,
     InvalidShopTransitionError,
@@ -58,8 +59,22 @@ def _point(lat_lng: tuple[float, float] | None) -> Point | None:
     return None if lat_lng is None else Point(lat_lng[1], lat_lng[0], srid=4326)
 
 
+def _locked_shops() -> QuerySet[Shop]:
+    """Verrou de la ligne vitrine SEULE (`of=self`). Verrouiller aussi le propriétaire croiserait
+    l'ordre « compte puis vitrine » de la suppression du compte (interblocage)."""
+    return Shop.objects.select_for_update(of=("self",)).select_related("owner")
+
+
 def _lock(shop: Shop) -> Shop:
-    return Shop.objects.select_for_update().select_related("owner").get(pk=shop.pk)
+    return _locked_shops().get(pk=shop.pk)
+
+
+def _lock_live_account(user: User) -> None:
+    """Verrou du compte avant de créer sa vitrine : attend une suppression en cours, qui ne
+    pourrait pas voir une vitrine insérée après son passage."""
+    live = User.objects.select_for_update().filter(pk=user.pk, anonymized_at__isnull=True)
+    if live.first() is None:
+        raise AccountDeletedError()
 
 
 def _ensure_owner(actor: User, shop: Shop) -> None:
@@ -101,6 +116,7 @@ def create_shop(
     """Crée la vitrine du professionnel ; elle passe à « numéro vérifié » si son numéro l'est."""
     if owner.role != User.Role.PRO:
         raise NotProfessionalError()
+    _lock_live_account(owner)
     shop = _insert_shop(
         owner,
         name=name,
@@ -172,7 +188,7 @@ def activate_shop(actor: User, shop: Shop) -> Shop:
 
 def _transition_by_id(shop_id: int, target: str) -> Shop:
     with transaction.atomic():
-        locked = Shop.objects.select_for_update().select_related("owner").get(pk=shop_id)
+        locked = _locked_shops().get(pk=shop_id)
         _change_status(locked, target)
         return locked
 
@@ -330,9 +346,41 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     return ordered
 
 
-def purge_owner_realizations(user_id: int) -> None:
-    """Efface la galerie d'un compte anonymisé (médias purgés par `listings`). Rejouable."""
-    ShopRealization.objects.filter(shop__owner_id=user_id).delete()
+# --------------------------------------------------------- suppression du compte (BE-015-a)
+@transaction.atomic
+def erase_owner_shop(user_id: int) -> None:
+    """Ferme la vitrine d'un compte supprimé et efface tout ce qu'elle publiait. Rejouable.
+
+    La ligne (identifiant, propriétaire anonymisé, code court, dates) est conservée : d'autres
+    modules y font référence, et le code court d'un QR imprimé ne doit pas être réattribué.
+    Les fichiers des médias de la galerie sont purgés par `listings`.
+    """
+    shop = _locked_shops().filter(owner_id=user_id).first()
+    if shop is not None:
+        _erase(shop)
+
+
+def _erase(shop: Shop) -> None:
+    if shop.status != Shop.Status.CLOSED:
+        _change_status(shop, Shop.Status.CLOSED)
+    shop.name = shop.phone = shop.whatsapp_phone = ""
+    shop.quartier = None
+    shop.location = None
+    shop.opening_hours = {}
+    shop.save(
+        update_fields=[
+            "name",
+            "phone",
+            "whatsapp_phone",
+            "quartier",
+            "location",
+            "opening_hours",
+            "updated_at",
+        ]
+    )
+    shop.trades.clear()
+    shop.photos.all().delete()
+    shop.realizations.all().delete()
 
 
 # ------------------------------------------------------------------ QR code et lien court (F-12)
