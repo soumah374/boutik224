@@ -42,7 +42,7 @@ def test_task_logger_output_is_json_and_masked(worker_task_logging):
     assert len(lines) == 2
     records = [json.loads(line) for line in lines]  # JSON valide, pas le texte Celery
     raw = "\n".join(lines)
-    assert "621" not in raw
+    assert not any(number in raw for number in ("621234567", "621 23 45 67"))
     assert "abc123" not in raw and "abc.def" not in raw
     assert records[0]["message"].startswith("sms to [PHONE]")
     assert records[0]["level"] == "INFO"

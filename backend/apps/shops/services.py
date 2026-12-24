@@ -14,21 +14,23 @@ import redis
 from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
-from apps.core.log_filters import mask_free_text
+from apps.core.log_filters import mask_phone_numbers
 from apps.core.outbox import publish_event
+from apps.core.public_text import clean_public_text
 from apps.core.rate_limit import hit
 from apps.listings import services as media_services
 from apps.referentials.models import Quartier, Trade
 
-from . import qr
+from . import qr, selectors
 from .errors import (
+    AccountDeletedError,
     InvalidOrderError,
     InvalidQrTokenError,
     InvalidShopTransitionError,
@@ -58,12 +60,29 @@ def _point(lat_lng: tuple[float, float] | None) -> Point | None:
     return None if lat_lng is None else Point(lat_lng[1], lat_lng[0], srid=4326)
 
 
+def _locked_shops() -> QuerySet[Shop]:
+    """Verrou de la ligne vitrine SEULE (`of=self`). Verrouiller aussi le propriétaire croiserait
+    l'ordre « compte puis vitrine » de la suppression du compte (interblocage)."""
+    return Shop.objects.select_for_update(of=("self",)).select_related("owner")
+
+
 def _lock(shop: Shop) -> Shop:
-    return Shop.objects.select_for_update().select_related("owner").get(pk=shop.pk)
+    return _locked_shops().get(pk=shop.pk)
 
 
-def _ensure_owner(actor: User, shop: Shop) -> None:
+def _lock_live_account(user: User) -> None:
+    """Verrou du compte avant de créer sa vitrine : attend une suppression en cours, qui ne
+    pourrait pas voir une vitrine insérée après son passage."""
+    live = User.objects.select_for_update().filter(pk=user.pk, anonymized_at__isnull=True)
+    if live.first() is None:
+        raise AccountDeletedError()
+
+
+def ensure_can_manage(actor: User, shop: Shop) -> None:
+    """Propriétaire seul. Un tiers n'apprend rien d'une vitrine qui n'est pas publique (404)."""
     if shop.owner_id != actor.pk:
+        if shop.status != Shop.Status.ACTIVE:
+            raise ShopHiddenError()
         raise NotShopOwnerError()
 
 
@@ -101,6 +120,7 @@ def create_shop(
     """Crée la vitrine du professionnel ; elle passe à « numéro vérifié » si son numéro l'est."""
     if owner.role != User.Role.PRO:
         raise NotProfessionalError()
+    _lock_live_account(owner)
     shop = _insert_shop(
         owner,
         name=name,
@@ -132,7 +152,7 @@ def update_shop(
 ) -> Shop:
     """Modifie les champs fournis (partiel). Une vitrine active reste complète."""
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     if locked.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
     if locked.status == Shop.Status.ACTIVE:
@@ -165,14 +185,14 @@ def update_shop(
 @transaction.atomic
 def activate_shop(actor: User, shop: Shop) -> Shop:
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     _change_status(locked, Shop.Status.ACTIVE)
     return locked
 
 
 def _transition_by_id(shop_id: int, target: str) -> Shop:
     with transaction.atomic():
-        locked = Shop.objects.select_for_update().select_related("owner").get(pk=shop_id)
+        locked = _locked_shops().get(pk=shop_id)
         _change_status(locked, target)
         return locked
 
@@ -190,7 +210,7 @@ def reinstate_shop(shop_id: int) -> Shop:
 @transaction.atomic
 def add_photo(actor: User, shop: Shop, storage_key: str) -> ShopPhoto:
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     if locked.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
     count = locked.photos.count()
@@ -206,7 +226,7 @@ def add_photo(actor: User, shop: Shop, storage_key: str) -> ShopPhoto:
 def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
     """Supprime la photo ; refuse de retirer la dernière d'une vitrine active."""
     locked = _lock(shop)
-    _ensure_owner(actor, locked)
+    ensure_can_manage(actor, locked)
     photo = locked.photos.filter(pk=photo_id).first()
     if photo is None:
         return False
@@ -217,18 +237,10 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
 
 
 # ------------------------------------------------------------- galerie de réalisations (F-11)
-def ensure_can_manage_gallery(actor: User, shop: Shop) -> None:
-    """Propriétaire seul. Un tiers n'apprend rien d'une vitrine qui n'est pas publique (404)."""
-    if shop.owner_id != actor.pk:
-        if shop.status != Shop.Status.ACTIVE:
-            raise ShopHiddenError()
-        raise NotShopOwnerError()
-
-
 def _lock_gallery(actor: User, shop: Shop) -> Shop:
     """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées."""
     locked = _lock(shop)
-    ensure_can_manage_gallery(actor, locked)
+    ensure_can_manage(actor, locked)
     return locked
 
 
@@ -238,8 +250,8 @@ def _ensure_open(shop: Shop) -> None:
 
 
 def _clean_caption(caption: str) -> str:
-    """Légende publique : les numéros de téléphone et jetons collés dans le texte sont masqués."""
-    return mask_free_text(caption)[:CAPTION_MAX_LENGTH].strip()
+    """Légende publique : sans caractères invisibles, numéros de téléphone masqués."""
+    return mask_phone_numbers(clean_public_text(caption))[:CAPTION_MAX_LENGTH].strip()
 
 
 def _ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
@@ -285,7 +297,8 @@ def update_realization_caption(
     locked = _lock_gallery(actor, shop)
     _ensure_open(locked)
     realization = locked.realizations.filter(pk=realization_id).first()
-    if realization is None:
+    # Un média qui n'est plus prêt rend la réalisation invisible : elle n'existe plus pour l'API.
+    if realization is None or not media_services.public_images([realization.media_id]):
         return None
     realization.caption = _clean_caption(caption)
     realization.save(update_fields=["caption"])
@@ -310,10 +323,17 @@ def remove_realization(actor: User, shop: Shop, realization_id: int) -> bool:
 
 @transaction.atomic
 def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[ShopRealization]:
-    """Applique l'ordre de `ids`, liste complète et sans doublon de la galerie (tout ou rien)."""
+    """Applique l'ordre de `ids`, liste complète et sans doublon de la galerie (tout ou rien).
+
+    « Complète » : les réalisations visibles. Celles dont le média n'est plus prêt, que le
+    propriétaire ne voit pas, sont placées après.
+    """
     locked = _lock_gallery(actor, shop)
     _ensure_open(locked)
-    items = {item.pk: item for item in locked.realizations.all()}
+    everything = list(locked.realizations.all())
+    images = media_services.public_images([item.media_id for item in everything])
+    items = {item.pk: item for item in everything if item.media_id in images}
+    hidden = [item for item in everything if item.media_id not in images]
     requested = set(ids)
     details = {
         "missing": [pk for pk in items if pk not in requested],
@@ -323,16 +343,73 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     if any(details.values()):
         raise InvalidOrderError(details=details)
     ordered = [items[pk] for pk in ids]
-    for position, item in enumerate(ordered):
+    for position, item in enumerate([*ordered, *hidden]):
         if item.position != position:
             item.position = position
             item.save(update_fields=["position"])
     return ordered
 
 
-def purge_owner_realizations(user_id: int) -> None:
-    """Efface la galerie d'un compte anonymisé (médias purgés par `listings`). Rejouable."""
-    ShopRealization.objects.filter(shop__owner_id=user_id).delete()
+# --------------------------------------------------------- suppression du compte (BE-015-a)
+@transaction.atomic
+def erase_owner_shop(user_id: int) -> None:
+    """Ferme la vitrine d'un compte supprimé et efface tout ce qu'elle publiait. Rejouable.
+
+    La ligne (identifiant, propriétaire anonymisé, code court, dates) est conservée : d'autres
+    modules y font référence, et le code court d'un QR imprimé ne doit pas être réattribué.
+    Les fichiers des médias de la galerie sont purgés par `listings`.
+    """
+    shop = _locked_shops().filter(owner_id=user_id).first()
+    if shop is not None:
+        _erase(shop)
+
+
+@dataclass(frozen=True)
+class ErasureReport:
+    erased: int
+    failed: int
+
+
+def erase_leftover_shops(batch_size: int) -> ErasureReport:
+    """Reprise des comptes anonymisés avant BE-015-a. Une transaction (un verrou) par vitrine,
+    parcours par identifiant croissant : un échec n'arrête pas le reste et sera repris."""
+    pending = selectors.shops_left_to_erase().order_by("pk").values_list("pk", "owner_id")
+    erased = failed = last_pk = 0
+    while batch := list(pending.filter(pk__gt=last_pk)[:batch_size]):
+        for shop_id, owner_id in batch:
+            try:
+                erase_owner_shop(owner_id)
+            except Exception as exc:
+                failed += 1
+                # Identifiant et type seuls : le message d'erreur peut contenir des données.
+                logger.error("shop_erasure_failed shop=%s error=%s", shop_id, type(exc).__name__)
+            else:
+                erased += 1
+        last_pk = batch[-1][0]
+    return ErasureReport(erased=erased, failed=failed)
+
+
+def _erase(shop: Shop) -> None:
+    if shop.status != Shop.Status.CLOSED:
+        _change_status(shop, Shop.Status.CLOSED)
+    shop.name = shop.phone = shop.whatsapp_phone = ""
+    shop.quartier = None
+    shop.location = None
+    shop.opening_hours = {}
+    shop.save(
+        update_fields=[
+            "name",
+            "phone",
+            "whatsapp_phone",
+            "quartier",
+            "location",
+            "opening_hours",
+            "updated_at",
+        ]
+    )
+    shop.trades.clear()
+    shop.photos.all().delete()
+    shop.realizations.all().delete()
 
 
 # ------------------------------------------------------------------ QR code et lien court (F-12)
@@ -356,7 +433,7 @@ def _qr_links(shop: Shop) -> QrLinks:
 
 
 def _ensure_qr_allowed(actor: User, shop: Shop) -> None:
-    _ensure_owner(actor, shop)
+    ensure_can_manage(actor, shop)
     if shop.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'a plus de QR code.")
 

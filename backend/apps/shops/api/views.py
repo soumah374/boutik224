@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.core.api.schema_hooks import ERROR_REF
+from apps.core.api.schema_hooks import ERROR_REF, EXTRA_401_PREFIX
 
 from .. import selectors, services
 from ..models import Shop
@@ -71,7 +71,9 @@ class ShopCreateView(APIView):
         responses={
             201: serializers.ShopSerializer,
             400: _error("Champ invalide ou inconnu (`validation_error`)."),
-            401: _error("Non authentifié."),
+            401: _error(
+                f"{EXTRA_401_PREFIX}`account_deleted`, compte supprimé pendant la requête."
+            ),
             403: _error("Compte non professionnel (`not_professional`)."),
             409: _error("Vitrine déjà existante (`shop_exists`)."),
             503: _error(
@@ -159,13 +161,14 @@ class ShopDetailView(APIView):
             400: _error("Champ invalide (`validation_error`)."),
             401: _error("Non authentifié."),
             403: _error("Pas le propriétaire (`not_owner`)."),
-            404: _error("Vitrine inconnue."),
+            404: _error("Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire."),
             409: _error("Vitrine fermée (`invalid_transition`)."),
             422: _error("Vitrine active qui deviendrait incomplète (`shop_incomplete`)."),
         },
     )
     def patch(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
+        services.ensure_can_manage(_user(request), shop)  # avant le corps : rien ne filtre
         data = _body(request, partial=True)
         services.update_shop(_user(request), shop, **data)
         return Response(_fresh(shop_id))
@@ -187,7 +190,7 @@ class ShopActivateView(APIView):
             200: serializers.ShopSerializer,
             401: _error("Non authentifié."),
             403: _error("Pas le propriétaire (`not_owner`)."),
-            404: _error("Vitrine inconnue."),
+            404: _error("Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire."),
             409: _error("Transition interdite (`invalid_transition`)."),
             422: _error("Vitrine incomplète (`shop_incomplete`)."),
         },
@@ -226,12 +229,13 @@ class ShopPhotoCreateView(APIView):
             400: _error("Clé invalide ou limite atteinte."),
             401: _error("Non authentifié."),
             403: _error("Pas le propriétaire (`not_owner`)."),
-            404: _error("Vitrine inconnue."),
+            404: _error("Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire."),
             409: _error("Vitrine fermée."),
         },
     )
     def post(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
+        services.ensure_can_manage(_user(request), shop)  # avant le corps : rien ne filtre
         body = serializers.PhotoCreateSerializer(data=request.data, context={"shop_id": shop_id})
         body.is_valid(raise_exception=True)
         photo = services.add_photo(_user(request), shop, body.validated_data["key"])
@@ -248,7 +252,9 @@ class ShopPhotoDeleteView(APIView):
             204: None,
             401: _error("Non authentifié."),
             403: _error("Pas le propriétaire (`not_owner`)."),
-            404: _error("Vitrine ou photo inconnue."),
+            404: _error(
+                "Vitrine ou photo inconnue, ou non publique et vous n'en êtes pas le propriétaire."
+            ),
             422: _error("Dernière photo d'une vitrine active (`shop_incomplete`)."),
         },
     )

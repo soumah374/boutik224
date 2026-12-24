@@ -1,8 +1,8 @@
 """apps.shops.selectors : lectures."""
 
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
-from .models import Shop, ShopRealization
+from .models import Shop, ShopPhoto, ShopRealization
 
 
 def shops_with_relations() -> QuerySet[Shop]:
@@ -25,3 +25,20 @@ def get_shop_row(shop_id: int) -> Shop | None:
 
 def realizations_of(shop_id: int) -> QuerySet[ShopRealization]:
     return ShopRealization.objects.filter(shop_id=shop_id).order_by("position", "id")
+
+
+def shops_left_to_erase() -> QuerySet[Shop]:
+    """Vitrines d'un compte anonymisé qui ne sont pas fermées ou gardent une donnée (BE-015-a)."""
+    leftover = (
+        ~Q(status=Shop.Status.CLOSED)
+        | ~Q(name="")
+        | ~Q(phone="")
+        | ~Q(whatsapp_phone="")
+        | ~Q(opening_hours={})
+        | Q(quartier__isnull=False)
+        | Q(location__isnull=False)
+        | Q(Exists(Shop.trades.through.objects.filter(shop_id=OuterRef("pk"))))
+        | Q(Exists(ShopPhoto.objects.filter(shop_id=OuterRef("pk"))))
+        | Q(Exists(ShopRealization.objects.filter(shop_id=OuterRef("pk"))))
+    )
+    return Shop.objects.filter(leftover, owner__anonymized_at__isnull=False)

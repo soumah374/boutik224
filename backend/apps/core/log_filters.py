@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
 from pythonjsonlogger.json import JsonFormatter
@@ -98,6 +99,12 @@ _DIGITS = re.compile(r"\d+")
 _CURRENCY_AHEAD = re.compile(_CURRENCY, re.IGNORECASE)
 _MOBILE_DIGITS = re.compile(r"(?:(?:00)?224)?6\d{8}")
 _MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
+
+# Texte publié (légende) : ce qui distingue un prix ou des cotes d'un numéro.
+_PRICE_BEFORE = re.compile(r"(?i)\b(?:GNF|FG|prix|tarif)\s*[:=]?\s*$")
+_PRICE_AFTER = re.compile(r"(?i)\s*(?:GNF|FG|FCFA|CFA|francs?)\b")
+_UNIT_AFTER = re.compile(r"\s*(?:mm|cm|kg|m²|m³)(?!\w)")
+_TIMES = re.compile(r"[×*]")
 
 _KEY = (
     r"(?:[A-Za-z0-9]+[_-])*"
@@ -188,10 +195,33 @@ def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | Non
     return None
 
 
-def _mask_run(run: re.Match[str]) -> str:
+def _never(text: str, groups: list[re.Match[str]], start: int) -> bool:
+    return False
+
+
+def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> bool:
+    """Neuf chiffres en un bloc ou en groupes de trois, présentés comme un prix ou des cotes.
+    Les autres découpages (« 622 12 34 56 »), et l'indicatif, restent toujours des numéros."""
+    digits = "".join(group.group() for group in groups)
+    triplets = all(len(group.group()) == 3 for group in groups)
+    if len(digits) != 9 or not (triplets or len(groups) == 1) or text[start:][:1] == "+":
+        return False
+    end = groups[-1].end()
+    between = (text[a.end() : b.start()] for a, b in zip(groups, groups[1:], strict=False))
+    return bool(
+        _PRICE_BEFORE.search(text, 0, start)
+        or _PRICE_AFTER.match(text, end)
+        or _UNIT_AFTER.match(text, end)
+        or (len(groups) > 1 and all(_TIMES.search(gap) for gap in between))
+    )
+
+
+def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[tuple[int, int]]:
+    """Positions des mobiles d'une suite de groupes de chiffres."""
     text = run.string
     groups = list(_DIGITS.finditer(text, run.start(), run.end()))
-    pieces, kept_from, first = [], run.start(), 0
+    spans: list[tuple[int, int]] = []
+    kept_from, first = run.start(), 0
     while first < len(groups):
         last = _mobile_end(text, groups, first)
         if last is None:
@@ -200,9 +230,46 @@ def _mask_run(run: re.Match[str]) -> str:
         start = groups[first].start()
         while start > kept_from and text[start - 1] in "(+":
             start -= 1
-        pieces += [text[kept_from:start], PHONE_MASK]
-        kept_from, first = groups[last].end(), last + 1
-    return "".join([*pieces, text[kept_from : run.end()]])
+        if not keep(text, groups[first : last + 1], start):
+            spans.append((start, groups[last].end()))
+            kept_from = groups[last].end()
+        first = last + 1
+    return spans
+
+
+def _replace_spans(text: str, spans: list[tuple[int, int]], begin: int, end: int) -> str:
+    """`text[begin:end]` avec chaque position (triées, disjointes) remplacée par le masque."""
+    pieces = []
+    for start, stop in spans:
+        pieces += [text[begin:start], PHONE_MASK]
+        begin = stop
+    return "".join([*pieces, text[begin:end]])
+
+
+def _mask_run(run: re.Match[str]) -> str:
+    return _replace_spans(run.string, _number_spans(run, _never), run.start(), run.end())
+
+
+def _ascii_digits(text: str) -> str:
+    """Copie de même longueur avec les chiffres de toute écriture en ASCII (détection seule)."""
+    return "".join(str(int(char)) if char.isdecimal() else char for char in text)
+
+
+def mask_phone_numbers(text: str) -> str:
+    """Pour un texte publié : masque les numéros de mobile seulement (ni jetons ni mots-clés),
+    en laissant les prix et les cotes. Les numéros sont reconnus quelle que soit l'écriture des
+    chiffres ; le texte conservé reste tel que saisi."""
+    shadow = _ascii_digits(text)
+    # Indicatif d'abord : jamais un montant.
+    spans = [match.span() for match in _PHONE_INTL.finditer(shadow)]
+    text = _replace_spans(text, spans, 0, len(text))
+    shadow = _replace_spans(shadow, spans, 0, len(shadow))
+    spans = [
+        span
+        for run in _DIGIT_RUN.finditer(shadow)
+        for span in _number_spans(run, _is_price_or_size)
+    ]
+    return _replace_spans(text, spans, 0, len(text))
 
 
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:

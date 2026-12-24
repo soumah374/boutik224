@@ -57,6 +57,9 @@ _UNAUTHORIZED_EXAMPLES: dict[str, Any] = {
     },
 }
 
+# Début d'une description de 401 propre à un endpoint, ajoutée à la description commune.
+EXTRA_401_PREFIX = "Aussi : "
+
 _AUTH_ERRORS = {
     "401": _UNAUTHORIZED_DESCRIPTION,
     "403": "Accès refusé.",
@@ -77,7 +80,9 @@ def _error_response(description: str) -> dict[str, Any]:
 
 def _document_unauthorized(response: dict[str, Any]) -> None:
     """Ajoute les deux codes 401 (exemples) à toute opération protégée, description précisée."""
-    response["description"] = _UNAUTHORIZED_DESCRIPTION
+    own = response.get("description", "")
+    extra = f" {own}" if own.startswith(EXTRA_401_PREFIX) else ""
+    response["description"] = _UNAUTHORIZED_DESCRIPTION + extra
     media = response.setdefault("content", {}).setdefault("application/json", {})
     media.setdefault("schema", {"$ref": ERROR_REF})
     media["examples"] = {**media.get("examples", {}), **_UNAUTHORIZED_EXAMPLES}

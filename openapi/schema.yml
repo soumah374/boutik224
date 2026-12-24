@@ -1335,7 +1335,8 @@ paths:
             Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
             cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
-            une fois puis rejouer la requête.'
+            une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé
+            pendant la requête.'
         '403':
           content:
             application/json:
@@ -1472,7 +1473,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1551,7 +1553,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1655,7 +1658,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1726,7 +1730,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine ou photo inconnue.
+          description: Vitrine ou photo inconnue, ou non publique et vous n'en êtes
+            pas le propriétaire.
         '422':
           content:
             application/json:
@@ -1808,7 +1813,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1880,7 +1886,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -1952,7 +1959,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
@@ -2024,7 +2032,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue.
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
         '409':
           content:
             application/json:
