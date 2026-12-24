@@ -1,7 +1,11 @@
 from django.urls import path
 
 from .qr_views import ShopQrPngView, ShopQrRotateView, ShopQrSvgView, ShopQrView
-from .realization_views import ShopRealizationListView
+from .realization_views import (
+    ShopRealizationDetailView,
+    ShopRealizationListView,
+    ShopRealizationOrderView,
+)
 from .views import (
     MyShopView,
     ShopActivateView,
@@ -19,6 +23,16 @@ urlpatterns = [
         "<int:shop_id>/realizations/",
         ShopRealizationListView.as_view(),
         name="shops-realizations",
+    ),
+    path(
+        "<int:shop_id>/realizations/order/",
+        ShopRealizationOrderView.as_view(),
+        name="shops-realizations-order",
+    ),
+    path(
+        "<int:shop_id>/realizations/<int:realization_id>/",
+        ShopRealizationDetailView.as_view(),
+        name="shops-realization",
     ),
     path("<int:shop_id>/activate/", ShopActivateView.as_view(), name="shops-activate"),
     path("<int:shop_id>/qr/", ShopQrView.as_view(), name="shops-qr"),

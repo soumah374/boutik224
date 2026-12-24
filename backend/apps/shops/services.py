@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,6 +14,7 @@ import redis
 from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -27,6 +29,7 @@ from apps.referentials.models import Quartier, Trade
 
 from . import qr
 from .errors import (
+    InvalidOrderError,
     InvalidQrTokenError,
     InvalidShopTransitionError,
     MediaAlreadyUsedError,
@@ -273,6 +276,58 @@ def add_realization(
         shop=locked, media_id=media_id, caption=caption, position=count
     )
     return realization, True
+
+
+@transaction.atomic
+def update_realization_caption(
+    actor: User, shop: Shop, realization_id: int, caption: str
+) -> ShopRealization | None:
+    locked = _lock_gallery(actor, shop)
+    _ensure_open(locked)
+    realization = locked.realizations.filter(pk=realization_id).first()
+    if realization is None:
+        return None
+    realization.caption = _clean_caption(caption)
+    realization.save(update_fields=["caption"])
+    return realization
+
+
+@transaction.atomic
+def remove_realization(actor: User, shop: Shop, realization_id: int) -> bool:
+    """Retire la réalisation et resserre les positions. Le média, lui, reste au propriétaire.
+
+    Permis aussi sur une vitrine fermée : retirer un contenu est toujours possible.
+    """
+    locked = _lock_gallery(actor, shop)
+    realization = locked.realizations.filter(pk=realization_id).first()
+    if realization is None:
+        return False
+    removed_at = realization.position
+    realization.delete()
+    locked.realizations.filter(position__gt=removed_at).update(position=F("position") - 1)
+    return True
+
+
+@transaction.atomic
+def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[ShopRealization]:
+    """Applique l'ordre de `ids`, liste complète et sans doublon de la galerie (tout ou rien)."""
+    locked = _lock_gallery(actor, shop)
+    _ensure_open(locked)
+    items = {item.pk: item for item in locked.realizations.all()}
+    requested = set(ids)
+    details = {
+        "missing": [pk for pk in items if pk not in requested],
+        "unknown": [pk for pk in dict.fromkeys(ids) if pk not in items],
+        "duplicates": [pk for pk, count in Counter(ids).items() if count > 1],
+    }
+    if any(details.values()):
+        raise InvalidOrderError(details=details)
+    ordered = [items[pk] for pk in ids]
+    for position, item in enumerate(ordered):
+        if item.position != position:
+            item.position = position
+            item.save(update_fields=["position"])
+    return ordered
 
 
 # ------------------------------------------------------------------ QR code et lien court (F-12)

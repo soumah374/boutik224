@@ -168,3 +168,104 @@ class ShopRealizationListView(APIView):
             serializers.serialize_realizations([realization])[0],
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+_OWNER_ERRORS = {
+    401: _error("Non authentifié."),
+    403: _error("Pas le propriétaire (`not_owner`)."),
+    404: _error("Vitrine ou réalisation introuvable."),
+}
+_CLOSED_ERROR = _error("Vitrine fermée (`invalid_transition`).")
+
+
+class ShopRealizationDetailView(APIView):
+    @extend_schema(
+        operation_id="shops_realizations_partial_update",
+        tags=[TAG],
+        summary="Modifier la légende d'une réalisation",
+        request=serializers.RealizationUpdateSerializer,
+        responses={
+            200: serializers.RealizationSerializer,
+            400: _error("Saisie invalide (`validation_error`)."),
+            409: _CLOSED_ERROR,
+            **_OWNER_ERRORS,
+        },
+        examples=[
+            OpenApiExample("Requête", value={"caption": "Porte sculptée"}, request_only=True),
+            OpenApiExample(
+                "Réalisation", value=_ITEM_EXAMPLE, response_only=True, status_codes=["200"]
+            ),
+        ],
+    )
+    def patch(self, request: Request, shop_id: int, realization_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        services.ensure_can_manage_gallery(_user(request), shop)
+        body = serializers.RealizationUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        realization = services.update_realization_caption(
+            _user(request), shop, realization_id, body.validated_data["caption"]
+        )
+        if realization is None:
+            raise Http404
+        return Response(serializers.serialize_realizations([realization])[0])
+
+    @extend_schema(
+        operation_id="shops_realizations_delete",
+        tags=[TAG],
+        summary="Retirer une réalisation de ma galerie",
+        description=(
+            "Les positions suivantes sont resserrées. Le média n'est pas effacé : il peut être "
+            "rajouté. Possible même sur une vitrine fermée."
+        ),
+        responses={204: None, **_OWNER_ERRORS},
+    )
+    def delete(self, request: Request, shop_id: int, realization_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        if not services.remove_realization(_user(request), shop, realization_id):
+            raise Http404
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ShopRealizationOrderView(APIView):
+    @extend_schema(
+        operation_id="shops_realizations_order",
+        tags=[TAG],
+        summary="Réordonner ma galerie",
+        description=(
+            "`ids` contient TOUTES les réalisations, une fois chacune, dans le nouvel ordre. "
+            "Sinon 400 `invalid_order` (`details` : `missing`, `unknown`, `duplicates`) et rien "
+            "ne change : relire la galerie puis recommencer."
+        ),
+        request=serializers.RealizationOrderSerializer,
+        responses={
+            200: serializers.RealizationOrderResponseSerializer,
+            400: _error("Ordre incomplet ou invalide (`invalid_order`, `validation_error`)."),
+            409: _CLOSED_ERROR,
+            **_OWNER_ERRORS,
+        },
+        examples=[
+            OpenApiExample("Requête", value={"ids": [14, 12, 13]}, request_only=True),
+            OpenApiExample(
+                "Galerie",
+                value={"results": [_ITEM_EXAMPLE]},
+                response_only=True,
+                status_codes=["200"],
+            ),
+            _error_example(
+                "Liste périmée",
+                "invalid_order",
+                "La liste doit contenir chaque réalisation de la galerie, une seule fois.",
+                "400",
+                missing=[15],
+                unknown=[],
+                duplicates=[],
+            ),
+        ],
+    )
+    def put(self, request: Request, shop_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        services.ensure_can_manage_gallery(_user(request), shop)
+        body = serializers.RealizationOrderSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        ordered = services.reorder_realizations(_user(request), shop, body.validated_data["ids"])
+        return Response({"results": serializers.serialize_realizations(ordered)})

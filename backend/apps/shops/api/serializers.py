@@ -13,7 +13,13 @@ from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
 from .. import validators
-from ..models import CAPTION_MAX_LENGTH, Shop, ShopPhoto, ShopRealization
+from ..models import (
+    CAPTION_MAX_LENGTH,
+    MAX_REALIZATIONS,
+    Shop,
+    ShopPhoto,
+    ShopRealization,
+)
 from . import schema  # noqa: F401  (extensions OpenAPI)
 
 MAX_TRADES = 5
@@ -22,6 +28,15 @@ MAX_TRADES = 5
 class StrictCharField(serializers.CharField):
     def to_internal_value(self, data: object) -> str:
         if not isinstance(data, str):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
+class StrictIntegerField(serializers.IntegerField):
+    """Entier JSON seulement (ni chaîne, ni booléen, ni décimal)."""
+
+    def to_internal_value(self, data: object) -> int:
+        if type(data) is not int:
             self.fail("invalid")
         return super().to_internal_value(data)
 
@@ -237,6 +252,19 @@ class RealizationCreateSerializer(_StrictFieldsMixin, serializers.Serializer):
     caption = _CaptionField(required=False, default="")
 
 
+class RealizationUpdateSerializer(_StrictFieldsMixin, serializers.Serializer):
+    caption = _CaptionField()
+
+
+class RealizationOrderSerializer(_StrictFieldsMixin, serializers.Serializer):
+    ids = serializers.ListField(
+        child=StrictIntegerField(min_value=1),
+        allow_empty=True,
+        max_length=MAX_REALIZATIONS,
+        help_text="Tous les identifiants de la galerie, dans l'ordre voulu.",
+    )
+
+
 class _ThumbnailSerializer(serializers.Serializer):
     url = serializers.URLField()
     width = serializers.IntegerField()
@@ -265,6 +293,10 @@ class RealizationSerializer(serializers.ModelSerializer):
             key: {"url": image.url, "width": image.width, "height": image.height}
             for key, image in images.items()
         }
+
+
+class RealizationOrderResponseSerializer(serializers.Serializer):
+    results = RealizationSerializer(many=True)
 
 
 def serialize_realizations(realizations: list[ShopRealization]) -> list[dict[str, Any]]:

@@ -98,3 +98,11 @@ class MediaAlreadyUsedError(DomainError):
     code = "media_already_used"
     message = "Cette image est déjà dans la galerie."
     status_code = 409
+
+
+class InvalidOrderError(DomainError):
+    """L'ordre demandé n'est pas la liste exacte de la galerie : rien n'est modifié."""
+
+    code = "invalid_order"
+    message = "La liste doit contenir chaque réalisation de la galerie, une seule fois."
+    status_code = 400
