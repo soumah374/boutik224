@@ -408,6 +408,23 @@ describe('session changée entre deux envois', () => {
     expect(tab.onSessionExpired).not.toHaveBeenCalled();
   });
 
+  it('pendant l’attente du verrou : rien ne part au nom de l’ancienne demande', async () => {
+    const { sent } = api(() => ok());
+    const storage = seeded();
+    storage.setItem('boutik224.session', 's1');
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    void navigator.locks.request('boutik224.refresh:s1', {}, () => held);
+    const tab = page(storage, { timeoutMs: 1000 });
+    const pending = tab.me();
+    await delay(20);
+    tab.tokens.set({ access: 'B0', refresh: 'S0' });
+    release();
+    await pending;
+    expect(sent).toEqual([]);
+    expect(storage.getItem(REFRESH)).toBe('S0');
+  });
+
   it('jeton remplacé ailleurs pendant l’envoi : un 401 ne ferme pas la session', async () => {
     const storage = seeded();
     const other = createTokenStore(storage);
