@@ -14,21 +14,25 @@ React Router change d'écran dans une transition (`startTransition`). L'adresse 
 
 ## 2. Correctif
 
-`src/lib/useStillHere.ts` : la page est montée **et** l'adresse de l'historique est toujours la sienne. L'historique n'est accessible que par `UNSAFE_NavigationContext` de React Router ; les tests échouent si une montée de version le change. Sans `basename` : en ajouter un demanderait de le retirer avant de comparer.
+`src/lib/useStillOnPage.ts` : **l'adresse** de l'historique est-elle toujours celle de la page. L'historique n'est accessible que par `UNSAFE_NavigationContext` de React Router. Trois garde-fous (`useStillOnPage.test.tsx`) : sous `BrowserRouter`, l'adresse lue est celle du moment ; un routeur sans historique lisible lève une erreur explicite ; le code de l'application ne contient ni `createBrowserRouter`, ni `createHashRouter`, ni `RouterProvider`, ni `HashRouter`. Un `basename` ne doit pas être ajouté sans le retirer avant comparaison (non testé, voir §7).
 
-| Endroit | Réponse tardive | Effet quand la page est quittée |
+| Endroit | Réponse tardive | Effet |
 |---|---|---|
-| `useNearMe.ts` | position | adresse inchangée ; l'attente du bouton s'arrête (on peut revenir avant que l'accueil ait disparu) |
-| `ShopCreatePage.tsx`, envoi | vitrine créée, ou `shop_exists` | pas de `navigate` |
-| `ShopCreatePage.tsx`, ouverture | `GET shops/mine/` trouve une vitrine | pas de `<Navigate>`, squelette |
-| `ShopEditPage.tsx` | vitrine enregistrée | pas de `navigate` |
-| `VitrinesPage.tsx` | rôle `pro` connu | pas de `<Navigate>`, squelette |
-| `authApi.ts`, `useVerifyOtp` | code vérifié | session ouverte, pas de `navigate` |
+| `useNearMe.ts` | position | adresse inchangée si la page est quittée, ou si c'est une autre instance de l'accueil ; l'attente du bouton s'arrête |
+| `ShopCreatePage.tsx`, `ShopEditPage.tsx`, envoi | vitrine enregistrée | `/vitrine` si la personne est sur la page, même revenue après être partie ; sinon rien |
+| `ShopCreatePage.tsx`, ouverture ; `VitrinesPage.tsx` | vitrine trouvée, rôle `pro` | pas de `<Navigate>` si la page est quittée |
+| `LoginPage.tsx` | code vérifié | une personne connectée sur `/connexion` va à sa destination ; si elle a demandé une autre page, elle n'en est pas détournée |
+
+**Connexion (majeur de la QA).** La redirection ne dépend plus de l'instance qui a envoyé le code : `useVerifyOtp` ouvre la session, `LoginPage` redirige toute session ouverte. Conséquences : ouvrir `/connexion` en étant déjà connecté mène au profil (avant : formulaire) ; de même après une connexion faite dans un autre onglet.
+
+**À valider : changer de compte passe par « Se déconnecter ».** Avant, un connecté qui ouvrait `/connexion` (second onglet, lien gardé) pouvait s'y connecter avec un autre numéro. Ce n'est plus possible. Le parcours `session.spec.ts` « deux onglets » le faisait : il se déconnecte désormais avant (seul test existant modifié) ; le passage direct de A à B entre onglets n'y est plus couvert. Si cet usage doit rester, l'alternative est de ne rediriger que la session ouverte depuis l'onglet, au prix de la règle « jamais devant le formulaire ».
+
+**Vitrine, même aller-retour.** La création et la modification avaient la même régression (formulaire resté affiché après l'enregistrement) : corrigé, testé.
 
 Recherche dans `src` : tous les `navigate(`, `setSearchParams`, `<Navigate>` et réponses différées. Laissés tels quels :
 - `useLogout` et `useEndSession` (déconnexion, suppression du compte, appareil courant révoqué) : la session se termine, le retour à l'accueil ou à la connexion est voulu.
-- `RequireAuth` : redirige à la fin de la session. Si elle expire pendant le chargement d'une page publique demandée depuis une page protégée, la connexion peut l'emporter. Déduit, non reproduit.
-- `ShopLayout` (appui), `ShopForm` (position : remplit des champs, ne change pas l'adresse), `useImageUpload` (aucune navigation), rappels passés à `mutate` (non appelés après démontage, sans navigation hors ceux cités).
+- `RequireAuth` : **reproduit par la QA** (mineur 3, antérieur, hors critères). La redirection de fin de session l'emporte sur une page publique demandée et encore en chargement.
+- `ShopLayout` (appui), `ShopForm` (position : remplit des champs, ne change pas l'adresse), `useImageUpload` (aucune navigation).
 
 ## 3. Réserves de FE-014
 
@@ -43,7 +47,10 @@ Recherche dans `src` : tous les `navigate(`, `setSearchParams`, `<Navigate>` et 
 | `features/home/HomeLeave.test.tsx` | page en chargement (2), page à son affichage, page rouverte |
 | `e2e/home-leave.spec.ts` | le cas réel : code de « Mes cartes » retenu, position donnée ensuite |
 | `ShopCreatePage`, `ShopEditPage`, `LoginRedirect` | réponse après le départ (5 cas) |
-| `routes/lateRedirect.test.tsx` | les deux redirections |
+| `routes/lateRedirect.test.tsx` | les deux redirections, connexion quittée pendant le chargement |
+| `LoginRedirect`, `ShopCreatePage`, `ShopEditPage` | page quittée puis retrouvée ; session déjà ouverte |
+| `e2e/home-leave.spec.ts` (second parcours) | connexion quittée puis retour arrière |
+| `lib/useStillOnPage.test.tsx`, `HomeLeave` (StrictMode) | API du routeur, mode strict |
 | `api/resume.test.ts` | borne des envois, deux conditions |
 
 ```
@@ -56,6 +63,8 @@ dda4172   2 tests en échec : la page demandée n'apparaît jamais
 Le test « à son affichage » donne la position depuis un `useLayoutEffect` de la page suivante : ordre fixe, là où un `MutationObserver` dépendait de l'ordonnancement. Il attend un rendu avant de lire l'adresse (sans cela, il passait parfois à tort). 15 exécutions de suite en échec avant correctif. Dans le commit `fix` `e788ef3`, une assertion intermédiaire du test de la page en chargement a été corrigée : la sonde montre l'adresse rendue, encore `/` à cet instant.
 
 Le commit `11a3008` laissait le test de l'envoi de 34 s en échec (mauvais horaire, résultat mal lu) ; corrigé par le commit suivant sur ce fichier.
+
+Majeur de la QA, commit `15bbb4a` : 7 tests Vitest en échec (`Unable to find role="heading" and name "Mariama Diallo"`, `/vitrine` jamais atteint), le parcours en échec (`Received string: "http://localhost:4173/connexion"`), et `useStillOnPage.test.tsx` qui ne se charge pas (module absent).
 
 ## 5. Résultats
 
@@ -76,6 +85,9 @@ Aucun changement d'API, aucun nouvel écran ni texte.
 ## 7. Points ouverts
 
 - Pendant le chargement d'une page, rien ne signale à la personne que son appui a été pris : l'ancienne reste affichée (comportement de React Router, antérieur). Un indicateur serait une autre tâche.
+- `useStillOnPage` : aucun test ne détecterait l'ajout d'un `basename` ; le commentaire du hook le signale.
+- Commits `11a3008` et `9f364e0` : un test y est en échec (QA, mineur 4), corrigé par `480d3fb`. Historique non réécrit.
+- `npm audit` : 12 vulnérabilités, hors branche (QA, mineur 5).
 - Node 22, CI, Safari, Firefox et appareils réels non vérifiés. Aucun agent de revue lancé (outil non disponible) : relecture et mutations par l'auteur.
 
 ## 8. Commits
