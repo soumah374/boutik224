@@ -88,3 +88,28 @@ def test_numbers_written_with_other_digits_or_hidden_characters_are_masked(numbe
 
 def test_an_invisible_only_caption_is_stored_empty():
     assert stored("\u200b\u202e") == ""
+
+
+ADLAM_ZERO, NKO_ZERO = 0x1E950, 0x07C0
+GUINEAN_SCRIPTS = pytest.mark.parametrize("zero", [ADLAM_ZERO, NKO_ZERO], ids=["adlam", "nko"])
+
+
+def written_in(zero: int, text: str) -> str:
+    return "".join(chr(zero + int(c)) if c.isdigit() else c for c in text)
+
+
+@GUINEAN_SCRIPTS
+@pytest.mark.parametrize(
+    "text", ["Porte 12", "Depuis 2019", "GNF 650 000 000", "Cotes 600×200×300", "Lot 45 et 67"]
+)
+def test_guinean_digits_are_stored_as_written(zero, text):
+    """Pular (adlam) et maninka (n'ko) : la légende n'est pas transcrite."""
+    caption = written_in(zero, text)
+    assert stored(caption) == caption
+
+
+@GUINEAN_SCRIPTS
+@pytest.mark.parametrize("number", ["622123456", "622 12 34 56", "+224 622 123 456"])
+def test_numbers_written_with_guinean_digits_are_still_masked(zero, number):
+    caption = f"Porte {written_in(zero, '12')}, appelez {written_in(zero, number)}"
+    assert stored(caption) == f"Porte {written_in(zero, '12')}, appelez [PHONE]"
