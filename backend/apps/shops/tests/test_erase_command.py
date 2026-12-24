@@ -3,13 +3,21 @@
 from io import StringIO
 
 import pytest
+from django.contrib.gis.geos import Point
 from django.core.management import CommandError, call_command
 
 from apps.accounts import services as account_services
+from apps.accounts.models import User
 from apps.shops import services
+from apps.referentials.tests.factories import QuartierFactory, TradeFactory
 from apps.shops.models import Shop, ShopPhoto
 
-from .factories import ActiveShopFactory, ShopFactory
+from .factories import (
+    ActiveShopFactory,
+    ShopFactory,
+    ShopPhotoFactory,
+    ShopRealizationFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -117,3 +125,71 @@ def test_the_output_never_contains_personal_data(legacy):
 def test_the_batch_size_must_be_positive(size):
     with pytest.raises(CommandError):
         run("--batch-size", size)
+
+
+def test_a_merely_deactivated_account_is_never_touched():
+    """Désactivé (modération, sécurité) n'est pas supprimé : l'effacement est irréversible."""
+    shop = ActiveShopFactory(name="Désactivée", phone=PHONE)
+    User.objects.filter(pk=shop.owner_id).update(is_active=False)
+    assert "0 vitrine(s) à effacer" in run("--dry-run")
+    run()
+    kept = Shop.objects.get(pk=shop.pk)
+    assert (kept.status, kept.name, kept.phone) == ("active", "Désactivée", PHONE)
+    assert kept.photos.exists() and kept.trades.exists()
+
+
+def emptied_shop():
+    """Vitrine d'un compte supprimé, fermée et sans aucun reste."""
+    shop = ShopFactory(name="")
+    account_services.anonymize_account(shop.owner)
+    assert "0 vitrine(s) à effacer" in run("--dry-run")
+    return Shop.objects.filter(pk=shop.pk)
+
+
+def keep_open(shops):
+    shops.update(status=Shop.Status.REGISTERED)
+
+
+def keep_location(shops):
+    shops.update(location=Point(-13.7, 9.5, srid=4326))
+
+
+def keep_quartier(shops):
+    shops.update(quartier=QuartierFactory())
+
+
+def keep_trade(shops):
+    shops.get().trades.add(TradeFactory())
+
+
+def keep_photo(shops):
+    ShopPhotoFactory(shop=shops.get())
+
+
+def keep_realization(shops):
+    ShopRealizationFactory(shop=shops.get(), position=0)
+
+
+@pytest.mark.parametrize(
+    "leave",
+    [keep_open, keep_location, keep_quartier, keep_trade, keep_photo, keep_realization],
+)
+def test_each_kind_of_leftover_is_found_on_its_own(leave):
+    shops = emptied_shop()
+    leave(shops)
+    assert "1 vitrine(s) à effacer" in run("--dry-run")
+    assert "1 vitrine(s) effacée(s)" in run()
+    assert "0 vitrine(s) à effacer" in run("--dry-run")
+
+
+def test_the_log_of_a_failure_names_the_error_type_never_its_message(legacy, monkeypatch, caplog):
+    (shop,) = legacy()
+
+    def broken(user_id):
+        raise RuntimeError("Atelier Sylla, chez Kadiatou")
+
+    monkeypatch.setattr(services, "erase_owner_shop", broken)
+    with pytest.raises(CommandError):
+        run()
+    assert f"shop_erasure_failed shop={shop.pk} error=RuntimeError" in caplog.messages
+    assert "Sylla" not in caplog.text and "Kadiatou" not in caplog.text
