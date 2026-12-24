@@ -121,3 +121,58 @@ Hors liste : un compte désactivé par l'admin (`is_active` faux) garde ses anno
 
 ## 7. Non vérifié
 `docs/specs/`, Playwright, schemathesis, API réelle avec worker, RabbitMQ et S3, test de charge, `backend/logs` (interdit), rouge de `c481321` et `7293580`.
+
+---
+
+## 8. Contre-revue de `a8c9e15`
+
+**Date :** 2026-12-24
+**Commit examiné :** `a8c9e15d996105890d24772149d910c9e5a6879b` (changements depuis `42d7fb1`)
+**VERDICT : APPROUVÉ**
+Restant ouvert : BLOQUANT 0 · MAJEUR 2 · MINEUR 3
+
+### 8.1 Suite donnée aux réserves
+| Réserve | État | Vérification |
+|---|---|---|
+| M1 verrous | soldé | les 3 verrous retirés font chacun échouer un test |
+| M2 effacement | soldé | 5 000 annonces : 0,13 s ; 20 000 : 0,68 s ; 22 requêtes dans les deux cas (`anonymize_account` entier) ; aucune annonce, photo ou texte restant, annonces d'un autre compte intactes, aucun événement d'annonce |
+| M2 quota | **ouvert (MAJEUR)** | reporté dans `docs/tasks/BE-024-a.md` §1 |
+| M3 suspension | **ouvert (MAJEUR)** | décision attendue, même fiche §2 |
+| m1 interblocage | soldé | scénario rejoué : aucune erreur ; verrou groupé retiré : test en échec |
+| m2 publication différée | soldé | `draft` + `shop_not_active` ou `not_professional`, aucun événement ; messages répétés, reprise et message tardif sans effet ; republication : une publication, un événement |
+| m3 curseur | soldé, avec m7 | aucune 500 sur les quatre listes paginées (annonces d'une vitrine, mes annonces, galerie, appareils) |
+| m4 double envoi | **ouvert (MINEUR)** | limite connue, inchangée |
+| m5 validations | soldé | français, pular, adlam, n'ko, arabe (chiffres compris), NFD, émojis composés acceptés ; variante, accent seul, usage privé, liant refusés ; racine inactive refusée. Seul un titre fait d'un unique émoji postérieur à Unicode 15 est refusé (négligeable) |
+| m6 rôle à la publication | soldé | mutation tuée |
+
+Effacement groupé : même transaction, verrou ordonné avant la mise à jour ; les seuls récepteurs de signaux du dépôt sont ceux des référentiels, rien n'est contourné. 25 tours de courses (suppression contre publication, modification, création, message, reprise, suppression d'annonce, suspensions) : 0 annonce ou photo restante, aucune erreur inattendue.
+
+`referentials/signals.py` : pour `Commune`, `Quartier`, `Category` et `Trade`, l'invalidation est vérifiée à l'enregistrement, à la suppression unitaire, par lot, par l'admin (unitaire et par lot), et les listes publiques sont bien reconstruites. Les clés étrangères entre référentiels sont en `PROTECT` : il n'y a pas de suppression en cascade.
+
+### 8.2 Discipline TDD
+`df81400` (tests de M1 et m6, code déjà correct, prouvés par mutation), `6e6df9b` et `40ca829` avant `721a284`, `2bf7ab4` avant `3d252fa`, `ea28e07` avant `f9fa96d` : ordre respecté. Rouges non rejoués ; la preuve retenue est la mutation (15 mutations : 14 tuées, 1 survivante, m8).
+
+### 8.3 Résultats automatiques
+| Vérification | Résultat |
+|---|---|
+| `scripts/ci_checks.sh all` sur `a8c9e15` | **EXIT=0** : 2832 réussis, couverture 98,61 %, lint, typage (388 fichiers), bandit, pip-audit (1 exception existante), migrations, schéma |
+| Migration 0004 | aucune migration manquante ; retour à 0003 puis réapplication avec 5 000 annonces : OK |
+| Contrat | 4 lignes ajoutées (deux valeurs d'énumération), aucune retirée |
+| Frontend | `api:generate` identique, `lint` et `typecheck` verts ; Vitest (délais élargis, machine chargée) : 1194 sur 1195, l'échec (`ShopCreatePage.test.tsx`) disparaît fichier relancé seul (40 sur 40) |
+| Playwright, schemathesis | non exécutés |
+
+Handoff §11, fiche BE-024-a et suivi : conformes à ce qui a été vérifié. Le handoff parle de « trois listes paginées » : il y en a quatre ; la quatrième (appareils) passe par la même classe et a été sondée.
+
+### 8.4 Nouveaux constats
+#### [MINEUR] m7 – Avec un curseur, une erreur serveur devient un 404
+- **Où :** `backend/apps/core/pagination.py:33-38`.
+- **Observé :** `ValueError`, `TypeError` ou `DataError` levée pendant la lecture de la page, même sans rapport avec le curseur, donne 404 dès que `?cursor` est présent, fût-il vide ou valide ; l'erreur n'est pas journalisée.
+- **Reproduire :** faire lever `ValueError` par `Listing.from_db` : `/listings/mine/` répond 500 sans curseur, 404 avec `?cursor=` ou un curseur valide.
+- **Attendu :** valider la position avant la requête, ou au moins journaliser l'exception. Sans curseur, l'erreur reste bien visible.
+
+#### [MINEUR] m8 – L'ordre des verrous à la suppression n'est pas prouvé
+- **Où :** `listing_selectors.py:89`, `tests/test_listing_locks.py` (`test_the_erasure_locks_the_listings_in_identifier_order`).
+- **Observé :** retirer `order_by("pk")` laisse les 532 tests ciblés verts : le plan de la jointure rend ici le bon ordre par hasard. Le verrou lui-même est bien couvert, et le code de HEAD est correct.
+
+### 8.5 Non vérifié
+`docs/specs/` (absent), Playwright, schemathesis, API réelle avec worker, RabbitMQ et S3, test de charge concurrent, `backend/logs`.
