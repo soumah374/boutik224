@@ -21,6 +21,7 @@ const otherDevice = {
   id: '11111111-2222-4333-8444-555555555555',
   name: 'Samsung A14',
   created_at: '2026-12-10T09:00:00Z',
+  last_login_at: '2026-12-19T09:00:00Z',
   last_seen_at: '2026-12-19T09:00:00Z',
   revoked: false,
   is_current: false,
@@ -39,6 +40,15 @@ describe('Appareils connectés', () => {
     expect(within(revoked!).getByText('Déconnecté')).toBeInTheDocument();
     // Un appareil déjà révoqué n'offre pas de bouton de révocation.
     expect(within(revoked!).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('donne la dernière connexion, sans parler d’activité', async () => {
+    const device = { ...otherDevice, last_seen_at: '2026-01-05T09:00:00Z' };
+    server.use(http.get(`${API}/api/v1/auth/devices/`, () => HttpResponse.json(page(device))));
+    renderApp('/profil', { withSession: true });
+    const list = await screen.findByRole('list', { name: 'Appareils connectés' });
+    expect(list).toHaveTextContent(/Dernière connexion : .*19.*2026/);
+    expect(list).not.toHaveTextContent('activité');
   });
 
   it('affiche un message quand la liste est vide', async () => {

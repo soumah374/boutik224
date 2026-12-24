@@ -11,7 +11,8 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import cast
 
 import redis
 from django.conf import settings
@@ -47,7 +48,7 @@ from .errors import (
     OtpUnavailableError,
     VerificationUnavailableError,
 )
-from .models import AdminOtpIssue, Device, User
+from .models import MAX_REFRESH_REUSE_GRACE_SECONDS, AdminOtpIssue, Device, User
 from .phone import PhoneNumberError, normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -307,8 +308,7 @@ def verify_otp(
             user.mark_phone_verified()
         device = _register_device(user, device_id, device_name)
         issued = tokens.issue_tokens(user, device)
-        device.refresh_jti = issued.refresh_jti  # remplace (révoque) l'ancien refresh de l'appareil
-        device.save(update_fields=["refresh_jti"])
+        device.start_session(issued.refresh_jti)  # l'ancien refresh de l'appareil est révoqué
     return LoginResult(tokens=issued, is_new_user=created)
 
 
@@ -335,9 +335,9 @@ def _register_device(user: User, device_id: uuid.UUID, name: str) -> Device:
     )
     if name:
         device.name = name
-    device.last_seen_at = timezone.now()
+    device.record_login(timezone.now())
     device.revoked_at = None
-    device.save(update_fields=["name", "last_seen_at", "revoked_at"])
+    device.save(update_fields=["name", "revoked_at", *Device.LOGIN_FIELDS])
     return device
 
 
@@ -604,19 +604,32 @@ def _decode_refresh(raw: str) -> tuple[int, int, str]:
     return user_pk, device_pk, jti
 
 
+def check_refresh_grace_configuration() -> None:
+    """Délai de grâce hors bornes : refusé au démarrage (au-delà, un vol passerait trop bien)."""
+    if not 0 <= int(settings.REFRESH_REUSE_GRACE_SECONDS) <= MAX_REFRESH_REUSE_GRACE_SECONDS:
+        raise ImproperlyConfigured(
+            "REFRESH_REUSE_GRACE_SECONDS doit être compris entre 0 et "
+            f"{MAX_REFRESH_REUSE_GRACE_SECONDS} (secondes)."
+        )
+
+
 def refresh_session(raw_refresh: str) -> tokens.IssuedTokens:
     """Rotation du jeton de rafraîchissement avec détection de réutilisation.
 
     Famille = l'appareil (`Device`) : il porte le SEUL `jti` valide. Un jeton signé par nous dont
-    le `jti` n'est pas le courant a donc forcément été émis puis remplacé : c'est une réutilisation
+    le `jti` n'est pas le courant a donc forcément été émis puis remplacé. Si c'est le DERNIER
+    remplacé et qu'il revient dans `REFRESH_REUSE_GRACE_SECONDS` (réponse perdue sur un réseau
+    instable), le jeton courant est renvoyé sans nouvelle rotation. Sinon c'est une réutilisation
     et l'appareil est révoqué (le jeton légitime obtenu par rotation meurt aussi). Un jeton forgé,
     expiré ou mal typé échoue AVANT d'atteindre la base : il ne peut révoquer personne.
     La ligne de l'appareil est verrouillée (`SELECT ... FOR UPDATE`) : de deux rafraîchissements
-    simultanés du même jeton, le second voit le `jti` déjà remplacé (réutilisation).
+    simultanés du même jeton, le second voit la rotation du premier (rejeu dans le délai).
     Toute cause d'échec lève la même `InvalidTokenError`.
     """
     user_pk, device_pk, jti = _decode_refresh(raw_refresh)
-    reuse = False
+    grace = timedelta(seconds=int(settings.REFRESH_REUSE_GRACE_SECONDS))
+    issued = None
+    replayed = False
     with transaction.atomic():
         device = (
             Device.objects.select_for_update(of=("self",))
@@ -626,22 +639,38 @@ def refresh_session(raw_refresh: str) -> tokens.IssuedTokens:
         )
         if device is None or device.is_revoked:
             raise InvalidTokenError()
-        if not hmac.compare_digest(jti, device.refresh_jti):
+        now = timezone.now()  # après le verrou : jamais antérieur à la rotation concurrente
+        current = hmac.compare_digest(jti, device.refresh_jti)
+        replayed = not current and device.accepts_replay(jti, at=now, grace=grace)
+        if not current and not replayed:
             device.revoke()
-            reuse = True
         elif not device.user.is_active:
             raise InvalidTokenError()
+        elif current:
+            issued = tokens.issue_tokens(device.user, device, at=now)
+            device.rotate_refresh(issued.refresh_jti, at=now)
         else:
-            issued = tokens.issue_tokens(device.user, device)
-            device.refresh_jti = issued.refresh_jti
-            device.last_seen_at = timezone.now()
-            device.save(update_fields=["refresh_jti", "last_seen_at"])
-    if reuse:  # hors du bloc atomique : la révocation est validée avant la réponse 401
-        logger.warning(
-            "refresh_token_reuse_detected",
-            extra={"device_pk": device.pk, "user_pk": device.user_id},
-        )
+            issued = _reissue_current_tokens(device, now)
+    # hors du bloc atomique : la révocation est validée avant la réponse 401
+    context = {"device_pk": device.pk, "user_pk": device.user_id}
+    if issued is None:
+        metrics.REFRESH_REUSE_DETECTED.inc()
+        logger.warning("refresh_token_reuse_detected", extra=context)
         raise InvalidTokenError()
+    if replayed:
+        metrics.REFRESH_REPLAY_ACCEPTED.inc()
+        logger.info("refresh_token_replay_accepted", extra=context)
+    return issued
+
+
+def _reissue_current_tokens(device: Device, now: datetime) -> tokens.IssuedTokens:
+    """Rejeu accepté : même refresh courant, ni le délai ni l'expiration ne sont repoussés."""
+    rotated_at = cast(datetime, device.refresh_rotated_at)  # garanti par `accepts_replay`
+    issued = tokens.reissue_tokens(
+        device.user, device, jti=device.refresh_jti, issued_at=rotated_at
+    )
+    device.last_seen_at = now
+    device.save(update_fields=["last_seen_at"])
     return issued
 
 
@@ -714,7 +743,14 @@ def anonymize_account(user: User) -> None:
         locked.anonymized_at = now
         locked.set_unusable_password()
         locked.save()  # recalcule l'empreinte anonyme (`_sync_phone`)
-        Device.objects.filter(user=locked).update(revoked_at=now, refresh_jti="", name="")
+        Device.objects.filter(user=locked).update(
+            revoked_at=now,
+            refresh_jti="",
+            name="",
+            previous_refresh_jti="",
+            rotated_refresh_jti="",
+            refresh_rotated_at=None,
+        )
         publish_event("account.anonymized", {"user_id": locked.pk})
     _discard_quietly(old_phone_hash)
     user.refresh_from_db()

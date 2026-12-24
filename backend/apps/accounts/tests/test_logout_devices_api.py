@@ -171,7 +171,8 @@ def test_devices_list_shape_and_current_flag(api_client, sms_outbox):
     by_id = {r["id"]: r for r in results}
     assert set(by_id) == {DEVICE, OTHER_DEVICE}
     for item in results:
-        assert set(item) == {"id", "name", "created_at", "last_seen_at", "revoked", "is_current"}
+        fields = {"id", "name", "created_at", "last_login_at", "last_seen_at", "revoked"}
+        assert set(item) == fields | {"is_current"}
         assert item["revoked"] is False
     assert by_id[DEVICE]["is_current"] is True
     assert by_id[DEVICE]["name"] == "Tecno Spark"

@@ -105,7 +105,7 @@
       "unnamed": "Appareil sans nom",
       "current": "Cet appareil",
       "revoked": "Déconnecté",
-      "lastSeen": "Dernière activité : {{date}}",
+      "lastLogin": "Dernière connexion : {{date}}",
       "revoke": "Déconnecter {{name}}",
       "revoking": "Déconnexion…",
       "loadMore": "Charger plus",

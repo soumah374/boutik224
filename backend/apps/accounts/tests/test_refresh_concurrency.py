@@ -1,4 +1,4 @@
-"""Deux rafraîchissements simultanés du même jeton : au plus un succès (BE-013)."""
+"""Rafraîchissements simultanés du même jeton, sur PostgreSQL réel (BE-013, BE-013-b)."""
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from django.db import connections
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import Device
 
@@ -29,7 +30,24 @@ def _race(token: str, workers: int):
         return list(pool.map(attempt, range(workers)))
 
 
-def test_concurrent_refreshes_of_the_same_token_succeed_at_most_once(api_client, sms_outbox):
+@pytest.mark.parametrize("workers", [2, 8])
+def test_concurrent_refreshes_of_the_same_token_all_get_the_same_current_token(
+    api_client, sms_outbox, workers
+):
+    """BE-013-b : le premier fait la rotation, les suivants sont des rejeux dans le délai."""
+    token = login(api_client, sms_outbox)["refresh"]
+    responses = _race(token, workers)
+    assert [r.status_code for r in responses] == [200] * workers
+    device = Device.objects.get()
+    assert not device.is_revoked
+    assert {str(RefreshToken(r.json()["refresh"])["jti"]) for r in responses} == {
+        device.refresh_jti
+    }
+    assert refresh(api_client, responses[0].json()["refresh"]).status_code == 200
+
+
+def test_without_grace_concurrent_refreshes_succeed_at_most_once(api_client, sms_outbox, settings):
+    settings.REFRESH_REUSE_GRACE_SECONDS = 0
     token = login(api_client, sms_outbox)["refresh"]
     responses = _race(token, 8)
     statuses = sorted(r.status_code for r in responses)

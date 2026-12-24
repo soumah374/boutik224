@@ -7,9 +7,14 @@ paths:
   /api/v1/auth/devices/:
     get:
       operationId: auth_devices_list
-      description: Appareils de l'utilisateur (révoqués compris), du plus récent au
-        plus ancien, paginés par curseur. `id` est l'identifiant d'installation envoyé
-        à la connexion. Aucun jeton ni identifiant de jeton n'est jamais exposé.
+      description: 'Appareils de l''utilisateur (révoqués compris), du plus récent
+        au plus ancien, paginés par curseur. `id` est l''identifiant d''installation
+        envoyé à la connexion. `last_login_at` est la dernière connexion par code
+        de l''appareil, pas sa dernière activité : un renouvellement de session ne
+        la change pas, pour qu''on ne puisse pas déduire de cette liste l''instant
+        d''une rotation. Quand la connexion est antérieure à ce champ, c''est la date
+        de création de l''appareil. `last_seen_at`, obsolète, porte la même valeur.
+        Aucun jeton ni identifiant de jeton n''est jamais exposé.'
       summary: Lister mes appareils connectés
       parameters:
       - name: cursor
@@ -43,7 +48,8 @@ paths:
                     - id: 0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11
                       name: Tecno Spark
                       created_at: '2026-12-01T09:00:00Z'
-                      last_seen_at: '2026-12-20T18:30:00Z'
+                      last_login_at: '2026-12-20T18:42:07Z'
+                      last_seen_at: '2026-12-20T18:42:07Z'
                       revoked: false
                       is_current: true
                   summary: Appareil courant
@@ -55,7 +61,8 @@ paths:
                     - id: 7d1c2a9e-3b4f-4e65-8a07-5c9d1e2f3a4b
                       name: ''
                       created_at: '2026-11-02T09:00:00Z'
-                      last_seen_at: '2026-11-20T08:00:00Z'
+                      last_login_at: '2026-11-20T08:15:31Z'
+                      last_seen_at: '2026-11-20T08:15:31Z'
                       revoked: true
                       is_current: false
                   summary: Appareil révoqué
@@ -305,14 +312,18 @@ paths:
       operationId: auth_refresh
       description: 'Échange un jeton de rafraîchissement contre un NOUVEAU couple
         access + refresh. L''ancien refresh cesse d''être valable : le client doit
-        enregistrer le nouveau avant de l''utiliser. Présenter un refresh déjà remplacé
+        enregistrer le nouveau avant de l''utiliser. Réponse perdue (réseau) : un
+        délai de grâce (60 s par défaut, réglable de 0 à 60 s par l''exploitation)
+        court à partir de la rotation. Pendant ce délai, renvoyer le DERNIER refresh
+        remplacé répond 200 avec le refresh COURANT (sans nouvelle rotation ; `refresh_expires_in`
+        est la durée restante) et un access neuf ; le délai n''est pas prolongé. Toute
+        autre présentation d''un refresh remplacé (délai dépassé, jeton plus ancien)
         est une RÉUTILISATION (vol possible) : 401 `invalid_token` ET révocation de
         toute la session de l''appareil (le refresh obtenu par rotation ne marche
-        plus non plus) ; l''utilisateur doit se reconnecter par OTP. Attention aux
-        nouvelles tentatives après un délai dépassé : si la première requête a abouti
-        côté serveur, la seconde est une réutilisation. Jeton forgé, expiré, appareil
-        révoqué, compte désactivé : MÊME 401 `invalid_token` (sans révocation pour
-        un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par IP.'
+        plus non plus) ; l''utilisateur doit se reconnecter par OTP. Jeton forgé,
+        expiré, appareil révoqué, compte désactivé : MÊME 401 `invalid_token` (sans
+        révocation pour un jeton forgé ou expiré). Quota : 60 requêtes / 15 min par
+        IP.'
       summary: Renouveler les jetons (rotation du jeton de rafraîchissement)
       tags:
       - Authentification
@@ -2301,10 +2312,18 @@ components:
         created_at:
           type: string
           format: date-time
+        last_login_at:
+          type: string
+          format: date-time
+          description: 'Dernière connexion par code (UTC). Un renouvellement de session
+            ne la change pas. Connexion antérieure à ce champ : date de création de
+            l''appareil.'
         last_seen_at:
           type: string
           format: date-time
-          description: Dernière connexion ou rafraîchissement.
+          description: 'Obsolète : même valeur que `last_login_at`, ce n''est PAS
+            la dernière activité. Utiliser `last_login_at`.'
+          deprecated: true
         revoked:
           type: boolean
           readOnly: true
@@ -2317,6 +2336,7 @@ components:
       - created_at
       - id
       - is_current
+      - last_login_at
       - last_seen_at
       - name
       - revoked
