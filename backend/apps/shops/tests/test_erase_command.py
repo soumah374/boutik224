@@ -8,8 +8,8 @@ from django.core.management import CommandError, call_command
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
-from apps.shops import services
 from apps.referentials.tests.factories import QuartierFactory, TradeFactory
+from apps.shops import services
 from apps.shops.models import Shop, ShopPhoto
 
 from .factories import (
