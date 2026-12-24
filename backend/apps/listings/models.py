@@ -14,6 +14,7 @@ Le modèle ne stocke que des clés d'objets, jamais les fichiers.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import ClassVar
 
 from django.conf import settings
@@ -254,6 +255,33 @@ class Listing(models.Model):
 
     def __str__(self) -> str:
         return f"Annonce {self.pk}"
+
+    @classmethod
+    def erase_many(cls, listing_ids: Sequence[int], actor: str) -> None:
+        """Retrait définitif groupé, en une requête, selon la même table que `transition_to` :
+        archivées, texte effacé, `deleted_at` posé. À appeler avec les lignes verrouillées.
+
+        `status_changed_at` ne bouge pas pour une annonce déjà archivée. Les photos restent à
+        retirer par l'appelant.
+        """
+        allowed = [cls.Status.ARCHIVED] + [
+            source
+            for source, targets in cls.TRANSITIONS.items()
+            if actor in targets.get(cls.Status.ARCHIVED, frozenset())
+        ]
+        now = timezone.now()
+        cls.objects.filter(pk__in=listing_ids, status__in=allowed).update(
+            status=cls.Status.ARCHIVED,
+            status_changed_at=models.Case(
+                models.When(status=cls.Status.ARCHIVED, then=models.F("status_changed_at")),
+                default=models.Value(now),
+            ),
+            title="",
+            description="",
+            publication_error="",
+            deleted_at=now,
+            updated_at=now,
+        )
 
     def transition_to(self, target: str, actor: str) -> None:
         """Seul point de changement d'état : refuse tout ce que la table n'autorise pas."""

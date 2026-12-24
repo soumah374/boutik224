@@ -320,21 +320,18 @@ def archive_listing(actor: User, listing_id: int) -> Listing:
     return _move_own(actor, listing_id, Listing.Status.ARCHIVED)
 
 
-def _erase(listing: Listing, actor: str) -> None:
-    """Retire définitivement : archivée, texte et photos effacés. La ligne (et son prix) reste."""
-    if listing.status != Listing.Status.ARCHIVED:
-        listing.transition_to(Listing.Status.ARCHIVED, actor)
-    listing.title = listing.description = listing.publication_error = ""
-    listing.deleted_at = timezone.now()
-    listing.save(
-        update_fields=["title", "description", "publication_error", "deleted_at", "updated_at"]
-    )
-    listing.photos.all().delete()
+def _erase(listing_ids: Sequence[int], actor: str) -> None:
+    """Retire définitivement : archivées, texte et photos effacés. La ligne (et son prix) reste.
+
+    Nombre de requêtes indépendant du nombre d'annonces.
+    """
+    Listing.erase_many(listing_ids, actor)
+    ListingPhoto.objects.filter(listing_id__in=listing_ids).delete()
 
 
 @transaction.atomic
 def delete_listing(actor: User, listing_id: int) -> None:
-    _erase(_lock_own(actor, listing_id), Actor.OWNER)
+    _erase([_lock_own(actor, listing_id).pk], Actor.OWNER)
 
 
 @transaction.atomic
@@ -356,6 +353,7 @@ def reinstate_listing(listing_id: int) -> Listing:
 # ------------------------------------------------------------------ suppression du compte
 @transaction.atomic
 def erase_owner_listings(user_id: int) -> None:
-    """Efface toutes les annonces d'un compte supprimé. Rejouable."""
-    for listing in selectors.locked_listings_of_owner(user_id):
-        _erase(listing, Actor.SYSTEM)
+    """Efface toutes les annonces d'un compte supprimé, en bloc. Rejouable."""
+    listing_ids = selectors.lock_listings_of_owner(user_id)
+    if listing_ids:
+        _erase(listing_ids, Actor.SYSTEM)
