@@ -101,7 +101,11 @@ function PhoneStep(props: PhoneStepProps) {
       )}
       <p id="phone-warning">{t('auth.phone.warning')}</p>
       {block && active && (
-        <VerifyBlockNotice block={block} remaining={remaining} hint={t('auth.block.phoneHint')} />
+        <VerifyBlockNotice
+          block={block}
+          remaining={remaining}
+          phoneHint={t('auth.block.phoneHint')}
+        />
       )}
       <button
         type="submit"
@@ -138,7 +142,11 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
   // Après « J'ai déjà un code », un renvoi annulerait ce code : il faut le confirmer.
   const needsConfirmation = !smsRequested;
   const schema = z.object({ code: z.string().regex(/^\d{6}$/, t('auth.code.invalid')) });
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  // Valeur par défaut : sans elle, `resetField` rend le champ `undefined` (message zod en anglais).
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { code: '' },
+  });
   const { verifyBlocks } = useServices();
   const { block, remaining, active } = useVerifyBlock(verifyBlocks, phone);
   const locked = active && !block?.teamCode;
@@ -151,7 +159,6 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
     form.formState.errors.code?.message ??
     (verifyError && !numberError ? verifyMessageFor(verifyError) : undefined) ??
     (resend.error && !active ? messageFor(resend.error) : undefined);
-  const described = ['code-intro', error && 'code-error', active && 'verify-wait'];
   let status = '';
   if (!active && resend.isSuccess) status = t('auth.code.resent');
   else if (block && !active) status = t('auth.block.over');
@@ -159,6 +166,10 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
   useEffect(() => {
     setFocus('code');
   }, [setFocus]);
+  // Au blocage, le bouton touché se désactive et perd le focus : on revient au champ.
+  useEffect(() => {
+    if (locked) setFocus('code');
+  }, [locked, setFocus]);
 
   return (
     <form
@@ -194,7 +205,7 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
         autoComplete="one-time-code"
         maxLength={6}
         aria-invalid={error ? true : undefined}
-        aria-describedby={described.filter(Boolean).join(' ')}
+        aria-describedby={error ? 'code-intro code-error' : 'code-intro'}
         {...form.register('code', {
           onChange: () => {
             if (!verify.isPending) verify.reset();
@@ -232,6 +243,10 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
         label={t(smsRequested ? 'auth.code.resend' : 'auth.code.requestNew')}
         needsConfirmation={needsConfirmation}
         disabled={resend.isPending || verify.isPending || active}
+        onKeep={() => {
+          // Le bouton de renvoi, désactivé, ne peut pas reprendre le focus.
+          if (active) setFocus('code');
+        }}
         onResend={() => {
           verify.reset();
           resend.mutate(phone);

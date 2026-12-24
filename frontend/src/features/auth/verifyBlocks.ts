@@ -7,13 +7,17 @@ import { useEffect, useReducer, useSyncExternalStore } from 'react';
 
 /** Sans `Retry-After` exploitable : attente courte, pour ne pas enfermer la personne. */
 const UNKNOWN_DELAY_SECONDS = 60;
+/** Au-delà, on borne : le serveur, resté seul juge, répondra de nouveau 429. */
+const MAX_DELAY_SECONDS = 3600;
 
 export interface VerifyBlock {
-  /** Échéance absolue (ms) : juste même si l'onglet en arrière-plan ralentit les minuteurs. */
-  until: number;
+  /** Millisecondes restantes, jamais plus que le délai imposé. */
+  remainingMs: () => number;
   delayKnown: boolean;
   /** La personne a un code de l'équipe, qui lève le blocage côté serveur : saisie rouverte. */
   teamCode: boolean;
+  /** Un essai avec le code de l'équipe vient d'être refusé sans que le code soit lu. */
+  teamCodeRefused: boolean;
 }
 
 export interface VerifyBlocks {
@@ -27,6 +31,25 @@ export interface VerifyBlocks {
 
 /** Les 9 derniers chiffres : « 622 12 34 56 » et « +224622123456 » sont le même numéro. */
 const phoneKey = (phone: string) => phone.replace(/\D/g, '').slice(-9);
+
+/**
+ * Compte à rebours sur deux horloges, en retenant à chaque lecture celle qui a le plus avancé :
+ * `performance.now()` ignore les réglages de l'heure, `Date.now()` compte la veille de l'appareil.
+ * Une horloge reculée n'ajoute donc rien ; une horloge avancée finit plus tôt, sans gravité.
+ */
+function countdown(durationMs: number): () => number {
+  let elapsed = 0;
+  let wall = Date.now();
+  let monotonic = performance.now();
+  return () => {
+    const nextWall = Date.now();
+    const nextMonotonic = performance.now();
+    elapsed += Math.max(0, nextWall - wall, nextMonotonic - monotonic);
+    wall = nextWall;
+    monotonic = nextMonotonic;
+    return Math.max(0, durationMs - elapsed);
+  };
+}
 
 export function createVerifyBlocks(): VerifyBlocks {
   const blocks = new Map<string, VerifyBlock>();
@@ -46,8 +69,13 @@ export function createVerifyBlocks(): VerifyBlocks {
     clear,
     block(phone, retryAfter) {
       const delayKnown = retryAfter !== undefined && retryAfter > 0;
-      const seconds = delayKnown ? retryAfter : UNKNOWN_DELAY_SECONDS;
-      set(phone, { until: Date.now() + seconds * 1000, delayKnown, teamCode: false });
+      const seconds = delayKnown ? Math.min(retryAfter, MAX_DELAY_SECONDS) : UNKNOWN_DELAY_SECONDS;
+      set(phone, {
+        remainingMs: countdown(seconds * 1000),
+        delayKnown,
+        teamCode: false,
+        teamCodeRefused: get(phone)?.teamCode ?? false,
+      });
     },
     allowTeamCode(phone) {
       const block = get(phone);
@@ -55,7 +83,7 @@ export function createVerifyBlocks(): VerifyBlocks {
     },
     clearExpired(phone) {
       const block = get(phone);
-      if (block && block.until <= Date.now()) clear(phone);
+      if (block && block.remainingMs() <= 0) clear(phone);
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -68,7 +96,7 @@ export function createVerifyBlocks(): VerifyBlocks {
 export function useVerifyBlock(blocks: VerifyBlocks, phone: string) {
   const block = useSyncExternalStore(blocks.subscribe, () => blocks.get(phone));
   const [, tick] = useReducer((count: number) => count + 1, 0);
-  const remaining = block ? Math.max(0, Math.ceil((block.until - Date.now()) / 1000)) : 0;
+  const remaining = block ? Math.ceil(block.remainingMs() / 1000) : 0;
   const active = remaining > 0;
 
   useEffect(() => {

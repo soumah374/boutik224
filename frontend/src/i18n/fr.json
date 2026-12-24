@@ -34,6 +34,8 @@
       "waitUnknown": "Trop d’essais. Patientez quelques minutes, puis réessayez.",
       "teamCode": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans {{wait}}.",
       "teamCodeUnknown": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans quelques minutes.",
+      "teamCodeRefused": "Trop d’essais. Votre code n’a pas été lu. Réessayez dans {{wait}}. S’il ne marche plus, rappelez l’équipe.",
+      "teamCodeRefusedUnknown": "Trop d’essais. Votre code n’a pas été lu. Patientez quelques minutes. S’il ne marche plus, rappelez l’équipe.",
       "haveTeamCode": "L’équipe m’a donné un nouveau code",
       "phoneHint": "Si l’équipe {{brand}} vous a donné un nouveau code, touchez « J’ai déjà un code ».",
       "over": "Vous pouvez réessayer."
