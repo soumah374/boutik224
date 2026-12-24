@@ -20,7 +20,7 @@ PHONE = "+224622998877"
 def legacy(monkeypatch):
     """Fabrique des vitrines restées en ligne après la suppression de leur compte."""
 
-    def make(count: int = 1):
+    def make(count=1):
         shops = [
             ActiveShopFactory(name="Atelier Sylla", phone=PHONE, opening_hours={"mon": []})
             for _ in range(count)

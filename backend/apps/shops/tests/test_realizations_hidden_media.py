@@ -1,4 +1,4 @@
-"""BE-015-a (m1) : une réalisation dont le média n'est plus « prêt » ne provoque pas d'erreur 500."""
+"""BE-015-a (m1) : une réalisation dont le média n'est plus « prêt » ne provoque pas de 500."""
 
 import pytest
 
