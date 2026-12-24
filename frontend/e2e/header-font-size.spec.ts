@@ -30,7 +30,8 @@ for (const size of [9, 10, 11, 16, 20, 24, 32])
           Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
           Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
         return {
-          overflow: root.scrollWidth - root.clientWidth,
+          // L'en-tête seul : le contenu de la page a ses propres limites à 32 px.
+          overflow: el.scrollWidth - el.clientWidth,
           outside: boxes.filter((b) => b.left < 0 || b.right > root.clientWidth + 0.5).length,
           overlaps: boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => cross(a, b))).length,
         };
