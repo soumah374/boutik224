@@ -71,7 +71,27 @@ function comeBackAfter(seconds: number) {
 }
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/**
+ * Deux horloges indépendantes : `wall` (celle de l'appareil, que l'on peut régler) et `elapsed`
+ * (temps réel écoulé appareil éveillé, `performance.now()`). En veille, seule la première avance.
+ */
+function clocks() {
+  const real = performance.now.bind(performance);
+  let offset = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => real() + offset);
+  return ({ wall = 0, elapsed = 0 }) => {
+    act(() => {
+      offset += elapsed * 1000;
+      vi.setSystemTime(Date.now() + wall * 1000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+}
 
 describe.each(['sms', 'direct'] as const)('429 à la vérification (parcours %s)', (path) => {
   it('affiche le délai, désactive vérification et renvoi, sans inviter à redemander', async () => {
@@ -282,5 +302,181 @@ describe('Les autres réponses ne bloquent rien', () => {
     expect(verifyButton()).toBeEnabled();
     expect(resendButton()).toBeEnabled();
     expect(screen.queryByRole('button', { name: TEAM_CODE })).not.toBeInTheDocument();
+  });
+});
+
+describe('Corrections QA : saisie après le code de l’équipe', () => {
+  it.each(['sms', 'direct'] as const)(
+    'Entrée sur le champ vide reste en français (%s)',
+    async (path) => {
+      verifyReplies(() => tooMany());
+      const { user, input } = await blocked(path);
+      await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+      await user.type(input, '{Enter}');
+      expect(await screen.findByText('Le code compte 6 chiffres.')).toBeInTheDocument();
+      expect(screen.queryByText(/Invalid input/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('un second 429 dit que le code de l’équipe n’a pas été lu', async () => {
+    const calls = verifyReplies(() => tooMany());
+    const { user, input } = await blocked();
+    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    await submitCode(user, input);
+    await waitFor(() => expect(calls.verify).toBe(2));
+    const refused =
+      'Trop d’essais. Votre code n’a pas été lu. Réessayez dans 15 minutes. S’il ne marche plus, rappelez l’équipe.';
+    await waitFor(() => expect(visibleWait()).toHaveTextContent(refused));
+    expect(screen.getByRole('alert')).toHaveTextContent(refused);
+  });
+});
+
+describe('Corrections QA : horloge de l’appareil', () => {
+  it('reculée d’une heure : jamais plus que le délai du serveur, qui finit à temps', async () => {
+    const pass = clocks();
+    verifyReplies(() => tooMany());
+    await blocked();
+
+    pass({ wall: -3600 });
+    expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
+    pass({ wall: 600, elapsed: 600 });
+    expect(visibleWait()).toHaveTextContent('Réessayez dans 5 minutes.');
+    pass({ wall: 301, elapsed: 301 });
+    expect(verifyButton()).toBeEnabled();
+  });
+
+  it('reculée, puis appareil en veille : la veille compte', async () => {
+    const pass = clocks();
+    verifyReplies(() => tooMany());
+    await blocked();
+    pass({ wall: -3600 });
+    pass({ wall: 901 });
+    expect(verifyButton()).toBeEnabled();
+  });
+
+  it('avancée : le blocage finit plus tôt, et un nouveau 429 le rétablit', async () => {
+    const pass = clocks();
+    verifyReplies(() => tooMany());
+    const { user, input } = await blocked();
+    pass({ wall: 3600 });
+    expect(verifyButton()).toBeEnabled();
+    await submitCode(user, input);
+    await waitFor(() => expect(verifyButton()).toBeDisabled());
+  });
+
+  it('figée ou corrigée en continu : le temps réel écoulé suffit', async () => {
+    const pass = clocks();
+    verifyReplies(() => tooMany());
+    await blocked();
+    pass({ elapsed: 901 });
+    expect(verifyButton()).toBeEnabled();
+  });
+
+  it.each(['86400', '999999999999999999999', '9'.repeat(400)])(
+    'Retry-After démesuré (%#) : borné à une heure',
+    async (value) => {
+      verifyReplies(() => tooMany({ 'Retry-After': value }));
+      await blocked();
+      expect(visibleWait()).toHaveTextContent('Réessayez dans 60 minutes.');
+      comeBackAfter(3601);
+      expect(verifyButton()).toBeEnabled();
+    },
+  );
+});
+
+describe('Corrections QA : focus et lecture d’écran', () => {
+  it.each(['sms', 'direct'] as const)('au 429, le focus revient au champ (%s)', async (path) => {
+    verifyReplies(() => tooMany());
+    const { input } = await blocked(path);
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it('« Garder mon code » pendant un blocage rend le focus au champ', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post(`${API}/api/v1/auth/verify/`, async () => {
+        await gate;
+        return tooMany();
+      }),
+    );
+    renderApp('/connexion');
+    const user = userEvent.setup();
+    const input = await toCodeStep(user);
+    await user.click(resendButton());
+    await submitCode(user, input);
+    release();
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Garder mon code' }));
+    expect(input).toHaveFocus();
+  });
+
+  it('l’annonce se vide ensuite : le message n’est pas lu deux fois', async () => {
+    verifyReplies(() => tooMany());
+    await blocked();
+    await waitFor(() => expect(screen.getByRole('alert')).toBeEmptyDOMElement(), {
+      timeout: 4500,
+    });
+    expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
+  }, 8000);
+
+  it('à l’étape du numéro, ne demande pas de saisir un code et annonce quoi toucher', async () => {
+    verifyReplies(() => tooMany());
+    const { user } = await blocked();
+    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));
+    await user.type(await screen.findByLabelText('Numéro de téléphone'), PHONE);
+    expect(visibleWait()).not.toHaveTextContent('Saisissez le code');
+    expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
+    expect(screen.getByRole('alert')).toHaveTextContent('touchez « J’ai déjà un code »');
+  });
+});
+
+describe('Levée du blocage', () => {
+  it('403 (compte désactivé) après le code de l’équipe', async () => {
+    verifyReplies(
+      () => tooMany(),
+      () => HttpResponse.json(apiError('account_disabled', 'x'), { status: 403 }),
+    );
+    const { user, input } = await blocked();
+    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    await submitCode(user, input);
+    expect(await screen.findByText(/Ce compte est désactivé/)).toBeInTheDocument();
+    expect(resendButton()).toBeEnabled();
+    expect(screen.queryByTestId('verify-wait')).not.toBeInTheDocument();
+  });
+
+  it('connexion réussie : le numéro n’est plus bloqué après la déconnexion', async () => {
+    verifyReplies(() => tooMany(), connected);
+    const { user, input } = await blocked();
+    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    await submitCode(user, input);
+    await user.click(await screen.findByRole('button', { name: 'Se déconnecter' }));
+    await user.click(await screen.findByRole('link', { name: 'Profil' }));
+    await toCodeStep(user);
+    expect(verifyButton()).toBeEnabled();
+    expect(screen.queryByTestId('verify-wait')).not.toBeInTheDocument();
+  });
+
+  it('un nouvel essai après l’échéance efface « Vous pouvez réessayer. »', async () => {
+    verifyReplies(
+      () => tooMany(),
+      () => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 }),
+    );
+    const { user, input } = await blocked();
+    comeBackAfter(901);
+    expect(screen.getByText('Vous pouvez réessayer.')).toBeInTheDocument();
+    await submitCode(user, input);
+    expect(await screen.findByText(/momentanément impossible/)).toBeInTheDocument();
+    expect(screen.queryByText('Vous pouvez réessayer.')).not.toBeInTheDocument();
+  });
+
+  it('sans Retry-After, attend bien 60 secondes', async () => {
+    verifyReplies(() => tooMany({}));
+    await blocked();
+    comeBackAfter(58);
+    expect(verifyButton()).toBeDisabled();
+    comeBackAfter(3);
+    expect(verifyButton()).toBeEnabled();
   });
 });

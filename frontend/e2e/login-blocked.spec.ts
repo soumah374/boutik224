@@ -102,6 +102,26 @@ test('« J’ai déjà un code » : numéro toujours bloqué au retour, code de 
   expect(calls).toEqual({ otp: 0, verify: 2 });
 });
 
+test('horloge de l’appareil reculée : le délai ne s’allonge pas et finit à temps', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.clock.install();
+  await page.goto('/connexion');
+  await page.getByLabel('Numéro de téléphone').fill(PHONE);
+  await page.getByRole('button', { name: 'J’ai déjà un code' }).click();
+  await send(page, 'Code à 6 chiffres');
+  const wait = page.getByTestId('verify-wait');
+  await expect(wait).toContainText('15 minutes');
+  await expect(page.getByLabel('Code à 6 chiffres')).toBeFocused();
+
+  await page.clock.setSystemTime(Date.now() - 3_600_000);
+  await page.clock.fastForward('10:00');
+  await expect(wait).toContainText('Réessayez dans 5 minutes.');
+  await page.clock.fastForward('05:01');
+  await expect(page.getByRole('button', { name: 'Se connecter' })).toBeEnabled();
+});
+
 /** Débordement du seul contenu : celui de l'en-tête à police agrandie est un défaut connu. */
 const spilledInMain = (page: Page) =>
   page.evaluate(() => {
