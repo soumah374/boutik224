@@ -2027,6 +2027,527 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/realizations/:
+    get:
+      operationId: shops_realizations_list
+      description: 'Publique pour une vitrine `active` ; sinon visible de son seul
+        propriétaire (404 pour les autres). Triée par `position`. 30 éléments au plus
+        : tout tient dans la première page. `images` donne, par largeur maximale,
+        l''adresse et la taille réelle de chaque miniature (jamais agrandie).'
+      summary: Galerie de réalisations d'une vitrine
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (30 par défaut et au plus).
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Realization'
+              examples:
+                Réalisation:
+                  value:
+                  - id: 12
+                    caption: Robe de mariée en bazin
+                    position: 0
+                    images:
+                      '200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                        width: 200
+                        height: 150
+                      '600':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                        width: 600
+                        height: 450
+                      '1200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                        width: 1200
+                        height: 900
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue ou non publique.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: shops_realizations_create
+      description: 'Propriétaire uniquement. `media_id` : un de ses médias à l''état
+        `ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre
+        `ready`). La réalisation est placée en fin de galerie. Rejouer la même demande
+        (même média, même légende) renvoie 200 sans doublon. 30 réalisations au plus.'
+      summary: Ajouter une réalisation à ma galerie
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RealizationCreateRequest'
+            examples:
+              Requête:
+                value:
+                  media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                  caption: Robe de mariée en bazin
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RealizationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RealizationCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Realization'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Realization'
+              examples:
+                Réalisation:
+                  value:
+                    id: 12
+                    caption: Robe de mariée en bazin
+                    position: 0
+                    images:
+                      '200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                        width: 200
+                        height: 150
+                      '600':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                        width: 600
+                        height: 450
+                      '1200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                        width: 1200
+                        height: 900
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                GalerieComplète:
+                  value:
+                    code: realization_limit
+                    message: La galerie est complète.
+                    details:
+                      max: 30
+                  summary: Galerie complète
+          description: Saisie invalide (`validation_error`) ou galerie complète.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine (`not_found`) ou média (`media_not_found`) introuvable.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                MédiaEnTraitement:
+                  value:
+                    code: media_not_ready
+                    message: L'image est encore en cours de traitement.
+                    details:
+                      status: uploaded
+                  summary: Média en traitement
+          description: Média en traitement (`media_not_ready`), déjà dans la galerie
+            (`media_already_used`) ou vitrine fermée (`invalid_transition`).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Image refusée au traitement (`media_failed`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/realizations/{realization_id}/:
+    patch:
+      operationId: shops_realizations_partial_update
+      summary: Modifier la légende d'une réalisation
+      parameters:
+      - in: path
+        name: realization_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRealizationUpdateRequest'
+            examples:
+              Requête:
+                value:
+                  caption: Porte sculptée
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRealizationUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRealizationUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Realization'
+              examples:
+                Réalisation:
+                  value:
+                    id: 12
+                    caption: Robe de mariée en bazin
+                    position: 0
+                    images:
+                      '200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                        width: 200
+                        height: 150
+                      '600':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                        width: 600
+                        height: 450
+                      '1200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                        width: 1200
+                        height: 900
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Saisie invalide (`validation_error`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine ou réalisation introuvable.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: shops_realizations_delete
+      description: 'Les positions suivantes sont resserrées. Le média n''est pas effacé
+        : il peut être rajouté. Possible même sur une vitrine fermée.'
+      summary: Retirer une réalisation de ma galerie
+      parameters:
+      - in: path
+        name: realization_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine ou réalisation introuvable.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/realizations/order/:
+    put:
+      operationId: shops_realizations_order
+      description: '`ids` contient TOUTES les réalisations, une fois chacune, dans
+        le nouvel ordre. Sinon 400 `invalid_order` (`details` : `missing`, `unknown`,
+        `duplicates`) et rien ne change : relire la galerie puis recommencer.'
+      summary: Réordonner ma galerie
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RealizationOrderRequest'
+            examples:
+              Requête:
+                value:
+                  ids:
+                  - 14
+                  - 12
+                  - 13
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RealizationOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RealizationOrderRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RealizationOrderResponse'
+              examples:
+                Galerie:
+                  value:
+                    results:
+                    - id: 12
+                      caption: Robe de mariée en bazin
+                      position: 0
+                      images:
+                        '200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                          width: 200
+                          height: 150
+                        '600':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                          width: 600
+                          height: 450
+                        '1200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                          width: 1200
+                          height: 900
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ListePérimée:
+                  value:
+                    code: invalid_order
+                    message: La liste doit contenir chaque réalisation de la galerie,
+                      une seule fois.
+                    details:
+                      missing:
+                      - 15
+                      unknown: []
+                      duplicates: []
+                  summary: Liste périmée
+          description: Ordre incomplet ou invalide (`invalid_order`, `validation_error`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine ou réalisation introuvable.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/mine/:
     get:
       operationId: shops_mine
@@ -2485,6 +3006,15 @@ components:
             Code de langue (`fr`).
 
             * `fr` - Français
+    PatchedRealizationUpdateRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        caption:
+          type: string
+          description: Texte brut, 200 caractères au plus ; les numéros de téléphone
+            sont masqués.
+          maxLength: 200
     PatchedShopWriteRequest:
       type: object
       description: 'Création et PATCH. Seuls ces champs sont acceptés : tout autre
@@ -2725,6 +3255,67 @@ components:
       - centroid
       - code
       - name
+    Realization:
+      type: object
+      description: '`context["images"]` : résultat de `listings.services.public_images`
+        (un seul appel).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        caption:
+          type: string
+          maxLength: 200
+        position:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        images:
+          allOf:
+          - $ref: '#/components/schemas/_Thumbnails'
+          readOnly: true
+      required:
+      - id
+      - images
+      - position
+    RealizationCreateRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        media_id:
+          type: string
+          format: uuid
+          description: Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`).
+        caption:
+          type: string
+          default: ''
+          description: Texte brut, 200 caractères au plus ; les numéros de téléphone
+            sont masqués.
+          maxLength: 200
+      required:
+      - media_id
+    RealizationOrderRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: Tous les identifiants de la galerie, dans l'ordre voulu.
+          maxItems: 30
+      required:
+      - ids
+    RealizationOrderResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Realization'
+      required:
+      - results
     RefreshRequestRequest:
       type: object
       properties:
@@ -3063,6 +3654,33 @@ components:
       required:
       - code
       - name
+    _Thumbnail:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        width:
+          type: integer
+        height:
+          type: integer
+      required:
+      - height
+      - url
+      - width
+    _Thumbnails:
+      type: object
+      properties:
+        '200':
+          $ref: '#/components/schemas/_Thumbnail'
+        '600':
+          $ref: '#/components/schemas/_Thumbnail'
+        '1200':
+          $ref: '#/components/schemas/_Thumbnail'
+      required:
+      - '1200'
+      - '200'
+      - '600'
     ErrorResponse:
       type: object
       description: Format d'erreur unique de l'API, produit par `apps.core.exceptions.api_exception_handler`.

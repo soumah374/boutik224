@@ -15,7 +15,7 @@ from .factories import ShopFactory, ShopRealizationFactory
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def almost_full_shop(count: int = 29) -> Shop:
+def almost_full_shop(count: int = 29):
     shop = ShopFactory()
     for position in range(count):
         ShopRealizationFactory(shop=shop, position=position)
