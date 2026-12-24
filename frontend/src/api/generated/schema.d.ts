@@ -1135,9 +1135,11 @@ export interface components {
         /**
          * @description * `media_failed` - Photo refusée ou indisponible
          *     * `media_timeout` - Traitement des photos trop long
+         *     * `shop_not_active` - Vitrine non active à la fin du traitement
+         *     * `not_professional` - Compte non professionnel à la fin du traitement
          * @enum {string}
          */
-        PublicationErrorEnum: "media_failed" | "media_timeout";
+        PublicationErrorEnum: "media_failed" | "media_timeout" | "shop_not_active" | "not_professional";
         QrLinks: {
             short_code: string;
             /** Format: uri */
