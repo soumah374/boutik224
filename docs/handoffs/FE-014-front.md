@@ -2,7 +2,7 @@
 
 **Agent :** frontend-react
 **Branche :** feat/FE-014-reprise-renouvellement (depuis `origin/main` 9643ff8)
-**Statut :** PRÊT POUR QA (corrections du rapport `docs/qa/FE-014-front.md` ; risque 1 du §7 à faire accepter avant la fusion)
+**Statut :** PRÊT POUR QA (corrections du rapport `docs/qa/FE-014-front.md` ; risques du §7 acceptés par le responsable du projet le 2026-12-24, délai serveur maintenu à 60 s)
 
 ## 1. Règle retenue
 

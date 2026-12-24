@@ -134,3 +134,89 @@ Manquent au §7 : les MAJEUR 2, le MINEUR 2. Les cas sans Web Locks sont exacts,
 
 ## Non vérifié
 Node 22 et la CI ; vrais onglets contre le vrai serveur (les parcours à deux onglets simulent l'API) ; Firefox, Safari, bfcache, appareils réels, veille et onglet figé réels ; propagation de `localStorage` entre processus ; saisie en cours dans un navigateur réel (tests unitaires seulement) ; reprise par `refetchOnReconnect` ; Lighthouse ; `stryker` (mutations manuelles) ; agents de relecture spécialisés non lancés.
+
+---
+
+## Contre-revue – corrections
+
+**Date :** 2026-12-24
+**Commit examiné :** c3099bf79e42da4f4aa03edab46a66200e6200a3 (`git diff 291d452..HEAD`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 5
+
+L'accord du responsable du projet sur le risque 1 lui est déjà demandé ; il reste requis avant la fusion et n'entre pas dans ce verdict.
+
+### Sort des constats
+| Constat | État | Vérification |
+|---|---|---|
+| Majeur 1, seuil 55 s | corrigé | handoff §1 et §7, `resend.ts`, `CLAUDE.md` (une seule phrase), `.env.example` (3 lignes de commentaire) |
+| Majeur 2, budget épuisé | corrigé | calendrier 0, 1, 4, 12, 20, 28, 34 s ; coupure de 10 s avec appuis reprise sur le vrai serveur |
+| Majeur 3, marqueur après rechargement | corrigé | la mutation « compte de la demande courante » est tuée |
+| Mineur 1, 429 au troisième envoi | corrigé | test et essai |
+| Mineur 3, `sync` et `!saved` | corrigé | les deux mutations sont tuées |
+| Mineur 4, message 5xx | corrigé | test, mutation tuée |
+| Mineurs 2, 4 (délai dépassé), 5 | documentés | §7, risques 3, 6 et 7 ; descriptions exactes |
+
+### Calendrier : essais
+- Dix demandes simultanées répétées sur un même stockage : 7 envois, le dernier à 34 s.
+- 150 séquences aléatoires (latences, 429, minuteries en retard, rechargements) : 7 envois au plus, aucun départ à 35 s ou après.
+- Heure reculée pendant l'attente, marqueur à trois champs de 291d452 : aucun envoi.
+- Aucune boucle observée avec des horloges qui avancent ; session non fermée avant l'envoi de 34 s par épuisement. Avec des échecs lents (20 s), elle se ferme vers 40 s, comme documenté.
+
+### Vrai code serveur, vraies horloges
+Conteneurs `qafe014-*` dédiés, retirés ensuite.
+
+| Scénario | Délai | Envois (s) | Résultat |
+|---|---|---|---|
+| Réponse perdue | 60 | 0, 1 | accepté |
+| Réponse perdue | 45 | 0, 1 | accepté |
+| Réponse perdue | 0 | 0, 1 | 401, appareil révoqué |
+| Requête jamais partie | 0 | 0, 1 | session conservée |
+| Coupure de 10 s | 60 | 0, 1, 4, 13 | session reprise |
+| Deux onglets puis rechargement | 60 | 0, 1, 4, 12, 20 | session reprise |
+| Départ à 34 s, 15 s de latence | 60 | arrivée 50,2 | accepté |
+| Départ à 34 s, 15 s de latence | 45 | arrivée 50,2 | 401, appareil révoqué |
+
+Un premier essai concurrent partageait par erreur un seul verrou entre des sessions distinctes ; les deux dernières lignes viennent de la reprise avec un verrou par session.
+
+### Mutations
+21 sur les fichiers corrigés : 18 détectées, 3 survivantes (MINEUR 3).
+
+### Échec intermittent de `HomePage.test.tsx`
+Cause trouvée et reproduite à volonté, à l'identique, sur `origin/main` et sur c3099bf : **la branche n'y est pour rien**, et ce n'est pas une fuite entre tests.
+`useNearMe.ts:30-35` marque la page quittée dans le nettoyage d'un `useEffect`. Au premier chargement de la page paresseuse, le nouvel écran est déjà dans le DOM avant ce nettoyage. Une position reçue dans cet intervalle remplace `/cartes` par `/?commune=kaloum&quartier=kaloum-boulbinet`.
+**Reproduire :** dans le test, appeler la réponse de géolocalisation depuis un `MutationObserver` dès que le titre « Mes cartes de fidélité » apparaît (lancer ce seul test) ; échec au premier passage.
+C'est un défaut du produit, antérieur, à fenêtre très étroite. Suite proposée : `useLayoutEffect`, avec ce test.
+
+### Contrôles sur c3099bf (Node 21.0.0)
+| Vérification | Résultat |
+|---|---|
+| `test:cov` | 59 fichiers, 1168 verts ; lignes 99,08 %, branches 94,40 % |
+| `lint`, `typecheck`, `api:check` | OK |
+| `build` | `index` 111,78 Ko + `schemas` 40,33 Ko gzip |
+| Playwright | `--workers=1` : 168 passed. Un premier passage à 2 processus, machine saturée (charge de 117, 1,3 h), a donné 14 échecs sur des fichiers variés, tous verts à la reprise |
+
+TDD : `0697a74` et `16d08c6` précèdent `7379f83`. Rejoués : 10 échecs sur 60, puis 13 sur 62. Le « 1 failed, 61 passed » du handoff a été obtenu contre du code non commité.
+
+### Problèmes restants
+#### [MINEUR] 1. La borne peut atteindre 8 envois, pas 7
+- **Où :** `client.ts:270-277`, `resend.ts:45-48`.
+- **Observé :** une minuterie qui sonne 1 ms tôt fait partir le dernier envoi à 33,999 s, puis un autre 5 ms après (0, 999, 3998, 11997, 19996, 27995, 33999, 34004). Aucun départ hors fenêtre.
+- **Attendu :** revérifier que le créneau est atteint après l'attente, ou annoncer 8.
+- **Reproduire :** `sleep` qui avance les horloges de `ms - 1`, requête de 5 ms.
+
+#### [MINEUR] 2. Un appui peut patienter bien plus de 8 s
+- **Où :** `client.ts:268-270` ; handoff §6.
+- **Observé :** après un 429 avec `Retry-After: 30`, la demande suivante attend 30 s sous verrou, sans retour visible propre ; les autres onglets abandonnent à 20 s. Le §1 dit « hors `Retry-After` » et le §7 cite le verrou, mais le §6 annonce « jusqu'à 8 s ». Cas rare.
+
+#### [MINEUR] 3. Deux comportements non testés
+`client.ts:204` : sans `sent.notBefore < windowMs`, l'échec de l'envoi de 34 s proposerait encore « Réessayez » ; tous les tests restent verts. `client.ts:273` : la sortie sans envoi après l'attente peut être retirée sans échec (la garde suivante empêche tout envoi). La troisième survivante est équivalente.
+
+#### [MINEUR] 4. Course antérieure sur l'accueil
+Voir plus haut. Hors branche.
+
+#### [MINEUR] 5. Chiffres du handoff
+Couverture annoncée 99,11 % et 94,49 %, mesurée 99,08 % et 94,40 %.
+
+### Non vérifié
+Node 22 et CI ; vrais navigateurs contre le vrai serveur ; Firefox, Safari, bfcache, veille et onglet figé réels ; les 120 répétitions de `session-reload` ; Lighthouse ; `stryker`.
