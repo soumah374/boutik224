@@ -126,3 +126,30 @@ def test_a_creation_waits_for_a_deletion_in_progress(s3):
 
     assert outcome == ["deleted"]
     assert not Listing.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_deletion_takes_the_listings_before_the_shop(s3):
+    """Ordre des verrous : une publication tient son annonce puis, à la seconde écriture de la
+    ligne, PostgreSQL verrouille sa vitrine (clé étrangère). Si la suppression tenait déjà la
+    vitrine en attendant l'annonce, les deux s'interbloqueraient."""
+    shop = ActiveShopFactory()
+    listing_id = make(shop, "published")
+
+    def delete():
+        try:
+            account_services.anonymize_account(User.objects.get(pk=shop.owner.pk))
+        finally:
+            connection.close()
+
+    with transaction.atomic():
+        Listing.objects.select_for_update().get(pk=listing_id)
+        thread = threading.Thread(target=delete)
+        thread.start()
+        thread.join(timeout=1)
+        assert thread.is_alive(), "la suppression n'a pas attendu l'écriture en cours"
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM shops_shop WHERE id = %s FOR KEY SHARE NOWAIT", [shop.pk])
+    thread.join(timeout=10)
+
+    assert Listing.objects.get(pk=listing_id).status == "archived"
