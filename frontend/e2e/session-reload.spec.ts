@@ -93,8 +93,24 @@ test('réseau coupé plus longtemps : un rechargement dans le délai reprend la 
   expect(api.sent).toEqual(['r0', 'r0', 'r0']);
   api.online = true;
   await page.reload();
-  await expect(profile(page)).toBeVisible();
+  // Le rechargement attend le créneau suivant, 8 s au plus.
+  await expect(profile(page)).toBeVisible(patient);
   expect(api.sent).toEqual(['r0', 'r0', 'r0', 'r0']);
+});
+
+test('« Réessayer » pendant la coupure ne condamne pas la session', async ({ page, context }) => {
+  const api = await mockApi(context);
+  api.online = false;
+  await page.goto('/profil');
+  const alert = page.getByRole('alert').first();
+  await expect(alert).toContainText(resumeText, patient);
+  await page.getByRole('button', { name: 'Réessayer', exact: true }).first().click();
+  await expect.poll(() => api.sent.length, patient).toBe(4);
+  await expect(alert).toContainText(resumeText);
+  api.online = true;
+  await page.getByRole('button', { name: 'Réessayer', exact: true }).first().click();
+  await expect(profile(page)).toBeVisible({ timeout: 20_000 });
+  expect(api.sent).toEqual(Array(5).fill('r0'));
 });
 
 test('au-delà du délai : aucun renvoi, il faut se reconnecter', async ({ page, context }) => {
