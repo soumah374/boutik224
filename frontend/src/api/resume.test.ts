@@ -619,12 +619,10 @@ describe('calendrier des envois (QA FE-014, majeur 2)', () => {
   });
 
   it('l’envoi de 34 s échoue : plus de « Réessayer », reconnexion annoncée aussitôt', async () => {
-    const { at } = timed(cut);
-    const { failure } = page();
-    await failure();
-    clock.advance(34_000 - 4_000);
-    await expect(failure()).resolves.toMatchObject({ resumable: false, reconnect: true });
-    expect(at).toEqual([0, 1_000, 4_000, 34_000]);
+    // Deux échecs lents : le troisième et dernier envoi de la demande tombe au créneau de 34 s.
+    const { at } = timed((n) => (clock.advance(n < 3 ? 15_000 : 0), cut()));
+    await expect(page().failure()).resolves.toMatchObject({ resumable: false, reconnect: true });
+    expect(at).toEqual([0, 16_000, 34_000]);
   });
 
   it('deux onglets et un rechargement partagent le même calendrier', async () => {
