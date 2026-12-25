@@ -155,7 +155,7 @@
   /* Une boîte à part, lisible au-dessus de la page. */
   .bottom:has([data-contact-bar]) {
     box-sizing: border-box;
-    width: 27.5rem;
+    width: min(27.5rem, calc(100vw - 3rem));
     padding: 0.25rem 0;
     background: var(--surface);
     border: 1px solid var(--border);

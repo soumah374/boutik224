@@ -1,7 +1,7 @@
 # Handoff FE-019 – La vitrine conforme au modèle Lovable
 
 **Branche :** feat/FE-019-vitrine-modele (depuis `origin/main` 88b99c4)
-**Statut :** PRÊT POUR QA
+**Statut :** QA APPROUVÉE
 
 ## 1. Écarts corrigés
 
@@ -42,7 +42,8 @@ Tests adaptés : `ShopPage` (horaires à déplier), `ShopEditPage` (plusieurs zo
 - **Majeur** : plus d'« Ouvert maintenant » sur une vitrine fermée ou suspendue.
 - Mineurs : métier absent du référentiel affiché par son code, numéro illisible signalé, note selon le statut, statut inconnu sans clé technique.
 - Preuve rouge : 566af7f, 3 échecs unitaires (`suspended`, `closed`, valeurs illisibles) et 2 parcours (200 % à 320 et 360 px). Ce dernier test a été corrigé après le code : il comptait le pictogramme masqué. Vérifié ensuite : il échoue toujours avec l'ancienne feuille de style.
+- Contre-revue (APPROUVÉ, 1 majeur antérieur à FE-019) : de 768 à 900 px environ, police agrandie, la boîte flottante sortait de l'écran. Largeur bornée à la fenêtre ; preuve rouge bd43beb.
 
 ## 7. Résultats
 
-`npm run test:cov` 1255 verts (99,09 % des lignes, 92,54 % des branches) ; `npx playwright test` 218 verts ; `lint`, `typecheck`, `api:check` sans erreur ; JS initial 112 Ko gzip. Exécuté sous Node 21.
+`npm run test:cov` 1255 verts (99,09 % des lignes, 92,54 % des branches) ; `npx playwright test` 220 verts ; `lint`, `typecheck`, `api:check` sans erreur ; JS initial 112 Ko gzip. Exécuté sous Node 21.
