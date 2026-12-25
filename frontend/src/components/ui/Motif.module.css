@@ -1,7 +1,7 @@
 .band {
   display: block;
   width: 100%;
-  height: 10px;
+  height: 12px;
 }
 .fill {
   display: block;
@@ -11,7 +11,16 @@
 .ground {
   fill: var(--motif-ground);
 }
-/* Un seul or, posé à trois forces sur la couleur de marque. */
+/* Bande : dessin petit, donc ligne claire et cœur plein pour rester lisible. */
+.line {
+  fill: none;
+  stroke: var(--motif-line);
+  stroke-width: 2;
+}
+.heart {
+  fill: var(--motif-shape);
+}
+/* Grand format : un seul or, posé à trois forces sur l'indigo. */
 .lozenge,
 .chevron,
 .stroke {

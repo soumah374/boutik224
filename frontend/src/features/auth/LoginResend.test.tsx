@@ -172,7 +172,7 @@ describe('Messages et contrôles de la saisie', () => {
   it('prévient avant tout envoi, au champ du numéro comme au bouton', async () => {
     renderApp('/connexion');
     expect(await screen.findByLabelText('Numéro de téléphone')).toHaveAccessibleDescription(
-      WARNING,
+      `Indicatif +224 ${WARNING}`,
     );
     expect(screen.getByRole('button', { name: 'Recevoir le code' })).toHaveAccessibleDescription(
       WARNING,

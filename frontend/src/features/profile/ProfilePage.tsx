@@ -1,6 +1,10 @@
+import { LogOut, Store, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
+import { Button } from '../../components/ui/Button';
+import button from '../../components/ui/Button.module.css';
+import { cx } from '../../components/ui/cx';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useLogout } from '../auth/authApi';
@@ -8,6 +12,7 @@ import { AppearanceSection } from './AppearanceSection';
 import { ConsentsSection } from './ConsentsSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
 import { DevicesSection } from './DevicesSection';
+import styles from './Profile.module.css';
 import { ProfileForm } from './ProfileForm';
 import { useProfile } from './profileApi';
 
@@ -16,6 +21,7 @@ export default function ProfilePage() {
   const profile = useProfile();
   const logout = useLogout();
   const online = useOnline();
+  const pro = profile.data?.role === 'pro';
 
   // Hors ligne sans données, les requêtes attendent : des squelettes ne finiraient jamais.
   if (!profile.data && !online) {
@@ -28,7 +34,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <main>
+    <main className={styles.page}>
       {profile.isPending && (
         <div role="status" aria-label={t('profile.loading')} aria-busy="true">
           <div className="skeleton" />
@@ -42,29 +48,58 @@ export default function ProfilePage() {
         </div>
       )}
       {profile.data && (
-        <section>
-          <h1>{profile.data.full_name || t('profile.noName')}</h1>
-          <dl>
-            <dt>{t('profile.phone')}</dt>
-            <dd>{profile.data.phone_masked}</dd>
-            <dt>{t('profile.role')}</dt>
-            <dd>{t(`profile.roles.${profile.data.role}`, { defaultValue: profile.data.role })}</dd>
-          </dl>
+        <section className={styles.header}>
+          <span className={styles.avatar}>
+            {pro ? <Store size={36} /> : <UserRound size={36} />}
+          </span>
+          <div className={styles.identity}>
+            <h1>{profile.data.full_name || t('profile.noName')}</h1>
+            <dl>
+              <div>
+                <dt>{t('profile.phone')}</dt>
+                <dd>{profile.data.phone_masked}</dd>
+              </div>
+              <div>
+                <dt>{t('profile.role')}</dt>
+                <dd>
+                  {t(`profile.roles.${profile.data.role}`, { defaultValue: profile.data.role })}
+                </dd>
+              </div>
+            </dl>
+          </div>
         </section>
       )}
-      {profile.data && <ProfileForm profile={profile.data} />}
-      <ConsentsSection />
-      <DevicesSection />
-      <AppearanceSection />
-      {profile.data?.role === 'pro' && (
-        <Link className="button" to="/vitrine">
-          {t('profile.myShop')}
-        </Link>
-      )}
-      <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
-        {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
-      </button>
-      <DeleteAccountSection />
+      <div className={styles.layout}>
+        <div className={styles.column}>
+          {profile.data && <ProfileForm profile={profile.data} />}
+          {pro && (
+            <section className={styles.card} aria-labelledby="profile-shop-title">
+              <h2 id="profile-shop-title">{t('profile.shop.title')}</h2>
+              <p className={styles.muted}>{t('profile.shop.text')}</p>
+              <Link className={cx(button.button, button.secondary)} to="/vitrine">
+                <Store size={22} />
+                {t('profile.myShop')}
+              </Link>
+            </section>
+          )}
+          <ConsentsSection />
+        </div>
+        <div className={styles.column}>
+          <DevicesSection />
+          <AppearanceSection />
+        </div>
+      </div>
+      <div className={styles.account}>
+        <Button
+          variant="secondary"
+          icon={LogOut}
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+        >
+          {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
+        </Button>
+        <DeleteAccountSection />
+      </div>
     </main>
   );
 }

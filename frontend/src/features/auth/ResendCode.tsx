@@ -1,5 +1,8 @@
+import { MessageSquare, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/ui/Button';
+import styles from './Login.module.css';
 
 interface ResendCodeProps {
   label: string;
@@ -41,10 +44,13 @@ export function ResendCode({
 
   return (
     <>
-      <p id="resend-warning">{t('auth.code.resendWarning')}</p>
+      <p id="resend-warning" className={styles.muted}>
+        {t('auth.code.resendWarning')}
+      </p>
       {open ? (
         <div
           ref={panel}
+          className={styles.confirm}
           tabIndex={-1}
           role="group"
           aria-labelledby="resend-title"
@@ -59,7 +65,9 @@ export function ResendCode({
             />
             {t('auth.code.confirm.accept')}
           </label>
-          <button
+          <Button
+            variant="secondary"
+            icon={MessageSquare}
             type="button"
             disabled={!accepted || disabled}
             onClick={() => {
@@ -68,8 +76,9 @@ export function ResendCode({
             }}
           >
             {t('auth.code.confirm.send')}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="quiet"
             type="button"
             onClick={() => {
               cancelled.current = true;
@@ -78,18 +87,20 @@ export function ResendCode({
             }}
           >
             {t('auth.code.confirm.keep')}
-          </button>
+          </Button>
         </div>
       ) : (
-        <button
+        <Button
           ref={trigger}
+          variant="quiet"
+          icon={RotateCw}
           type="button"
           aria-describedby="resend-warning"
           disabled={disabled}
           onClick={needsConfirmation ? () => setOpen(true) : onResend}
         >
           {label}
-        </button>
+        </Button>
       )}
     </>
   );

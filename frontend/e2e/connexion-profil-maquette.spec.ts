@@ -61,7 +61,13 @@ async function check(page: Page, name: string) {
   expect(small).toEqual([]);
   expect(await smallText(page)).toEqual([]);
   expect(await hiddenByNav(page)).toBe(0);
+  // axe juge ce qui est visible : fenêtre à la hauteur de la page, sinon la navigation collée en
+  // bas recouvre à moitié un bouton que l'on atteint pourtant en faisant défiler.
+  const size = page.viewportSize()!;
+  const height = await page.evaluate(() => document.documentElement.scrollHeight + 100);
+  await page.setViewportSize({ width: size.width, height });
   expect(await violations(page)).toEqual([]);
+  await page.setViewportSize(size);
 }
 
 for (const theme of ['light', 'dark'] as const) {

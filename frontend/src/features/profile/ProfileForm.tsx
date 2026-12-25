@@ -1,8 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Save } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { fieldErrors, messageFor } from '../../api/errors';
+import { Button } from '../../components/ui/Button';
+import { cx } from '../../components/ui/cx';
+import { TextField } from '../../components/ui/TextField';
+import styles from './Profile.module.css';
 import { useUpdateProfile, type Profile } from './profileApi';
 
 type FormValues = { full_name: string; language: 'fr' };
@@ -41,28 +46,32 @@ export function ProfileForm({ profile }: { profile: Profile }) {
   const generalError = update.error && !hasFieldError ? messageFor(update.error) : undefined;
 
   return (
-    <form noValidate onSubmit={(e) => void submit(e)} aria-labelledby="profile-edit-title">
+    <form
+      className={cx(styles.card, styles.form)}
+      noValidate
+      onSubmit={(e) => void submit(e)}
+      aria-labelledby="profile-edit-title"
+    >
       <h2 id="profile-edit-title">{t('profile.edit.title')}</h2>
-      <label htmlFor="full_name">{t('profile.edit.name')}</label>
-      <input
+      <TextField
         id="full_name"
+        label={t('profile.edit.name')}
         autoComplete="name"
-        aria-invalid={errors.full_name ? true : undefined}
-        aria-describedby={errors.full_name ? 'full_name-error' : undefined}
+        error={errors.full_name?.message}
         {...form.register('full_name', { onChange: () => update.reset() })}
       />
-      {errors.full_name && <p id="full_name-error">{errors.full_name.message}</p>}
-
-      <label htmlFor="language">{t('profile.edit.language')}</label>
-      <select
-        id="language"
-        aria-invalid={errors.language ? true : undefined}
-        aria-describedby={errors.language ? 'language-error' : undefined}
-        {...form.register('language', { onChange: () => update.reset() })}
-      >
-        <option value="fr">{t('profile.edit.languages.fr')}</option>
-      </select>
-      {errors.language && <p id="language-error">{errors.language.message}</p>}
+      <div className={styles.field}>
+        <label htmlFor="language">{t('profile.edit.language')}</label>
+        <select
+          id="language"
+          aria-invalid={errors.language ? true : undefined}
+          aria-describedby={errors.language ? 'language-error' : undefined}
+          {...form.register('language', { onChange: () => update.reset() })}
+        >
+          <option value="fr">{t('profile.edit.languages.fr')}</option>
+        </select>
+        {errors.language && <p id="language-error">{errors.language.message}</p>}
+      </div>
 
       {generalError && <p role="alert">{generalError}</p>}
       {update.isSuccess && (
@@ -70,9 +79,9 @@ export function ProfileForm({ profile }: { profile: Profile }) {
           {t('profile.edit.saved')}
         </p>
       )}
-      <button type="submit" disabled={update.isPending}>
+      <Button icon={Save} type="submit" disabled={update.isPending}>
         {update.isPending ? t('profile.edit.saving') : t('profile.edit.save')}
-      </button>
+      </Button>
     </form>
   );
 }

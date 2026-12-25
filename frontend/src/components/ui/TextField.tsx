@@ -9,6 +9,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   label: string;
   hint?: string;
   error?: string;
+  /** Annonce de l'erreur : `alert` quand elle répond à un envoi. */
+  announce?: 'polite' | 'alert';
   loading?: boolean;
   /** Élément affiché avant la saisie (indicatif), lu avec la description du champ. */
   prefix?: ReactNode;
@@ -16,7 +18,19 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
 }
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, hint, error, loading, prefix, prefixLabel, id, className, ...rest },
+  {
+    label,
+    hint,
+    error,
+    announce,
+    loading,
+    prefix,
+    prefixLabel,
+    id,
+    className,
+    'aria-describedby': description,
+    ...rest
+  },
   ref,
 ) {
   const { t } = useTranslation();
@@ -24,7 +38,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   const inputId = id ?? generated;
   const messageId = `${inputId}-message`;
   const prefixId = `${inputId}-prefix`;
-  const describedBy = cx(prefix ? prefixId : null, (error || hint) && messageId);
+  const describedBy = cx(prefix ? prefixId : null, (error || hint) && messageId, description);
   return (
     <div className={cx(styles.field, className)}>
       <label className={styles.label} htmlFor={inputId}>
@@ -60,7 +74,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
           {t('ui.checking')}
         </span>
       )}
-      <FieldMessage id={messageId} error={error} hint={hint} />
+      <FieldMessage id={messageId} error={error} hint={hint} announce={announce} />
     </div>
   );
 });
