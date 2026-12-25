@@ -3,6 +3,8 @@
 Numéros fictifs.
 """
 
+import random
+import re
 import time
 
 import pytest
@@ -275,7 +277,7 @@ PRICES = [
 ]
 
 
-@pytest.mark.parametrize("separator", [" ", ", ", " - ", ". ", "\n"])
+@pytest.mark.parametrize("separator", [", ", " - ", ". ", "\n"])
 @pytest.mark.parametrize("price", PRICES)
 @pytest.mark.parametrize(
     "layout",
@@ -287,9 +289,29 @@ def test_a_price_after_a_published_number_stays_whole(layout, price, separator):
     assert mask_phone_numbers(text) == f"Appelez le {PHONE_MASK}{separator}{price}"
 
 
-@pytest.mark.parametrize("mask", [redact_text, mask_free_text], ids=["logs", "motif"])
-def test_what_follows_a_usual_layout_stays_readable(mask):
-    assert mask("appel 622 61 23 45 200 OK") == f"appel {PHONE_MASK} 200 OK"
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+@pytest.mark.parametrize("layout", ["622 12 34 56", "622 123 456", "62 21 23 456"])
+@pytest.mark.parametrize("after", [" 200 OK", " 150 000 F", " 25 000 GNF"])
+def test_what_follows_a_number_stays_readable_when_only_one_reading_exists(mask, layout, after):
+    assert mask(f"appel {layout}{after}") == f"appel {PHONE_MASK}{after}"
+
+
+# Décision du 2026-12-25 : en cas de doute, on masque, même si le nombre voisin est entamé.
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("appel 622 61 23 45 200 OK", f"appel {PHONE_MASK} OK"),
+        ("appel 622 612 345 150 000 F", f"appel {PHONE_MASK} 000 F"),
+        ("appel 622-612-345 150 000 F", f"appel {PHONE_MASK} 000 F"),
+    ],
+)
+def test_when_in_doubt_the_neighbouring_number_is_masked_too(mask, text, expected):
+    assert mask(text) == expected
 
 
 @pytest.mark.parametrize("before", ["Prix 600 000", "Tarif : 650 000"])
@@ -299,10 +321,10 @@ def test_a_price_without_currency_does_not_hide_the_number_that_follows(before):
     assert masked == f"{before} {PHONE_MASK}"
 
 
-def test_two_published_numbers_side_by_side_are_both_shown_as_masked():
+def test_two_published_numbers_side_by_side_are_both_masked():
     masked = mask_phone_numbers("622 61 23 45 664 61 23 45")
 
-    assert masked == f"{PHONE_MASK} {PHONE_MASK}"
+    assert not re.search(r"\d", masked), masked
 
 
 def test_several_overlapping_readings_are_masked_to_the_last_one():
@@ -350,7 +372,6 @@ def test_cost_stays_linear_on_repeated_numbers_and_prices(mask, unit):
         ("622 612 345", " - 250 000 la paire"),
         ("622 612 345", "\n150,000 GNF"),
         ("622.123.664", " - 250 000 la paire"),
-        ("622-612-345", " 150 000"),
     ],
 )
 def test_a_number_ends_where_its_separator_changes(mask, layout, after):
@@ -391,3 +412,82 @@ def test_a_change_of_separator_inside_a_second_number_is_not_an_end(mask, text):
     masked = mask(text)
 
     assert masked.endswith(PHONE_MASK), masked
+
+
+# Troisième revue BE-014-d : aucun chiffre d'un numéro ne reste, quoi qu'il y ait autour.
+LAYOUTS = [(3, 2, 2, 2), (3, 3, 3), (2, 2, 2, 3), (1, 2, 2, 2, 2)]
+BEFORE = ["", "62", "613 012", "65 43 21", "HTTP 200", "25 000", "1 600 000"]
+
+
+def _written_as(layout, separators, digits, rng):
+    pieces, begin = [], 0
+    for size in layout:
+        pieces.append(digits[begin : begin + size])
+        begin += size
+    text = pieces[0]
+    for piece in pieces[1:]:
+        text += rng.choice(separators) + piece
+    return text
+
+
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+@pytest.mark.parametrize(
+    "separators", [" ", ".", "-", " .-"], ids=["espace", "point", "tiret", "mêlés"]
+)
+def test_no_digit_of_two_neighbouring_numbers_is_ever_left(mask, separators):
+    rng = random.Random(2026)
+    left = []
+    for _ in range(1_500):
+        # Des lettres à la place des chiffres gardés : seuls les numéros comptent.
+        numbers = ["6" + "".join(rng.choices("0126", k=8)) for _ in range(2)]
+        first, second = (
+            _written_as(rng.choice(LAYOUTS), separators, number, rng) for number in numbers
+        )
+        between = rng.choice([" ", ", ", " / ", "\n", " - ", " et "])
+        text = f"vu {first}{between}{second} fin"
+        if re.search(r"\d", masked := mask(text)):
+            left.append((text, masked))
+
+    assert left == []
+
+
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+@pytest.mark.parametrize(
+    "separators", [" ", ".", "-", " .-"], ids=["espace", "point", "tiret", "mêlés"]
+)
+def test_no_digit_of_a_number_is_left_whatever_surrounds_it(mask, separators):
+    rng = random.Random(224)
+    left = []
+    for _ in range(1_500):
+        # Les chiffres 7, 8 et 9 ne servent qu'au numéro.
+        number = "6" + "".join(rng.choices("6789", k=8))
+        written = _written_as(rng.choice(LAYOUTS), separators, number, rng)
+        before, after = rng.choice(BEFORE), rng.choice(["", "150 000 F", "200 OK"])
+        glue = rng.choice([" ", ", ", " / ", "\n", " - "])
+        text = f"vu {before}{glue if before else ''}{written}{glue if after else ''}{after}"
+        if re.search(r"[789]", masked := mask(text)):
+            left.append((text, masked))
+
+    assert left == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "62 61 41 638, 66 35 58 697",
+        "626 341 685 / 66 78 31 012",
+        "62 62 11 675 / 62 21 23 456",
+        "620.013.607 66 89 00 831",
+        "62-98-11-675 / 69-04-16-802",
+        "617 717.622 65 74 06.310",
+    ],
+)
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+def test_the_reviewed_pairs_of_numbers_are_masked_whole(mask, text):
+    assert not re.search(r"\d", mask(f"Appelez le {text}"))
