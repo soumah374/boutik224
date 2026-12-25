@@ -20,9 +20,14 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /** Adresse web de l'image, normalisée : aucun espace ne peut couper `srcset`. */
 function webUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !URL.canParse(value)) return undefined;
-  const url = new URL(value);
-  return /^https?:$/.test(url.protocol) ? url.href : undefined;
+  if (typeof value !== 'string') return undefined;
+  try {
+    // Pas de `URL.canParse` : il manque aux téléphones un peu anciens.
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parse(raw: unknown): Realization[] {
