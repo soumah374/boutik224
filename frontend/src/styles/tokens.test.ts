@@ -88,9 +88,11 @@ describe('variables de couleur', () => {
   });
 
   describe.each(['light', 'dark'] as const)('maquette en thème %s', (theme) => {
-    it('motif : or sur fond couleur de marque (décor seul, sans exigence de contraste)', () => {
-      expect(tokens[theme]['motif-ground']).toBe(tokens[theme].brand);
+    it('motif : or et ligne claire sur indigo profond, dans les deux thèmes', () => {
+      expect(tokens[theme]['motif-ground']).toBe({ light: '#1F2A5C', dark: '#2B3770' }[theme]);
       expect(tokens[theme]['motif-shape']).toBe(tokens[theme].accent);
+      expect(contrast(theme, 'motif-shape', 'motif-ground')).toBeGreaterThanOrEqual(3);
+      expect(contrast(theme, 'motif-line', 'motif-ground')).toBeGreaterThanOrEqual(3);
     });
 
     it('les contours de carte ont la teinte des champs', () => {
