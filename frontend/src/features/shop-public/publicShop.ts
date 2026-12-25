@@ -92,8 +92,5 @@ export function parseShop(body: unknown): PublicShop | undefined {
 export const parseShopId = (value: string | undefined) =>
   value && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : undefined;
 
-export const formatPhone = (phone: string) =>
-  phone.replace(/^\+224(\d{3})(\d{2})(\d{2})(\d{2})$/, '+224 $1 $2 $3 $4');
-
 export const directionsUrl = ({ lat, lng }: { lat: number; lng: number }) =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;

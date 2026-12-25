@@ -1,10 +1,8 @@
 import { LogOut, Store, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
-import button from '../../components/ui/Button.module.css';
-import { cx } from '../../components/ui/cx';
+import { ButtonLink } from '../../components/ui/ButtonLink';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useLogout } from '../auth/authApi';
@@ -26,7 +24,7 @@ export default function ProfilePage() {
   // Hors ligne sans données, les requêtes attendent : des squelettes ne finiraient jamais.
   if (!profile.data && !online) {
     return (
-      <main>
+      <main className={styles.page}>
         <p role="status">{t('common.needsNetwork')}</p>
         <AppearanceSection />
       </main>
@@ -42,7 +40,7 @@ export default function ProfilePage() {
         </div>
       )}
       {profile.isError && (
-        <div>
+        <div className={styles.state}>
           <p role="alert">{messageFor(profile.error)}</p>
           <RetryButton error={profile.error} onRetry={() => void profile.refetch()} />
         </div>
@@ -76,10 +74,9 @@ export default function ProfilePage() {
             <section className={styles.card} aria-labelledby="profile-shop-title">
               <h2 id="profile-shop-title">{t('profile.shop.title')}</h2>
               <p className={styles.muted}>{t('profile.shop.text')}</p>
-              <Link className={cx(button.button, button.secondary)} to="/vitrine">
-                <Store size={22} />
+              <ButtonLink variant="secondary" icon={Store} to="/vitrine">
                 {t('profile.myShop')}
-              </Link>
+              </ButtonLink>
             </section>
           )}
           <ConsentsSection />

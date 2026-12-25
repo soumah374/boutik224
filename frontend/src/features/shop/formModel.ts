@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { TFunction } from 'i18next';
 import { ApiError } from '../../api/errors';
+import { nationalPhone } from '../../lib/phone';
 import {
   DAYS,
   emptyHours,
@@ -47,10 +48,10 @@ export function emptyValues(): ShopFormValues {
   };
 }
 
-/** Le serveur ne renvoie que `whatsapp_url` (https://wa.me/224…) : on retrouve le numéro. */
+/** Le serveur ne renvoie que `whatsapp_url` (https://wa.me/224…) : on retrouve le numéro national. */
 function whatsappFromUrl(url: string | null | undefined): string {
   const digits = /^https:\/\/wa\.me\/(\d+)$/.exec(url ?? '')?.[1];
-  return digits ? `+${digits}` : '';
+  return digits ? nationalPhone(`+${digits}`) : '';
 }
 
 export function valuesFromShop(shop: Shop): ShopFormValues {
@@ -62,7 +63,7 @@ export function valuesFromShop(shop: Shop): ShopFormValues {
     lat: shop.location ? String(shop.location.lat) : '',
     lng: shop.location ? String(shop.location.lng) : '',
     hours: hoursFromApi(shop.opening_hours),
-    phone: shop.phone ?? '',
+    phone: nationalPhone(shop.phone ?? ''),
     whatsapp: whatsappFromUrl(shop.whatsapp_url),
   };
 }

@@ -1,0 +1,155 @@
+/* « Ma vitrine » et son formulaire ; page et cartes : components/ui/Panels.module.css. */
+.status {
+  display: inline-block;
+  margin: 0;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--brand);
+  border-radius: 999px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.notice {
+  margin: 0 0 1.5rem;
+  padding: 0.75rem;
+  background: var(--surface-2);
+  border-left: 4px solid var(--success);
+}
+.info {
+  margin: 0 0 1rem;
+}
+.info dt {
+  color: var(--text-muted);
+}
+.info dd {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.week {
+  margin: 0;
+}
+.week > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+.week > div:first-child {
+  border-top: 0;
+}
+.week dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.section h2,
+.section > p {
+  margin: 0;
+}
+.banner {
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-field);
+}
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.group > button {
+  justify-self: start;
+}
+.group legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 600;
+}
+.choices,
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 0.25rem 1rem;
+}
+.pair {
+  gap: 1rem;
+  align-items: start;
+}
+.choices label {
+  margin: 0;
+}
+.field {
+  min-width: 0;
+}
+.field label,
+.time label {
+  margin: 0 0 0.25rem;
+}
+/* `TextField` a déjà son bord d'erreur ; ceux-ci sont des champs natifs. */
+.time input[aria-invalid='true'],
+.field select[aria-invalid='true'] {
+  border: 2px solid var(--danger);
+}
+.day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.dayName {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+.section .dayName {
+  margin: 0;
+}
+.dayName span {
+  color: var(--text-muted);
+}
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  width: 100%;
+}
+.time {
+  flex: 1 1 7rem;
+  max-width: 12rem;
+}
+.time label > span:last-child {
+  display: inline-block;
+}
+.time label > span:last-child::first-letter {
+  text-transform: uppercase;
+}
+.submit {
+  justify-self: start;
+}
+@media (min-width: 768px) {
+  .day {
+    grid-template-columns: 9rem minmax(0, 1fr);
+  }
+  .day > :not(.dayName) {
+    grid-column: 2;
+  }
+  .dayName {
+    grid-row: 1;
+    flex-direction: column;
+  }
+}

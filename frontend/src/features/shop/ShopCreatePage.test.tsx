@@ -102,7 +102,7 @@ describe('Création de la vitrine', () => {
       location: { lat: 9.5092, lng: -13.7122 },
       opening_hours: { mon: [['08:00', '18:00']] },
       phone: '622 12 34 56',
-      whatsapp: '+224 622 12 34 56',
+      whatsapp: '622 12 34 56',
     });
   });
 
@@ -302,7 +302,7 @@ describe('Création de la vitrine', () => {
       expect(screen.getByLabelText('Commune')).toBeInTheDocument();
       expect(screen.getByLabelText('Quartier')).toHaveAccessibleDescription('Quartier inconnu.');
       expect(screen.getByLabelText('Téléphone')).toHaveAccessibleDescription(
-        'Numéro guinéen invalide.',
+        'Indicatif +224 Numéro guinéen invalide.',
       );
       expect(screen.getByLabelText('Latitude')).toHaveAccessibleDescription('Hors de Guinée.');
       expect(

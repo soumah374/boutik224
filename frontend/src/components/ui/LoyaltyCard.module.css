@@ -5,7 +5,7 @@
   container-type: inline-size;
 }
 .card[data-framed='true'] {
-  padding: 1.25rem 0.75rem 0.75rem;
+  padding: 12px;
   background: var(--motif-ground);
 }
 .card[data-framed='false'] > .panel {
@@ -14,9 +14,6 @@
   border-radius: var(--radius-card);
 }
 @media (min-width: 540px) {
-  .card[data-framed='true'] {
-    padding: 1.5rem 1rem 1rem;
-  }
   .card > .panel,
   .card[data-framed='false'] > .panel {
     padding: 1.5rem;

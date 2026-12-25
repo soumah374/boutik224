@@ -45,7 +45,7 @@ describe('Ma vitrine', () => {
     expect(screen.getByText('Numéro vérifié')).toBeInTheDocument();
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
-    expect(screen.getByText('+224622123456')).toBeInTheDocument();
+    expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
     expect(screen.getByText(/08:00 – 18:00/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Modifier ma vitrine' })).toHaveAttribute(
       'href',

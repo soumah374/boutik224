@@ -1,0 +1,176 @@
+/* Marges plafonnées en pixels et mots coupés : à police agrandie, rien ne sort de l'écran. */
+.page {
+  max-width: 70rem;
+  padding-inline: 16px;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.page button,
+.page a {
+  max-width: 100%;
+  padding-inline: min(1.125rem, 18px);
+}
+.page button > span,
+.page a > span,
+.page label {
+  min-width: 0;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.avatar {
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  background: var(--surface-2);
+  border: 1px solid var(--brand);
+  border-radius: 50%;
+  color: var(--brand);
+}
+.identity {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.identity h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.identity dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+}
+.identity dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+.identity dt {
+  color: var(--text-muted);
+}
+.identity dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.layout,
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.5rem;
+}
+.card {
+  min-width: 0;
+  padding: min(1.25rem, 20px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+}
+.card p {
+  margin: 0.5rem 0;
+}
+.muted {
+  color: var(--text-muted);
+}
+.page a {
+  text-decoration: none;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+/* État de la page (erreur, confirmation) au-dessus des cartes. */
+.state {
+  margin-bottom: 1.5rem;
+}
+.narrow {
+  max-width: 40rem;
+}
+.message {
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.messageBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: min(1.25rem, 20px);
+}
+.messageBody h1,
+.messageBody p {
+  margin: 0;
+}
+.messageBody h1 {
+  font-size: 1.75rem;
+}
+.square {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  background: var(--surface-2);
+  border-radius: var(--radius-card);
+  color: var(--brand);
+}
+@media (min-width: 900px) {
+  .page {
+    padding-top: 2.5rem;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+  .card,
+  .messageBody {
+    padding: 1.5rem;
+  }
+}
+/* Police très agrandie : moins de marges et de pictogrammes, pour ne pas couper les mots. */
+@container (max-width: 14rem) {
+  .page h1,
+  .identity h1,
+  .messageBody h1 {
+    font-size: 1.25rem;
+  }
+  .page h2,
+  .card h2 {
+    font-size: 1rem;
+  }
+  .card,
+  .messageBody {
+    padding: 10px;
+  }
+  .page button,
+  .page a {
+    padding-inline: 4px;
+  }
+  .page :is(button, a) > svg {
+    display: none;
+  }
+  .page label:has(> input) {
+    gap: 6px;
+  }
+  .page label > input {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+  }
+}

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/errors';
+import { formatPhone } from '../../lib/phone';
 
 /** Demande de SMS que la personne n'a pas attendue avant de saisir un code déjà reçu. */
 export interface LateRequest {
@@ -25,7 +26,7 @@ export function LateRequests({ requests }: { requests: LateRequest[] }) {
       key={`${id}-${outcome}`}
       role={outcome === 'accepted' || outcome === 'unknown' ? 'alert' : 'status'}
     >
-      {t(`auth.late.${outcome}`, { phone })}
+      {t(`auth.late.${outcome}`, { phone: formatPhone(phone) })}
     </p>
   ));
 }

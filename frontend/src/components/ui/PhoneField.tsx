@@ -1,5 +1,6 @@
 import { forwardRef, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isForeign, stripPrefix } from '../../lib/phone';
 import { TextField, type TextFieldProps } from './TextField';
 
 const PREFIX = '+224';
@@ -16,8 +17,14 @@ export const PhoneField = forwardRef<HTMLInputElement, Props>(function PhoneFiel
 ) {
   const { t } = useTranslation();
   const change = (event: ChangeEvent<HTMLInputElement>) =>
-    // Un numéro collé avec son indicatif ne doit pas le répéter.
-    onChange(event.target.value.replace(/^\s*(?:\+|00)\s*224[\s.-]*/, ''));
+    // Un numéro collé ou tapé avec son indicatif ne doit pas le répéter.
+    // Champ encore vide : l'indicatif vient d'être retiré, son séparateur le suit. Ailleurs, on ne
+    // touche à rien : réécrire la saisie enverrait le curseur à la fin.
+    onChange(
+      stripPrefix(rest.value ? event.target.value : event.target.value.replace(/^[\s.)-]+/, '')),
+    );
+  // « +224 | +33… » se contredirait : l'indicatif s'efface devant un numéro étranger.
+  const foreign = isForeign(rest.value);
   return (
     <TextField
       {...rest}
@@ -25,8 +32,7 @@ export const PhoneField = forwardRef<HTMLInputElement, Props>(function PhoneFiel
       type="tel"
       inputMode="tel"
       autoComplete="tel-national"
-      prefix={PREFIX}
-      prefixLabel={t('ui.phonePrefix')}
+      {...(!foreign && { prefix: PREFIX, prefixLabel: t('ui.phonePrefix') })}
       onChange={change}
     />
   );

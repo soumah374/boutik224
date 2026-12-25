@@ -1,5 +1,7 @@
+import { Plus, Store } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { ButtonLink } from '../../components/ui/ButtonLink';
+import { PanelMessage } from '../../components/ui/PanelMessage';
 import { useOnline } from '../../components/ui/useOnline';
 import { useProfile } from '../profile/profileApi';
 import { NotProfessional } from './NotProfessional';
@@ -15,19 +17,13 @@ export function NoShop({ titled }: { titled?: boolean }) {
   }
   // Profil illisible : le lien reste, l'écran de création contrôle à son tour.
   const refused = profile.data !== undefined && profile.data.role !== 'pro';
+  if (refused) return <NotProfessional title={titled ? t('profile.myShop') : undefined} />;
   return (
-    <>
-      {titled && <h1>{t(refused ? 'profile.myShop' : 'shop.none.title')}</h1>}
-      {refused ? (
-        <NotProfessional />
-      ) : (
-        <>
-          <p>{t('shop.none.text')}</p>
-          <Link className="button" to="/vitrine/nouvelle">
-            {t('shop.none.create')}
-          </Link>
-        </>
-      )}
-    </>
+    <PanelMessage icon={Store} title={titled ? t('shop.none.title') : undefined}>
+      <p>{t('shop.none.text')}</p>
+      <ButtonLink icon={Plus} to="/vitrine/nouvelle">
+        {t('shop.none.create')}
+      </ButtonLink>
+    </PanelMessage>
   );
 }

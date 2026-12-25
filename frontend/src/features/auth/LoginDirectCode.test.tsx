@@ -73,7 +73,7 @@ describe('J’ai déjà un code : étape numéro', () => {
     const { input, container } = await toDirectCodeStep();
     expect(input).toHaveFocus();
     expect(input).toHaveAccessibleDescription(
-      new RegExp(`Saisissez le code reçu pour le ${PHONE}`),
+      new RegExp(`Saisissez le code reçu pour le \\+224 ${PHONE}`),
     );
     expect(screen.queryByText(/a été envoyé/)).not.toBeInTheDocument();
     expect(calls.otp).toBe(0);

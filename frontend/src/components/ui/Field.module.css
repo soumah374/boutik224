@@ -89,3 +89,16 @@
     animation: none;
   }
 }
+/* Police très agrandie : le numéro entier tient à côté de l'indicatif. */
+@container (max-width: 14rem) {
+  .box {
+    gap: 0;
+    padding-right: 4px;
+  }
+  .prefix {
+    padding: 0 4px;
+  }
+  .input {
+    padding-inline: 4px 0;
+  }
+}

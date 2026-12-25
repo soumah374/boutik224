@@ -1,7 +1,11 @@
+import { ArrowLeft } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
+import { ButtonLink } from '../../components/ui/ButtonLink';
+import { cx } from '../../components/ui/cx';
+import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useStillOnPage } from '../../lib/useStillOnPage';
 import { NoShop } from './NoShop';
@@ -65,9 +69,9 @@ export default function ShopEditPage() {
     content = (
       <>
         <p role="alert">{t('shop.form.closed')}</p>
-        <Link className="button" to="/vitrine">
+        <ButtonLink icon={ArrowLeft} to="/vitrine">
           {t('shop.form.back')}
-        </Link>
+        </ButtonLink>
       </>
     );
   } else {
@@ -75,7 +79,7 @@ export default function ShopEditPage() {
   }
 
   return (
-    <main>
+    <main className={cx(styles.page, styles.narrow)}>
       <h1>{t('shop.form.editTitle')}</h1>
       {content}
     </main>
