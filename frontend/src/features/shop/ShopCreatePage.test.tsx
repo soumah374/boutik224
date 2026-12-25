@@ -629,3 +629,39 @@ it('page quittée puis retrouvée avant la réponse : la vitrine créée s’aff
   release();
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
 });
+
+it('page retrouvée et saisie reprise avant la réponse : la saisie reste et complète la vitrine créée', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let posts = 0;
+  const patches: unknown[] = [];
+  server.use(
+    http.post(`${API}/api/v1/shops/`, async () => {
+      posts++;
+      await held;
+      server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
+      return HttpResponse.json(exampleShop, { status: 201 });
+    }),
+    http.patch(`${API}/api/v1/shops/7/`, async ({ request }) => {
+      patches.push(await request.json());
+      return HttpResponse.json(exampleShop);
+    }),
+  );
+  const { user, back } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  await submit(user);
+  await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  await back();
+  await user.type(await screen.findByLabelText('Nom de la vitrine'), 'Atelier Bis');
+  release();
+  await act(() => delay(100));
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine\/nouvelle$/);
+  expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier Bis');
+
+  // La vitrine existe : un second envoi serait refusé et la saisie perdue.
+  await submit(user);
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+  expect(posts).toBe(1);
+  expect(patches).toEqual([{ name: 'Atelier Bis' }]);
+});

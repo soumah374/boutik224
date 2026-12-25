@@ -163,4 +163,14 @@ describe('Profil hors ligne', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
   });
+
+  it('sans données : « Se déconnecter » reste disponible et ferme la session tout de suite', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    server.use(http.post(`${API}/api/v1/auth/logout/`, () => HttpResponse.error()));
+    const { services } = renderApp('/profil', { withSession: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Se déconnecter' }));
+    await waitFor(() => expect(services.tokens.hasSession()).toBe(false));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+  });
 });

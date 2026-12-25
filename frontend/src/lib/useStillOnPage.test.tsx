@@ -4,6 +4,7 @@
  */
 import { render } from '@testing-library/react';
 import { BrowserRouter, createMemoryRouter, RouterProvider, useRouteError } from 'react-router-dom';
+import { read, sourceFiles } from '../test/sources';
 import { useStillOnPage } from './useStillOnPage';
 
 let stillOnPage: () => boolean;
@@ -41,12 +42,10 @@ function Failure() {
 }
 
 it('l’application reste sur BrowserRouter, sans basename, et diffère elle-même l’affichage', () => {
-  const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**'], {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }) as Record<string, string>;
-  expect(sources['../main.tsx']).toMatch(/<BrowserRouter useTransitions=\{false\}>/);
-  const all = Object.values(sources).join('\n');
+  // Lues comme du texte : les importer fausserait la couverture.
+  expect(read('src/main.tsx')).toMatch(/<BrowserRouter useTransitions=\{false\}>/);
+  const all = sourceFiles(/\.tsx?$/)
+    .map(read)
+    .join('\n');
   expect(all).not.toMatch(/createBrowserRouter|createHashRouter|<RouterProvider|<HashRouter/);
 });

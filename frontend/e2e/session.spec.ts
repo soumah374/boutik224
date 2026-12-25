@@ -121,6 +121,27 @@ test('deux onglets : la connexion de B dans l’un fait passer l’autre à B', 
   await expect(page.getByText(B.full_name)).toHaveCount(0);
 });
 
+test('deux onglets : A remplacé directement par B dans l’un, l’autre passe à B', async ({
+  page,
+  context,
+}) => {
+  const api = await mockApi(page);
+  await page.goto(`${PROD}/connexion`);
+  // Second onglet resté sur le formulaire, ouvert avant la connexion de A.
+  const other = await context.newPage();
+  await other.goto(`${PROD}/connexion`);
+  await signIn(page);
+  await expect(heading(page, A.full_name)).toBeVisible();
+
+  // Le jeton de B remplace celui de A sans déconnexion entre les deux.
+  api.next = 'b';
+  await other.evaluate(() => localStorage.setItem('boutik224.refresh', 'refresh-b'));
+  await expect(heading(page, B.full_name)).toBeVisible();
+  await expect(page.getByText(A.full_name)).toHaveCount(0);
+  await expect(page.getByText(A.phone_masked)).toHaveCount(0);
+  await expect(vitrine(page)).toHaveAttribute('href', '/vitrines');
+});
+
 test('« Ma vitrine » avant le rôle : un seul « Retour » quitte les vitrines', async ({ page }) => {
   const api = await mockApi(page);
   api.meStatus = 500;

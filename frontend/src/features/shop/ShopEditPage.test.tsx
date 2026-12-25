@@ -290,3 +290,71 @@ it('page quittée puis retrouvée avant la réponse : la vitrine enregistrée s�
   release();
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
 });
+
+/** Premier enregistrement retenu, page quittée puis retrouvée, avant la réponse. */
+async function returnBeforeAnswer() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const calls: unknown[] = [];
+  const saved = { ...exampleShop, name: 'Atelier Neuf' };
+  server.use(
+    http.patch(`${API}/api/v1/shops/7/`, async ({ request }) => {
+      calls.push(await request.json());
+      if (calls.length === 1) await held;
+      return HttpResponse.json(saved);
+    }),
+  );
+  const view = await openForm();
+  const name = screen.getByLabelText('Nom de la vitrine');
+  await view.user.clear(name);
+  await view.user.type(name, 'Atelier Neuf');
+  await save(view.user);
+  await view.user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  await view.back();
+  await screen.findByLabelText('Nom de la vitrine');
+  const answer = async () => {
+    release();
+    await act(() => delay(100));
+  };
+  return { ...view, calls, answer };
+}
+
+it('page retrouvée et saisie reprise avant la réponse : la nouvelle saisie reste, et part seule', async () => {
+  const { user, calls, answer } = await returnBeforeAnswer();
+  const description = screen.getByLabelText('Description');
+  await user.clear(description);
+  await user.type(description, 'Robes');
+  await answer();
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine\/modifier$/);
+  expect(screen.getByLabelText('Description')).toHaveValue('Robes');
+
+  await save(user);
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+  // Le nom affiché date d'avant le premier enregistrement : il ne doit pas l'annuler.
+  expect(calls).toEqual([{ name: 'Atelier Neuf' }, { description: 'Robes' }]);
+});
+
+it('saisie reprise sans quitter la page : elle reste, avec ce qui est enregistré ou non', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const calls: unknown[] = [];
+  server.use(
+    http.patch(`${API}/api/v1/shops/7/`, async ({ request }) => {
+      calls.push(await request.json());
+      if (calls.length === 1) await held;
+      return HttpResponse.json(exampleShop);
+    }),
+  );
+  const { user } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), ' Neuf');
+  await save(user);
+  await user.type(screen.getByLabelText('Description'), ' Robes');
+  release();
+  expect(
+    await screen.findByText('Enregistré, sauf ce que vous avez saisi depuis.'),
+  ).toHaveAttribute('role', 'status');
+  await save(user);
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[1]).toEqual({ description: 'Couture sur mesure et retouches. Robes' });
+});
