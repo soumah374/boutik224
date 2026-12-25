@@ -83,6 +83,7 @@ def test_running_it_again_finds_nothing(legacy):
     "leftover",
     [
         {"name": "x"},
+        {"description": "x"},
         {"phone": PHONE},
         {"whatsapp_phone": PHONE},
         {"opening_hours": {"mon": []}},
