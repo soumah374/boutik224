@@ -740,3 +740,97 @@ it('saisie reprise sans quitter la page : le second envoi ne porte que ce qui a 
   await waitFor(() => expect(patches).toEqual([{ description: 'Robes' }]));
   expect(posts).toEqual([{ name: 'A' }]);
 });
+
+describe('session changée pendant qu’un envoi attend son tour', () => {
+  /** Deux envois faits par la même personne ; le second attend la réponse du premier. */
+  async function queueTwo(answer: () => Response) {
+    const seen: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const record = (request: Request) =>
+      seen.push(`${request.method} ${request.headers.get('Authorization')}`);
+    server.use(
+      http.post(`${API}/api/v1/shops/`, async ({ request }) => {
+        record(request);
+        await held;
+        return answer();
+      }),
+      http.patch(`${API}/api/v1/shops/7/`, ({ request }) => {
+        record(request);
+        return HttpResponse.json(exampleShop);
+      }),
+    );
+    const { user, back, services } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+    await submit(user);
+    await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+    await screen.findByRole('heading', { name: /cartes de fidélité/ });
+    await back();
+    await user.type(await screen.findByLabelText('Nom de la vitrine'), 'Seconde saisie');
+    await submit(user);
+    await waitFor(() => expect(seen).toEqual(['POST Bearer access-1']));
+    return { seen, services, release: () => release() };
+  }
+  const created = () => HttpResponse.json(exampleShop, { status: 201 });
+  const failed = () => HttpResponse.json(apiError('server_error', 'x'), { status: 500 });
+
+  it.each([
+    ['autre compte, premier envoi en échec', failed, true],
+    ['autre compte, premier envoi réussi', created, true],
+    ['fin de session, premier envoi en échec', failed, false],
+    ['fin de session, premier envoi réussi', created, false],
+  ])('%s : le second ne part pas', async (_name, answer, other) => {
+    const { seen, services, release } = await queueTwo(answer);
+    act(() => {
+      services.tokens.clear();
+      if (other) services.tokens.set({ access: 'access-2', refresh: 'refresh-2' });
+    });
+    release();
+    await act(() => delay(150));
+    expect(seen).toEqual(['POST Bearer access-1']);
+  });
+});
+
+it('vitrine créée puis fermée ailleurs : la suite en crée une nouvelle', async () => {
+  const { posts, patches, release } = holdCreation(() =>
+    HttpResponse.json({ ...exampleShop, status: 'closed' }, { status: 201 }),
+  );
+  const { user } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  await submit(user);
+  await user.type(screen.getByLabelText('Description'), 'Robes');
+  release();
+  await screen.findByText('Enregistré, sauf ce que vous avez saisi depuis.');
+  await submit(user);
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(patches).toEqual([]);
+});
+
+it('vitrine venue d’ailleurs, découverte par une relecture : la saisie ne la modifie pas', async () => {
+  server.use(
+    http.get(`${API}/api/v1/shops/mine/`, () =>
+      HttpResponse.json(apiError('server_error', 'x'), { status: 500 }),
+    ),
+  );
+  const { posts, patches, release } = holdCreation(() =>
+    HttpResponse.json(apiError('shop_exists', 'x'), { status: 409 }),
+  );
+  release();
+  const { user } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  let reads = 0;
+  server.use(
+    http.get(`${API}/api/v1/shops/mine/`, () => {
+      reads++;
+      return HttpResponse.json(exampleShop);
+    }),
+  );
+  act(() => void window.dispatchEvent(new Event('offline')));
+  act(() => void window.dispatchEvent(new Event('online')));
+  await waitFor(() => expect(reads).toBe(1));
+  await act(() => delay(50));
+  await submit(user);
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+  expect(posts).toHaveLength(1);
+  expect(patches).toEqual([]);
+});

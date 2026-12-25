@@ -37,3 +37,9 @@ bd7be4c (tests d'origine), puis `test(navigation)` : 3 échecs (deux reprises en
 ## Limites
 - À 320 px et police à 200 %, l'accueil déborde déjà en largeur : la zone visible peut se décaler et sortir la barre de l'écran. L'annonce reste.
 - Non essayés : vrai backend, Safari, Firefox, téléphone réel, Lighthouse.
+
+## Suites de la contre-revue du 2026-12-25
+- **BLOQUANT 2, corrigé.** `draft.send` retient la session au moment de l'envoi. Si elle a changé quand son tour arrive (autre compte ou fin de session), l'envoi est abandonné : il partirait avec le jeton du compte suivant. Le formulaire n'est alors plus à l'écran, aucun message n'est affiché.
+- **MINEUR 6, corrigé.** Deux tests couvrent la vitrine créée puis fermée, et la vitrine venue d'ailleurs ; retirer l'une ou l'autre condition de `save` les fait échouer.
+- Vérifié : 1312 tests unitaires, 231 Playwright, `qa_scratch/FE-016/deux-onglets-file.cjs` (seul `access-a` envoie).
+- Restent ouverts, inchangés : premier envoi en échec sans retour visible sur le formulaire retrouvé, double appui en double dans l'historique, `npm audit`.
