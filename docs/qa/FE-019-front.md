@@ -82,3 +82,51 @@ Vitrine publique : aucune régression constatée (`ShopDetails` reprend le conte
 - Étendre `overflow()` à la zone des actions collées en bas.
 
 Non compté : motif de la photo, dont l'or sur lavande en sombre (choix de l'utilisateur).
+
+---
+
+## 6. Contre-revue (566af7f, 8ca5d67)
+
+**Date :** 2026-12-25 · **Commit examiné :** 8ca5d67
+**VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 4
+
+Ce verdict remplace celui de l'en-tête.
+
+### Contrôles rejoués
+| Vérification | Résultat |
+|--------------|----------|
+| `npm run test:cov` | 1255/1255 ; lignes 99,09 %, branches 92,55 % |
+| `lint`, `typecheck`, `api:check` | OK |
+| `npx playwright test --workers=5` | 218/218 |
+| Preuve rouge sur 566af7f | 3 échecs unitaires et 2 parcours, conforme au handoff |
+| Test 200 % corrigé, avec l'ancienne feuille de style | échoue toujours (320 et 360 px) |
+| Barre mesurée | `/vitrine`, `/shops/:id`, démonstration ; 12 formats de 320 à 1280 px dont téléphone couché ; police 16, 24, 28, 32 px |
+
+L'ordre test puis correctif est respecté. La retouche du parcours dans le commit de correctif est déclarée et vérifiée.
+
+### Points de la première revue
+| Constat | État |
+|---------|------|
+| Bloquant : barre à 200 % sur téléphone | Corrigé : libellés entiers à 320 et 360 px, « WhatsApp » public compris. À 100 % : pictogrammes et hauteur inchangés |
+| Majeur : « Ouvert maintenant » sur vitrine fermée ou suspendue | Corrigé et testé ; vitrine publique inchangée |
+| Mineur 1 : valeurs écartées en silence | Métier inconnu et numéro illisible traités. Restent : position invalide ; référentiel des métiers en échec (aucun métier, sans message) |
+| Mineur 2 : « Retour » en deux appuis | Non corrigé, documenté |
+| Mineurs 3, 4, 6 : note, statut inconnu, handoff | Corrigés |
+| Mineur 5 : TDD des libellés | Déclaré |
+
+### [MAJEUR] De 768 à environ 900 px à 175 % et plus, la boîte flottante sort par la gauche
+Ce défaut existait dès d657db4 et ma première revue l'a manqué.
+- **Où :** `frontend/src/components/layout/AppShell.module.css`, `.bottom:has([data-contact-bar])` (`width: 27.5rem`).
+- **Observé :** à 768 px et police 32 px, la boîte fait 880 px : bord gauche du premier bouton à -135 px, crayon (ou téléphone) presque hors écran. De même à 800 px (-103) et en 812 x 375 couché (-99). Les mots restent entiers et les boutons utilisables.
+- **Attendu :** boîte contenue dans l'écran, par exemple `width: min(27.5rem, calc(100vw - 3rem))`.
+- **Reproduire :** `/vitrine` à 768 x 900, police du navigateur à 32 px.
+- **Pourquoi non bloquant :** règle de la coquille antérieure à FE-019 (même mesure, -135 px, sur la base 88b99c4 pour la vitrine publique), aucun texte perdu. FE-019 l'étend seulement à « Ma vitrine ». Aucun parcours ne couvre 768 px à 200 %.
+
+### [MINEUR] restants
+1. « Retour » en deux appuis après modification (documenté).
+2. Position invalide, ou référentiel des métiers injoignable : rien n'est signalé au propriétaire.
+3. À 360 px et 200 %, « Vue publique » (sans marge intérieure) touche le bord de son bouton. À 320 px, les deux zones collées en bas prennent environ la moitié de la hauteur.
+4. `/shops/demo-aissatou` à 320 px et 200 % : 33 px de débordement horizontal (titre « Avis de démonstration »), démonstration seule, antérieur (49 px sur la base).
+
+### Tâche de suivi proposée
+- Borner la largeur de la boîte flottante, avec un parcours à 768 px et 200 % ; y joindre le titre de démonstration à 320 px.
