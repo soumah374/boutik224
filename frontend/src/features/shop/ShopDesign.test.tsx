@@ -67,6 +67,35 @@ describe('Ma vitrine : présentation', () => {
     expect(screen.getByText('Les photos arrivent bientôt.')).toBeInTheDocument();
   });
 
+  const allDay = Object.fromEntries(
+    ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => [day, [['00:00', '23:59']]]),
+  );
+
+  it.each([
+    ['active', true, 'Les photos arrivent bientôt.'],
+    ['registered', true, "Les photos et l'activation de la vitrine arrivent bientôt."],
+    ['suspended', false, null],
+    ['closed', false, null],
+  ])('statut %s : ouverture affichée %s, note juste', async (status, open, note) => {
+    server.use(shopIs({ ...exampleShop, status, opening_hours: allDay }));
+    renderApp('/vitrine', { withSession: true });
+    await screen.findByRole('heading', { level: 1, name: 'Atelier Mariama' });
+    expect(screen.queryAllByText(/^(Ouvert|Fermé) maintenant$/)).toHaveLength(open ? 1 : 0);
+    if (note) expect(screen.getByText(note)).toBeInTheDocument();
+    else expect(screen.queryByText(/arrivent bientôt/)).not.toBeInTheDocument();
+  });
+
+  it('valeurs que la fiche ne sait pas lire : le propriétaire en est averti', async () => {
+    server.use(
+      shopIs({ ...exampleShop, status: 'archived', trades: ['couture', 'xyz'], phone: '12' }),
+    );
+    renderApp('/vitrine', { withSession: true });
+    expect(await screen.findByText('Non renseigné : téléphone.')).toBeInTheDocument();
+    // Un métier retiré du référentiel garde son code ; un statut inconnu n'affiche pas sa clé.
+    expect(await screen.findByText('xyz')).toBeInTheDocument();
+    expect(screen.queryByText(/shop\.status/)).not.toBeInTheDocument();
+  });
+
   it('vitrine incomplète : dit ce qui n’est pas renseigné', async () => {
     server.use(
       shopIs({

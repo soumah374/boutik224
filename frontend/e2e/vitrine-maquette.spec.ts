@@ -257,35 +257,39 @@ test('la vitrine nourrie par l’API reprend la même mise en page', async ({ pa
   );
 });
 
+async function signInWithShop(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('boutik224.refresh', 'r1'));
+  const answer = (path: string, json: object) =>
+    page.route(`**/api/v1/${path}/`, (route) => route.fulfill({ json }));
+  await answer('auth/refresh', {
+    access: 'a1',
+    refresh: 'r1',
+    access_expires_in: 900,
+    refresh_expires_in: 2592000,
+  });
+  await answer('me', { id: 42, full_name: 'Mariama', language: 'fr', role: 'pro' });
+  await answer('ref/trades', [{ code: 'couture', name: 'Couture' }]);
+  await answer('shops/mine', {
+    id: 7,
+    name: 'Atelier Mariama',
+    status: 'active',
+    trades: ['couture'],
+    quartier: { code: 'matam-madina', name: 'Madina' },
+    commune: { code: 'matam', name: 'Matam' },
+    location: null,
+    opening_hours: all,
+    phone: '+224622123456',
+    whatsapp_url: null,
+    photos: [],
+  });
+}
+
 for (const [width, expected] of [
   [360, { cardX: 16, cardTop: 161, cardWidth: 328, photoWidth: 326, photoHeight: 240, name: 28 }],
   [1280, { cardX: 56, cardTop: 169, cardWidth: 1168, photoWidth: 424, name: 36 }],
 ] as const)
   test(`« Ma vitrine » reprend la fiche du modèle, ${width} px`, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('boutik224.refresh', 'r1'));
-    const answer = (path: string, json: object) =>
-      page.route(`**/api/v1/${path}/`, (route) => route.fulfill({ json }));
-    await answer('auth/refresh', {
-      access: 'a1',
-      refresh: 'r1',
-      access_expires_in: 900,
-      refresh_expires_in: 2592000,
-    });
-    await answer('me', { id: 42, full_name: 'Mariama', language: 'fr', role: 'pro' });
-    await answer('ref/trades', [{ code: 'couture', name: 'Couture' }]);
-    await answer('shops/mine', {
-      id: 7,
-      name: 'Atelier Mariama',
-      status: 'active',
-      trades: ['couture'],
-      quartier: { code: 'matam-madina', name: 'Madina' },
-      commune: { code: 'matam', name: 'Matam' },
-      location: null,
-      opening_hours: all,
-      phone: '+224622123456',
-      whatsapp_url: null,
-      photos: [],
-    });
+    await signInWithShop(page);
     await page.setViewportSize({ width, height: 1200 });
     await page.goto('http://localhost:4173/vitrine');
     const h1 = page.getByRole('heading', { level: 1, name: 'Atelier Mariama' });
@@ -309,4 +313,38 @@ for (const [width, expected] of [
     await expect(bar).toBeInViewport({ ratio: 1 });
     // Une seule ligne par bouton, comme « Appeler » et « WhatsApp ».
     for (const link of await bar.getByRole('link').all()) expect((await box(link)).h).toBe(48);
+  });
+
+for (const width of [320, 360])
+  test(`police à 200 %, ${width} px : les actions collées en bas tiennent dans leurs boutons`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await signInWithShop(page);
+    for (const path of ['http://localhost:4173/vitrine', `${DEMO}/shops/demo-aissatou`]) {
+      await page.goto(path);
+      await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+      const bar = page.locator('[data-contact-bar]');
+      await bar.waitFor();
+      const spilled = await bar.locator('a, button').evaluateAll((all) =>
+        all
+          .filter((el) => {
+            const frame = el.getBoundingClientRect();
+            return [...el.children].some((child) => {
+              const range = document.createRange();
+              range.selectNodeContents(child);
+              const text = range.getBoundingClientRect();
+              const own = child.getBoundingClientRect();
+              return (
+                Math.min(own.left, text.left || own.left) < frame.left ||
+                Math.max(own.right, text.right) > frame.right
+              );
+            });
+          })
+          .map((el) => el.textContent),
+      );
+      expect(spilled).toEqual([]);
+      const inside = await bar.boundingBox();
+      expect(inside!.x + inside!.width).toBeLessThanOrEqual(width);
+    }
   });
