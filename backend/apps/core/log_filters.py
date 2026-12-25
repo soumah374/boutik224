@@ -297,11 +297,13 @@ def _is_usual(groups: list[re.Match[str]]) -> bool:
 
 
 def _is_sure(text: str, groups: list[re.Match[str]], first: int, last: int) -> bool:
-    """Numéro écrit comme d'habitude, ou dont le séparateur change juste après."""
+    """Numéro écrit comme d'habitude, ou dont le séparateur change juste après, sauf si ce
+    changement est à l'intérieur d'un second numéro (« 621 662 421 660-24-25-40 »)."""
     if _is_usual(groups[first : last + 1]):
         return True
-    more = last + 1 < len(groups)
-    return more and _ends_clearly(text, groups[first].start(), groups[last].end())
+    if last + 1 == len(groups) or _usual_inside(text, groups, first, last) is not None:
+        return False
+    return _ends_clearly(text, groups[first].start(), groups[last].end())
 
 
 def _widest_end(text: str, groups: list[re.Match[str]], first: int, last: int) -> int:
