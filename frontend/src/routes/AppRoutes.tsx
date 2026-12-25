@@ -1,5 +1,5 @@
-import { lazy, Suspense, useDeferredValue } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useContext, useDeferredValue } from 'react';
+import { Navigate, Route, Routes, UNSAFE_LocationContext } from 'react-router-dom';
 import { AppShell, PageSkeleton } from '../components/layout/AppShell';
 import { ComingSoon } from '../components/layout/ComingSoon';
 import { PageLoading } from '../components/layout/PageLoading';
@@ -25,33 +25,37 @@ const StylePage =
 export function AppRoutes() {
   // L'adresse change dès l'appui ; l'écran suit quand le code de la page est là. D'ici là, la
   // précédente reste affichée, et les deux valeurs diffèrent.
-  const location = useLocation();
-  const shown = useDeferredValue(location);
+  // Tout le contexte est différé : `<Routes location>` remplacerait le type de navigation par « POP »,
+  // que « Mes cartes » et l'accueil lisent pour rendre sa place à la personne.
+  const current = useContext(UNSAFE_LocationContext);
+  const shown = useDeferredValue(current);
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <PageLoading pending={shown !== location} />
-      <Routes location={shown}>
-        <Route element={<AppShell />}>
-          {StylePage && <Route path="/style" element={<StylePage />} />}
-          <Route path="/" element={<HomePage />} />
-          <Route path="/recherche" element={<ComingSoon page="search" />} />
-          <Route path="/cartes" element={<CardsPage />} />
-          <Route path="/cartes/:cardId" element={<CardsPage />} />
-          {/* Cible des liens courts et des QR codes : publique, sans compte. */}
-          <Route path="/shops/:shopId" element={<PublicShopPage />} />
-          <Route path="/annonces/:listingId" element={<ComingSoon page="listing" />} />
-          <Route path="/vitrines" element={<VitrinesPage />} />
-          <Route path="/connexion" element={<LoginPage />} />
-          <Route element={<RequireAuth />}>
-            <Route path="/profil" element={<ProfilePage />} />
-            <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
-            <Route path="/vitrine" element={<ShopPage />} />
-            <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
-            <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+      <PageLoading pending={shown !== current} />
+      <UNSAFE_LocationContext.Provider value={shown}>
+        <Routes>
+          <Route element={<AppShell />}>
+            {StylePage && <Route path="/style" element={<StylePage />} />}
+            <Route path="/" element={<HomePage />} />
+            <Route path="/recherche" element={<ComingSoon page="search" />} />
+            <Route path="/cartes" element={<CardsPage />} />
+            <Route path="/cartes/:cardId" element={<CardsPage />} />
+            {/* Cible des liens courts et des QR codes : publique, sans compte. */}
+            <Route path="/shops/:shopId" element={<PublicShopPage />} />
+            <Route path="/annonces/:listingId" element={<ComingSoon page="listing" />} />
+            <Route path="/vitrines" element={<VitrinesPage />} />
+            <Route path="/connexion" element={<LoginPage />} />
+            <Route element={<RequireAuth />}>
+              <Route path="/profil" element={<ProfilePage />} />
+              <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
+              <Route path="/vitrine" element={<ShopPage />} />
+              <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
+              <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
+        </Routes>
+      </UNSAFE_LocationContext.Provider>
     </Suspense>
   );
 }

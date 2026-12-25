@@ -18,7 +18,7 @@ import { patchPayload, valuesFromShop } from './formModel';
 function EditForm({ shop }: { shop: Shop }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const update = useUpdateShop(shop.id);
+  const update = useUpdateShop();
   const stillOnPage = useStillOnPage();
   const draft = useShopDraft();
   // Ce que le formulaire montrait à l'ouverture, et non la vitrine relue depuis : sinon un champ
@@ -37,9 +37,11 @@ function EditForm({ shop }: { shop: Shop }) {
           onSubmit={async (values) => {
             const patch = patchPayload(initial, values);
             if (Object.keys(patch).length === 0) return t('shop.form.unchanged');
-            await update.mutateAsync(patch);
+            const outdated = await draft.send(() =>
+              update.mutateAsync({ shopId: shop.id, body: patch }),
+            );
             setInitial(values);
-            if (draft.typed) return t('shop.form.savedExceptNew');
+            if (outdated) return t('shop.form.savedExceptNew');
             if (stillOnPage()) {
               navigate('/vitrine', { replace: true, state: { notice: 'saved' } });
             }

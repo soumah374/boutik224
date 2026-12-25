@@ -96,7 +96,6 @@ export function ShopForm({
       setBanner(undefined);
       setNotice(undefined);
       setPending(true);
-      draft.typed = false;
       try {
         setNotice((await onSubmit(values)) || undefined);
       } catch (error) {

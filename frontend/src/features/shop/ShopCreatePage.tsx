@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -13,7 +14,7 @@ import { useProfile } from '../profile/profileApi';
 import { NotProfessional } from './NotProfessional';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
-import { useCreateShop, useMyShop, useUpdateShop } from './shopApi';
+import { MY_SHOP_KEY, useCreateShop, useMyShop, useUpdateShop, type Shop } from './shopApi';
 import { useShopDraft } from './shopDraft';
 import { createPayload, emptyValues, patchPayload, type ShopFormValues } from './formModel';
 
@@ -28,12 +29,13 @@ export default function ShopCreatePage() {
   const navigate = useNavigate();
   const create = useCreateShop();
   const stillOnPage = useStillOnPage();
+  const queryClient = useQueryClient();
   const draft = useShopDraft();
   const [initial, setInitial] = useState(emptyValues);
   // Les référentiels sont publics : ces appels révèlent une session à renouveler, un compte qui
   // ne peut pas créer de vitrine ou une vitrine déjà là, avant que la personne remplisse.
   const mine = useMyShop();
-  const update = useUpdateShop(draft.createdId ?? 0);
+  const update = useUpdateShop();
   const profile = useProfile();
   const online = useOnline();
   // Une fois ouvert, plus rien ne retire le formulaire (coupure, relecture) : la saisie serait
@@ -41,12 +43,16 @@ export default function ShopCreatePage() {
   const [opened, setOpened] = useState(false);
   const markOpened = useCallback(() => setOpened(true), []);
 
-  /** Crée la vitrine ou, si elle l'a été pendant la saisie, lui ajoute ce qui a été saisi depuis. */
+  /** Crée la vitrine ou, si ce formulaire l'a déjà créée, lui ajoute ce qui a été saisi depuis. */
   const save = async (values: ShopFormValues) => {
-    if (draft.createdId === undefined) return (await create.mutateAsync(createPayload(values))).id;
-    const patch = patchPayload(initial, values);
-    if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
-    return draft.createdId;
+    // Lue à l'envoi, qui a pu attendre la création : le dernier rendu ne la connaît pas encore.
+    const known = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY);
+    if (!known || known.id !== draft.createdId || known.status === 'closed') {
+      draft.createdId = (await create.mutateAsync(createPayload(values))).id;
+      return;
+    }
+    const body = patchPayload(initial, values);
+    if (Object.keys(body).length > 0) await update.mutateAsync({ shopId: known.id, body });
   };
 
   if (!opened) {
@@ -100,12 +106,9 @@ export default function ShopCreatePage() {
               pendingLabel={t('shop.form.creating')}
               onSubmit={async (values) => {
                 try {
-                  const id = await save(values);
+                  const outdated = await draft.send(() => save(values));
                   setInitial(values);
-                  if (draft.typed) {
-                    draft.createdId = id;
-                    return t('shop.form.savedExceptNew');
-                  }
+                  if (outdated) return t('shop.form.savedExceptNew');
                 } catch (error) {
                   if (error instanceof ApiError && error.code === 'shop_exists') {
                     if (stillOnPage()) {
