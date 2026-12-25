@@ -9,13 +9,13 @@ UUID, empreintes hexadécimales, dates, horodatages, IPv4 avec port, et montants
 
 Limites connues (voir docs/handoffs/BE-007.md et BE-014-b à d) : un numéro local de 9 chiffres
 commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un
-identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise, une
-liste d'entiers de cette forme et, parfois, le début d'un montant voisin d'un numéro. Dans les logs, ne sont pas détectés : les découpages
-inhabituels (« 6221 23 456 »), les séparateurs comme la virgule ou le tiret typographique, un
-numéro suivi de lettres ni les fragments répartis entre plusieurs champs. `mask_free_text` (texte
-saisi à la main) couvre tout découpage et tout voisinage. Les chiffres décimaux de toute écriture
-sont reconnus. Les formes percent-encodées d'URL (%2B224…, %20, %2E, %2D, double encodage) le
-sont SANS décoder le texte.
+identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise, une liste
+d'entiers de cette forme et, parfois, le début d'un montant voisin d'un numéro. Dans les logs, ne
+sont pas détectés : les découpages inhabituels (« 6221 23 456 »), les séparateurs comme la virgule
+ou le tiret typographique, un numéro suivi de lettres ni les fragments répartis entre plusieurs
+champs. `mask_free_text` (texte saisi à la main) couvre tout découpage et tout voisinage. Les
+chiffres décimaux de toute écriture sont reconnus. Les formes percent-encodées d'URL (%2B224…,
+%20, %2E, %2D, double encodage) le sont SANS décoder le texte.
 """
 
 from __future__ import annotations
