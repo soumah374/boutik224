@@ -319,7 +319,7 @@
     },
     "manage": "Gérer ma vitrine",
     "missing": "Non renseigné : {{fields}}.",
-    "photosLater": "Les photos arrivent bientôt.",
+    "photosLater": "L’ajout de photos arrive bientôt.",
     "editShort": "Modifier"
   },
   "ui": {
@@ -465,6 +465,10 @@
     "todayHours": "Aujourd’hui :",
     "allHours": "Voir tous les horaires",
     "hideHours": "Masquer les horaires",
+    "realizations": "Réalisations",
+    "realization": "Réalisation {{n}}",
+    "realizationsLoading": "Chargement des réalisations",
+    "realizationsOffline": "Les réalisations s’affichent avec le réseau.",
     "back": "Retour"
   },
   "loyalty": {

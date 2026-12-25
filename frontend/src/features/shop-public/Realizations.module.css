@@ -1,0 +1,46 @@
+.section {
+  margin-top: 2rem;
+}
+.section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cards li {
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+/* Plus haute que la photo d'une annonce, sans filet sous elle. */
+.cards li > div:first-child {
+  aspect-ratio: auto;
+  height: 11.25rem;
+  border-bottom: 0;
+}
+.cards p {
+  margin: 0;
+  padding: 0.75rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 600px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .section h2 {
+    font-size: 1.75rem;
+  }
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
