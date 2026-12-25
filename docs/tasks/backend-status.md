@@ -51,6 +51,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-020 | Vitrine professionnelle | Terminé | APPROUVÉ | 2026-12-21 | `docs/handoffs/BE-020.md` · `docs/qa/BE-020-backend.md` |
+| BE-020-b | Description de la vitrine (avec FE-020) | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR soldé · 3 MINEUR) | 2026-12-25 | `docs/handoffs/BE-020-b.md` · `docs/qa/BE-020-b-backend.md` (branche `feat/BE-020-b-description-vitrine`) ; limite de 500 caractères à confirmer |
 | BE-021 | Médias : envoi direct et miniatures | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 4 MINEUR ; 1re revue REJETÉ : 1 BLOQUANT · 4 MAJEUR · 7 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021.md` · `docs/qa/BE-021-backend.md` (branche `feat/BE-021-medias-miniatures`) |
 | BE-021-a | Correctif : application des choix produit sur les médias (copie maîtresse, sRGB, envoi réservé aux pros, cycle de vie `uploads/`, reprise `storage_error`) | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 6 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021-a.md` · `docs/qa/BE-021-a-backend.md` (branche `fix/BE-021-a-choix-medias`) |
 | BE-021-b | Correctif de BE-021-a : purge sûre du stockage (échecs par objet, préfixes valides, garde du modèle) | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-22 | `docs/handoffs/BE-021-b.md` · `docs/qa/BE-021-b-backend.md` (branche `fix/BE-021-b-purge-sure`) |
