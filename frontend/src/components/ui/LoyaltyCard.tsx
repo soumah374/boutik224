@@ -74,7 +74,7 @@ export function LoyaltyCard(props: Props) {
     <article className={styles.card} data-framed={framed} aria-labelledby={titleId}>
       {framed && (
         <div className={styles.motif}>
-          <Motif variant="fill" />
+          <Motif variant="border" />
         </div>
       )}
       {/* Aplat : le motif ne passe jamais derrière le texte. */}

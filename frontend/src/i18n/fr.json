@@ -274,8 +274,8 @@
         "failed": "Position introuvable. Réessayez ou saisissez les coordonnées."
       },
       "hours": {
-        "open": "{{day}}, plage {{n}}, ouverture",
-        "close": "{{day}}, plage {{n}}, fermeture",
+        "open": "ouverture",
+        "close": "fermeture",
         "add": "Ajouter une plage le {{day}}",
         "remove": "Supprimer la plage {{n}} du {{day}}",
         "errors": {
@@ -283,7 +283,10 @@
           "order": "{{day}} : l'heure de fermeture doit suivre celle d'ouverture.",
           "overlap": "{{day}} : les plages ne doivent pas se chevaucher.",
           "tooMany": "{{day}} : 3 plages au plus."
-        }
+        },
+        "of": "{{day}}, plage {{n}}, ",
+        "addShort": "Ajouter une plage",
+        "removeShort": "Supprimer"
       },
       "phone": {
         "label": "Téléphone"
@@ -291,7 +294,12 @@
       "whatsapp": {
         "label": "WhatsApp"
       },
-      "offline": "Il faut le réseau pour créer votre vitrine."
+      "offline": "Il faut le réseau pour créer votre vitrine.",
+      "sections": {
+        "activity": "Votre activité",
+        "place": "Où vous trouver",
+        "contact": "Vous joindre"
+      }
     },
     "notice": {
       "exists": "Vous avez déjà une vitrine : la voici.",
@@ -302,7 +310,8 @@
     "onlyPro": {
       "text": "Seuls les comptes professionnels peuvent créer une vitrine.",
       "later": "L’application ne permet pas encore de passer en compte professionnel."
-    }
+    },
+    "info": "Informations"
   },
   "ui": {
     "loading": "Chargement",

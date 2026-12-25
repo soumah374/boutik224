@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Motif } from '../../components/ui/Motif';
 import { OtpInput } from '../../components/ui/OtpInput';
 import { PhoneField } from '../../components/ui/PhoneField';
+import { formatPhone } from '../../lib/phone';
 import { useStillOnPage } from '../../lib/useStillOnPage';
 import { useLoginDestination, useRequestOtp, useVerifyOtp } from './authApi';
 import { LateRequests, lateOutcome, type LateRequest } from './LateRequests';
@@ -199,7 +200,7 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
       })}
     >
       <p id="code-intro" className={styles.muted}>
-        {t(smsRequested ? 'auth.code.sentTo' : 'auth.code.enterFor', { phone })}
+        {t(smsRequested ? 'auth.code.sentTo' : 'auth.code.enterFor', { phone: formatPhone(phone) })}
       </p>
       {numberError && (
         <p id="number-error" role="alert">

@@ -1,5 +1,8 @@
+import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/ui/Button';
 import { DAYS, MAX_RANGES_PER_DAY, type Day, type HoursForm } from './hours';
+import shop from './Shop.module.css';
 
 interface Props {
   value: HoursForm;
@@ -22,47 +25,57 @@ export function HoursEditor({ value, onChange, errorDay, errorId }: Props) {
         const dayLower = dayLabel.toLowerCase();
         const dayHasError = errorDay === day;
         return (
-          <div key={day} className="hours-day">
-            <p className="day-name">
+          <div key={day} className={shop.day}>
+            <p className={shop.dayName}>
               <strong>{dayLabel}</strong>
+              {ranges.length === 0 && <span>{t('shop.closedDay')}</span>}
             </p>
-            {ranges.length === 0 && <p>{t('shop.closedDay')}</p>}
             {ranges.map((range, index) => {
               const n = index + 1;
+              const of = t('shop.form.hours.of', { day: dayLabel, n });
               const first = dayHasError && index === 0;
               return (
-                <div key={index} className="hours-range">
-                  <label htmlFor={`${day}-${n}-start`}>
-                    {t('shop.form.hours.open', { day: dayLabel, n })}
-                  </label>
-                  <input
-                    id={`${day}-${n}-start`}
-                    type="time"
-                    value={range.start}
-                    onChange={(e) =>
-                      update(
-                        day,
-                        ranges.map((r, i) => (i === index ? { ...r, start: e.target.value } : r)),
-                      )
-                    }
-                    {...(first ? errorProps : {})}
-                  />
-                  <label htmlFor={`${day}-${n}-end`}>
-                    {t('shop.form.hours.close', { day: dayLabel, n })}
-                  </label>
-                  <input
-                    id={`${day}-${n}-end`}
-                    type="time"
-                    value={range.end}
-                    onChange={(e) =>
-                      update(
-                        day,
-                        ranges.map((r, i) => (i === index ? { ...r, end: e.target.value } : r)),
-                      )
-                    }
-                  />
-                  <button
-                    type="button"
+                <div key={index} className={shop.range}>
+                  <div className={shop.time}>
+                    <label htmlFor={`${day}-${n}-start`}>
+                      <span className="sr-only">{of}</span>
+                      <span>{t('shop.form.hours.open')}</span>
+                    </label>
+                    <input
+                      id={`${day}-${n}-start`}
+                      type="time"
+                      value={range.start}
+                      onChange={(e) =>
+                        update(
+                          day,
+                          ranges.map((r, i) => (i === index ? { ...r, start: e.target.value } : r)),
+                        )
+                      }
+                      {...(first ? errorProps : {})}
+                    />
+                  </div>
+                  <div className={shop.time}>
+                    <label htmlFor={`${day}-${n}-end`}>
+                      <span className="sr-only">{of}</span>
+                      <span>{t('shop.form.hours.close')}</span>
+                    </label>
+                    <input
+                      id={`${day}-${n}-end`}
+                      type="time"
+                      value={range.end}
+                      onChange={(e) =>
+                        update(
+                          day,
+                          ranges.map((r, i) => (i === index ? { ...r, end: e.target.value } : r)),
+                        )
+                      }
+                    />
+                  </div>
+                  <Button
+                    variant="quiet"
+                    icon={Trash2}
+                    className={shop.remove}
+                    aria-label={t('shop.form.hours.remove', { day: dayLower, n })}
                     onClick={() =>
                       update(
                         day,
@@ -70,19 +83,21 @@ export function HoursEditor({ value, onChange, errorDay, errorId }: Props) {
                       )
                     }
                   >
-                    {t('shop.form.hours.remove', { day: dayLower, n })}
-                  </button>
+                    {t('shop.form.hours.removeShort')}
+                  </Button>
                 </div>
               );
             })}
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              icon={Plus}
+              aria-label={t('shop.form.hours.add', { day: dayLower })}
               disabled={ranges.length >= MAX_RANGES_PER_DAY}
               onClick={() => update(day, [...ranges, { start: '', end: '' }])}
               {...(dayHasError && ranges.length === 0 ? errorProps : {})}
             >
-              {t('shop.form.hours.add', { day: dayLower })}
-            </button>
+              {t('shop.form.hours.addShort')}
+            </Button>
           </div>
         );
       })}

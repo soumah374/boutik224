@@ -1,6 +1,7 @@
 .page {
   max-width: 33rem;
   padding: 0.75rem 16px;
+  container-type: inline-size;
 }
 .steps {
   display: flex;
@@ -112,5 +113,21 @@
   }
   .form {
     gap: 1rem;
+  }
+}
+/* Police très agrandie : moins de marges et de pictogrammes, pour ne pas couper les mots. */
+@container (max-width: 14rem) {
+  .content,
+  .confirm {
+    padding: 10px;
+  }
+  .title {
+    font-size: 1.25rem;
+  }
+  .form button {
+    padding-inline: 4px;
+  }
+  .form button > svg {
+    display: none;
   }
 }

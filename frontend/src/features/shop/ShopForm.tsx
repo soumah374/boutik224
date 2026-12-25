@@ -1,8 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { LocateFixed, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
+import { Button } from '../../components/ui/Button';
+import { cx } from '../../components/ui/cx';
+import styles from '../../components/ui/Panels.module.css';
+import { PhoneField } from '../../components/ui/PhoneField';
+import { TextField } from '../../components/ui/TextField';
 import { HoursEditor } from './HoursEditor';
 import { validateHours, type Day } from './hours';
 import type { Commune, Trade } from './referentialsApi';
@@ -13,6 +19,7 @@ import {
   type FieldName,
   type ShopFormValues,
 } from './formModel';
+import shop from './Shop.module.css';
 
 interface Props {
   initial: ShopFormValues;
@@ -126,114 +133,128 @@ export function ShopForm({
     : undefined;
 
   return (
-    <form ref={formRef} noValidate onSubmit={(e) => void submit(e)}>
+    <form ref={formRef} className={styles.column} noValidate onSubmit={(e) => void submit(e)}>
       {banner && (
-        <p ref={bannerRef} role="alert" tabIndex={-1}>
+        <p ref={bannerRef} role="alert" tabIndex={-1} className={shop.banner}>
           {banner}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      <section className={cx(styles.card, shop.section)} aria-labelledby="shop-activity">
+        <h2 id="shop-activity">{t('shop.form.sections.activity')}</h2>
+        <TextField
+          id="name"
+          label={t('shop.form.name.label')}
+          error={message('name')}
+          announce={false}
+          autoComplete="organization"
+          maxLength={100}
+          {...register('name')}
+        />
 
-      <label htmlFor="name">{t('shop.form.name.label')}</label>
-      <input
-        id="name"
-        autoComplete="organization"
-        maxLength={100}
-        {...register('name')}
-        {...invalidProps('name')}
-      />
-      <FieldError id="name-error" message={message('name')} />
+        <fieldset className={shop.group}>
+          <legend>{t('shop.form.trades.legend', { max: MAX_TRADES })}</legend>
+          <Controller
+            control={control}
+            name="trades"
+            render={({ field }) => (
+              <div className={shop.choices}>
+                {trades.map((trade, index) => {
+                  const checked = field.value.includes(trade.code);
+                  return (
+                    <label key={trade.code} className="choice">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!checked && field.value.length >= MAX_TRADES}
+                        onChange={() =>
+                          field.onChange(
+                            checked
+                              ? field.value.filter((c) => c !== trade.code)
+                              : [...field.value, trade.code],
+                          )
+                        }
+                        {...(index === 0 ? invalidProps('trades') : {})}
+                      />
+                      {trade.name}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          />
+          <FieldError id="trades-error" message={message('trades')} />
+        </fieldset>
+      </section>
+      <section className={cx(styles.card, shop.section)} aria-labelledby="shop-place">
+        <h2 id="shop-place">{t('shop.form.sections.place')}</h2>
+        <div className={shop.pair}>
+          <div className={shop.field}>
+            <label htmlFor="commune">{t('shop.form.commune.label')}</label>
+            <select
+              id="commune"
+              {...register('commune', { onChange: () => setValue('quartier', '') })}
+            >
+              <option value="">{t('shop.form.commune.placeholder')}</option>
+              {communes.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={shop.field}>
+            <label htmlFor="quartier">{t('shop.form.quartier.label')}</label>
+            <select
+              id="quartier"
+              disabled={!commune}
+              {...register('quartier')}
+              {...invalidProps('quartier')}
+            >
+              <option value="">{t('shop.form.quartier.placeholder')}</option>
+              {quartiers.map((q) => (
+                <option key={q.code} value={q.code}>
+                  {q.name}
+                </option>
+              ))}
+            </select>
+            <FieldError id="quartier-error" message={message('quartier')} />
+          </div>
+        </div>
 
-      <fieldset>
-        <legend>{t('shop.form.trades.legend', { max: MAX_TRADES })}</legend>
-        <Controller
-          control={control}
-          name="trades"
-          render={({ field }) => (
-            <>
-              {trades.map((trade, index) => {
-                const checked = field.value.includes(trade.code);
-                return (
-                  <label key={trade.code} className="choice">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={!checked && field.value.length >= MAX_TRADES}
-                      onChange={() =>
-                        field.onChange(
-                          checked
-                            ? field.value.filter((c) => c !== trade.code)
-                            : [...field.value, trade.code],
-                        )
-                      }
-                      {...(index === 0 ? invalidProps('trades') : {})}
-                    />
-                    {trade.name}
-                  </label>
-                );
-              })}
-            </>
+        <fieldset className={shop.group}>
+          <legend>{t('shop.form.position')}</legend>
+          {canLocate && (
+            <Button variant="secondary" icon={LocateFixed} onClick={locate}>
+              {t('shop.form.geo.use')}
+            </Button>
           )}
-        />
-        <FieldError id="trades-error" message={message('trades')} />
-      </fieldset>
+          {geoError && <p role="alert">{geoError}</p>}
+          <div className={shop.pair}>
+            <TextField
+              id="lat"
+              label={t('shop.form.lat.label')}
+              error={message('lat')}
+              announce={false}
+              inputMode="decimal"
+              placeholder="9.5092"
+              {...register('lat')}
+            />
 
-      <label htmlFor="commune">{t('shop.form.commune.label')}</label>
-      <select id="commune" {...register('commune', { onChange: () => setValue('quartier', '') })}>
-        <option value="">{t('shop.form.commune.placeholder')}</option>
-        {communes.map((c) => (
-          <option key={c.code} value={c.code}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-
-      <label htmlFor="quartier">{t('shop.form.quartier.label')}</label>
-      <select
-        id="quartier"
-        disabled={!commune}
-        {...register('quartier')}
-        {...invalidProps('quartier')}
-      >
-        <option value="">{t('shop.form.quartier.placeholder')}</option>
-        {quartiers.map((q) => (
-          <option key={q.code} value={q.code}>
-            {q.name}
-          </option>
-        ))}
-      </select>
-      <FieldError id="quartier-error" message={message('quartier')} />
-
-      <fieldset>
-        <legend>{t('shop.form.position')}</legend>
-        {canLocate && (
-          <button type="button" onClick={locate}>
-            {t('shop.form.geo.use')}
-          </button>
-        )}
-        {geoError && <p role="alert">{geoError}</p>}
-        <label htmlFor="lat">{t('shop.form.lat.label')}</label>
-        <input
-          id="lat"
-          inputMode="decimal"
-          placeholder="9.5092"
-          {...register('lat')}
-          {...invalidProps('lat')}
-        />
-        <FieldError id="lat-error" message={message('lat')} />
-        <label htmlFor="lng">{t('shop.form.lng.label')}</label>
-        <input
-          id="lng"
-          inputMode="decimal"
-          placeholder="-13.7122"
-          {...register('lng')}
-          {...invalidProps('lng')}
-        />
-        <FieldError id="lng-error" message={message('lng')} />
-      </fieldset>
-
-      <fieldset>
-        <legend>{t('shop.fields.hours')}</legend>
+            <TextField
+              id="lng"
+              label={t('shop.form.lng.label')}
+              error={message('lng')}
+              announce={false}
+              inputMode="decimal"
+              placeholder="-13.7122"
+              {...register('lng')}
+            />
+          </div>
+        </fieldset>
+      </section>
+      <section className={cx(styles.card, shop.section)} aria-labelledby="shop-form-hours">
+        <h2 id="shop-form-hours">{t('shop.fields.hours')}</h2>
+        <FieldError id="hours-error" message={message('hours')} />
         <Controller
           control={control}
           name="hours"
@@ -246,33 +267,42 @@ export function ShopForm({
             />
           )}
         />
-        <FieldError id="hours-error" message={message('hours')} />
-      </fieldset>
-
-      <label htmlFor="phone">{t('shop.form.phone.label')}</label>
-      <input
-        id="phone"
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel"
-        {...register('phone')}
-        {...invalidProps('phone')}
-      />
-      <FieldError id="phone-error" message={message('phone')} />
-
-      <label htmlFor="whatsapp">{t('shop.form.whatsapp.label')}</label>
-      <input
-        id="whatsapp"
-        type="tel"
-        inputMode="tel"
-        {...register('whatsapp')}
-        {...invalidProps('whatsapp')}
-      />
-      <FieldError id="whatsapp-error" message={message('whatsapp')} />
-
-      <button type="submit" disabled={pending}>
+      </section>
+      <section className={cx(styles.card, shop.section)} aria-labelledby="shop-contact">
+        <h2 id="shop-contact">{t('shop.form.sections.contact')}</h2>
+        <div className={shop.pair}>
+          <Controller
+            control={control}
+            name="phone"
+            render={({ field }) => (
+              <PhoneField
+                {...field}
+                id="phone"
+                label={t('shop.form.phone.label')}
+                error={message('phone')}
+                announce={false}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="whatsapp"
+            render={({ field }) => (
+              <PhoneField
+                {...field}
+                id="whatsapp"
+                label={t('shop.form.whatsapp.label')}
+                error={message('whatsapp')}
+                announce={false}
+              />
+            )}
+          />
+        </div>
+      </section>
+      {notice && <p role="status">{notice}</p>}
+      <Button icon={Save} type="submit" className={shop.submit} disabled={pending}>
         {pending ? pendingLabel : submitLabel}
-      </button>
+      </Button>
     </form>
   );
 }

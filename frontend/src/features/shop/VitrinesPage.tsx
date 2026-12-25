@@ -1,14 +1,15 @@
 import { House, LogIn, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate } from 'react-router-dom';
-import button from '../../components/ui/Button.module.css';
+import { Navigate } from 'react-router-dom';
+import { ButtonLink } from '../../components/ui/ButtonLink';
 import { cx } from '../../components/ui/cx';
+import { PanelMessage } from '../../components/ui/PanelMessage';
+import styles from '../../components/ui/Panels.module.css';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { useStillOnPage } from '../../lib/useStillOnPage';
 import { useSession } from '../auth/useSession';
 import { useProfile } from '../profile/profileApi';
-import styles from './VitrinesPage.module.css';
 
 /** Au-delà, la page s'affiche sans attendre le rôle. */
 const ROLE_WAIT_MS = 4000;
@@ -36,38 +37,34 @@ export default function VitrinesPage() {
   // Lecture en cours seulement : hors ligne ou en échec, la page s'affiche.
   if (toOwnShop || (isAuthenticated && profile.isLoading && !slow)) {
     return (
-      <main className={styles.page}>
+      <main className={cx(styles.page, styles.narrow)}>
         <div role="status" aria-label={t('common.loading')} className="skeleton" />
       </main>
     );
   }
   return (
-    <main className={styles.page}>
-      <h1>{t('vitrines.title')}</h1>
-      <p>{t('vitrines.how')}</p>
-      {!isAuthenticated && (
-        <>
-          <h2>{t('vitrines.mine')}</h2>
-          <Link
-            className={cx(button.button, button.secondary, styles.action)}
-            to="/connexion"
-            state={{ from: '/vitrine' }}
-          >
-            <LogIn size={22} />
-            <span>{t('vitrines.signIn')}</span>
-          </Link>
-        </>
-      )}
-      {isAuthenticated && role === undefined && (
-        <Link className={cx(button.button, button.secondary, styles.action)} to="/vitrine" replace>
-          <Store size={22} />
-          <span>{t('profile.myShop')}</span>
-        </Link>
-      )}
-      <Link className={cx(button.button, button.quiet, styles.action)} to="/">
-        <House size={22} />
-        <span>{t('soon.home')}</span>
-      </Link>
+    <main className={cx(styles.page, styles.narrow)}>
+      <div className={styles.column}>
+        <PanelMessage icon={Store} title={t('vitrines.title')}>
+          <p>{t('vitrines.how')}</p>
+          {isAuthenticated && role === undefined && (
+            <ButtonLink icon={Store} to="/vitrine" replace>
+              {t('profile.myShop')}
+            </ButtonLink>
+          )}
+        </PanelMessage>
+        {!isAuthenticated && (
+          <section className={styles.card} aria-labelledby="vitrines-mine">
+            <h2 id="vitrines-mine">{t('vitrines.mine')}</h2>
+            <ButtonLink icon={LogIn} to="/connexion" state={{ from: '/vitrine' }}>
+              {t('vitrines.signIn')}
+            </ButtonLink>
+          </section>
+        )}
+        <ButtonLink variant="quiet" icon={House} to="/">
+          {t('soon.home')}
+        </ButtonLink>
+      </div>
     </main>
   );
 }

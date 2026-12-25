@@ -105,7 +105,7 @@ describe('Réponse tardive de la demande de SMS', () => {
     expect(screen.getByText(/est encore en cours/)).toHaveTextContent(PHONE);
     release();
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      `La demande de SMS pour le ${PHONE} a été acceptée. Le code reçu avant a pu être remplacé.`,
+      `La demande de SMS pour le +224 ${PHONE} a été acceptée. Le code reçu avant a pu être remplacé.`,
     );
     expect(screen.queryByText(/est encore en cours/)).not.toBeInTheDocument();
   });

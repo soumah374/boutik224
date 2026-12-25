@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
 import { PageSkeleton } from '../../components/layout/AppShell';
+import { cx } from '../../components/ui/cx';
+import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useStillOnPage } from '../../lib/useStillOnPage';
@@ -37,7 +39,7 @@ export default function ShopCreatePage() {
 
   if (!opened) {
     const titled = (content: ReactNode) => (
-      <main>
+      <main className={cx(styles.page, styles.narrow)}>
         <h1>{t('shop.form.createTitle')}</h1>
         {content}
       </main>
@@ -72,7 +74,7 @@ export default function ShopCreatePage() {
   }
 
   return (
-    <main>
+    <main className={cx(styles.page, styles.narrow)}>
       <h1>{t('shop.form.createTitle')}</h1>
       <ReferentialsGate extraPending={!opened && mine.isPending}>
         {({ communes, trades }) => (

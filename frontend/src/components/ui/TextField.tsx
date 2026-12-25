@@ -9,8 +9,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   label: string;
   hint?: string;
   error?: string;
-  /** Annonce de l'erreur : `alert` quand elle répond à un envoi. */
-  announce?: 'polite' | 'alert';
+  /** Annonce de l'erreur : `alert` quand elle répond à un envoi, `false` si le focus y mène. */
+  announce?: 'polite' | 'alert' | false;
   loading?: boolean;
   /** Élément affiché avant la saisie (indicatif), lu avec la description du champ. */
   prefix?: ReactNode;
