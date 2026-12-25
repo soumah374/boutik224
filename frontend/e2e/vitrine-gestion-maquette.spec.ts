@@ -95,7 +95,7 @@ async function check(page: Page, name: string) {
 
 const PAGES = [
   { name: 'vitrines', path: '/vitrines', heading: 'Vitrines des artisans', mine: null, motif: 1 },
-  { name: 'ma-vitrine', path: '/vitrine', heading: 'Atelier Mariama', mine: shop, motif: 0 },
+  { name: 'ma-vitrine', path: '/vitrine', heading: 'Atelier Mariama', mine: shop, motif: 1 },
   {
     name: 'sans-vitrine',
     path: '/vitrine',

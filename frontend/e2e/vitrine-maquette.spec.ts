@@ -256,3 +256,56 @@ test('la vitrine nourrie par l’API reprend la même mise en page', async ({ pa
     { tagHeight: 32, tagToName: 12, nameSize: 28, nameToStatus: 20 },
   );
 });
+
+for (const [width, expected] of [
+  [360, { cardX: 16, cardTop: 161, cardWidth: 328, photoWidth: 326, photoHeight: 240, name: 28 }],
+  [1280, { cardX: 56, cardTop: 169, cardWidth: 1168, photoWidth: 424, name: 36 }],
+] as const)
+  test(`« Ma vitrine » reprend la fiche du modèle, ${width} px`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('boutik224.refresh', 'r1'));
+    const answer = (path: string, json: object) =>
+      page.route(`**/api/v1/${path}/`, (route) => route.fulfill({ json }));
+    await answer('auth/refresh', {
+      access: 'a1',
+      refresh: 'r1',
+      access_expires_in: 900,
+      refresh_expires_in: 2592000,
+    });
+    await answer('me', { id: 42, full_name: 'Mariama', language: 'fr', role: 'pro' });
+    await answer('ref/trades', [{ code: 'couture', name: 'Couture' }]);
+    await answer('shops/mine', {
+      id: 7,
+      name: 'Atelier Mariama',
+      status: 'active',
+      trades: ['couture'],
+      quartier: { code: 'matam-madina', name: 'Madina' },
+      commune: { code: 'matam', name: 'Matam' },
+      location: null,
+      opening_hours: all,
+      phone: '+224622123456',
+      whatsapp_url: null,
+      photos: [],
+    });
+    await page.setViewportSize({ width, height: 1200 });
+    await page.goto('http://localhost:4173/vitrine');
+    const h1 = page.getByRole('heading', { level: 1, name: 'Atelier Mariama' });
+    await h1.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const card = await box(h1.locator('xpath=../..'));
+    const photo = await box(page.locator('[data-photo-slot]'));
+    near(
+      {
+        cardX: card.x,
+        cardTop: card.y,
+        cardWidth: card.w,
+        photoWidth: photo.w,
+        photoHeight: photo.h,
+        name: await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      },
+      expected,
+    );
+    // La barre du modèle, avec les actions du propriétaire.
+    await expect(page.getByRole('region', { name: 'Gérer ma vitrine' })).toBeInViewport({
+      ratio: 1,
+    });
+  });

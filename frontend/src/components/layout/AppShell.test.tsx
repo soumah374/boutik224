@@ -200,11 +200,11 @@ describe('entrée « Vitrine » : jamais d’impasse', () => {
     await screen.findByText(FOOTER);
   });
 
-  it.each(['client', 'ambassador'])('%s connecté : les vitrines', async (role) => {
+  it.each(['client', 'ambassador'])('démonstration, %s : la vitrine d’exemple', async (role) => {
     asRole(role);
     renderApp('/profil', { withSession: true });
     await screen.findByRole('heading', { name: 'Mariama Diallo' });
-    expect(link('Vitrine')).toHaveAttribute('href', '/vitrines');
+    expect(link('Vitrine')).toHaveAttribute('href', '/shops/demo-aissatou');
     await screen.findByText(FOOTER);
   });
 
