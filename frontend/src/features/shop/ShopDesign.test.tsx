@@ -43,6 +43,7 @@ describe('Ma vitrine : présentation', () => {
       'Couture et stylisme',
     );
     expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Couture sur mesure et retouches.')).toBeInTheDocument();
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Voir tous les horaires' }));
@@ -100,6 +101,7 @@ describe('Ma vitrine : présentation', () => {
     server.use(
       shopIs({
         ...exampleShop,
+        description: '',
         trades: [],
         quartier: null,
         commune: null,
@@ -111,7 +113,7 @@ describe('Ma vitrine : présentation', () => {
     renderApp('/vitrine', { withSession: true });
     expect(
       await screen.findByText(
-        "Non renseigné : métiers, quartier, téléphone, horaires d'ouverture.",
+        "Non renseigné : métiers, description, quartier, téléphone, horaires d'ouverture.",
       ),
     ).toBeInTheDocument();
   });

@@ -61,6 +61,13 @@ describe('valeurs reçues', () => {
     expect(shop.hours.mon).toHaveLength(3);
   });
 
+  it('description : lignes gardées, 500 caractères au plus, sans couper un émoji', () => {
+    expect(parsed({ description: ' Robes\n\nRetouches ' }).description).toBe('Robes\n\nRetouches');
+    expect(parsed({ description: '🧵'.repeat(600) }).description).toBe('🧵'.repeat(500));
+    for (const description of ['', '  ', null, undefined, 12, ['a']])
+      expect(parsed({ description }).description).toBeUndefined();
+  });
+
   it.each([null, 'texte', {}, { id: '7' }])('réponse inexploitable : %j', (body) => {
     expect(parseShop(body)).toBeUndefined();
   });

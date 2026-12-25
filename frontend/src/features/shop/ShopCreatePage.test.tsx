@@ -106,6 +106,22 @@ describe('Création de la vitrine', () => {
     });
   });
 
+  it('envoie la description quand elle est saisie', async () => {
+    let body: unknown;
+    server.use(
+      http.post(`${API}/api/v1/shops/`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(exampleShop, { status: 201 });
+      }),
+    );
+    const { user } = await openForm();
+    await user.type(screen.getByLabelText('Nom de la vitrine'), 'Atelier');
+    await user.type(screen.getByLabelText('Description'), 'Robes et retouches');
+    await submit(user);
+    await screen.findByRole('heading', { name: 'Atelier Mariama' });
+    expect(body).toEqual({ name: 'Atelier', description: 'Robes et retouches' });
+  });
+
   it("n'envoie que le nom quand le reste est vide", async () => {
     let body: unknown;
     server.use(

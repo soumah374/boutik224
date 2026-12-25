@@ -45,6 +45,7 @@ export const exampleCategories = [
 export const exampleShop = {
   id: 7,
   name: 'Atelier Mariama',
+  description: 'Couture sur mesure et retouches.',
   status: 'phone_verified',
   trades: ['couture'],
   quartier: { code: 'kaloum-almamya', name: 'Almamya' },
