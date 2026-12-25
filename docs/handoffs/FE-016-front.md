@@ -8,7 +8,7 @@
 | Appui signalé | `AppRoutes` diffère l'affichage (`useDeferredValue`, `BrowserRouter useTransitions={false}`) ; `PageLoading` : barre en haut après 150 ms, annonce unique « Ouverture de la page… » |
 | Contenu jamais vide | `Redirect` : `<Navigate>` et un squelette, pour la connexion, « Vitrines », la création et `RequireAuth` |
 | Saisie reprise avant la réponse | `shopDraft.ts` : une saisie faite depuis l'envoi empêche la redirection ; message « Enregistré, sauf ce que vous avez saisi depuis. » si la page n'a pas été quittée |
-| Même chose à la création | la vitrine créée entre-temps est ensuite modifiée (PATCH), au lieu d'un second envoi refusé en 409 |
+| Nouvel envoi avant la première réponse | les envois se suivent, et seul le dernier quitte le formulaire ; à la création, le second attend le premier, puis modifie la vitrine créée (PATCH) ou la crée si le premier a échoué |
 | Déconnexion hors ligne | bouton présent sans profil lu ; `useLogout` en `networkMode: 'always'`, sinon elle attendait le réseau |
 | Fin de session | `RequireAuth` ne redirige que si l'adresse est encore la sienne |
 | Bascule A → B | `e2e/session.spec.ts`, deux onglets, sans déconnexion |
@@ -24,8 +24,15 @@
 ## Preuve rouge
 bd7be4c (tests d'origine), puis `test(navigation)` : 3 échecs (deux reprises en modification, une en création) ; `test(profil)` : 1 échec (bouton introuvable). Le premier jet du test de déconnexion passait à tort (profil lu malgré tout) ; corrigé avant le code. Le parcours A → B passe dès l'écriture : il couvre un comportement existant.
 
+## Suites de la première revue QA (REJETÉ)
+- BLOQUANT 1 (nouvel envoi avant la réponse) : corrigé, voir le tableau. Rouge : `Tests 3 failed | 66 passed (69)`, dont « le premier ne redirige pas, l’échec du second se voit » et « créée : la suite la modifie ».
+- MAJEUR 1 (`useNavigationType()` toujours « POP ») : `AppRoutes` diffère tout le contexte d'adresse (`UNSAFE_LocationContext`) au lieu de `<Routes location>`. Rouge : « arrivée par la navigation : rien ne se déplace ».
+- MINEUR 1 : test ajouté pour `setInitial` à la création ; le délai et le squelette restent vus par Playwright seulement.
+- MINEUR 2 laissé : revenue sur un formulaire neuf, la personne ne voit pas l'échec du premier envoi (antérieur).
+- MINEUR 3 et 5 : antérieurs, hors tâche.
+
 ## Résultats (Node 21)
-1300 tests unitaires verts, 99,16 % des lignes, 94,40 % des branches ; 231 parcours Playwright verts ; lint, typage, client et build sans erreur ; index 112,9 Ko gzip.
+1306 tests unitaires verts, 99,18 % des lignes, 94,51 % des branches ; 231 parcours Playwright verts ; lint, typage, client et build sans erreur ; index 112,9 Ko gzip.
 
 ## Limites
 - À 320 px et police à 200 %, l'accueil déborde déjà en largeur : la zone visible peut se décaler et sortir la barre de l'écran. L'annonce reste.
