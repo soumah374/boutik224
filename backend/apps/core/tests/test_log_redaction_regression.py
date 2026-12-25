@@ -241,3 +241,100 @@ def test_secrets_are_still_masked_whatever_precedes_the_key(text):
 @pytest.mark.parametrize("text", ["mytoken=abc", "tokens=3", "secretariat: ouvert"])
 def test_a_word_that_only_contains_a_keyword_is_left_alone(text):
     assert redact_text(text) == text
+
+
+# Revue BE-014-d : des chiffres avant le numéro, un prix après.
+NUMBERS_BEFORE = ["600 000", "650 000", "503", "HTTP 200", "62", "1 600 000", "65 43 21"]
+SEPARATORS = [" ", " - ", ".", " / ", "\n"]
+
+
+@pytest.mark.parametrize("separator", SEPARATORS)
+@pytest.mark.parametrize("before", NUMBERS_BEFORE)
+@pytest.mark.parametrize("layout", ["622 123 456", "622 12 34 56", "622-123-456"])
+@pytest.mark.parametrize("mask", [redact_text, mask_free_text], ids=["logs", "motif"])
+def test_digits_before_a_number_never_leave_part_of_it(mask, layout, before, separator):
+    masked = mask(f"total {before}{separator}{layout}")
+
+    assert masked.endswith(PHONE_MASK), masked
+    assert mask(masked) == masked
+
+
+def test_a_number_after_an_amount_and_a_comma_is_masked_in_free_text():
+    masked = mask_free_text("600 000, 600 000 622 123 456")
+
+    assert masked.endswith(PHONE_MASK), masked
+
+
+PRICES = [
+    "25 000 GNF",
+    "150 000 GNF",
+    "1 500 000 FG",
+    "650 000 000 GNF",
+    "650.000.000 francs",
+    "500 GNF",
+]
+
+
+@pytest.mark.parametrize("separator", [" ", ", ", " - ", ". ", "\n"])
+@pytest.mark.parametrize("price", PRICES)
+@pytest.mark.parametrize(
+    "layout",
+    ["622 61 23 45", "622 65 43 21", "664 61 62 63", "622 612 345", "+224 622 61 23 45"],
+)
+def test_a_price_after_a_published_number_stays_whole(layout, price, separator):
+    text = f"Appelez le {layout}{separator}{price}"
+
+    assert mask_phone_numbers(text) == f"Appelez le {PHONE_MASK}{separator}{price}"
+
+
+@pytest.mark.parametrize("mask", [redact_text, mask_free_text], ids=["logs", "motif"])
+def test_what_follows_a_usual_layout_stays_readable(mask):
+    assert mask("appel 622 61 23 45 200 OK") == f"appel {PHONE_MASK} 200 OK"
+
+
+@pytest.mark.parametrize("before", ["Prix 600 000", "Tarif : 650 000"])
+def test_a_price_without_currency_does_not_hide_the_number_that_follows(before):
+    masked = mask_phone_numbers(f"{before} 622 12 34 56")
+
+    assert masked == f"{before} {PHONE_MASK}"
+
+
+def test_two_published_numbers_side_by_side_are_both_shown_as_masked():
+    masked = mask_phone_numbers("622 61 23 45 664 61 23 45")
+
+    assert masked == f"{PHONE_MASK} {PHONE_MASK}"
+
+
+def test_several_overlapping_readings_are_masked_to_the_last_one():
+    # 62 61 62 212 → 61 62 212 34 → 62 212 34 56 : trois lectures qui se chevauchent.
+    assert mask_phone_numbers("lot 62 61 62 212 34 56 fin") == f"lot {PHONE_MASK} fin"
+
+
+def test_an_unusual_layout_in_another_script_is_masked_in_free_text():
+    written = _written_with(_ZEROS["arabes"], "6221,23,456")
+
+    assert mask_free_text(f"vu {written} hier") == f"vu {PHONE_MASK} hier"
+
+
+def test_what_precedes_a_glued_jwt_is_kept():
+    masked = redact_text("session-eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl fin")
+
+    assert masked == "session-[REDACTED] fin"
+
+
+@pytest.mark.parametrize("length", [56, 96, 128])
+def test_a_number_inside_a_longer_hash_stays_readable(length):
+    text = "sha " + "a" * (length - 10) + "f621234567"
+
+    assert redact_text(text) == text
+
+
+@pytest.mark.parametrize("unit", ["prix ", "GNF 622 12 34 56 ", "600 000 ", "622123456 "])
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+def test_cost_stays_linear_on_repeated_numbers_and_prices(mask, unit):
+    small = _cost(mask, _repeated(unit, 2_000))
+    large = _cost(mask, _repeated(unit, 16_000))
+
+    assert large < max(small, 0.002) * 24
