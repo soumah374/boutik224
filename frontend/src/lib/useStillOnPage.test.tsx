@@ -40,13 +40,13 @@ function Failure() {
   return <p>{(useRouteError() as Error).message}</p>;
 }
 
-it('l’application reste sur BrowserRouter, sans basename', () => {
+it('l’application reste sur BrowserRouter, sans basename, et diffère elle-même l’affichage', () => {
   const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**'], {
     query: '?raw',
     import: 'default',
     eager: true,
   }) as Record<string, string>;
-  expect(sources['../main.tsx']).toMatch(/<BrowserRouter>/);
+  expect(sources['../main.tsx']).toMatch(/<BrowserRouter useTransitions=\{false\}>/);
   const all = Object.values(sources).join('\n');
   expect(all).not.toMatch(/createBrowserRouter|createHashRouter|<RouterProvider|<HashRouter/);
 });
