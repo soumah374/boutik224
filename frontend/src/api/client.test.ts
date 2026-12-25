@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
 import { ApiError, messageFor } from './errors';
@@ -289,6 +289,33 @@ describe('rafraîchissement de session', () => {
       api.GET('/api/v1/me/'),
     ]);
     expect(results.every((r) => r.data?.id === 42)).toBe(true);
+    expect(refreshCalls).toBe(1);
+  });
+
+  it('401 arrivé après un renouvellement réussi : rejoue avec le nouvel accès, sans renouveler encore', async () => {
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let refreshCalls = 0;
+    const answer = (request: Request) =>
+      request.headers.get('Authorization') === 'Bearer A1'
+        ? HttpResponse.json(profile)
+        : HttpResponse.json(err('invalid_token'), { status: 401 });
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, ({ request }) => answer(request)),
+      http.get(`${BASE}/api/v1/shops/mine/`, async ({ request }) => {
+        if (request.headers.get('Authorization') === 'Bearer A0') await released;
+        return answer(request);
+      }),
+      http.post(`${BASE}/api/v1/auth/refresh/`, () =>
+        HttpResponse.json(tokensBody(++refreshCalls)),
+      ),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const late = api.GET('/api/v1/shops/mine/');
+    await api.GET('/api/v1/me/');
+    release();
+    await expect(late).resolves.toMatchObject({ response: { status: 200 } });
     expect(refreshCalls).toBe(1);
   });
 
