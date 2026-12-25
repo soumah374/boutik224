@@ -19,6 +19,7 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from .errors import InvalidListingTransitionError, InvalidMediaTransitionError
@@ -229,7 +230,9 @@ class Listing(models.Model):
     # Dernière mise à jour du propriétaire (ou publication aboutie) : départ du délai
     # d'expiration (BE-025). `updated_at` bouge aussi avec la modération et les écritures
     # techniques.
-    refreshed_at = models.DateTimeField(default=timezone.now)
+    # `db_default` : la version précédente de l'API, encore en service pendant un déploiement,
+    # crée des annonces sans cette colonne.
+    refreshed_at = models.DateTimeField(default=timezone.now, db_default=Now())
     deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
