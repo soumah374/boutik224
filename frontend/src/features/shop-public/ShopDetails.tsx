@@ -11,12 +11,13 @@ import { TradeIcon } from '../home/tradeIcons';
 import { useTrades } from '../shop/referentialsApi';
 import styles from './PublicShop.module.css';
 import { directionsUrl, type PublicShop } from './publicShop';
+import { Realizations } from './Realizations';
 import { ShopStatus, ShopWeek } from './ShopHours';
 import { ShopLayout } from './ShopLayout';
 
 /** Morceau d'exemple d'une vitrine de l'API : ce qu'elle ne fournit pas encore. */
 type DemoPart = ComponentType<{ part: 'profile' | 'sections' }>;
-// Réalisations, avis et badges n'ont pas d'API : exemples en développement et avec `build:demo`
+// Avis et badges n'ont pas d'API : exemples en développement et avec `build:demo`
 // seulement. La condition est écrite ici pour que la production ne les embarque pas.
 export const SHOP_DEMO: DemoPart | null =
   import.meta.env.DEV || import.meta.env.MODE === 'demo'
@@ -135,6 +136,7 @@ export function ShopDetails({
         )}
         {note}
       </ShopLayout>
+      <Realizations shopId={shop.id} trade={shop.trades[0]} asOwner={status !== undefined} />
       {Demo && (
         <Suspense fallback={<Skeleton lines={3} />}>
           <Demo part="sections" />

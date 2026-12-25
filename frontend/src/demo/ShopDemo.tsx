@@ -2,10 +2,10 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '../components/ui/Badge';
-import { Photo } from '../components/ui/Photo';
 import { Rating } from '../components/ui/Rating';
 import { Review } from '../components/ui/Review';
 import { TradePictogram } from '../components/ui/TradePictogram';
+import { RealizationCards, RealizationSection } from '../features/shop-public/RealizationCards';
 import i18n from '../i18n';
 import { demoArtisan } from './artisans';
 import { demoHomeListings } from './homeListings';
@@ -23,7 +23,7 @@ const REVIEWS = [
 
 interface Props {
   part: 'profile' | 'sections';
-  /** Artisan fictif ; absent sur une vitrine de l'API, qui n'a ni annonces d'exemple. */
+  /** Artisan fictif ; absent sur une vitrine de l'API, qui n'a ni annonces ni réalisations d'exemple. */
   artisan?: string;
 }
 
@@ -60,23 +60,20 @@ export default function ShopDemo({ part, artisan: slug }: Props) {
     );
   }
 
-  const trade = artisan?.trade ?? 'couture';
   const listings = demoHomeListings.filter((item) => item.artisan === slug);
   // Seule la première vitrine d'exemple, et celles de l'API, ont des avis.
   const reviews = slug === undefined || slug === 'aissatou' ? REVIEWS : [];
   return (
     <>
-      <Section title={t('demoShop.work')}>
-        <p className={styles.lead}>{t('demoShop.workLead')}</p>
-        <ul className={styles.work}>
-          {[1, 2, 3].map((n) => (
-            <li key={n}>
-              <Photo sizes="33vw" placeholderIcon={<TradePictogram trade={trade} />} />
-              <p>{t('demoShop.caption', { n })}</p>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      {artisan && (
+        <RealizationSection>
+          <p className={styles.lead}>{t('demoShop.workLead')}</p>
+          <RealizationCards
+            items={[1, 2, 3].map((n) => ({ id: n, caption: t('demoShop.caption', { n }) }))}
+            icon={<TradePictogram trade={artisan.trade} />}
+          />
+        </RealizationSection>
+      )}
       {artisan && (
         <Section title={t('demoShop.listings')}>
           <ul className={styles.listings}>

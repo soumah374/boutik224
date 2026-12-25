@@ -48,7 +48,9 @@ describe('Ma vitrine : présentation', () => {
     expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Voir tous les horaires' }));
     expect(screen.getByText('08:00 – 18:00')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Réalisations' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Avis de démonstration' }),
+    ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -65,7 +67,7 @@ describe('Ma vitrine : présentation', () => {
     expect([...primary].map((el) => el.textContent)).toEqual(['Modifier']);
     expect(within(bar).getByRole('link', { name: 'Modifier ma vitrine' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();
-    expect(screen.getByText('Les photos arrivent bientôt.')).toBeInTheDocument();
+    expect(screen.getByText('L’ajout de photos arrive bientôt.')).toBeInTheDocument();
   });
 
   const allDay = Object.fromEntries(
@@ -73,7 +75,7 @@ describe('Ma vitrine : présentation', () => {
   );
 
   it.each([
-    ['active', true, 'Les photos arrivent bientôt.'],
+    ['active', true, 'L’ajout de photos arrive bientôt.'],
     ['registered', true, "Les photos et l'activation de la vitrine arrivent bientôt."],
     ['suspended', false, null],
     ['closed', false, null],
@@ -83,7 +85,7 @@ describe('Ma vitrine : présentation', () => {
     await screen.findByRole('heading', { level: 1, name: 'Atelier Mariama' });
     expect(screen.queryAllByText(/^(Ouvert|Fermé) maintenant$/)).toHaveLength(open ? 1 : 0);
     if (note) expect(screen.getByText(note)).toBeInTheDocument();
-    else expect(screen.queryByText(/arrivent bientôt/)).not.toBeInTheDocument();
+    else expect(screen.queryByText(/bientôt/)).not.toBeInTheDocument();
   });
 
   it('valeurs que la fiche ne sait pas lire : le propriétaire en est averti', async () => {

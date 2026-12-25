@@ -3,9 +3,12 @@
  * 1280x1800) : valeurs relevées sur les images, à 2 px près.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { mockRealizations } from './helpers';
 
 const DEMO = 'http://localhost:4174';
 test.use({ deviceScaleFactor: 1 });
+// Une vitrine sans réalisation, sauf quand un test en donne.
+test.beforeEach(({ page }) => mockRealizations(page));
 
 async function box(locator: Locator) {
   const b = (await locator.boundingBox())!;
@@ -405,4 +408,33 @@ for (const width of [360, 1280])
     const card = await box(page.getByRole('heading', { level: 1 }).locator('xpath=../..'));
     expect((await box(text)).right).toBeLessThanOrEqual(card.right);
     expect(await page.locator('html').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+
+for (const [width, columns] of [
+  [360, 1],
+  [768, 2],
+  [1280, 3],
+] as const)
+  test(`réalisations de l’API : les cartes du modèle, ${width} px`, async ({ page }) => {
+    await signInWithShop(page);
+    await mockRealizations(page, ['Robe de mariée', 'Boubou brodé', 'Retouche']);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('http://localhost:4173/vitrine');
+    const cards = page.getByRole('region', { name: 'Réalisations' }).getByRole('listitem');
+    await expect(cards).toHaveCount(3);
+    await cards.last().scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    const boxes = await Promise.all((await cards.all()).map(box));
+    expect(new Set(boxes.map((b) => b.x)).size).toBe(columns);
+    const first = cards.first();
+    const photo = first.getByRole('img');
+    // La photo est chargée et remplit sa place, même en hauteur, sans déformer la carte.
+    await expect
+      .poll(() => photo.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+      .toBe(true);
+    const card = await box(first);
+    near(
+      { card: card.h, photo: (await box(photo)).h, photoWidth: (await box(photo)).w },
+      { card: 230, photo: 180, photoWidth: card.w - 2 },
+    );
   });

@@ -365,7 +365,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const { pathname } = new URL(request.url);
     const isPublic =
       PUBLIC_PATHS.some((p) => pathname.endsWith(p)) ||
-      (request.method === 'GET' && PUBLIC_SHOP.test(pathname));
+      // `credentials: 'omit'` : lecture en visiteur d'une route qui sert aussi à son propriétaire.
+      (request.method === 'GET' && (PUBLIC_SHOP.test(pathname) || request.credentials === 'omit'));
     if (isPublic) {
       const response = await send(request, null);
       if (!response.ok) throw await parseErrorResponse(response);

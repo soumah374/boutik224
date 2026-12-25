@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockRealizations } from './helpers';
 
 const tokens = {
   access: 'a1',
@@ -51,6 +52,7 @@ test('un professionnel crée sa vitrine', async ({ page }) => {
   await page.route('**/api/v1/me/', (r) => r.fulfill({ json: profile }));
   await page.route('**/api/v1/ref/communes/', (r) => r.fulfill({ json: communes }));
   await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
+  await mockRealizations(page);
   await page.route('**/api/v1/shops/mine/', (r) =>
     created
       ? r.fulfill({ json: shop })

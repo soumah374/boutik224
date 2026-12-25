@@ -439,11 +439,14 @@ describe('ce que l’API ne fournit pas', () => {
     expect(document.querySelector('img')).toBeNull();
   });
 
-  it('démonstration : réalisations, avis et badges, dits fictifs par le pied de page', async () => {
+  it('démonstration : avis et badges, dits fictifs par le pied de page', async () => {
     const { container } = renderApp('/shops/7');
     await title();
-    expect(await screen.findByRole('heading', { name: 'Réalisations' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Avis de démonstration' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Avis de démonstration' }),
+    ).toBeInTheDocument();
+    // Les réalisations viennent de l'API : aucune, donc aucun exemple.
+    expect(screen.queryByRole('heading', { name: 'Réalisations' })).not.toBeInTheDocument();
     expect(await screen.findByText(/Données de démonstration ·/)).toBeInTheDocument();
     // Une vitrine de l'API n'a pas d'annonces : on n'en invente pas.
     expect(screen.queryByRole('heading', { name: 'Ses annonces' })).not.toBeInTheDocument();
