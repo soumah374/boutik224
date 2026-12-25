@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { fakeClocks } from '../../test/clocks';
 import { renderApp } from '../../test/render';
 import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
@@ -425,6 +426,257 @@ describe('retirer', () => {
     );
     await waitFor(() => expect(captions()).toEqual(['Boubou', 'Sans légende']));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+/** Réponse retenue jusqu'à `release`. */
+function hold(method: 'put' | 'post', url: string, reply: () => Response) {
+  const held = { count: 0, release: () => {} };
+  server.use(
+    http[method](url, async () => {
+      held.count++;
+      await new Promise<void>((resolve) => (held.release = resolve));
+      return reply() as HttpResponse<null>;
+    }),
+  );
+  return held;
+}
+const confirmRemoval = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer' }));
+
+describe('pendant un envoi', () => {
+  it('l’ordre ne bouge plus et ne s’annule pas ; un seul envoi, l’échec est dit', async () => {
+    const { user } = await openList();
+    const held = hold('put', `${LIST}order/`, () => HttpResponse.error());
+    await user.click(button('Descendre la réalisation 1'));
+    await user.click(button('Enregistrer l’ordre'));
+    await waitFor(() => expect(held.count).toBe(1));
+    for (const name of [/^Monter/, /^Descendre/]) {
+      screen.getAllByRole('button', { name }).forEach((el) => expect(el).toBeDisabled());
+    }
+    expect(button('Annuler l’ordre')).toBeDisabled();
+    held.release();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Pas de connexion/);
+    expect(button('Descendre la réalisation 1')).toBeEnabled();
+    expect(held.count).toBe(1);
+  });
+
+  it('une réalisation ajoutée pendant l’enregistrement de l’ordre reste à la fin', async () => {
+    const { user } = await openList();
+    const held = hold('put', `${LIST}order/`, () => HttpResponse.json({ results: [] }));
+    await user.click(button('Descendre la réalisation 1'));
+    await user.type(await upload(user), 'Pagne');
+    await user.click(button('Enregistrer l’ordre'));
+    await waitFor(() => expect(held.count).toBe(1));
+    await user.click(button('Ajouter à ma vitrine'));
+    await waitFor(() => expect(items()).toHaveLength(4));
+    held.release();
+    await screen.findByText('Ordre enregistré.');
+    expect(captions()).toEqual(['Boubou', 'Robe', 'Sans légende', 'Pagne']);
+  });
+
+  it('la légende de la photo ajoutée ne peut plus changer', async () => {
+    const { user } = await openList();
+    const field = await upload(user);
+    const held = hold('post', LIST, () => HttpResponse.json(work(99), { status: 201 }));
+    await user.click(button('Ajouter à ma vitrine'));
+    await waitFor(() => expect(held.count).toBe(1));
+    expect(field).toHaveAttribute('readonly');
+    held.release();
+    await waitFor(() => expect(items()).toHaveLength(4));
+  });
+
+  it('page quittée pendant l’ajout : la réalisation est là au retour', async () => {
+    const { user, back } = await openList();
+    await upload(user);
+    const held = hold('post', LIST, () => HttpResponse.json(work(99, 'Pagne'), { status: 201 }));
+    await user.click(button('Ajouter à ma vitrine'));
+    await waitFor(() => expect(held.count).toBe(1));
+    await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+    await screen.findByRole('heading', { name: /cartes de fidélité/ });
+    held.release();
+    await act(() => delay(50));
+    await back();
+    await screen.findByRole('list', { name: 'Vos réalisations' });
+    expect(captions()).toEqual(['Robe', 'Boubou', 'Sans légende', 'Pagne']);
+  });
+});
+
+it('un message identique au précédent est annoncé de nouveau', async () => {
+  const { user } = await openList();
+  await user.click(button('Descendre la réalisation 1'));
+  const first = screen.getByText('Déplacée en position 2 sur 3.', { selector: 'span' });
+  await user.click(button('Descendre la réalisation 1'));
+  const second = screen.getByText('Déplacée en position 2 sur 3.', { selector: 'span' });
+  expect(second).not.toBe(first);
+  expect(second.closest('[role="status"]')).not.toBeNull();
+});
+
+it('galerie pleine, puis une place libérée : la photo gardée est visible et s’ajoute', async () => {
+  const { user, set, calls } = await openList();
+  await user.type(await upload(user), 'Pagne');
+  server.use(
+    http.post(
+      LIST,
+      () => {
+        set(Array.from({ length: 30 }, (_, i) => work(i + 1)));
+        return fail('realization_limit', 400, { max: 30 });
+      },
+      { once: true },
+    ),
+  );
+  await user.click(button('Ajouter à ma vitrine'));
+  await waitFor(() => expect(items()).toHaveLength(30));
+  expect(screen.getByRole('alert')).toHaveTextContent(/n’a pas été ajoutée/);
+  await user.click(button('Retirer la réalisation 1'));
+  await confirmRemoval(user);
+  await waitFor(() => expect(items()).toHaveLength(29));
+  expect(screen.getByRole('img', { name: 'Photo envoyée' })).toBeInTheDocument();
+  await user.click(button('Ajouter à ma vitrine'));
+  await waitFor(() => expect(items()).toHaveLength(30));
+  expect(calls.at(-1)).toEqual(['POST', { media_id: MEDIA_ID, caption: 'Pagne' }]);
+});
+
+describe('refus de l’API', () => {
+  it.each([
+    ['media_failed', 422],
+    ['media_not_found', 404],
+  ])('ajout, %s : la photo est à remplacer, la légende reste', async (code, status) => {
+    const { user } = await openList();
+    await user.type(await upload(user), 'Pagne');
+    server.use(http.post(LIST, () => fail(code, status), { once: true }));
+    await user.click(button('Ajouter à ma vitrine'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/n’a pas pu être utilisée/);
+    expect(noButton('Ajouter à ma vitrine')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ajouter une réalisation' })).toHaveFocus();
+    expect(await upload(user)).toHaveValue('Pagne');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('ajout, media_not_ready : la photo et la légende restent', async () => {
+    const { user } = await openList();
+    await user.type(await upload(user), 'Pagne');
+    server.use(http.post(LIST, () => fail('media_not_ready', 409), { once: true }));
+    await user.click(button('Ajouter à ma vitrine'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/encore en préparation/);
+    await user.click(button('Ajouter à ma vitrine'));
+    await waitFor(() => expect(items()).toHaveLength(4));
+  });
+
+  it.each([
+    ['not_owner', 403, /n'est pas la vôtre/],
+    ['not_found', 404, /vitrine est introuvable/],
+  ])('ajout et ordre, %s : le message parle de la vitrine', async (code, status, text) => {
+    const { user } = await openList();
+    await upload(user);
+    server.use(
+      http.post(LIST, () => fail(code, status)),
+      http.put(`${LIST}order/`, () => fail(code, status)),
+    );
+    await user.click(button('Ajouter à ma vitrine'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    await user.click(button('Descendre la réalisation 1'));
+    await user.click(button('Enregistrer l’ordre'));
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    expect(screen.getAllByRole('alert')[1]).toHaveTextContent(text);
+  });
+
+  it('légende, réalisation retirée ailleurs : on le dit, et le focus n’est pas perdu', async () => {
+    const { user, set } = await openList();
+    server.use(
+      http.patch(`${LIST}1/`, () => {
+        set([work(2, 'Boubou'), work(3)]);
+        return fail('not_found', 404);
+      }),
+    );
+    await user.click(button('Modifier la légende de la réalisation 1'));
+    await user.type(screen.getByLabelText('Légende de la réalisation 1'), ' rouge');
+    await user.click(button('Enregistrer la légende'));
+    await waitFor(() => expect(items()).toHaveLength(2));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Cette réalisation n’existe plus : « Robe rouge » n’a pas été enregistré.',
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    // L'action suivante efface le message.
+    await user.click(button('Descendre la réalisation 1'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each(['ajout', 'légende', 'ordre'])(
+    '%s, vitrine fermée ailleurs : on le dit, puis seul le retrait reste',
+    async (kind) => {
+      const { user } = await openList();
+      if (kind === 'ajout') await upload(user);
+      const closed = () => {
+        server.use(mine('closed'));
+        return fail('invalid_transition', 409);
+      };
+      server.use(
+        http.post(LIST, closed),
+        http.patch(`${LIST}1/`, closed),
+        http.put(`${LIST}order/`, closed),
+      );
+      if (kind === 'ajout') await user.click(button('Ajouter à ma vitrine'));
+      if (kind === 'légende') {
+        await user.click(button('Modifier la légende de la réalisation 1'));
+        await user.type(screen.getByLabelText('Légende de la réalisation 1'), ' rouge{Enter}');
+      }
+      if (kind === 'ordre') {
+        await user.click(button('Descendre la réalisation 1'));
+        await user.click(button('Enregistrer l’ordre'));
+      }
+      expect(await screen.findByText(/vous pouvez seulement retirer/)).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(/ce changement n’est plus possible/);
+      expect(noButton(/Monter|Modifier|Ajouter/)).not.toBeInTheDocument();
+      expect(button('Retirer la réalisation 1')).toBeInTheDocument();
+    },
+  );
+});
+
+it('vitrine suspendue : tout reste permis', async () => {
+  server.use(mine('suspended'));
+  await openList();
+  expect(button('Descendre la réalisation 1')).toBeEnabled();
+  expect(button('Modifier la légende de la réalisation 1')).toBeInTheDocument();
+  expect(screen.getByLabelText('Choisir une photo')).toBeInTheDocument();
+});
+
+describe.each(['ordre', 'légende', 'ajout', 'retrait'])('session perdue : %s', (kind) => {
+  it('« Se reconnecter » mène à la connexion, sans renvoyer le jeton', async () => {
+    const clocks = fakeClocks();
+    let refreshes = 0;
+    gallery(THREE);
+    renderApp('/vitrine/realisations', { withSession: true, sleep: async () => undefined });
+    const user = userEvent.setup({ applyAccept: false });
+    await screen.findByRole('list', { name: 'Vos réalisations' });
+    if (kind === 'ajout') await upload(user);
+    const expired = () => fail('invalid_token', 401);
+    server.use(
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        refreshes++;
+        clocks.advance(60_000);
+        return HttpResponse.error();
+      }),
+      http.put(`${LIST}order/`, expired),
+      http.patch(`${LIST}:id/`, expired),
+      http.post(LIST, expired),
+      http.delete(`${LIST}:id/`, expired),
+    );
+    if (kind === 'ordre') {
+      await user.click(button('Descendre la réalisation 1'));
+      await user.click(button('Enregistrer l’ordre'));
+    } else if (kind === 'légende') {
+      await user.click(button('Modifier la légende de la réalisation 1'));
+      await user.type(screen.getByLabelText('Légende de la réalisation 1'), ' x{Enter}');
+    } else if (kind === 'ajout') {
+      await user.click(button('Ajouter à ma vitrine'));
+    } else {
+      await user.click(button('Retirer la réalisation 1'));
+      await confirmRemoval(user);
+    }
+    await user.click(await screen.findByRole('button', { name: 'Se reconnecter' }));
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    expect(refreshes).toBe(1);
   });
 });
 
