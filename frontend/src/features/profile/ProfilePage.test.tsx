@@ -61,7 +61,7 @@ describe('Profil', () => {
       http.get(`${API}/api/v1/me/`, ({ request }) =>
         request.headers.get('Authorization') === 'Bearer access-2'
           ? HttpResponse.json(exampleProfile)
-          : HttpResponse.json(apiError('token_not_valid', 'Session invalide ou expirée.'), {
+          : HttpResponse.json(apiError('invalid_token', 'Session invalide ou expirée.'), {
               status: 401,
             }),
       ),
@@ -82,7 +82,7 @@ describe('Profil', () => {
   it('renvoie à la connexion avec un message si la session est définitivement refusée', async () => {
     server.use(
       http.get(`${API}/api/v1/me/`, () =>
-        HttpResponse.json(apiError('token_not_valid', 'Session invalide ou expirée.'), {
+        HttpResponse.json(apiError('invalid_token', 'Session invalide ou expirée.'), {
           status: 401,
         }),
       ),
@@ -118,7 +118,7 @@ describe('Profil', () => {
   it('se déconnecte quand même si le serveur répond 401 (session déjà morte)', async () => {
     server.use(
       http.post(`${API}/api/v1/auth/logout/`, () =>
-        HttpResponse.json(apiError('token_not_valid', 'Session invalide.'), { status: 401 }),
+        HttpResponse.json(apiError('invalid_token', 'Session invalide.'), { status: 401 }),
       ),
       http.post(`${API}/api/v1/auth/refresh/`, () =>
         HttpResponse.json(apiError('invalid_token', 'Session invalide.'), { status: 401 }),

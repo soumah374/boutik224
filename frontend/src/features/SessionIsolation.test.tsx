@@ -21,7 +21,7 @@ const pair = (who: 'a' | 'b') => ({
 let expired = false;
 const whose = (request: Request) =>
   request.headers.get('Authorization') === 'Bearer access-b' ? B : A;
-const refused = () => HttpResponse.json(apiError('token_not_valid', 'x'), { status: 401 });
+const refused = () => HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 });
 
 beforeEach(() => {
   expired = false;
