@@ -59,7 +59,7 @@ export default defineConfig(({ mode }) => {
           globIgnores: [
             '**/node_modules/**',
             '**/StylePage-*',
-            '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage}-*',
+            '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage,ShopRealizationsPage}-*',
             '**/{ShopForm,schemas}-*',
           ],
         },
