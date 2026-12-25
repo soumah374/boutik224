@@ -163,4 +163,20 @@ describe('Profil hors ligne', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
   });
+
+  it('sans données : « Se déconnecter » reste disponible et ferme la session tout de suite', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () => HttpResponse.error()),
+      http.post(`${API}/api/v1/auth/logout/`, () => HttpResponse.error()),
+    );
+    const { services } = renderApp('/profil', { withSession: true });
+    await screen.findByRole('heading', { name: 'Apparence' });
+    // Coupure après l'ouverture : TanStack Query met alors en attente ce qui ne dit pas le contraire.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    await screen.findByText('Hors ligne. Cet écran a besoin du réseau.');
+    await userEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
+    await waitFor(() => expect(services.tokens.hasSession()).toBe(false));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+  });
 });

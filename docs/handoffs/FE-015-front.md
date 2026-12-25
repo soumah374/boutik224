@@ -14,7 +14,7 @@ React Router change d'écran dans une transition (`startTransition`). L'adresse 
 
 ## 2. Correctif
 
-`src/lib/useStillOnPage.ts` : **l'adresse** de l'historique est-elle toujours celle de la page. L'historique n'est accessible que par `UNSAFE_NavigationContext` de React Router. Trois garde-fous (`useStillOnPage.test.tsx`) : sous `BrowserRouter`, l'adresse lue est celle du moment ; un routeur sans historique lisible lève une erreur explicite ; le code de l'application ne contient ni `createBrowserRouter`, ni `createHashRouter`, ni `RouterProvider`, ni `HashRouter`. Un `basename` ne doit pas être ajouté sans le retirer avant comparaison (non testé, voir §7).
+`src/lib/useStillOnPage.ts` : **l'adresse** de l'historique est-elle toujours celle de la page. L'historique n'est accessible que par `UNSAFE_NavigationContext` de React Router. Trois garde-fous (`useStillOnPage.test.tsx`) : sous `BrowserRouter`, l'adresse lue est celle du moment ; un routeur sans historique lisible lève une erreur explicite ; le code de l'application ne contient ni `createBrowserRouter`, ni `createHashRouter`, ni `RouterProvider`, ni `HashRouter`. Un `basename` ne doit pas être ajouté sans le retirer avant comparaison (détecté, voir §7).
 
 | Endroit | Réponse tardive | Effet |
 |---|---|---|
@@ -83,7 +83,7 @@ Aucun changement d'API, aucun nouvel écran ni texte.
 ## 7. Points ouverts
 
 - Pendant le chargement d'une page, rien ne signale à la personne que son appui a été pris : l'ancienne reste affichée (comportement de React Router, antérieur). Un indicateur serait une autre tâche.
-- `useStillOnPage` : aucun test ne détecterait l'ajout d'un `basename` ; le commentaire du hook le signale.
+- `useStillOnPage` : `useStillOnPage.test.tsx` échoue si un `basename` est ajouté dans `main.tsx` (corrigé par FE-016 ; ce point disait le contraire).
 - Commits `11a3008` et `9f364e0` : un test y est en échec (QA, mineur 4), corrigé par `480d3fb`. Historique non réécrit.
 - `npm audit` : 12 vulnérabilités, hors branche (QA, mineur 5).
 - Node 22, CI, Safari, Firefox et appareils réels non vérifiés. Aucun agent de revue lancé (outil non disponible) : relecture et mutations par l'auteur.

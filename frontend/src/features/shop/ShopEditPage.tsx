@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import { useMemo } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
@@ -12,14 +12,18 @@ import { NoShop } from './NoShop';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
 import { useMyShop, useUpdateShop, type Shop } from './shopApi';
+import { useShopDraft } from './shopDraft';
 import { patchPayload, valuesFromShop } from './formModel';
 
 function EditForm({ shop }: { shop: Shop }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const update = useUpdateShop(shop.id);
+  const update = useUpdateShop();
   const stillOnPage = useStillOnPage();
-  const initial = useMemo(() => valuesFromShop(shop), [shop]);
+  const draft = useShopDraft();
+  // Ce que le formulaire montrait à l'ouverture, et non la vitrine relue depuis : sinon un champ
+  // resté tel quel serait renvoyé et annulerait un enregistrement plus récent.
+  const [initial, setInitial] = useState(() => valuesFromShop(shop));
 
   return (
     <ReferentialsGate>
@@ -33,7 +37,11 @@ function EditForm({ shop }: { shop: Shop }) {
           onSubmit={async (values) => {
             const patch = patchPayload(initial, values);
             if (Object.keys(patch).length === 0) return t('shop.form.unchanged');
-            await update.mutateAsync(patch);
+            const outdated = await draft.send(() =>
+              update.mutateAsync({ shopId: shop.id, body: patch }),
+            );
+            setInitial(values);
+            if (outdated) return t('shop.form.savedExceptNew');
             if (stillOnPage()) {
               navigate('/vitrine', { replace: true, state: { notice: 'saved' } });
             }
