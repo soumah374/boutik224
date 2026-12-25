@@ -67,7 +67,7 @@ describe('Ma vitrine : présentation', () => {
     expect([...primary].map((el) => el.textContent)).toEqual(['Modifier']);
     expect(within(bar).getByRole('link', { name: 'Modifier ma vitrine' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();
-    expect(screen.getByText('L’ajout de photos arrive bientôt.')).toBeInTheDocument();
+    expect(screen.queryByText(/bientôt/)).not.toBeInTheDocument();
   });
 
   const allDay = Object.fromEntries(
@@ -75,8 +75,8 @@ describe('Ma vitrine : présentation', () => {
   );
 
   it.each([
-    ['active', true, 'L’ajout de photos arrive bientôt.'],
-    ['registered', true, "Les photos et l'activation de la vitrine arrivent bientôt."],
+    ['active', true, null],
+    ['registered', true, 'L’activation de la vitrine arrive bientôt.'],
     ['suspended', false, null],
     ['closed', false, null],
   ])('statut %s : ouverture affichée %s, note juste', async (status, open, note) => {
