@@ -39,3 +39,27 @@ def test_existing_listings_keep_their_age_and_the_migration_reverses(restore):
 
     assert new.objects.get(pk=listing.pk).refreshed_at == written
     migrate(BEFORE)
+
+
+@pytest.mark.django_db
+def test_the_previous_release_can_still_create_listings():
+    """INSERT sans la nouvelle colonne, comme le ferait le code encore en service."""
+    from apps.listings.models import Listing
+    from apps.listings.tests.factories import ListingFactory
+
+    listing = ListingFactory()
+    known = [
+        field.column
+        for field in Listing._meta.concrete_fields
+        if field.column not in {"id", "refreshed_at"}
+    ]
+    columns = ", ".join(connection.ops.quote_name(column) for column in known)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"INSERT INTO listings_listing ({columns}) "  # noqa: S608
+            f"SELECT {columns} FROM listings_listing WHERE id = %s RETURNING id",
+            [listing.pk],
+        )
+        created = cursor.fetchone()[0]
+
+    assert Listing.objects.get(pk=created).refreshed_at is not None
