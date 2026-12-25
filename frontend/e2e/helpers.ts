@@ -15,6 +15,30 @@ export async function violations(page: Page) {
   });
 }
 
+/** Photo d'exemple servie à toute adresse `media.example`. */
+const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#7a3b2e"/></svg>`;
+
+/** Les réalisations d'une vitrine : une légende par photo ; aucune par défaut. */
+export async function mockRealizations(page: Page, captions: string[] = []) {
+  await page.route('https://media.example/**', (r) =>
+    r.fulfill({ contentType: 'image/svg+xml', body: PICTURE }),
+  );
+  const results = captions.map((caption, i) => ({
+    id: i + 1,
+    caption,
+    position: i,
+    images: Object.fromEntries(
+      [200, 600, 1200].map((width) => [
+        width,
+        { url: `https://media.example/${i}/${width}.webp`, width, height: (width * 4) / 3 },
+      ]),
+    ),
+  }));
+  await page.route('**/api/v1/shops/*/realizations/', (r) =>
+    r.fulfill({ json: { next: null, previous: null, results } }),
+  );
+}
+
 /** Débordement de la page, puis de chaque élément qui dépasse de son cadre. */
 export const overflow = (page: Page) =>
   page.evaluate(() => {

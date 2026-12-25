@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  mockRealizations,
   brokenWords,
   hiddenByNav,
   motifs,
@@ -66,6 +67,7 @@ async function open(page: Page, path: string, mine: object | null = shop) {
   await page.route('**/api/v1/me/', (route) => route.fulfill({ json: profile }));
   await page.route('**/api/v1/ref/communes/', (route) => route.fulfill({ json: communes }));
   await page.route('**/api/v1/ref/trades/', (route) => route.fulfill({ json: trades }));
+  await mockRealizations(page, ['Robe de mariée en bazin', '']);
   await page.route('**/api/v1/shops/mine/', (route) =>
     mine
       ? route.fulfill({ json: mine })

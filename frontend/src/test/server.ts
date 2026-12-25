@@ -59,6 +59,10 @@ export const defaultHandlers = [
   http.post(`${API}/api/v1/auth/verify/`, () => HttpResponse.json(exampleTokens)),
   http.get(`${API}/api/v1/me/`, () => HttpResponse.json(exampleProfile)),
   http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.json(exampleConsents)),
+  // Une vitrine sans réalisation : chaque écran de vitrine les demande.
+  http.get(`${API}/api/v1/shops/:id/realizations/`, () =>
+    HttpResponse.json({ next: null, previous: null, results: [] }),
+  ),
   http.get(`${API}/api/v1/auth/devices/`, () => HttpResponse.json(exampleDevices)),
   http.post(`${API}/api/v1/auth/logout/`, () => new HttpResponse(null, { status: 204 })),
 ];

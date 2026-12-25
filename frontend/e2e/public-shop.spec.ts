@@ -1,5 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { hiddenByNav, motifs, overflow, smallTargets, smallText, violations } from './helpers';
+import {
+  hiddenByNav,
+  mockRealizations,
+  motifs,
+  overflow,
+  smallTargets,
+  smallText,
+  violations,
+} from './helpers';
 
 const DEMO = 'http://localhost:4174';
 const PROD = 'http://localhost:4173';
@@ -31,6 +39,7 @@ const trades = [
 async function mockApi(page: Page) {
   await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
   await page.route('**/api/v1/shops/7/', (r) => r.fulfill({ json: shop }));
+  await mockRealizations(page, ['Robe de mariée en bazin', '', 'Boubou brodé '.repeat(15)]);
 }
 
 async function open(page: Page, url: string) {
