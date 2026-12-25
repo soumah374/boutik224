@@ -95,7 +95,6 @@ const MESSAGES: Record<string, string> = {
   account_disabled: 'Ce compte est désactivé. Contactez le support.',
   otp_unavailable: "L'envoi du code est momentanément impossible. Réessayez dans un instant.",
   invalid_token: 'Votre session a expiré. Reconnectez-vous.',
-  token_not_valid: 'Votre session a expiré. Reconnectez-vous.',
   not_authenticated: 'Connectez-vous pour continuer.',
   permission_denied: "Vous n'avez pas le droit de faire cela.",
   [CLIENT_ERROR_CODES.network]: 'Pas de connexion. Vérifiez votre réseau et réessayez.',

@@ -40,8 +40,8 @@ const RETRYABLE_STATUS = new Set([502, 503, 504]);
 const IDEMPOTENT = new Set(['GET', 'HEAD']);
 /** Statuts dont la réponse ne peut pas porter de corps. */
 const NULL_BODY_STATUS = new Set([204, 205, 304]);
-/** 401 qui signifient « accès absent ou expiré » (le refresh invalide, lui, répond invalid_token). */
-const SESSION_401_CODES = new Set(['token_not_valid', 'not_authenticated']);
+/** 401 du contrat sur une route protégée : accès refusé, quelle qu'en soit la cause, ou absent. */
+const SESSION_401_CODES = new Set(['invalid_token', 'not_authenticated']);
 /** Routes publiques du contrat : ni jeton ni rafraîchissement, pour qu'un visiteur les lise. */
 const PUBLIC_PATHS = [
   '/api/v1/auth/otp/',
