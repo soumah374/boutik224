@@ -18,7 +18,11 @@ export const PhoneField = forwardRef<HTMLInputElement, Props>(function PhoneFiel
   const { t } = useTranslation();
   const change = (event: ChangeEvent<HTMLInputElement>) =>
     // Un numéro collé ou tapé avec son indicatif ne doit pas le répéter.
-    onChange(stripPrefix(event.target.value));
+    // Champ encore vide : l'indicatif vient d'être retiré, son séparateur le suit. Ailleurs, on ne
+    // touche à rien : réécrire la saisie enverrait le curseur à la fin.
+    onChange(
+      stripPrefix(rest.value ? event.target.value : event.target.value.replace(/^[\s.)-]+/, '')),
+    );
   // « +224 | +33… » se contredirait : l'indicatif s'efface devant un numéro étranger.
   const foreign = isForeign(rest.value);
   return (

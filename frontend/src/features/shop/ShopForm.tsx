@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
+import { FieldMessage } from '../../components/ui/FieldMessage';
 import styles from '../../components/ui/Panels.module.css';
 import { PhoneField } from '../../components/ui/PhoneField';
 import { TextField } from '../../components/ui/TextField';
@@ -32,14 +33,6 @@ interface Props {
 }
 
 const roundCoordinate = (n: number) => String(Math.round(n * 1e6) / 1e6);
-
-function FieldError({ id, message }: { id: string; message: string | undefined }) {
-  return message ? (
-    <p id={id} className="field-error">
-      {message}
-    </p>
-  ) : null;
-}
 
 export function ShopForm({
   initial,
@@ -182,7 +175,7 @@ export function ShopForm({
               </div>
             )}
           />
-          <FieldError id="trades-error" message={message('trades')} />
+          <FieldMessage id="trades-error" error={message('trades')} announce={false} />
         </fieldset>
       </section>
       <section className={cx(styles.card, shop.section)} aria-labelledby="shop-place">
@@ -217,7 +210,7 @@ export function ShopForm({
                 </option>
               ))}
             </select>
-            <FieldError id="quartier-error" message={message('quartier')} />
+            <FieldMessage id="quartier-error" error={message('quartier')} announce={false} />
           </div>
         </div>
 
@@ -254,7 +247,7 @@ export function ShopForm({
       </section>
       <section className={cx(styles.card, shop.section)} aria-labelledby="shop-form-hours">
         <h2 id="shop-form-hours">{t('shop.fields.hours')}</h2>
-        <FieldError id="hours-error" message={message('hours')} />
+        <FieldMessage id="hours-error" error={message('hours')} announce={false} />
         <Controller
           control={control}
           name="hours"
