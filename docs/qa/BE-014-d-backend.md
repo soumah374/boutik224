@@ -1,101 +1,78 @@
-# Rapport QA BE-014-d – backend
+# Rapport QA BE-014-d – backend (contre-revue)
 
 **Date :** 2026-12-25
-**Commit examiné :** 0ba676d (branche `fix/BE-014-d-masquage-logs`, comparé à `origin/main` dbe345c)
+**Commit examiné :** 9a89be7 (branche `fix/BE-014-d-masquage-logs`, comparé à `origin/main` dbe345c)
 **VERDICT : REJETÉ**
-BLOQUANT : 2 · MAJEUR : 2 · MINEUR : 6
+BLOQUANT : 1 · MAJEUR : 2 · MINEUR : 3
+
+La première revue (0ba676d, REJETÉ, 2 BLOQUANT · 2 MAJEUR · 6 MINEUR) est dans l'historique git de ce fichier. B1, M1 et M2 sont corrigés ; B2 ne l'est qu'en partie.
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit correctif | Ordre respecté |
 |--------------|-------------|------------------|----------------|
-| Contextes, coût, écritures, empreintes, numéro précédé d'un nombre (logs, motif) | 7823545 (repris par 3b5d67c) | 67b7065 | oui |
-| Numéro précédé d'un nombre (texte publié), prix et cotes | 56f902b | 67b7065 | oui |
+| Première livraison | 7823545, 56f902b | 67b7065 | oui |
+| Suites de la première revue | 086f92c | cf08ac1 | oui |
 
-Preuve d'échec initiale : le handoff donne un nombre (68), pas la sortie. Rejouée avec le `log_filters.py` de `main` sur les fichiers `regression` et `glued_phones`, sans les tests de coût : 68 échecs, 1039 réussis.
-
-Deux attentes existantes ont changé : « tailles 612 345 678 901 » n'est plus lisible (7823545, justifié dans le message) et l'empreinte de `test_log_redaction_glued_phones.py:44` a été raccourcie (56f902b, non mentionné, conséquence des tailles usuelles).
+Preuve rouge rejouée (tests actuels, filtre de 086f92c) : 184 échecs, 1477 réussis, comme annoncé pour les échecs. Les tests n'ont pas changé depuis 086f92c.
 
 ## 2. Résultats automatiques
 | Vérification | Commande (dans `merge-014d`) | Résultat |
 |--------------|------------------------------|----------|
-| Tests `apps/core` | `pytest apps/core` | 1975 réussis |
-| Tests `apps/accounts` | `pytest apps/accounts` | 717 réussis |
-| Autres apps | `pytest apps/shops ... apps/backoffice` | 1228 réussis, 1 échec : `test_simultaneous_additions_never_exceed_thirty`, sous charge. Il passe seul (4/4), puis `apps/shops` entier : 452 réussis |
-| Couverture | les trois parties cumulées | 98,63 % ; `log_filters.py` 97 % |
-| Lint, format | `ci_checks.sh lint` | OK |
-| Typage | `ci_checks.sh typecheck` | OK (391 fichiers, dont mes scripts temporaires alors présents) |
-| Bandit, audit | `ci_checks.sh bandit`, `audit` | OK ; aucune vulnérabilité (1 ignorée) |
-| Migrations, schéma | `ci_checks.sh migrations`, `schema` | OK, contrat inchangé |
+| Tests | `apps/core`, `apps/shops`, `apps/listings`, un par un | 2359 + 452 + 715 = 3526 réussis, comme annoncé |
+| Tests | `apps/accounts` | 717 réussis |
+| Lint, format, typage, bandit, migrations | `ci_checks.sh` | OK |
+| Audit, schéma OpenAPI | non rejoués | dépendances et API inchangées depuis la première revue (OK alors) |
+| Couverture | non remesurée | 98,63 % à la première revue |
 
 ## 3. Critères
 | Critère | Vérification | OK |
 |---------|--------------|----|
-| M1 de BE-014-c : numéro suivi d'un nombre masqué | tests de contextes | oui |
-| Aucune régression par rapport à `main` | comparaison des deux versions, tirages aléatoires | **non** (B1, B2) |
-| Coût linéaire | chaînes hostiles, 4 000 puis 16 000 caractères, trois fonctions | oui pour `redact_text`, `mask_free_text`, `redact_value` ; voir n1 |
-| Chiffres d'autres écritures | tests et mutation | oui (couverture partielle, M2) |
-| Secrets masqués | tests existants et ajoutés | oui, voir n3 |
-| Idempotence | tirages aléatoires | non, mais antérieur (n3) |
-| Prix et cotes lisibles dans les textes publiés | tirages aléatoires | **non** (B2) |
+| B1 : numéro précédé d'un nombre | scénarios rejoués, 60 000 tirages | oui, reste M1 |
+| Aucune fuite absente de `main` | 60 000 tirages par fonction | **non** : 2 à 3 par fonction (M1, M2) |
+| Aucun nouveau prix abîmé dans les textes publiés | tirages ciblés | **non** (B1) |
+| Coût linéaire | chaînes hostiles, 4 000 puis 16 000 caractères ; texte de 100 000 | oui, aucun cas quadratique trouvé ; n1 de la première revue corrigé |
+| Idempotence | tirages | aucun cas nouveau |
+| Mutations | 20 mutations manuelles sur copie | 20 détectées |
+
+Sur mes tirages, la branche laisse bien moins de fuites que `main` (textes avec au moins un chiffre de numéro visible, `main` → branche) : logs 8835 → 6455, motif 5164 → 4079, publié 5800 → 4031. Mes textes contiennent des écritures volontairement hostiles (numéros collés) ; ces totaux ne mesurent pas un taux réel.
 
 ## 4. Problèmes
 
-### [BLOQUANT] B1 – Logs et motif : un numéro masqué par `main` reste en partie visible
-- **Où :** `backend/apps/core/log_filters.py:76-77` (`_TRIPLETS`, `_PHONE_TRIPLETS`), effet aussi sur `mask_free_text` (ligne 224).
-- **Observé :** avec la suppression de `_NOT_A_LIST`, un groupe « 6XX XXX » placé avant le numéro est pris avec le premier groupe de celui-ci pour un numéro. Le vrai numéro perd son début et ses six derniers chiffres restent lisibles. Dans le motif, `redact_text` passe d'abord et détruit la suite de chiffres que `_number_spans` aurait masquée.
+### [BLOQUANT] B1 – Textes publiés et motif : le prix après un numéro en groupes de trois est encore détruit
+- **Où :** `backend/apps/core/log_filters.py:277-293` (`_widest_end`) et `:116-117` (`_AMOUNT_WITH_CURRENCY`).
+- **Observé :** l'extension ne s'arrête que devant un montant suivi d'une devise reconnue et écrit avec des espaces ou des points. Un numéro « 6XX XXX XXX » ou « 6XX.XXX.XXX » n'est pas « habituel » : s'il contient un autre groupe commençant par 6, le prix sans devise, en « F » ou écrit « 150,000 » est avalé, même après une virgule, un point ou un saut de ligne. Le texte est enregistré ainsi.
 
-| Entrée | `main` (logs et motif) | Branche (logs et motif) |
-|--------|------------------------|--------------------------|
-| `total 600 000 - 622 123 456` | `total 600 000 - [PHONE]` | `total [PHONE] 123 456` |
-| `600 000, 600 000 622 123 456` (motif) | numéro masqué | `600 000, [PHONE] 123 456` |
+| Entrée (texte publié) | `main` | Branche |
+|-----------------------|--------|---------|
+| `Appelez le 622 612 345, 150 000` | `Appelez le [PHONE], 150 000` | `Appelez le [PHONE] 000` |
+| `622 612 345, 150 000 F` | `[PHONE], 150 000 F` | `[PHONE] 000 F` |
+| `622 612 345, 150,000 GNF` | `[PHONE], 150,000 GNF` | `[PHONE],000 GNF` |
+| `622.123.664 - 250 000 la paire` | `[PHONE] - 250 000 la paire` | `[PHONE] la paire` |
+| `Contact 622 612 345`, saut de ligne, `150 000 la paire` | prix intact | `Contact [PHONE] 000 la paire` |
 
-- **Fréquence :** sur 500 tirages « total 6XX XXX<séparateur>6XX XXX XXX », avec « - », « . », espace, « / » ou saut de ligne : 499 à 500 fuites dans les logs, contre 44 à 61 avec `main`. Avec « , » : aucune.
-- **Attendu :** le numéro entier est masqué, au moins aussi bien que sur `main`, sans réintroduire M1.
-- **Reproduire :** `docker exec merge-014d sh -c 'cd /repo/backend && python -c "from apps.core.log_filters import redact_text as r, mask_free_text as m; t=\"total 600 000 - 622 123 456\"; print(r(t)); print(m(t))"'`
+- **Fréquence :** 1 000 numéros « 6XX XXX XXX » tirés au hasard par cas, `mask_phone_numbers` et `mask_free_text` : prix « 150 000 » ou « 150 000 F » abîmé dans 17 à 20 % des cas, « 150,000 GNF » dans 8 à 12 %, quel que soit le séparateur. `main` : 0 %.
+- **Attendu :** prix intact comme sur `main`. Un prix sans devise est courant.
+- **Piste, non vérifiée :** ne pas étendre quand le séparateur qui suit la première lecture diffère de ceux qu'elle contient (« , », « . », saut de ligne, « - »). Le cas séparé par une simple espace resterait ambigu et pourrait être déclaré en limite.
+- **Reproduire :** `docker exec merge-014d sh -c 'cd /repo/backend && python -c "from apps.core.log_filters import mask_phone_numbers as m; print(m(\"Appelez le 622 612 345, 150 000\"))"'`
+- Si le propriétaire du produit accepte ce cas comme limite déclarée, ce point cesse d'être bloquant. Le handoff ne le déclare aujourd'hui que pour les logs.
 
-### [BLOQUANT] B2 – Textes publiés : le prix qui suit un numéro est détruit
-- **Où :** `backend/apps/core/log_filters.py:243-254` (`_widest_end`), appelé ligne 293.
-- **Observé :** l'extension du masque part de tout groupe intérieur commençant par 6 et avale le début du prix suivant, à travers virgule, point ou saut de ligne. Elle ne tient pas compte de l'exception des prix. Légendes, titres et descriptions sont enregistrés ainsi, sans retour possible.
+### [MAJEUR] M1 – Logs : un second numéro reste en partie visible, alors que `main` le masquait
+- **Où :** `log_filters.py:48` (`_START_LOCAL`, nouvelle branche après « chiffre. ») et `:203` (rien n'est cherché à l'intérieur d'une lecture jugée sûre).
+- **Observé :** `620.013.607 66 89 00 831` donne `[PHONE] 831` (`main` : `[PHONE] [PHONE]`) ; `620.013.607 62 21 23 456` donne `[PHONE] 456`. « 607 66 89 00 », à cheval sur les deux numéros, est pris pour une écriture habituelle.
+- **Attendu :** les deux numéros masqués.
 
-| Entrée | `main` | Branche |
-|--------|--------|---------|
-| `Appelez le 622 61 23 45, 150 000 GNF` | `Appelez le [PHONE], 150 000 GNF` | `Appelez le [PHONE] 000 GNF` |
-| `622 65 43 21 - 650 000 000 GNF` | `[PHONE] - 650 000 000 GNF` | `[PHONE] 000 000 GNF` |
-
-- **Fréquence :** environ 10 % des numéros « 6XX XX XX XX » tirés au hasard, suivis de 25 000, 50 000, 150 000, 200 000, 1 500 000 ou 650 000 000 GNF (3 000 tirages par prix). Vérifié aussi à travers `clean_public_paragraphs`.
-- **Attendu :** le numéro est masqué et le prix reste intact, comme sur `main`, tout en gardant « lot 62 622 12 34 56 » masqué en entier.
-- **Reproduire :** `docker exec merge-014d sh -c 'cd /repo/backend && python -c "from apps.core.log_filters import mask_phone_numbers as m; print(m(\"Appelez le 622 61 23 45, 150 000 GNF\"))"'`
-
-### [MAJEUR] M1 – Logs : un numéro précédé d'un nombre et d'une espace reste lisible
-- **Où :** `log_filters.py:77` (`(?<!\d\s)`).
-- **Observé :** `reponse 503 622 123 456` et `HTTP 200 622 123 456` sortent inchangés. Antérieur à la tâche (même résultat sur `main`), mais de même nature que le défaut à corriger, et absent des « Limites » du handoff.
-- **Attendu :** masqué, ou limite déclarée et décidée.
-
-### [MAJEUR] M2 – Tests : des règles de la tâche ne sont pas gardées
-Mutations manuelles sur une copie, hors du worktree (`mutmut` non lancé) :
-
-| Mutation | Détectée |
-|----------|----------|
-| Supprimer `_widest_end` ; rétablir `_NOT_A_LIST` ; chiffres non ASCII dans `_sub_on_digits` ; lookbehind de `_KEY_VALUE` ; frontière après le mot-clé ; `{16,}` pour les empreintes | oui |
-| Ancienne règle d'URL ; JWT sans lookbehind (tests de coût) | oui |
-| `_widest_end` limité à une seule extension | **non** |
-| `mask_free_text` sans `_ascii_digits` | **non** |
-| Préfixe du JWT supprimé au remplacement | **non** |
-| Tailles 56 ou 128 retirées des empreintes | **non** |
-
-Les contextes de `test_log_redaction_regression.py:62` ne placent jamais un groupe de chiffres **avant** le numéro, d'où B1 non détecté. Aucun test ne place un prix après un numéro publié, d'où B2.
+### [MAJEUR] M2 – Texte publié : deux numéros suivis d'un prix, le second reste en partie visible
+- **Où :** `log_filters.py:288`.
+- **Observé :** `650 620 488 668 773 321 650 000 000 GNF` donne `[PHONE] 773 321 650 000 000 GNF` (`main` : `[PHONE] [PHONE] 650 000 000 GNF`). « 773 321 650 000 000 GNF » est lu comme un seul montant et arrête l'extension. Même chose avec `...321.650 000 000 FG`.
+- **Attendu :** les deux numéros masqués, le prix intact. Demande deux numéros en groupes de trois sans ponctuation entre eux, d'où la gravité.
 
 ### [MINEUR]
-- **n1** `mask_phone_numbers` reste quadratique (`_PRICE_BEFORE.search` depuis le début, ligne 271 ; « prix » ou « GNF » suivi d'espaces : 0,9 s pour 16 000 caractères). Antérieur, et sans effet réel avec les champs bornés à 2 000 caractères et les blancs réunis avant l'appel.
-- **n2** Plus de faux positifs dans les logs : identifiant hexadécimal de 16 caractères (`span a1b2c3d621234567`) ou empreinte précédée de `%20`, lisibles sur `main`, masqués ici. Conséquence des tailles usuelles.
-- **n3** `redact_text` n'est pas idempotent (antérieur) : `626968371token=abc` et `622 123 456 664 245 114` ne sont entièrement masqués qu'au second passage.
-- **n4** Texte publié : `Prix 600 000 622 12 34 56` laisse le numéro entier visible (antérieur).
-- **n5** Deux numéros voisins peuvent donner un seul `[PHONE]` dans un texte publié (`622 61 23 45 664 61 23 45`).
-- **n6** Handoff : « Prix et cotes des textes publiés restent lisibles (testé) » est contredit par B2.
+- **n1** Logs et motif : début de prix masqué après un numéro, même avec « GNF » (`622 656 748 150 000 GNF` donne `[PHONE] 000 GNF` ; 9 à 10 % des numéros en groupes de trois dans le motif). Déclaré en limite pour les logs, pas pour le motif.
+- **n2** `611 22 33 62 21 23 456` laisse « 21 23 456 » visible dans les trois fonctions. Antérieur.
+- **n3** Handoff : « aucune fuite que `main` n'avait pas » et « aucun nouveau prix abîmé » sont contredits par B1, M1 et M2. Les tirages annoncés ne couvraient vraisemblablement que des prix avec devise reconnue ; les tests aussi (`PRICES` dans `test_log_redaction_regression.py`).
 
 ## 5. Tâches de suivi proposées
-- Ajouter des tirages comparant les deux versions, avec nombres avant et prix après le numéro.
-- M1, n3, n4 : traiter ou déclarer en limite.
+- Tests et tirages avec des prix sans devise, en « F » et avec virgule de milliers ; deux numéros consécutifs suivis d'un prix.
 
 ## Non vérifié
-`make check` d'un seul tenant ; `mutmut` ; schemathesis (contrat inchangé) ; logs d'une application en fonctionnement ; numéros répartis entre plusieurs champs ; chiffres d'écritures autres que les quatre testées.
+`make check` d'un seul tenant ; `mutmut` ; couverture, audit et schéma sur ce commit ; schemathesis ; logs d'une application en fonctionnement ; numéros répartis entre plusieurs champs ; chiffres d'écritures autres que les quatre testées.

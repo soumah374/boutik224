@@ -103,6 +103,7 @@ _PORT = re.compile(r":\d")
 # n'importe quels caractères non alphanumériques (virgule, tiret typographique…), collés ou non.
 _DIGIT_RUN = re.compile(r"\+?\(?\d(?:[\W_]*\d)*")
 _DIGITS = re.compile(r"\d+")
+_NOT_DIGITS = re.compile(r"\D+")
 _CURRENCY_AHEAD = re.compile(_CURRENCY, re.IGNORECASE)
 _MOBILE_DIGITS = re.compile(r"(?:(?:00)?224)?6\d{8}")
 _MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
@@ -114,7 +115,7 @@ _PRICE_BEFORE = re.compile(r"(?i)\b(?:GNF|FG|prix|tarif)\s*[:=]?\s*$")
 _PRICE_BEFORE_WINDOW = 40  # au-delà, les blancs séparent le mot du nombre ; borne aussi le coût
 _PRICE_AFTER = re.compile(r"(?i)\s*(?:GNF|FG|FCFA|CFA|francs?)\b")
 _AMOUNT_WITH_CURRENCY = re.compile(
-    rf"(?i)(?:\d{{1,3}}(?:[\s.]\d{{3}}){{1,4}}|\d{{3,15}}){_PRICE_AFTER.pattern.removeprefix('(?i)')}"
+    rf"(?i)(?:\d{{1,3}}(?:[\s.]\d{{3}}){{1,3}}|\d{{3,15}}){_PRICE_AFTER.pattern.removeprefix('(?i)')}"
 )
 _UNIT_AFTER = re.compile(r"\s*(?:mm|cm|kg|m²|m³)(?!\w)")
 _TIMES = re.compile(r"[×*]")
@@ -184,26 +185,47 @@ def _log_spans(digits: str) -> list[Span]:
     """Positions des numéros écrits sous une des formes reconnues dans les logs.
 
     Des chiffres placés avant un numéro peuvent former avec son début une de ces formes : toutes
-    les lectures sont cherchées sur le même texte et leur réunion est masquée. Seule l'écriture
-    « 622 12 34 56 » est sans ambiguïté : rien n'est cherché à l'intérieur.
+    les lectures sont cherchées sur le même texte et leur réunion est masquée. Rien n'est cherché
+    à l'intérieur d'une lecture sûre : qui finit nettement (`_ends_clearly`), ou de la forme
+    « 622 12 34 56 » sans commencer elle-même dans une autre.
     """
-    spans = [match.span() for match in _PHONE_INTL.finditer(digits)]
-    spans += [
+    usual = [
         match.span()
         for pattern in (_PHONE_224, _PHONE_LOCAL)
         for match in pattern.finditer(digits)
         if not _is_technical(match)
     ]
-    inside = bytearray(len(digits) + 1)
-    for start, end in spans:
-        inside[start + 1 : end] = b"\x01" * (end - start - 1)
+    others = []
     for pattern in (_PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
         match = pattern.search(digits)
         while match:
-            if not inside[match.start()] and not _is_technical(match):
-                spans.append(match.span())
+            if not _is_technical(match):
+                others.append(match.span())
             match = pattern.search(digits, match.start() + 1)
-    return _merged(spans)
+    covered = _inside(others, len(digits))
+    sure = [match.span() for match in _PHONE_INTL.finditer(digits)]
+    sure += [span for span in usual if not covered[span[0]]]
+    within = _inside(sure, len(digits))
+    sure += [
+        span for span in (*usual, *others) if not within[span[0]] and _ends_clearly(digits, *span)
+    ]
+    within = _inside(sure, len(digits))
+    return _merged([*sure, *usual, *(span for span in others if not within[span[0]])])
+
+
+def _ends_clearly(text: str, start: int, end: int) -> bool:
+    """Le même séparateur dans toute la lecture, un autre (ou rien) avant le chiffre suivant."""
+    gaps = set(_NOT_DIGITS.findall(text[start:end].lstrip("(+")))
+    following = _NOT_DIGITS.match(text, end)
+    return len(gaps) == 1 and (following is None or following.group() not in gaps)
+
+
+def _inside(spans: list[Span], length: int) -> bytearray:
+    """Pour chaque position : 1 si elle est à l'intérieur (hors début) d'une des portions."""
+    inside = bytearray(length + 1)
+    for start, end in spans:
+        inside[start + 1 : end] = b"\x01" * (end - start - 1)
+    return inside
 
 
 def _redact_secrets(text: str) -> str:
@@ -274,21 +296,32 @@ def _is_usual(groups: list[re.Match[str]]) -> bool:
     return bool(_USUAL_LAYOUT.fullmatch(" ".join(group.group() for group in groups)))
 
 
+def _is_sure(text: str, groups: list[re.Match[str]], first: int, last: int) -> bool:
+    """Numéro écrit comme d'habitude, ou dont le séparateur change juste après."""
+    if _is_usual(groups[first : last + 1]):
+        return True
+    more = last + 1 < len(groups)
+    return more and _ends_clearly(text, groups[first].start(), groups[last].end())
+
+
 def _widest_end(text: str, groups: list[re.Match[str]], first: int, last: int) -> int:
     """Étend le masque aux mobiles qui commencent à l'intérieur de celui trouvé.
 
     Des nombres placés avant un numéro peuvent former avec son début neuf chiffres : sans cette
-    extension, la fin du numéro resterait visible. Pas d'extension quand la lecture est sûre :
-    numéro écrit comme d'habitude, ou montant avec sa devise juste après.
+    extension, la fin du numéro resterait visible. L'extension s'arrête à la première lecture sûre
+    (« 622 612 345, 150 000 »), ou devant un montant avec sa devise.
     """
-    if _is_usual(groups[first : last + 1]):
+    if _is_sure(text, groups, first, last):
         return last
     inside = first + 1
     while inside <= last:
         if last + 1 < len(groups) and _AMOUNT_WITH_CURRENCY.match(text, groups[last + 1].start()):
             break
         other = _mobile_end(text, groups, inside)
-        last = last if other is None else max(last, other)
+        if other is not None:
+            last = max(last, other)
+            if _is_sure(text, groups, inside, other):
+                break
         inside += 1
     return last
 
