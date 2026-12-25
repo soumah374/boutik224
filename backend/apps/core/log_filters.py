@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Iterator
 from typing import Any
 
 from pythonjsonlogger.json import JsonFormatter
@@ -56,8 +56,6 @@ _PHONE_INTL = re.compile(
 _PHONE_224 = re.compile(
     rf"{_START_LOCAL}224{_SEP}6\d{{2}}(?:(?:{_SEP}\d{{2}}){{3}}|(?:{_SEP}\d{{3}}){{2}})(?!\d)"
 )
-# Numéro local : 6XX XX XX XX (9 chiffres, commence par 6).
-_PHONE_LOCAL = re.compile(rf"{_START_LOCAL}6\d{{2}}(?:{_SEP}\d{{2}}){{3}}(?!\d)")
 
 # Autres découpages d'un mobile (BE-014-b) : « 622 123 456 », « 6 22 12 34 56 », « 62 21 23 456 »,
 # parenthèses et séparateurs répétés. Découpages explicites : pas de « neuf chiffres quelconques »,
@@ -104,19 +102,16 @@ _PORT = re.compile(r":\d")
 _DIGIT_RUN = re.compile(r"\+?\(?\d(?:[\W_]*\d)*")
 _DIGITS = re.compile(r"\d+")
 _NOT_DIGITS = re.compile(r"\D+")
+_BLANKS = re.compile(r"[ \t\u00a0\u202f]+")
+_PLAIN_SEPARATORS = frozenset(" .-")
 _CURRENCY_AHEAD = re.compile(_CURRENCY, re.IGNORECASE)
 _MOBILE_DIGITS = re.compile(r"(?:(?:00)?224)?6\d{8}")
 _MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
-# Numéro écrit comme d’habitude : « 622 12 34 56 » ou d’un bloc, indicatif à part ou non.
-_USUAL_LAYOUT = re.compile(r"(?:(?:(?:00)?224 )?6\d\d \d\d \d\d \d\d|(?:(?:00)?224 ?)?6\d{8})")
 
 # Texte publié (légende) : ce qui distingue un prix ou des cotes d'un numéro.
 _PRICE_BEFORE = re.compile(r"(?i)\b(?:GNF|FG|prix|tarif)\s*[:=]?\s*$")
 _PRICE_BEFORE_WINDOW = 40  # au-delà, les blancs séparent le mot du nombre ; borne aussi le coût
 _PRICE_AFTER = re.compile(r"(?i)\s*(?:GNF|FG|FCFA|CFA|francs?)\b")
-_AMOUNT_WITH_CURRENCY = re.compile(
-    rf"(?i)(?:\d{{1,3}}(?:[\s.]\d{{3}}){{1,3}}|\d{{3,15}}){_PRICE_AFTER.pattern.removeprefix('(?i)')}"
-)
 _UNIT_AFTER = re.compile(r"\s*(?:mm|cm|kg|m²|m³)(?!\w)")
 _TIMES = re.compile(r"[×*]")
 
@@ -181,43 +176,58 @@ def _merged(spans: list[Span]) -> list[Span]:
     return merged
 
 
-def _log_spans(digits: str) -> list[Span]:
-    """Positions des numéros écrits sous une des formes reconnues dans les logs.
-
-    Des chiffres placés avant un numéro peuvent former avec son début une de ces formes : toutes
-    les lectures sont cherchées sur le même texte et leur réunion est masquée. Rien n'est cherché
-    à l'intérieur d'une lecture sûre : qui finit nettement (`_ends_clearly`), ou de la forme
-    « 622 12 34 56 » sans commencer elle-même dans une autre.
-    """
-    usual = [
-        match.span()
-        for pattern in (_PHONE_224, _PHONE_LOCAL)
-        for match in pattern.finditer(digits)
-        if not _is_technical(match)
-    ]
-    others = []
-    for pattern in (_PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
+def _log_readings(digits: str) -> list[Span]:
+    """Toutes les lectures d'un numéro écrit sous une des formes reconnues dans les logs."""
+    readings = []
+    for pattern in (_PHONE_224, _PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
         match = pattern.search(digits)
         while match:
             if not _is_technical(match):
-                others.append(match.span())
+                readings.append(match.span())
             match = pattern.search(digits, match.start() + 1)
-    covered = _inside(others, len(digits))
-    sure = [match.span() for match in _PHONE_INTL.finditer(digits)]
-    sure += [span for span in usual if not covered[span[0]]]
-    within = _inside(sure, len(digits))
-    sure += [
-        span for span in (*usual, *others) if not within[span[0]] and _ends_clearly(digits, *span)
-    ]
-    within = _inside(sure, len(digits))
-    return _merged([*sure, *usual, *(span for span in others if not within[span[0]])])
+    return readings
 
 
-def _ends_clearly(text: str, start: int, end: int) -> bool:
-    """Le même séparateur dans toute la lecture, un autre (ou rien) avant le chiffre suivant."""
-    gaps = set(_NOT_DIGITS.findall(text[start:end].lstrip("(+")))
-    following = _NOT_DIGITS.match(text, end)
-    return len(gaps) == 1 and (following is None or following.group() not in gaps)
+def _is_plausible(text: str, span: Span) -> bool:
+    """Écrit comme on écrit un numéro : le même séparateur partout, ou des séparateurs simples."""
+    gaps = {
+        _BLANKS.sub(" ", gap.strip("()+") or gap)
+        for gap in _NOT_DIGITS.findall(text[span[0] : span[1]].lstrip("(+"))
+    }
+    return len(gaps) <= 1 or gaps <= _PLAIN_SEPARATORS
+
+
+def _settled(
+    text: str,
+    readings: list[Span],
+    sure: list[Span] | None = None,
+    prices: list[Span] | None = None,
+) -> list[Span]:
+    """Ce qu'il faut masquer parmi toutes les lectures possibles : en cas de doute, tout.
+
+    Des nombres voisins d'un numéro peuvent former avec lui d'autres suites de neuf chiffres. Une
+    lecture vraisemblable (`_is_plausible`) qui n'en croise aucune autre vraisemblable est sûre :
+    elle écarte celles, invraisemblables, qui commencent en elle (« 622 612 345, 150 000 » ne se
+    lit pas « 612 345, 150 »). Un prix les écarte aussi. Un numéro vraisemblable est donc toujours
+    masqué en entier ; en contrepartie, un nombre voisin peut l'être en partie.
+    """
+    sure = list(sure or [])
+    inside_sure = _inside(sure, len(text))
+    readings = [span for span in readings if not inside_sure[span[0]]]
+    plausible = sorted({span for span in readings if _is_plausible(text, span)})
+    crossed = set()
+    for index, (start, end) in enumerate(plausible):
+        # Une lecture a quatorze chiffres au plus : très peu commencent en elle.
+        following = index + 1
+        while following < len(plausible) and plausible[following][0] < end:
+            other = plausible[following]
+            if other[0] > start and other[1] > end:
+                crossed |= {(start, end), other}
+            following += 1
+    sure += [span for span in plausible if span not in crossed]
+    within = _inside([*sure, *(prices or [])], len(text))
+    kept = set(plausible)
+    return _merged([*sure, *(s for s in readings if s in kept or not within[s[0]])])
 
 
 def _inside(spans: list[Span], length: int) -> bytearray:
@@ -239,7 +249,13 @@ def _redact_secrets(text: str) -> str:
 def redact_text(text: str) -> str:
     """Masque téléphones et jetons dans un texte libre."""
     text = _redact_secrets(text)
-    return _replace_spans(text, _log_spans(_ascii_digits(text)))
+    digits = _ascii_digits(text)
+    return _replace_spans(text, _settled(digits, _log_readings(digits), _intl_spans(digits)))
+
+
+def _intl_spans(digits: str) -> list[Span]:
+    """Numéros avec indicatif : sans ambiguïté."""
+    return [match.span() for match in _PHONE_INTL.finditer(digits)]
 
 
 def _surrounding(match: re.Match[str], characters: re.Pattern[str], width: int) -> str:
@@ -274,9 +290,10 @@ def mask_free_text(text: str) -> str:
     """
     text = _redact_secrets(text)
     digits = _ascii_digits(text)
-    runs = _DIGIT_RUN.finditer(digits)
-    spans = [span for run in runs for span in _number_spans(run, _never)]
-    return _replace_spans(text, _merged([*_log_spans(digits), *spans]))
+    readings = _log_readings(digits)
+    for run in _DIGIT_RUN.finditer(digits):
+        readings += [span for span, _ in _run_readings(run)]
+    return _replace_spans(text, _settled(digits, readings, _intl_spans(digits)))
 
 
 def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | None:
@@ -290,55 +307,6 @@ def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | Non
             amount = all(len(g.group()) == 3 for g in groups[first : last + 1])
             return None if amount and _CURRENCY_AHEAD.match(text, groups[last].end()) else last
     return None
-
-
-def _is_usual(groups: list[re.Match[str]]) -> bool:
-    return bool(_USUAL_LAYOUT.fullmatch(" ".join(group.group() for group in groups)))
-
-
-def _is_sure(text: str, groups: list[re.Match[str]], first: int, last: int) -> bool:
-    """Numéro écrit comme d'habitude, ou dont le séparateur change juste après, sauf si ce
-    changement est à l'intérieur d'un second numéro (« 621 662 421 660-24-25-40 »)."""
-    if _is_usual(groups[first : last + 1]):
-        return True
-    if last + 1 == len(groups) or _usual_inside(text, groups, first, last) is not None:
-        return False
-    return _ends_clearly(text, groups[first].start(), groups[last].end())
-
-
-def _widest_end(text: str, groups: list[re.Match[str]], first: int, last: int) -> int:
-    """Étend le masque aux mobiles qui commencent à l'intérieur de celui trouvé.
-
-    Des nombres placés avant un numéro peuvent former avec son début neuf chiffres : sans cette
-    extension, la fin du numéro resterait visible. L'extension s'arrête à la première lecture sûre
-    (« 622 612 345, 150 000 »), ou devant un montant avec sa devise.
-    """
-    if _is_sure(text, groups, first, last):
-        return last
-    inside = first + 1
-    while inside <= last:
-        if last + 1 < len(groups) and _AMOUNT_WITH_CURRENCY.match(text, groups[last + 1].start()):
-            break
-        other = _mobile_end(text, groups, inside)
-        if other is not None:
-            last = max(last, other)
-            if _is_sure(text, groups, inside, other):
-                break
-        inside += 1
-    return last
-
-
-def _usual_inside(text: str, groups: list[re.Match[str]], first: int, last: int) -> int | None:
-    """Premier groupe, après `first`, d'un numéro écrit comme d'habitude."""
-    for inside in range(first + 1, last + 1):
-        end = _mobile_end(text, groups, inside)
-        if end is not None and _is_usual(groups[inside : end + 1]):
-            return inside
-    return None
-
-
-def _never(text: str, groups: list[re.Match[str]], start: int) -> bool:
-    return False
 
 
 def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> bool:
@@ -358,30 +326,18 @@ def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> boo
     )
 
 
-def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[Span]:
-    """Positions des mobiles d'une suite de groupes de chiffres."""
+def _run_readings(run: re.Match[str]) -> Iterator[tuple[Span, list[re.Match[str]]]]:
+    """Toutes les lectures d'un mobile dans une suite de groupes de chiffres, avec leurs groupes."""
     text = run.string
     groups = list(_DIGITS.finditer(text, run.start(), run.end()))
-    spans: list[Span] = []
-    kept_from, first = run.start(), 0
-    while first < len(groups):
+    for first in range(len(groups)):
         last = _mobile_end(text, groups, first)
         if last is None:
-            first += 1
             continue
         start = groups[first].start()
-        while start > kept_from and text[start - 1] in "(+":
+        while start > run.start() and text[start - 1] in "(+":
             start -= 1
-        if keep(text, groups[first : last + 1], start):
-            # « Prix 600 000 622 12 34 56 » : le numéro commence dans ce qui semblait un prix.
-            number = _usual_inside(text, groups, first, last)
-            first = last + 1 if number is None else number
-            continue
-        last = _widest_end(text, groups, first, last)
-        spans.append((start, groups[last].end()))
-        kept_from = groups[last].end()
-        first = last + 1
-    return spans
+        yield (start, groups[last].end()), groups[first : last + 1]
 
 
 def _replace_spans(text: str, spans: list[Span]) -> str:
@@ -399,15 +355,15 @@ def mask_phone_numbers(text: str) -> str:
     chiffres ; le texte conservé reste tel que saisi."""
     shadow = _ascii_digits(text)
     # Indicatif d'abord : jamais un montant.
-    spans = [match.span() for match in _PHONE_INTL.finditer(shadow)]
-    text = _replace_spans(text, spans)
-    shadow = _replace_spans(shadow, spans)
-    spans = [
-        span
-        for run in _DIGIT_RUN.finditer(shadow)
-        for span in _number_spans(run, _is_price_or_size)
-    ]
-    return _replace_spans(text, spans)
+    spans = _intl_spans(shadow)
+    text, shadow = _replace_spans(text, spans), _replace_spans(shadow, spans)
+    readings: list[Span] = []
+    prices: list[Span] = []
+    for run in _DIGIT_RUN.finditer(shadow):
+        for span, groups in _run_readings(run):
+            kept = _is_price_or_size(shadow, groups, span[0])
+            (prices if kept else readings).append(span)
+    return _replace_spans(text, _settled(shadow, readings, prices=prices))
 
 
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:
