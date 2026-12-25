@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import unicodedata
 from typing import Any
 
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.core.api.fields import StrictCharField, StrictFieldsMixin, StrictIntegerField
+from apps.core.api.fields import (
+    PlainTextField,
+    StrictCharField,
+    StrictFieldsMixin,
+    StrictIntegerField,
+)
 from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.referentials import selectors as ref_selectors
 from apps.shops import services as shop_services
@@ -24,24 +28,14 @@ from ..models import (
 )
 
 
-class _TextField(StrictCharField):
-    """Texte brut : seuls les retours à la ligne et tabulations sont admis comme contrôles."""
-
-    def to_internal_value(self, data: object) -> str:
-        value = super().to_internal_value(data)
-        if any(unicodedata.category(c) == "Cc" and c not in "\n\r\t" for c in value):
-            raise serializers.ValidationError("Caractères non autorisés.")
-        return value
-
-
 class ListingUpdateSerializer(StrictFieldsMixin, serializers.Serializer):
     """PATCH : champs absents inchangés. Le type (`kind`) et l'état ne se modifient pas."""
 
-    title = _TextField(
+    title = PlainTextField(
         max_length=TITLE_MAX_LENGTH,
         help_text="Texte brut ; les numéros de téléphone sont masqués.",
     )
-    description = _TextField(
+    description = PlainTextField(
         max_length=DESCRIPTION_MAX_LENGTH,
         allow_blank=True,
         required=False,

@@ -23,7 +23,7 @@ from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_phone_numbers
 from apps.core.outbox import publish_event
-from apps.core.public_text import clean_public_text
+from apps.core.public_text import clean_public_paragraphs, clean_public_text
 from apps.core.rate_limit import hit
 from apps.listings import services as media_services
 from apps.referentials.models import Quartier, Trade
@@ -47,7 +47,14 @@ from .errors import (
     ShopIncompleteError,
     ShortCodeUnavailableError,
 )
-from .models import CAPTION_MAX_LENGTH, MAX_REALIZATIONS, Shop, ShopPhoto, ShopRealization
+from .models import (
+    CAPTION_MAX_LENGTH,
+    DESCRIPTION_MAX_LENGTH,
+    MAX_REALIZATIONS,
+    Shop,
+    ShopPhoto,
+    ShopRealization,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +99,10 @@ def _change_status(shop: Shop, target: str) -> None:
     publish_event("shop.status_changed", {"shop_id": shop.pk, "from": previous, "to": str(target)})
 
 
+def _clean_description(description: str) -> str:
+    return clean_public_paragraphs(description, DESCRIPTION_MAX_LENGTH)
+
+
 def _insert_shop(owner: User, **fields: Any) -> Shop:
     """Insère la vitrine. Une collision de code court (UNIQUE) est retentée avec un nouveau tirage ;
     seule une vitrine déjà existante pour ce propriétaire est signalée comme telle."""
@@ -110,6 +121,7 @@ def create_shop(
     owner: User,
     *,
     name: str,
+    description: str = "",
     trades: Sequence[Trade] = (),
     quartier: Quartier | None = None,
     location: tuple[float, float] | None = None,
@@ -124,6 +136,7 @@ def create_shop(
     shop = _insert_shop(
         owner,
         name=name,
+        description=_clean_description(description),
         quartier=quartier,
         location=_point(location),
         opening_hours=opening_hours or {},
@@ -143,6 +156,7 @@ def update_shop(
     shop: Shop,
     *,
     name: str = _UNSET,
+    description: str = _UNSET,
     trades: Sequence[Trade] = _UNSET,
     quartier: Quartier | None = _UNSET,
     location: tuple[float, float] | None = _UNSET,
@@ -166,6 +180,7 @@ def update_shop(
             raise ShopIncompleteError(missing)
     fields = {
         "name": name,
+        "description": description if description is _UNSET else _clean_description(description),
         "quartier": quartier,
         "opening_hours": opening_hours,
         "phone": phone,
@@ -451,13 +466,14 @@ def erase_leftover_shops(batch_size: int) -> ErasureReport:
 def _erase(shop: Shop) -> None:
     if shop.status != Shop.Status.CLOSED:
         _change_status(shop, Shop.Status.CLOSED)
-    shop.name = shop.phone = shop.whatsapp_phone = ""
+    shop.name = shop.description = shop.phone = shop.whatsapp_phone = ""
     shop.quartier = None
     shop.location = None
     shop.opening_hours = {}
     shop.save(
         update_fields=[
             "name",
+            "description",
             "phone",
             "whatsapp_phone",
             "quartier",

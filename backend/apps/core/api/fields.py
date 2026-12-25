@@ -1,5 +1,6 @@
 """Champs et mixins de sérialiseurs stricts, communs aux modules."""
 
+import unicodedata
 from typing import Any
 
 from rest_framework import serializers
@@ -10,6 +11,16 @@ class StrictCharField(serializers.CharField):
         if not isinstance(data, str):
             self.fail("invalid")
         return super().to_internal_value(data)
+
+
+class PlainTextField(StrictCharField):
+    """Texte brut : seuls les retours à la ligne et tabulations sont admis comme contrôles."""
+
+    def to_internal_value(self, data: object) -> str:
+        value = super().to_internal_value(data)
+        if any(unicodedata.category(c) == "Cc" and c not in "\n\r\t" for c in value):
+            raise serializers.ValidationError("Caractères non autorisés.")
+        return value
 
 
 class StrictIntegerField(serializers.IntegerField):

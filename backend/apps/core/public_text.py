@@ -1,6 +1,9 @@
-"""Nettoyage d'un texte court saisi à la main puis publié (légendes)."""
+"""Nettoyage d'un texte saisi à la main puis publié (légendes, descriptions)."""
 
+import re
 import unicodedata
+
+from .log_filters import mask_phone_numbers
 
 _JOINER = "\u200d"  # assemble les séquences d'émojis (famille, métiers)
 # Caractères sans dessin que leur catégorie Unicode ne signale pas comme format (Cf).
@@ -35,3 +38,13 @@ def clean_public_text(text: str) -> str:
         elif unicodedata.category(char) != "Cf" and char not in _BLANK_LOOKALIKES:
             kept.append(_visible(char))
     return " ".join("".join(kept).split())
+
+
+_BLANK_LINES = re.compile(r"\n{3,}")
+
+
+def clean_public_paragraphs(text: str, max_length: int) -> str:
+    """Texte brut sur plusieurs lignes : nettoyé ligne par ligne, numéros de téléphone masqués."""
+    lines = "\n".join(clean_public_text(line) for line in text.splitlines())
+    joined = _BLANK_LINES.sub("\n\n", lines).strip()
+    return mask_phone_numbers(joined)[:max_length].strip()

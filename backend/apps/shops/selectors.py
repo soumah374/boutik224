@@ -42,6 +42,7 @@ def shops_left_to_erase() -> QuerySet[Shop]:
     leftover = (
         ~Q(status=Shop.Status.CLOSED)
         | ~Q(name="")
+        | ~Q(description="")
         | ~Q(phone="")
         | ~Q(whatsapp_phone="")
         | ~Q(opening_hours={})

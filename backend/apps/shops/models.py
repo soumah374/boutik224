@@ -23,6 +23,8 @@ from django.utils import timezone
 from .errors import InvalidShopTransitionError, ShopIncompleteError
 from .qr import SHORT_CODE_LENGTH, unique_short_code
 
+DESCRIPTION_MAX_LENGTH = 500
+
 
 class Shop(models.Model):
     class Status(models.TextChoices):
@@ -45,6 +47,11 @@ class Shop(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="shop"
     )
     name = models.CharField(max_length=100, blank=True)
+    # `db_default` : la version précédente de l'API, encore en service pendant un déploiement,
+    # insère sans cette colonne.
+    description = models.TextField(
+        max_length=DESCRIPTION_MAX_LENGTH, blank=True, default="", db_default=""
+    )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.REGISTERED)
     trades = models.ManyToManyField("referentials.Trade", blank=True, related_name="shops")
     quartier = models.ForeignKey(

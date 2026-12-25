@@ -2066,6 +2066,7 @@ paths:
               Requête:
                 value:
                   name: Atelier Mariama
+                  description: Couture sur mesure et retouches.
                   trades:
                   - couture
                   quartier: almamya
@@ -2098,6 +2099,8 @@ paths:
                   value:
                     id: 7
                     name: Atelier Mariama
+                    description: Couture sur mesure et retouches, avec un essai avant
+                      chaque finition.
                     status: phone_verified
                     trades:
                     - couture
@@ -4225,6 +4228,12 @@ components:
           minLength: 1
           description: Nom de la vitrine (100 car. max).
           maxLength: 100
+        description:
+          type: string
+          description: 'Présentation publique : texte brut sur plusieurs lignes, 500
+            caractères au plus ; les numéros de téléphone sont masqués. Vide pour
+            l''effacer.'
+          maxLength: 500
         trades:
           type: array
           items:
@@ -4569,6 +4578,9 @@ components:
         name:
           type: string
           maxLength: 100
+        description:
+          type: string
+          readOnly: true
         status:
           $ref: '#/components/schemas/ShopStatusEnum'
         trades:
@@ -4617,6 +4629,7 @@ components:
             $ref: '#/components/schemas/Photo'
       required:
       - commune
+      - description
       - id
       - location
       - photos
@@ -4647,6 +4660,12 @@ components:
           minLength: 1
           description: Nom de la vitrine (100 car. max).
           maxLength: 100
+        description:
+          type: string
+          description: 'Présentation publique : texte brut sur plusieurs lignes, 500
+            caractères au plus ; les numéros de téléphone sont masqués. Vide pour
+            l''effacer.'
+          maxLength: 500
         trades:
           type: array
           items:
