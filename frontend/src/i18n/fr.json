@@ -59,7 +59,13 @@
         "accept": "Oui, annuler mon code actuel",
         "send": "Envoyer le nouveau code",
         "keep": "Garder mon code"
-      }
+      },
+      "title": "Saisissez votre code"
+    },
+    "steps": {
+      "label": "Étapes de la connexion",
+      "phone": "Numéro",
+      "code": "Code"
     }
   },
   "profile": {
@@ -120,7 +126,11 @@
       "confirm": "Supprimer définitivement",
       "deleting": "Suppression…"
     },
-    "myShop": "Ma vitrine"
+    "myShop": "Ma vitrine",
+    "shop": {
+      "title": "Votre vitrine",
+      "text": "Votre page publique, vos horaires et vos photos."
+    }
   },
   "media": {
     "title": "Envoi d'une photo",

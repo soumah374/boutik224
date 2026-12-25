@@ -1,7 +1,7 @@
 .band {
   display: block;
   width: 100%;
-  height: 10px;
+  height: 12px;
 }
 .fill {
   display: block;
@@ -11,20 +11,11 @@
 .ground {
   fill: var(--motif-ground);
 }
-/* Un seul or, posé à trois forces sur la couleur de marque. */
-.lozenge,
-.chevron,
-.stroke {
+.line {
   fill: none;
-  stroke: var(--motif-shape);
+  stroke: var(--motif-line);
   stroke-width: 2;
 }
-.lozenge {
-  stroke-opacity: 0.65;
-}
-.chevron {
-  stroke-opacity: 0.9;
-}
-.stroke {
-  stroke-opacity: 0.55;
+.heart {
+  fill: var(--motif-shape);
 }

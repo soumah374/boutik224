@@ -14,21 +14,24 @@ describe('Motif', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it.each(['band', 'fill'] as const)(
-    '%s : losanges, chevrons et traits, centrés et jamais déformés',
-    (variant) => {
-      const { container } = render(<Motif variant={variant} />);
-      expect(container.querySelector('svg')).toHaveAttribute(
-        'preserveAspectRatio',
-        'xMidYMid slice',
-      );
-      const pattern = container.querySelector('pattern')!;
-      for (const shape of ['lozenge', 'chevron', 'stroke']) {
-        expect(pattern.querySelector(`[data-shape='${shape}']`)).not.toBeNull();
-      }
-      expect(container.querySelector('rect[fill^="url(#"]')).not.toBeNull();
-    },
-  );
+  // Avec un viewBox recadré, on n'en voyait que des blocs, d'autant plus gros que l'écran est large.
+  it.each([
+    ['band', 'scale(0.5)'],
+    ['fill', 'scale(2)'],
+  ] as const)('%s : même dessin, répété à taille fixe quel que soit l’écran', (variant, scale) => {
+    const { container } = render(<Motif variant={variant} />);
+    expect(container.querySelector('svg')).not.toHaveAttribute('viewBox');
+    const pattern = container.querySelector('pattern')!;
+    expect(pattern).toHaveAttribute('height', '24');
+    expect(pattern).toHaveAttribute('patternTransform', scale);
+    for (const shape of ['lozenge', 'heart', 'chevron']) {
+      expect(pattern.querySelector(`[data-shape='${shape}']`)).not.toBeNull();
+    }
+  });
+
+  it('la bande a la hauteur exacte du dessin', () => {
+    expect(read('src/components/ui/Motif.module.css')).toMatch(/\.band {[^}]*height: 12px/);
+  });
 
   it('deux motifs sur la même page ne partagent pas leur identifiant', () => {
     const { container } = render(

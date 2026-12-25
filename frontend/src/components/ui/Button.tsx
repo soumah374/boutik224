@@ -1,5 +1,5 @@
 import { LoaderCircle, type LucideIcon } from 'lucide-react';
-import type { ButtonHTMLAttributes, MouseEvent } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './Button.module.css';
 import { cx } from './cx';
@@ -16,17 +16,20 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /** Bouton de 48 px. En chargement, il reste atteignable au clavier mais n'agit plus. */
-export function Button({
-  icon: Icon,
-  children,
-  variant = 'primary',
-  loading = false,
-  loadingLabel,
-  type = 'button',
-  className,
-  onClick,
-  ...rest
-}: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  {
+    icon: Icon,
+    children,
+    variant = 'primary',
+    loading = false,
+    loadingLabel,
+    type = 'button',
+    className,
+    onClick,
+    ...rest
+  },
+  ref,
+) {
   const { t } = useTranslation();
   const Shown = loading ? LoaderCircle : Icon;
   const click = (event: MouseEvent<HTMLButtonElement>) => {
@@ -36,6 +39,7 @@ export function Button({
   return (
     <button
       {...rest}
+      ref={ref}
       type={type}
       data-variant={variant}
       className={cx(styles.button, styles[variant], className)}
@@ -47,4 +51,4 @@ export function Button({
       <span>{loading ? (loadingLabel ?? t('ui.working')) : children}</span>
     </button>
   );
-}
+});

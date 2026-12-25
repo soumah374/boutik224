@@ -3,9 +3,15 @@ import { useClaimMotif } from '../layout/motifSlot';
 import styles from './Motif.module.css';
 
 /**
- * Motif original de la marque : losanges emboîtés, chevrons et traits. Purement décoratif, donc
+ * Échelle du dessin (48 × 24). La bande fait 12 px (Motif.module.css) : il y tient entier. Le grand
+ * format garde la même taille sur tous les écrans, sans être recadré.
+ */
+const SCALE = { band: 0.5, fill: 2 };
+
+/**
+ * Motif original de la marque : losanges à cœur d'or et doubles chevrons. Purement décoratif, donc
  * masqué aux lecteurs d'écran ; à ne jamais placer derrière du texte courant.
- * `band` : bande de 10 px ; `fill` : couvre son conteneur. Le même dessin, jamais déformé.
+ * `band` : bande de 12 px ; `fill` : couvre son conteneur.
  * `frame` : bande de l'en-tête, qui cède sa place à tout autre motif.
  */
 export function Motif({
@@ -18,29 +24,21 @@ export function Motif({
   useClaimMotif(!frame);
   const id = `motif-${useId().replace(/:/g, '')}`;
   return (
-    <svg
-      className={variant === 'band' ? styles.band : styles.fill}
-      viewBox="0 0 160 40"
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg className={styles[variant]} aria-hidden="true" focusable="false">
       <defs>
-        <pattern id={id} width="80" height="40" patternUnits="userSpaceOnUse">
-          <path
-            data-shape="lozenge"
-            className={styles.lozenge}
-            d="M0 20 20 0l20 20-20 20zM8 20 20 8l12 12-12 12z"
-          />
+        <pattern
+          id={id}
+          width="48"
+          height="24"
+          patternUnits="userSpaceOnUse"
+          patternTransform={`scale(${SCALE[variant]})`}
+        >
+          <path data-shape="lozenge" className={styles.line} d="M12 3 21 12 12 21 3 12Z" />
+          <path data-shape="heart" className={styles.heart} d="M12 8 16 12 12 16 8 12Z" />
           <path
             data-shape="chevron"
-            className={styles.chevron}
-            d="m44 8 12 12-12 12m16-24 12 12-12 12"
-          />
-          <path
-            data-shape="stroke"
-            className={styles.stroke}
-            d="M0 4h12M0 36h12M68 4h12M68 36h12"
+            className={styles.line}
+            d="M27 4 35 12 27 20M34 4 42 12 34 20"
           />
         </pattern>
       </defs>

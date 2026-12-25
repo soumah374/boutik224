@@ -1,5 +1,14 @@
 import { LoaderCircle } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { cx } from './cx';
 import field from './Field.module.css';
@@ -15,6 +24,10 @@ interface Props {
   onComplete?: (value: string) => void;
   hint?: string;
   error?: string;
+  /** Annonce de l'erreur : `alert` quand elle répond à un envoi. */
+  announce?: 'polite' | 'alert';
+  /** Texte de la page qui décrit aussi le champ. */
+  describedBy?: string;
   disabled?: boolean;
   loading?: boolean;
 }
@@ -34,20 +47,15 @@ function caretToEnd(input: HTMLInputElement, keepFullSelection = true) {
  * Un seul vrai champ, posé sur six cases dessinées : collage, saisie automatique du SMS et
  * lecteurs d'écran fonctionnent comme avec n'importe quel champ.
  */
-export function OtpInput({
-  label,
-  value,
-  onChange,
-  onComplete,
-  hint,
-  error,
-  disabled,
-  loading,
-}: Props) {
+export const OtpInput = forwardRef<HTMLInputElement, Props>(function OtpInput(
+  { label, value, onChange, onComplete, hint, error, announce, describedBy, disabled, loading },
+  outerRef,
+) {
   const { t } = useTranslation();
   const id = useId();
   const messageId = `${id}-message`;
   const ref = useRef<HTMLInputElement>(null);
+  useImperativeHandle(outerRef, () => ref.current!, []);
 
   // Déplacements du curseur sans clic ni touche (poignée tactile, menu du navigateur).
   useEffect(() => {
@@ -111,7 +119,7 @@ export function OtpInput({
           readOnly={loading}
           aria-invalid={error ? true : undefined}
           aria-busy={loading || undefined}
-          aria-describedby={error || hint ? messageId : undefined}
+          aria-describedby={cx(describedBy, (error || hint) && messageId) || undefined}
         />
         <span className={styles.cells} aria-hidden="true">
           {Array.from({ length: CODE_LENGTH }, (_, i) => (
@@ -137,7 +145,7 @@ export function OtpInput({
       <p role="status" className={styles.full}>
         {fullAt === value ? t('ui.otp.full') : ''}
       </p>
-      <FieldMessage id={messageId} error={error} hint={hint} />
+      <FieldMessage id={messageId} error={error} hint={hint} announce={announce} />
     </div>
   );
-}
+});

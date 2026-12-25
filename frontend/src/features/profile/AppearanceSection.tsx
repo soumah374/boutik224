@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useTheme, type ThemeChoice } from '../../theme/theme';
+import styles from './Profile.module.css';
 
 const CHOICES: ThemeChoice[] = ['auto', 'light', 'dark'];
 
@@ -9,7 +10,7 @@ export function AppearanceSection() {
   const { choice, choose } = useTheme();
 
   return (
-    <section aria-labelledby="appearance-title">
+    <section className={styles.card} aria-labelledby="appearance-title">
       <h2 id="appearance-title">{t('theme.title')}</h2>
       <div role="group" aria-labelledby="appearance-title">
         {CHOICES.map((value) => (

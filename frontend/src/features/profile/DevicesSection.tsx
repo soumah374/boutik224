@@ -1,10 +1,14 @@
+import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { messageFor, isNotFound } from '../../api/errors';
+import { Button } from '../../components/ui/Button';
+import { cx } from '../../components/ui/cx';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { formatDate } from './format';
 import { useDevices, useRevokeDevice, type Device } from './devicesApi';
 import { useEndSession } from './useEndSession';
+import styles from './Profile.module.css';
 
 function DeviceItem({
   device,
@@ -19,20 +23,27 @@ function DeviceItem({
   const name = device.name || t('profile.devices.unnamed');
   return (
     <li>
-      <strong>{name}</strong>
-      {device.is_current && <span className="badge">{t('profile.devices.current')}</span>}
-      {device.revoked && <span className="badge badge-muted">{t('profile.devices.revoked')}</span>}
-      <br />
-      <small>{t('profile.devices.lastLogin', { date: formatDate(device.last_login_at) })}</small>
+      <div className={styles.device}>
+        <strong>{name}</strong>
+        {device.is_current && <span className={styles.badge}>{t('profile.devices.current')}</span>}
+        {device.revoked && (
+          <span className={cx(styles.badge, styles.revoked)}>{t('profile.devices.revoked')}</span>
+        )}
+      </div>
+      <span className={styles.muted}>
+        {t('profile.devices.lastLogin', { date: formatDate(device.last_login_at) })}
+      </span>
       {!device.revoked && (
-        <button
+        <Button
+          variant="secondary"
+          icon={LogOut}
           type="button"
           disabled={pending}
           aria-label={t('profile.devices.revoke', { name })}
           onClick={() => onRevoke(device)}
         >
           {pending ? t('profile.devices.revoking') : t('profile.devices.revoke', { name })}
-        </button>
+        </Button>
       )}
     </li>
   );
@@ -62,7 +73,7 @@ export function DevicesSection() {
     : undefined;
 
   return (
-    <section aria-labelledby="devices-title">
+    <section className={styles.card} aria-labelledby="devices-title">
       <h2 id="devices-title">{t('profile.devices.title')}</h2>
       {devices.isPending && (
         <div role="status" aria-label={t('profile.devices.loading')} aria-busy="true">
@@ -82,7 +93,7 @@ export function DevicesSection() {
       )}
       {devices.data && items.length === 0 && <p>{t('profile.devices.empty')}</p>}
       {items.length > 0 && (
-        <ul aria-label={t('profile.devices.title')} className="devices">
+        <ul aria-label={t('profile.devices.title')} className={styles.devices}>
           {items.map((device) => (
             <DeviceItem
               key={device.id}
@@ -95,7 +106,8 @@ export function DevicesSection() {
       )}
       {revokeError && <p role="alert">{revokeError}</p>}
       {devices.hasNextPage && (
-        <button
+        <Button
+          variant="secondary"
           type="button"
           disabled={devices.isFetchingNextPage}
           onClick={() => void devices.fetchNextPage()}
@@ -103,7 +115,7 @@ export function DevicesSection() {
           {devices.isFetchingNextPage
             ? t('profile.devices.loadingMore')
             : t('profile.devices.loadMore')}
-        </button>
+        </Button>
       )}
     </section>
   );

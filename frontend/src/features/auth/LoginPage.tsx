@@ -1,15 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { ArrowLeft, KeyRound, LogIn, MessageSquare, Phone, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ApiError, messageFor, verifyMessageFor } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
+import { Button } from '../../components/ui/Button';
+import { Motif } from '../../components/ui/Motif';
+import { OtpInput } from '../../components/ui/OtpInput';
+import { PhoneField } from '../../components/ui/PhoneField';
 import { useStillOnPage } from '../../lib/useStillOnPage';
 import { useLoginDestination, useRequestOtp, useVerifyOtp } from './authApi';
 import { LateRequests, lateOutcome, type LateRequest } from './LateRequests';
+import styles from './Login.module.css';
+import { LoginSteps } from './LoginSteps';
 import { ResendCode } from './ResendCode';
 import { useSession } from './useSession';
 import { VerifyBlockNotice } from './VerifyBlockNotice';
@@ -57,7 +64,10 @@ function PhoneStep(props: PhoneStepProps) {
         t('auth.phone.invalid'),
       ),
   });
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { phone: '' },
+  });
   const fieldError = form.formState.errors.phone?.message;
   const error =
     fieldError ??
@@ -65,7 +75,7 @@ function PhoneStep(props: PhoneStepProps) {
   const sendFailed =
     request.error && !(request.error instanceof ApiError && request.error.status === 400);
   const { verifyBlocks } = useServices();
-  const typed = useWatch({ control: form.control, name: 'phone' }) ?? '';
+  const typed = useWatch({ control: form.control, name: 'phone' });
   const { block, remaining, active } = useVerifyBlock(verifyBlocks, typed);
   const { setFocus } = form;
   useEffect(() => {
@@ -74,35 +84,36 @@ function PhoneStep(props: PhoneStepProps) {
 
   return (
     <form
+      className={styles.form}
       noValidate
       onSubmit={form.handleSubmit(({ phone }) => {
         // Un SMS serait payé pour un code refusé.
         if (!active) request.mutate(phone, { onSuccess: () => onSent(phone) });
       })}
     >
-      <p>{t('auth.phone.firstTime')}</p>
-      <label htmlFor="phone">{t('auth.phone.label')}</label>
-      <input
-        id="phone"
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel"
-        placeholder={t('auth.phone.hint')}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? 'phone-error phone-warning' : 'phone-warning'}
-        {...form.register('phone', {
-          // Pendant l'envoi, on garde le suivi de la demande partie.
-          onChange: () => {
-            if (!request.isPending) request.reset();
-          },
-        })}
+      <p className={styles.muted}>{t('auth.phone.firstTime')}</p>
+      <Controller
+        control={form.control}
+        name="phone"
+        render={({ field }) => (
+          <PhoneField
+            {...field}
+            label={t('auth.phone.label')}
+            placeholder={t('auth.phone.hint')}
+            error={error}
+            announce="alert"
+            aria-describedby="phone-warning"
+            onChange={(value) => {
+              field.onChange(value);
+              // Pendant l'envoi, on garde le suivi de la demande partie.
+              if (!request.isPending) request.reset();
+            }}
+          />
+        )}
       />
-      {error && (
-        <p id="phone-error" role="alert">
-          {error}
-        </p>
-      )}
-      <p id="phone-warning">{t('auth.phone.warning')}</p>
+      <p id="phone-warning" className={styles.muted}>
+        {t('auth.phone.warning')}
+      </p>
       {block && active && (
         <VerifyBlockNotice
           block={block}
@@ -110,15 +121,18 @@ function PhoneStep(props: PhoneStepProps) {
           phoneHint={t('auth.block.phoneHint')}
         />
       )}
-      <button
+      <Button
+        icon={MessageSquare}
         type="submit"
         aria-describedby={active ? 'phone-warning verify-wait' : 'phone-warning'}
         disabled={request.isPending || active}
       >
         {request.isPending ? t('auth.phone.submitting') : t('auth.phone.submit')}
-      </button>
+      </Button>
       <p aria-live="polite">{sendFailed ? t('auth.phone.haveCodeHint') : ''}</p>
-      <button
+      <Button
+        variant="secondary"
+        icon={KeyRound}
         type="button"
         onClick={form.handleSubmit(({ phone }) => {
           if (request.isPending) lateId.current = onLeavePending(request.variables);
@@ -126,7 +140,7 @@ function PhoneStep(props: PhoneStepProps) {
         })}
       >
         {t('auth.phone.haveCode')}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -176,6 +190,7 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
 
   return (
     <form
+      className={styles.form}
       noValidate
       onSubmit={form.handleSubmit(({ code }) => {
         if (locked) return;
@@ -183,7 +198,7 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
         verify.mutate({ phone, code });
       })}
     >
-      <p id="code-intro">
+      <p id="code-intro" className={styles.muted}>
         {t(smsRequested ? 'auth.code.sentTo' : 'auth.code.enterFor', { phone })}
       </p>
       {numberError && (
@@ -192,7 +207,9 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
         </p>
       )}
       {/* En haut : loin de l'endroit touché à l'étape précédente (double toucher). */}
-      <button
+      <Button
+        variant="quiet"
+        icon={ArrowLeft}
         type="button"
         aria-describedby={numberError ? 'number-error' : undefined}
         // Une réponse qui arriverait après le retour au numéro ouvrirait quand même la session.
@@ -200,37 +217,39 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
         onClick={onChangePhone}
       >
         {t('auth.code.changePhone')}
-      </button>
-      <label htmlFor="code">{t(smsRequested ? 'auth.code.label' : 'auth.code.directLabel')}</label>
-      <input
-        id="code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={6}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? 'code-intro code-error' : 'code-intro'}
-        {...form.register('code', {
-          onChange: () => {
-            if (!verify.isPending) verify.reset();
-          },
-        })}
+      </Button>
+      <Controller
+        control={form.control}
+        name="code"
+        render={({ field }) => (
+          <OtpInput
+            ref={field.ref}
+            label={t(smsRequested ? 'auth.code.label' : 'auth.code.directLabel')}
+            value={field.value}
+            error={error}
+            announce="alert"
+            describedBy="code-intro"
+            onChange={(value) => {
+              field.onChange(value);
+              if (!verify.isPending) verify.reset();
+            }}
+          />
+        )}
       />
-      {error && (
-        <p id="code-error" role="alert">
-          {error}
-        </p>
-      )}
       {block && active && <VerifyBlockNotice block={block} remaining={remaining} />}
-      <button
+      <Button
+        icon={LogIn}
         type="submit"
         aria-describedby={active ? 'verify-wait' : undefined}
         disabled={verify.isPending || locked}
       >
         {verify.isPending ? t('auth.code.submitting') : t('auth.code.submit')}
-      </button>
+      </Button>
       {/* Un code généré par l'équipe lève le blocage avant la fin du délai. */}
       {locked && (
-        <button
+        <Button
+          variant="secondary"
+          icon={KeyRound}
           type="button"
           onClick={() => {
             verifyBlocks.allowTeamCode(phone);
@@ -240,7 +259,7 @@ function CodeStep({ phone, smsRequested, onChangePhone }: CodeStepProps) {
           }}
         >
           {t('auth.block.haveTeamCode')}
-        </button>
+        </Button>
       )}
       <ResendCode
         label={t(smsRequested ? 'auth.code.resend' : 'auth.code.requestNew')}
@@ -287,31 +306,40 @@ export default function LoginPage() {
   }
 
   return (
-    <main>
-      <h1>{t('auth.title')}</h1>
-      {sessionExpired && <p role="status">{t('auth.sessionExpired')}</p>}
-      <LateRequests requests={late} />
-      {step === null ? (
-        <PhoneStep
-          focusOnMount={cameBack}
-          onLeavePending={leavePending}
-          onLateSettled={settleLate}
-          onSent={(phone) => {
-            // Un nouvel envoi abouti pour ce numéro rend les anciens avertissements sans objet.
-            setLate((list) => list.filter((item) => item.phone !== phone));
-            setStep({ phone, smsRequested: true });
-          }}
-          onHaveCode={(phone) => setStep({ phone, smsRequested: false })}
-        />
-      ) : (
-        <CodeStep
-          {...step}
-          onChangePhone={() => {
-            setCameBack(true);
-            setStep(null);
-          }}
-        />
-      )}
+    <main className={styles.page}>
+      <LoginSteps current={step ? 'code' : 'phone'} />
+      <div className={styles.card}>
+        <Motif />
+        <div className={styles.content}>
+          <span className={styles.icon}>
+            {step ? <ShieldCheck size={26} /> : <Phone size={26} />}
+          </span>
+          <h1 className={styles.title}>{t(step ? 'auth.code.title' : 'auth.title')}</h1>
+          {sessionExpired && <p role="status">{t('auth.sessionExpired')}</p>}
+          <LateRequests requests={late} />
+          {step === null ? (
+            <PhoneStep
+              focusOnMount={cameBack}
+              onLeavePending={leavePending}
+              onLateSettled={settleLate}
+              onSent={(phone) => {
+                // Un nouvel envoi abouti pour ce numéro rend les anciens avertissements sans objet.
+                setLate((list) => list.filter((item) => item.phone !== phone));
+                setStep({ phone, smsRequested: true });
+              }}
+              onHaveCode={(phone) => setStep({ phone, smsRequested: false })}
+            />
+          ) : (
+            <CodeStep
+              {...step}
+              onChangePhone={() => {
+                setCameBack(true);
+                setStep(null);
+              }}
+            />
+          )}
+        </div>
+      </div>
     </main>
   );
 }

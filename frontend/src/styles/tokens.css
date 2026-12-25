@@ -23,6 +23,7 @@
   --danger: #b3261e;
   --motif-ground: #1f2a5c;
   --motif-shape: #f2a91c;
+  --motif-line: #fbf5ea;
   /* QR code : toujours sombre sur clair, sinon certains lecteurs échouent. */
   --qr-fg: #1c1512;
   --qr-bg: #ffffff;
@@ -53,8 +54,9 @@
     --on-accent: #171110;
     --success: #7ccba0;
     --danger: #ff9c92;
-    --motif-ground: #a9b4f0;
+    --motif-ground: #2b3770;
     --motif-shape: #f7be4f;
+    --motif-line: #f7ede0;
     --qr-fg: #1c1512;
     --qr-bg: #ffffff;
     --border: #a08c7c;
@@ -78,8 +80,9 @@
   --on-accent: #171110;
   --success: #7ccba0;
   --danger: #ff9c92;
-  --motif-ground: #a9b4f0;
+  --motif-ground: #2b3770;
   --motif-shape: #f7be4f;
+  --motif-line: #f7ede0;
   --qr-fg: #1c1512;
   --qr-bg: #ffffff;
   --border: #a08c7c;

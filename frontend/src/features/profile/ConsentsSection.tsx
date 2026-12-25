@@ -3,6 +3,7 @@ import { messageFor } from '../../api/errors';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { formatDate } from './format';
 import { useConsents, useUpdateConsents } from './profileApi';
+import styles from './Profile.module.css';
 
 export function ConsentsSection() {
   const { t } = useTranslation();
@@ -10,7 +11,7 @@ export function ConsentsSection() {
   const update = useUpdateConsents();
 
   return (
-    <section aria-labelledby="consents-title">
+    <section className={styles.card} aria-labelledby="consents-title">
       <h2 id="consents-title">{t('profile.consents.title')}</h2>
       {consents.isPending && (
         <div role="status" aria-label={t('profile.consents.loading')} aria-busy="true">
@@ -41,8 +42,10 @@ export function ConsentsSection() {
             />
             {t('profile.consents.marketing')}
           </label>
-          <p id="marketing-hint">{t('profile.consents.hint')}</p>
-          <p>
+          <p id="marketing-hint" className={styles.muted}>
+            {t('profile.consents.hint')}
+          </p>
+          <p className={styles.muted}>
             {consents.data.marketing_updated_at
               ? t('profile.consents.lastChange', {
                   date: formatDate(consents.data.marketing_updated_at),
