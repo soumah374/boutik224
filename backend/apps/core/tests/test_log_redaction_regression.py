@@ -7,7 +7,13 @@ import time
 
 import pytest
 
-from apps.core.log_filters import PHONE_MASK, mask_free_text, redact_text, redact_value
+from apps.core.log_filters import (
+    PHONE_MASK,
+    mask_free_text,
+    mask_phone_numbers,
+    redact_text,
+    redact_value,
+)
 
 # Masquées dans les logs et dans le motif.
 TRIPLETS = [
@@ -149,6 +155,15 @@ def test_numbers_placed_before_a_phone_do_not_leave_part_of_it():
     masked = mask_free_text("lot 62 622,12,34,56 fin")
 
     assert masked == f"lot {PHONE_MASK} fin"
+
+
+def test_numbers_placed_before_a_phone_do_not_leave_part_of_it_in_a_published_text():
+    assert mask_phone_numbers("lot 62 622 12 34 56 fin") == f"lot {PHONE_MASK} fin"
+
+
+@pytest.mark.parametrize("text", ["Prix 622 123 456", "600 000 000 GNF", "600 x 600 x 600 mm"])
+def test_prices_and_sizes_stay_readable_in_a_published_text(text):
+    assert mask_phone_numbers(text) == text
 
 
 @pytest.mark.parametrize("length", [32, 40, 64])
