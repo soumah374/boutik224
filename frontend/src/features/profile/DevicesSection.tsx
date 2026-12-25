@@ -58,7 +58,7 @@ export function DevicesSection() {
 
   const onRevoke = (device: Device) => {
     setPendingId(device.id);
-    revoke.mutate(device.id, {
+    revoke.mutate(device, {
       // Révoquer l'appareil courant, c'est se déconnecter.
       onSuccess: () => device.is_current && endSession('/connexion'),
       onSettled: () => setPendingId(null),

@@ -10,10 +10,16 @@
 - « 401 arrivé après l'échec du refresh » était instable (environ une fois sur six) : il supposait l'ordre d'arrivée de deux demandes identiques. Il utilise maintenant deux routes ; 8 passages sur 8.
 
 ## Preuve rouge
-`src/api/client.test.ts` : `Tests 16 failed | 49 passed (65)` ; écrans compris, 24 échecs.
+`src/api/client.test.ts` : `Tests 16 failed | 49 passed (65)` ; écrans compris, 23 échecs selon la QA (24 annoncés d'abord : l'écart est le test instable corrigé ensuite, probablement).
 
 ## Résultats
 1315 tests unitaires (99,15 % des lignes, 94,48 % des branches), lint et typage sans erreur. Playwright : laissé à la CI et à la QA.
 
 ## Non vérifié
 Expiration réelle contre le backend en service.
+
+## Suites de la première revue QA (2026-12-25)
+- **BLOQUANT corrigé.** Déconnecter « cet appareil » relisait la liste avec l'accès révoqué, d'où « Votre session a expiré ». La liste n'est plus relue dans ce cas (`devicesApi.ts`) ; elle l'est toujours pour un autre appareil ou après une erreur. Rouge : `Tests 1 failed | 76 passed (77)`.
+- **Garde contre un double renouvellement** : testée (« 401 arrivé après un renouvellement réussi ») ; sans la garde, ce test échoue.
+- **`npm audit`** : alertes dans des outils de test, antérieures et hors de ce correctif ; à traiter à part.
+- Directive d'environnement de `client.test.ts` remise en première ligne. Le test du contrat dépend bien du texte de la description : le schéma n'énumère pas ces codes ailleurs.
