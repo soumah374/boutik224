@@ -665,3 +665,78 @@ it('page retrouvée et saisie reprise avant la réponse : la saisie reste et com
   expect(posts).toBe(1);
   expect(patches).toEqual([{ name: 'Atelier Bis' }]);
 });
+
+/** Premier envoi retenu ; `answer` y répond, les suivants reçoivent 409 si la vitrine existe. */
+function holdCreation(answer: () => Response) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const posts: unknown[] = [];
+  const patches: unknown[] = [];
+  let exists = false;
+  server.use(
+    http.post(`${API}/api/v1/shops/`, async ({ request }) => {
+      posts.push(await request.json());
+      if (posts.length > 1) {
+        return exists
+          ? HttpResponse.json(apiError('shop_exists', 'x'), { status: 409 })
+          : HttpResponse.json(exampleShop, { status: 201 });
+      }
+      await held;
+      const response = answer();
+      exists = response.ok;
+      if (exists) {
+        server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)));
+      }
+      return response;
+    }),
+    http.patch(`${API}/api/v1/shops/7/`, async ({ request }) => {
+      patches.push(await request.json());
+      return HttpResponse.json(exampleShop);
+    }),
+  );
+  return { posts, patches, release: () => release() };
+}
+
+it.each([
+  [
+    'créée : la suite la modifie',
+    () => HttpResponse.json(exampleShop, { status: 201 }),
+    [{ name: 'A' }],
+    [{ name: 'Atelier Bis' }],
+  ],
+  [
+    'refusée : la suite la crée',
+    () => HttpResponse.json(apiError('validation_error', 'x'), { status: 400 }),
+    [{ name: 'A' }, { name: 'Atelier Bis' }],
+    [],
+  ],
+])('nouvel envoi avant la réponse du premier (%s)', async (_name, answer, sent, changed) => {
+  const { posts, patches, release } = holdCreation(answer);
+  const { user, back } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  await submit(user);
+  await user.click(screen.getAllByRole('link', { name: 'Mes cartes' })[0]!);
+  await screen.findByRole('heading', { name: /cartes de fidélité/ });
+  await back();
+  await user.type(await screen.findByLabelText('Nom de la vitrine'), 'Atelier Bis');
+  await submit(user);
+  release();
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+  expect(posts).toEqual(sent);
+  expect(patches).toEqual(changed);
+});
+
+it('saisie reprise sans quitter la page : le second envoi ne porte que ce qui a changé', async () => {
+  const { posts, patches, release } = holdCreation(() =>
+    HttpResponse.json(exampleShop, { status: 201 }),
+  );
+  const { user } = await openForm();
+  await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
+  await submit(user);
+  await user.type(screen.getByLabelText('Description'), 'Robes');
+  release();
+  await screen.findByText('Enregistré, sauf ce que vous avez saisi depuis.');
+  await submit(user);
+  await waitFor(() => expect(patches).toEqual([{ description: 'Robes' }]));
+  expect(posts).toEqual([{ name: 'A' }]);
+});

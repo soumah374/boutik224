@@ -358,3 +358,35 @@ it('saisie reprise sans quitter la page : elle reste, avec ce qui est enregistr�
   await waitFor(() => expect(calls).toHaveLength(2));
   expect(calls[1]).toEqual({ description: 'Couture sur mesure et retouches. Robes' });
 });
+
+it('nouvel envoi avant la réponse du premier : le premier ne redirige pas, l’échec du second se voit', async () => {
+  const { user, calls, answer } = await returnBeforeAnswer();
+  await user.type(screen.getByLabelText('Description'), ' Robes');
+  await save(user);
+  // Les envois se suivent : la vitrine garde toujours la dernière saisie.
+  await act(() => delay(50));
+  expect(calls).toEqual([{ name: 'Atelier Neuf' }]);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let refused = 0;
+  server.use(
+    http.patch(`${API}/api/v1/shops/7/`, async () => {
+      refused++;
+      await held;
+      return HttpResponse.json(apiError('server_error', 'x'), { status: 500 });
+    }),
+  );
+  await answer();
+  expect(refused).toBe(1);
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine\/modifier$/);
+  release();
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.getByLabelText('Description')).toHaveValue(
+    'Couture sur mesure et retouches. Robes',
+  );
+
+  const retried = capturePatch();
+  await save(user);
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
+  expect(retried).toEqual([{ description: 'Couture sur mesure et retouches. Robes' }]);
+});
