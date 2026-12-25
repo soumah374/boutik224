@@ -56,7 +56,7 @@ describe('Connexion par code SMS : étape numéro', () => {
     await askCode('622 12 34 56');
     expect(await screen.findByLabelText('Code reçu par SMS')).toBeInTheDocument();
     expect(body).toEqual({ phone: '622 12 34 56' });
-    expect(screen.getByText(/622 12 34 56/)).toBeInTheDocument();
+    expect(screen.getByText(/\+224 622 12 34 56/)).toBeInTheDocument();
   });
 
   it('montre le message du serveur pour un numéro invalide (400)', async () => {

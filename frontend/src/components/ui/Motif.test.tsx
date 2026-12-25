@@ -29,6 +29,14 @@ describe('Motif', () => {
     }
   });
 
+  it('cadre : le dessin de la bande repart de chaque bord, d’un seul motif', () => {
+    const { container } = render(<Motif variant="border" />);
+    expect(container.querySelectorAll('pattern')).toHaveLength(1);
+    expect(container.querySelector('pattern')).toHaveAttribute('patternTransform', 'scale(0.5)');
+    // Une bande de 12 px sur chaque côté : jamais un fragment de grand dessin.
+    expect(container.querySelectorAll('[data-side]')).toHaveLength(4);
+  });
+
   it('la bande a la hauteur exacte du dessin', () => {
     expect(read('src/components/ui/Motif.module.css')).toMatch(/\.band {[^}]*height: 12px/);
   });

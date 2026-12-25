@@ -71,3 +71,24 @@ export const hiddenByNav = (page: Page) =>
 
 /** Nombre de motifs dessinés sur l'écran. */
 export const motifs = (page: Page) => page.locator('svg pattern').count();
+
+/** Mots coupés en deux lignes, trait d'union à part (titres, boutons et libellés). */
+export const brokenWords = (page: Page) =>
+  page.evaluate(() => {
+    const broken: string[] = [];
+    for (const el of document.querySelectorAll('main :is(h1, h2, button, a, label)')) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node.parentElement?.closest('.sr-only')) continue;
+        for (const word of node.textContent!.matchAll(/[\p{L}\p{N}’']+/gu)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const tops = [...range.getClientRects()].map((r) => Math.round(r.top));
+          if (new Set(tops).size > 1) broken.push(word[0]);
+        }
+      }
+    }
+    return broken;
+  });

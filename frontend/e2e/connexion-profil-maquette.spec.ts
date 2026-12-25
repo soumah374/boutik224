@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { hiddenByNav, motifs, overflow, smallTargets, smallText, violations } from './helpers';
+import {
+  brokenWords,
+  hiddenByNav,
+  motifs,
+  overflow,
+  smallTargets,
+  smallText,
+  violations,
+} from './helpers';
 
 // Connexion et profil d'après la maquette : rendu réel, API simulée.
 const SHOTS = process.env.SHOTS_DIR;
@@ -106,6 +114,54 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
+test.describe('profil : états à 360 px', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('chargement, erreur puis suppression du compte', async ({ page }) => {
+    await mockApi(page);
+    await signIn(page);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let broken = true;
+    await page.route('**/api/v1/me/', async (route) => {
+      await held;
+      await (broken
+        ? route.fulfill({ status: 500, json: { code: 'server_error', message: 'x', details: {} } })
+        : route.fulfill({ json: profile }));
+    });
+    await page.goto('/profil');
+    await expect(page.getByRole('status', { name: /^Chargement/ }).first()).toBeVisible();
+    await check(page, 'profil-chargement-360');
+
+    answer();
+    const retry = page.getByRole('main').getByRole('button', { name: 'Réessayer' });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    const button = (await retry.boundingBox())!;
+    const card = (await page
+      .getByRole('heading', { name: 'Communications' })
+      .locator('xpath=..')
+      .boundingBox())!;
+    expect(card.y - (button.y + button.height)).toBeGreaterThanOrEqual(16);
+    await check(page, 'profil-erreur-360');
+
+    broken = false;
+    await retry.click();
+    await page.getByRole('button', { name: 'Supprimer mon compte' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await check(page, 'profil-suppression-360');
+  });
+
+  test('hors ligne après chargement', async ({ page, context }) => {
+    await mockApi(page);
+    await signIn(page);
+    await page.goto('/profil');
+    await expect(page.getByText('Chrome sur Android').first()).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByText(/Hors ligne/).first()).toBeVisible();
+    await check(page, 'profil-hors-ligne-360');
+  });
+});
+
 test.describe('cas difficiles à 360 px', () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
@@ -121,6 +177,7 @@ test.describe('cas difficiles à 360 px', () => {
     await expect(page.getByText('Chrome sur Android').first()).toBeVisible();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/profil-200.png`, fullPage: true });
     expect((await overflow(page)).page).toBe(0);
+    expect(await brokenWords(page)).toEqual([]);
   });
 
   test('connexion à 200 % : rien ne déborde', async ({ page }) => {
@@ -133,5 +190,6 @@ test.describe('cas difficiles à 360 px', () => {
     await expect(page.getByLabel('Code reçu par SMS')).toBeVisible();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/connexion-200.png`, fullPage: true });
     expect((await overflow(page)).page).toBe(0);
+    expect(await brokenWords(page)).toEqual([]);
   });
 });

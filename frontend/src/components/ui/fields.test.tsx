@@ -63,6 +63,25 @@ describe('PhoneField', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it.each(['+224-622-12-34-56', '(+224) 622 12 34 56', '+224 622 12 34 56'])(
+    'taper « %s » ne laisse ni indicatif ni séparateur en tête',
+    async (typed) => {
+      const onValue = vi.fn();
+      render(<Controlled onValue={onValue} />);
+      await userEvent.type(screen.getByRole('textbox'), typed);
+      expect(onValue).toHaveBeenLastCalledWith(expect.stringMatching(/^622/));
+    },
+  );
+
+  it('numéro étranger : l’indicatif +224 s’efface', async () => {
+    render(<Controlled onValue={() => undefined} />);
+    const input = screen.getByRole('textbox');
+    await userEvent.type(input, '+33 6 12 34 56 78');
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('+33 6 12 34 56 78');
+    expect(input).not.toHaveAccessibleDescription(/\+224/);
+  });
+
   it.each(['+224 622 12 34 56', '00224622123456', '622123456'])(
     'coller « %s » ne répète pas l’indicatif',
     async (pasted) => {
