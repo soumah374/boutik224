@@ -437,7 +437,7 @@ def _written_as(layout, separators, digits, rng):
     "separators", [" ", ".", "-", " .-"], ids=["espace", "point", "tiret", "mêlés"]
 )
 def test_no_digit_of_two_neighbouring_numbers_is_ever_left(mask, separators):
-    rng = random.Random(2026)
+    rng = random.Random(2026)  # noqa: S311
     left = []
     for _ in range(1_500):
         # Des lettres à la place des chiffres gardés : seuls les numéros comptent.
@@ -460,7 +460,7 @@ def test_no_digit_of_two_neighbouring_numbers_is_ever_left(mask, separators):
     "separators", [" ", ".", "-", " .-"], ids=["espace", "point", "tiret", "mêlés"]
 )
 def test_no_digit_of_a_number_is_left_whatever_surrounds_it(mask, separators):
-    rng = random.Random(224)
+    rng = random.Random(224)  # noqa: S311
     left = []
     for _ in range(1_500):
         # Les chiffres 7, 8 et 9 ne servent qu'au numéro.
@@ -491,3 +491,12 @@ def test_no_digit_of_a_number_is_left_whatever_surrounds_it(mask, separators):
 )
 def test_the_reviewed_pairs_of_numbers_are_masked_whole(mask, text):
     assert not re.search(r"\d", mask(f"Appelez le {text}"))
+
+
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+def test_a_number_with_its_country_code_is_never_in_doubt(mask):
+    text = "appel +224 622 63 15 06 150 000 F"
+
+    assert mask(text) == f"appel {PHONE_MASK} 150 000 F"
