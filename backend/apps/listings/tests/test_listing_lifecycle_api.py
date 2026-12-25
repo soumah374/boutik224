@@ -30,8 +30,10 @@ def recent(shop, days: int = 10) -> tuple[int, datetime]:
 
 
 def dates(body: dict) -> tuple[datetime | None, datetime | None]:
-    values = (body["expires_at"], body["archives_at"])
-    return tuple(None if v is None else datetime.fromisoformat(v) for v in values)
+    def parse(value: str | None) -> datetime | None:
+        return None if value is None else datetime.fromisoformat(value)
+
+    return parse(body["expires_at"]), parse(body["archives_at"])
 
 
 def read(user, listing_id: int) -> dict:

@@ -91,9 +91,7 @@ def test_the_run_stops_at_its_time_budget_and_resumes(shop, settings, monkeypatc
 
 
 @pytest.mark.parametrize(("step", "again"), [(6, True), (0, False)])
-def test_an_interrupted_task_schedules_its_continuation(
-    shop, settings, monkeypatch, step, again
-):
+def test_an_interrupted_task_schedules_its_continuation(shop, settings, monkeypatch, step, again):
     settings.LISTING_LIFECYCLE_BATCH_SIZE = 1
     settings.LISTING_LIFECYCLE_MAX_SECONDS = 10
     for _ in range(3):
