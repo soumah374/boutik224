@@ -19,6 +19,7 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from .errors import InvalidListingTransitionError, InvalidMediaTransitionError
@@ -226,6 +227,12 @@ class Listing(models.Model):
     )
     status_changed_at = models.DateTimeField(default=timezone.now)
     published_at = models.DateTimeField(null=True, blank=True)  # dernière publication
+    # Dernière mise à jour du propriétaire (ou publication aboutie) : départ du délai
+    # d'expiration (BE-025). `updated_at` bouge aussi avec la modération et les écritures
+    # techniques.
+    # `db_default` : la version précédente de l'API, encore en service pendant un déploiement,
+    # crée des annonces sans cette colonne.
+    refreshed_at = models.DateTimeField(default=timezone.now, db_default=Now())
     deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -237,6 +244,16 @@ class Listing(models.Model):
                 fields=["status_changed_at"],
                 name="listing_processing_idx",
                 condition=models.Q(status="processing"),
+            ),
+            models.Index(
+                fields=["refreshed_at"],
+                name="listing_expiry_due_idx",
+                condition=models.Q(status__in=["published", "boosted"]),
+            ),
+            models.Index(
+                fields=["status_changed_at"],
+                name="listing_archive_due_idx",
+                condition=models.Q(status="expired"),
             ),
         ]
         constraints = [
@@ -298,8 +315,8 @@ class Listing(models.Model):
         self.status_changed_at = timezone.now()
         fields = ["status", "status_changed_at", "updated_at"]
         if newly_published:
-            self.published_at = self.status_changed_at
-            fields.append("published_at")
+            self.published_at = self.refreshed_at = self.status_changed_at
+            fields += ["published_at", "refreshed_at"]
         self.save(update_fields=fields)
 
 
