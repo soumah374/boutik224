@@ -29,13 +29,20 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
+/** Ce qui arrive bientôt, selon le statut ; rien pour une vitrine fermée ou suspendue. */
+const LATER: Record<string, string | undefined> = {
+  registered: 'shop.laterNote',
+  phone_verified: 'shop.laterNote',
+  active: 'shop.photosLater',
+};
+
 /** Ce qui manque à la fiche, dit au propriétaire seul. */
-function useMissing(mine: Shop) {
+function useMissing(mine: Shop, phone: string | undefined) {
   const { t } = useTranslation();
   const empty = {
     trades: mine.trades.length === 0,
     place: !mine.quartier,
-    phone: !mine.phone,
+    phone: !phone,
     hours: DAYS.every((day) => hoursFromApi(mine.opening_hours)[day].length === 0),
   };
   const fields = Object.entries(empty).filter(([, missing]) => missing);
@@ -45,10 +52,13 @@ function useMissing(mine: Shop) {
 /** La fiche que voit le public, avec le statut et les actions du propriétaire. */
 function MyShop({ mine }: { mine: Shop }) {
   const { t } = useTranslation();
-  const missing = useMissing(mine);
-  const active = mine.status === 'active';
-  const whatsapp = mine.whatsapp_url && WHATSAPP_URL.test(mine.whatsapp_url) && mine.whatsapp_url;
   const shown = parseShop(mine);
+  const missing = useMissing(mine, shown?.phone);
+  const current = mine.status ?? 'registered';
+  const active = current === 'active';
+  const statusLabel = t(`shop.status.${current}`, { defaultValue: '' });
+  const later = LATER[current];
+  const whatsapp = mine.whatsapp_url && WHATSAPP_URL.test(mine.whatsapp_url) && mine.whatsapp_url;
   if (!shown) return <p role="alert">{t('publicShop.notFound')}</p>;
   return (
     <ShopDetails
@@ -56,7 +66,8 @@ function MyShop({ mine }: { mine: Shop }) {
       demo={SHOP_DEMO}
       fictitious={false}
       action={active && <ShareButton id={mine.id} title={mine.name ?? t('publicShop.unnamed')} />}
-      status={<p className={shop.status}>{t(`shop.status.${mine.status ?? 'registered'}`)}</p>}
+      status={statusLabel ? <p className={shop.status}>{statusLabel}</p> : null}
+      showOpen={current !== 'closed' && current !== 'suspended'}
       note={
         <>
           {whatsapp && (
@@ -70,10 +81,12 @@ function MyShop({ mine }: { mine: Shop }) {
               <span>{t('shop.whatsappLink')}</span>
             </a>
           )}
-          <div className={fiche.help}>
-            {missing && <p>{t('shop.missing', { fields: missing })}</p>}
-            <p>{t(active ? 'shop.photosLater' : 'shop.laterNote')}</p>
-          </div>
+          {(missing || later) && (
+            <div className={fiche.help}>
+              {missing && <p>{t('shop.missing', { fields: missing })}</p>}
+              {later && <p>{t(later)}</p>}
+            </div>
+          )}
         </>
       }
       bar={<OwnerBar id={mine.id} status={mine.status} />}

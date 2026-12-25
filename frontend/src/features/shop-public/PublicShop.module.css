@@ -212,6 +212,7 @@ main.page {
   margin: 0;
 }
 .contact {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -307,6 +308,13 @@ main.page {
 }
 /* Police très agrandie : la place va aux mots. */
 @container (max-width: 14rem) {
+  .action {
+    flex: 1 1 min-content;
+    padding-inline: 0;
+  }
+  .action > svg {
+    display: none;
+  }
   .details {
     padding: 10px;
   }

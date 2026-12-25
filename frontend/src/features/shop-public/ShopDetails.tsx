@@ -24,10 +24,13 @@ export const SHOP_DEMO: DemoPart | null =
     : null;
 
 /** Les noms viennent du référentiel ; un code sans nom connu n'est pas montré. */
-function Trades({ codes }: { codes: string[] }) {
+function Trades({ codes, keepUnknown }: { codes: string[]; keepUnknown: boolean }) {
   const { t } = useTranslation();
-  const trades = useTrades().data ?? [];
-  const known = codes.flatMap((code) => trades.filter((trade) => trade.code === code));
+  const trades = useTrades().data;
+  const known = codes.flatMap((code) => {
+    const trade = trades?.find((item) => item.code === code);
+    return trade ?? (trades && keepUnknown ? { code, name: code } : []);
+  });
   if (known.length === 0) return null;
   return (
     <ul className={styles.trades} aria-label={t('shop.fields.trades')}>
@@ -51,8 +54,10 @@ interface Props extends DemoOptions {
   shop: PublicShop;
   /** Face au retour. */
   action?: ReactNode;
-  /** Sous le nom : le statut, pour le propriétaire. */
+  /** Sous le nom : le statut. Seul le propriétaire en a un. */
   status?: ReactNode;
+  /** Faux quand la vitrine ne reçoit personne (fermée, suspendue). */
+  showOpen?: boolean;
   /** Encart en bas de la fiche. */
   note?: ReactNode;
   /** Actions collées en bas de l'écran. */
@@ -60,7 +65,16 @@ interface Props extends DemoOptions {
 }
 
 /** La fiche d'une vitrine de l'API et ses sections, pour le public comme pour son propriétaire. */
-export function ShopDetails({ shop, demo: Demo, fictitious, action, status, note, bar }: Props) {
+export function ShopDetails({
+  shop,
+  demo: Demo,
+  fictitious,
+  action,
+  status,
+  showOpen = true,
+  note,
+  bar,
+}: Props) {
   const { t } = useTranslation();
   const online = useOnline();
   const name = shop.name ?? t('publicShop.unnamed');
@@ -76,7 +90,7 @@ export function ShopDetails({ shop, demo: Demo, fictitious, action, status, note
   return (
     <>
       <ShopLayout trade={shop.trades[0]} action={action}>
-        <Trades codes={shop.trades} />
+        <Trades codes={shop.trades} keepUnknown={status !== undefined} />
         <h1 className={styles.name}>{name}</h1>
         {Demo && (
           <Suspense fallback={<Skeleton lines={2} />}>
@@ -84,7 +98,7 @@ export function ShopDetails({ shop, demo: Demo, fictitious, action, status, note
           </Suspense>
         )}
         {status}
-        <ShopStatus hours={shop.hours} />
+        {showOpen && <ShopStatus hours={shop.hours} />}
         {place && (
           <p className={styles.line}>
             <MapPin size={20} />

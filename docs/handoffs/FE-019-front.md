@@ -34,3 +34,15 @@ Tests adaptés : `ShopPage` (horaires à déplier), `ShopEditPage` (plusieurs zo
 
 - L'aperçu Lovable est privé (401) : comparaison faite sur le code de la page et sur les cotes relevées en FE-010.
 - Thème sombre : or sur lavande, comme le modèle (contraste 1,19, décor seul).
+- « Retour » juste après une modification retire d'abord le message, puis quitte la page au second appui.
+
+## 6. Corrections après la première revue QA (REJETÉ)
+
+- **Bloquant** : à 200 %, les boutons collés en bas débordaient, y compris « WhatsApp » sur la vitrine publique (défaut antérieur). Pictogrammes masqués et largeur selon le mot ; `overflow()` (`e2e/helpers.ts`) contrôle maintenant cette barre.
+- **Majeur** : plus d'« Ouvert maintenant » sur une vitrine fermée ou suspendue.
+- Mineurs : métier absent du référentiel affiché par son code, numéro illisible signalé, note selon le statut, statut inconnu sans clé technique.
+- Preuve rouge : 566af7f, 3 échecs unitaires (`suspended`, `closed`, valeurs illisibles) et 2 parcours (200 % à 320 et 360 px). Ce dernier test a été corrigé après le code : il comptait le pictogramme masqué. Vérifié ensuite : il échoue toujours avec l'ancienne feuille de style.
+
+## 7. Résultats
+
+`npm run test:cov` 1255 verts (99,09 % des lignes, 92,54 % des branches) ; `npx playwright test` 218 verts ; `lint`, `typecheck`, `api:check` sans erreur ; JS initial 112 Ko gzip. Exécuté sous Node 21.

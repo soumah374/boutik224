@@ -331,6 +331,8 @@ for (const width of [320, 360])
           .filter((el) => {
             const frame = el.getBoundingClientRect();
             return [...el.children].some((child) => {
+              // Pictogramme masqué : aucune boîte à mesurer.
+              if (child.getClientRects().length === 0) return false;
               const range = document.createRange();
               range.selectNodeContents(child);
               const text = range.getBoundingClientRect();
