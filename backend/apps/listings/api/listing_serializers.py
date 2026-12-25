@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from drf_spectacular.utils import extend_schema_field
@@ -18,6 +19,7 @@ from apps.referentials import selectors as ref_selectors
 from apps.shops import services as shop_services
 
 from .. import services as media_services
+from ..lifecycle_services import lifecycle_dates
 from ..models import (
     DESCRIPTION_MAX_LENGTH,
     MAX_PRICE_GNF,
@@ -124,6 +126,19 @@ class ListingSerializer(serializers.ModelSerializer):
     category = ListingRefSerializer(allow_null=True)
     publication_error = serializers.SerializerMethodField()
     photos = serializers.SerializerMethodField()
+    expires_at = serializers.SerializerMethodField(
+        help_text=(
+            "Propriétaire seul. Annonce `published` ou `boosted` : date à partir de laquelle elle "
+            "expire sans mise à jour (modification ou remise en vente). `null` sinon, et tant que "
+            "la vitrine n'est pas active."
+        )
+    )
+    archives_at = serializers.SerializerMethodField(
+        help_text=(
+            "Propriétaire seul. Annonce `expired` : date à partir de laquelle elle est archivée "
+            "(définitif) si elle n'est pas remise en vente. `null` sinon."
+        )
+    )
 
     class Meta:
         model = Listing
@@ -140,10 +155,27 @@ class ListingSerializer(serializers.ModelSerializer):
             "publication_error",
             "photos",
             "published_at",
+            "expires_at",
+            "archives_at",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def _owner_dates(self, obj: Listing) -> tuple[datetime | None, datetime | None]:
+        if obj.shop.owner_id != self.context["viewer_id"]:
+            return None, None
+        return lifecycle_dates(obj)
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_expires_at(self, obj: Listing) -> str | None:
+        date = self._owner_dates(obj)[0]
+        return None if date is None else serializers.DateTimeField().to_representation(date)
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_archives_at(self, obj: Listing) -> str | None:
+        date = self._owner_dates(obj)[1]
+        return None if date is None else serializers.DateTimeField().to_representation(date)
 
     @extend_schema_field(ListingShopSerializer)
     def get_shop(self, obj: Listing) -> dict[str, Any]:
@@ -174,10 +206,11 @@ class ListingSerializer(serializers.ModelSerializer):
         ]
 
 
-def serialize_listings(listings: list[Listing]) -> list[dict[str, Any]]:
+def serialize_listings(listings: list[Listing], viewer_id: int | None) -> list[dict[str, Any]]:
     """Représentation d'une liste : vitrines et médias lus en une fois (pas de N+1)."""
     media_ids = [photo.media_id for item in listings for photo in item.photos.all()]
     context = {
+        "viewer_id": viewer_id,
         "shops": shop_services.shop_summaries([item.shop_id for item in listings]),
         "states": media_services.media_states(media_ids),
         "images": media_services.public_images(media_ids),
