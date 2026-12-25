@@ -50,13 +50,15 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
     return () => setMotifs((n) => n - 1);
   }, []);
 
-  // Jamais d'impasse : connecté, « Ma vitrine » au professionnel seul, la page publique aux autres
-  // et tant que le rôle est inconnu ; sans session, la vitrine d'exemple ou la page publique.
+  // Jamais d'impasse : « Ma vitrine » au professionnel, la page publique tant que le rôle est
+  // inconnu ; aux autres et sans session, la vitrine d'exemple ou la page publique.
   // Le rôle est lu dans le cache, jamais demandé ici : consulter une page publique n'envoie rien
   // de la session. Les pages qui le lisent (profil, vitrines) le font connaître.
   const role = useProfile({ enabled: false }).data?.role;
   const visitor = demo?.vitrine ?? '/vitrines';
-  const mine = role === 'pro' ? '/vitrine' : '/vitrines';
+  // Un client voit ce que voit un visiteur.
+  const signedIn = role === undefined ? '/vitrines' : visitor;
+  const mine = role === 'pro' ? '/vitrine' : signedIn;
   const vitrine = isAuthenticated ? mine : visitor;
   const items = [
     { to: '/', label: t('nav.home'), icon: House },

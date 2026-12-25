@@ -3,10 +3,9 @@ import { useClaimMotif } from '../layout/motifSlot';
 import styles from './Motif.module.css';
 
 /**
- * Échelle du dessin (48 × 24). La bande fait 12 px (Motif.module.css) : il y tient entier. Le grand
- * format garde la même taille sur tous les écrans, sans être recadré.
+ * Échelle du dessin (48 × 24). La bande fait 12 px (Motif.module.css) : il y tient entier.
  */
-const SCALE = { band: 0.5, fill: 2, border: 0.5 };
+const SCALE = 0.5;
 const BAND = 12;
 
 /** Bandes du cadre : chacune reprend le dessin depuis son bord, pour n'en couper aucun. */
@@ -20,14 +19,14 @@ const SIDES = {
 /**
  * Motif original de la marque : losanges à cœur d'or et doubles chevrons. Purement décoratif, donc
  * masqué aux lecteurs d'écran ; à ne jamais placer derrière du texte courant.
- * `band` : bande de 12 px ; `fill` : couvre son conteneur ; `border` : cadre de 12 px autour de lui.
+ * `band` : bande de 12 px ; `border` : cadre de 12 px autour de lui.
  * `frame` : bande de l'en-tête, qui cède sa place à tout autre motif.
  */
 export function Motif({
   variant = 'band',
   frame = false,
 }: {
-  variant?: 'band' | 'fill' | 'border';
+  variant?: 'band' | 'border';
   frame?: boolean;
 }) {
   useClaimMotif(!frame);
@@ -40,7 +39,7 @@ export function Motif({
           width="48"
           height="24"
           patternUnits="userSpaceOnUse"
-          patternTransform={`scale(${SCALE[variant]})`}
+          patternTransform={`scale(${SCALE})`}
         >
           <path data-shape="lozenge" className={styles.line} d="M12 3 21 12 12 21 3 12Z" />
           <path data-shape="heart" className={styles.heart} d="M12 8 16 12 12 16 8 12Z" />

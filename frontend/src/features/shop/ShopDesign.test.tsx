@@ -59,9 +59,10 @@ describe('Ma vitrine : présentation', () => {
       within(bar)
         .getAllByRole('link')
         .map((el) => el.textContent),
-    ).toEqual(['Modifier ma vitrine', 'Voir ma vitrine publique']);
+    ).toEqual(['Modifier', 'Vue publique']);
     const primary = container.querySelectorAll('[data-variant="primary"]');
-    expect([...primary].map((el) => el.textContent)).toEqual(['Modifier ma vitrine']);
+    expect([...primary].map((el) => el.textContent)).toEqual(['Modifier']);
+    expect(within(bar).getByRole('link', { name: 'Modifier ma vitrine' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Contacter' })).not.toBeInTheDocument();
     expect(screen.getByText('Les photos arrivent bientôt.')).toBeInTheDocument();
   });

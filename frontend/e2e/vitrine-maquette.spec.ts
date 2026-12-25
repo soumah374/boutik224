@@ -305,7 +305,8 @@ for (const [width, expected] of [
       expected,
     );
     // La barre du modèle, avec les actions du propriétaire.
-    await expect(page.getByRole('region', { name: 'Gérer ma vitrine' })).toBeInViewport({
-      ratio: 1,
-    });
+    const bar = page.getByRole('region', { name: 'Gérer ma vitrine' });
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    // Une seule ligne par bouton, comme « Appeler » et « WhatsApp ».
+    for (const link of await bar.getByRole('link').all()) expect((await box(link)).h).toBe(48);
   });

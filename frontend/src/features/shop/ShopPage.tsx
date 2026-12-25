@@ -1,16 +1,18 @@
-import { Eye, MessageCircle, Pencil, Store } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
 import button from '../../components/ui/Button.module.css';
-import { ButtonLink } from '../../components/ui/ButtonLink';
 import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
-import { formatPhone } from '../../lib/phone';
+import { OwnerBar } from '../shop-public/OwnerBar';
+import fiche from '../shop-public/PublicShop.module.css';
+import { parseShop } from '../shop-public/publicShop';
+import { ShareButton } from '../shop-public/ShareButton';
+import { SHOP_DEMO, ShopDetails } from '../shop-public/ShopDetails';
 import { DAYS, hoursFromApi } from './hours';
-import { useTrades } from './referentialsApi';
 import { NoShop } from './NoShop';
 import shop from './Shop.module.css';
 import { useMyShop, type Shop } from './shopApi';
@@ -27,72 +29,39 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-function ShopHours({ opening }: { opening: unknown }) {
+/** Ce qui manque à la fiche, dit au propriétaire seul. */
+function useMissing(mine: Shop) {
   const { t } = useTranslation();
-  const hours = hoursFromApi(opening);
-  return (
-    <dl className={shop.week}>
-      {DAYS.map((day) => (
-        <div key={day}>
-          <dt>{t(`shop.days.${day}`)}</dt>
-          <dd>
-            {hours[day].length === 0
-              ? t('shop.closedDay')
-              : hours[day].map((r) => `${r.start} – ${r.end}`).join(', ')}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
+  const empty = {
+    trades: mine.trades.length === 0,
+    place: !mine.quartier,
+    phone: !mine.phone,
+    hours: DAYS.every((day) => hoursFromApi(mine.opening_hours)[day].length === 0),
+  };
+  const fields = Object.entries(empty).filter(([, missing]) => missing);
+  return fields.map(([key]) => t(`shop.fields.${key}`).toLowerCase()).join(', ');
 }
 
-function TradeNames({ codes }: { codes: string[] }) {
-  const trades = useTrades();
-  const names = new Map((trades.data ?? []).map((trade) => [trade.code, trade.name]));
-  return <>{codes.map((code) => names.get(code) ?? code).join(', ')}</>;
-}
-
-function ShopDetails({ shop: mine }: { shop: Shop }) {
+/** La fiche que voit le public, avec le statut et les actions du propriétaire. */
+function MyShop({ mine }: { mine: Shop }) {
   const { t } = useTranslation();
-  const place = [mine.quartier?.name, mine.commune?.name].filter(Boolean).join(', ');
+  const missing = useMissing(mine);
+  const active = mine.status === 'active';
   const whatsapp = mine.whatsapp_url && WHATSAPP_URL.test(mine.whatsapp_url) && mine.whatsapp_url;
+  const shown = parseShop(mine);
+  if (!shown) return <p role="alert">{t('publicShop.notFound')}</p>;
   return (
-    <>
-      <div className={styles.header}>
-        <span className={styles.avatar}>
-          <Store size={36} />
-        </span>
-        <div className={styles.identity}>
-          <h1>{mine.name}</h1>
-          <p className={shop.status}>{t(`shop.status.${mine.status ?? 'registered'}`)}</p>
-        </div>
-      </div>
-      <div className={cx(styles.actions, styles.state)}>
-        {mine.status !== 'closed' && (
-          <ButtonLink icon={Pencil} to="/vitrine/modifier">
-            {t('shop.edit')}
-          </ButtonLink>
-        )}
-        {mine.status === 'active' && (
-          <ButtonLink variant="secondary" icon={Eye} to={`/shops/${mine.id}`}>
-            {t('shop.publicLink')}
-          </ButtonLink>
-        )}
-      </div>
-      <div className={styles.layout}>
-        <section className={styles.card} aria-labelledby="shop-info">
-          <h2 id="shop-info">{t('shop.info')}</h2>
-          <dl className={shop.info}>
-            <dt>{t('shop.fields.trades')}</dt>
-            <dd>{mine.trades.length ? <TradeNames codes={mine.trades} /> : t('shop.notSet')}</dd>
-            <dt>{t('shop.fields.place')}</dt>
-            <dd>{place || t('shop.notSet')}</dd>
-            <dt>{t('shop.fields.phone')}</dt>
-            <dd>{mine.phone ? formatPhone(mine.phone) : t('shop.notSet')}</dd>
-          </dl>
+    <ShopDetails
+      shop={shown}
+      demo={SHOP_DEMO}
+      fictitious={false}
+      action={active && <ShareButton id={mine.id} title={mine.name ?? t('publicShop.unnamed')} />}
+      status={<p className={shop.status}>{t(`shop.status.${mine.status ?? 'registered'}`)}</p>}
+      note={
+        <>
           {whatsapp && (
             <a
-              className={cx(button.button, button.secondary)}
+              className={cx(button.button, button.secondary, fiche.route)}
               href={whatsapp}
               target="_blank"
               rel="noopener noreferrer"
@@ -101,14 +70,14 @@ function ShopDetails({ shop: mine }: { shop: Shop }) {
               <span>{t('shop.whatsappLink')}</span>
             </a>
           )}
-          <p className={styles.muted}>{t('shop.laterNote')}</p>
-        </section>
-        <section className={styles.card} aria-labelledby="shop-hours">
-          <h2 id="shop-hours">{t('shop.fields.hours')}</h2>
-          <ShopHours opening={mine.opening_hours} />
-        </section>
-      </div>
-    </>
+          <div className={fiche.help}>
+            {missing && <p>{t('shop.missing', { fields: missing })}</p>}
+            <p>{t(active ? 'shop.photosLater' : 'shop.laterNote')}</p>
+          </div>
+        </>
+      }
+      bar={<OwnerBar id={mine.id} status={mine.status} />}
+    />
   );
 }
 
@@ -150,13 +119,13 @@ export default function ShopPage() {
     );
   }
   return (
-    <main className={styles.page}>
+    <main className={fiche.page}>
       {notice && (
         <p role="status" className={shop.notice}>
           {t(`shop.notice.${notice}`)}
         </p>
       )}
-      <ShopDetails shop={mine.data} />
+      <MyShop mine={mine.data} />
     </main>
   );
 }

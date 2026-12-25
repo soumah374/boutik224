@@ -1,4 +1,6 @@
 main.page {
+  container-type: inline-size;
+  padding-inline: 16px;
   box-sizing: border-box;
   max-width: 75rem;
   padding-top: 1.5rem;
@@ -70,6 +72,13 @@ main.page {
   border-left: 4px solid var(--accent);
   color: var(--text-muted);
 }
+
+.help p {
+  margin: 0;
+}
+.help p + p {
+  margin-top: 0.5rem;
+}
 .trades {
   display: flex;
   flex-wrap: wrap;
@@ -121,6 +130,9 @@ main.page {
 .feedback {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
+}
+.feedback:empty {
+  margin: 0;
 }
 .route {
   text-decoration: none;
@@ -210,6 +222,7 @@ main.page {
 }
 .action {
   flex: 1;
+  padding-inline: 0.5rem;
   text-decoration: none;
 }
 .told {
@@ -290,5 +303,14 @@ main.page {
   }
   :global(html):has([data-contact-bar]) {
     scroll-padding-bottom: 5rem;
+  }
+}
+/* Police très agrandie : la place va aux mots. */
+@container (max-width: 14rem) {
+  .details {
+    padding: 10px;
+  }
+  .name {
+    font-size: 1.25rem;
   }
 }

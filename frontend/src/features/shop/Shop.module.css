@@ -14,36 +14,6 @@
   background: var(--surface-2);
   border-left: 4px solid var(--success);
 }
-.info {
-  margin: 0 0 1rem;
-}
-.info dt {
-  color: var(--text-muted);
-}
-.info dd {
-  margin: 0 0 0.75rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.week {
-  margin: 0;
-}
-.week > div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--border);
-}
-.week > div:first-child {
-  border-top: 0;
-}
-.week dd {
-  margin: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 .section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

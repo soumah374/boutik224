@@ -46,6 +46,7 @@ describe('Ma vitrine', () => {
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
     expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Voir tous les horaires' }));
     expect(screen.getByText(/08:00 – 18:00/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Modifier ma vitrine' })).toHaveAttribute(
       'href',
@@ -125,7 +126,7 @@ describe('Ma vitrine', () => {
 });
 
 describe('lien vers la vitrine publique', () => {
-  const name = 'Voir ma vitrine publique';
+  const name = 'Vue publique';
 
   it('proposé quand la vitrine est active', async () => {
     server.use(
