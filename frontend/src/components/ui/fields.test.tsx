@@ -73,6 +73,17 @@ describe('PhoneField', () => {
     },
   );
 
+  it('corriger le début d’un numéro garde la place du curseur', async () => {
+    render(<Controlled onValue={() => undefined} />);
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    await userEvent.type(input, '622 12 34 56');
+    await userEvent.type(input, '{Backspace}{Backspace}{Backspace}664', {
+      initialSelectionStart: 3,
+      initialSelectionEnd: 3,
+    });
+    expect(input).toHaveValue('664 12 34 56');
+  });
+
   it('numéro étranger : l’indicatif +224 s’efface', async () => {
     render(<Controlled onValue={() => undefined} />);
     const input = screen.getByRole('textbox');

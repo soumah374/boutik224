@@ -156,6 +156,12 @@ test.describe('cas difficiles à 360 px', () => {
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${file}-200.png`, fullPage: true });
       expect((await overflow(page)).page).toBe(0);
       expect(await brokenWords(page)).toEqual([]);
+      if (path.endsWith('modifier')) {
+        const cut = await page
+          .getByLabel('Téléphone')
+          .evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(cut).toBe(0);
+      }
     });
   }
 });

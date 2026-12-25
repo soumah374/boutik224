@@ -53,8 +53,8 @@ describe('Modification de la vitrine', () => {
     expect(screen.getByLabelText('Longitude')).toHaveValue('-13.7122');
     expect(screen.getByLabelText('Lundi, plage 1, ouverture')).toHaveValue('08:00');
     expect(screen.getByLabelText('Lundi, plage 1, fermeture')).toHaveValue('18:00');
-    expect(screen.getByLabelText('Téléphone')).toHaveValue('622123456');
-    expect(screen.getByLabelText('WhatsApp')).toHaveValue('622123456');
+    expect(screen.getByLabelText('Téléphone')).toHaveValue('622 12 34 56');
+    expect(screen.getByLabelText('WhatsApp')).toHaveValue('622 12 34 56');
     expect(await axe(container)).toHaveNoViolations();
   });
 

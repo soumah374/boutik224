@@ -131,6 +131,8 @@ test.describe('profil : états à 360 px', () => {
     });
     await page.goto('/profil');
     await expect(page.getByRole('status', { name: /^Chargement/ }).first()).toBeVisible();
+    // La liste des appareils arrive à part : la mesurer avant fausserait la hauteur de page.
+    await expect(page.getByRole('button', { name: 'Déconnecter Firefox' })).toBeVisible();
     await check(page, 'profil-chargement-360');
 
     answer();
