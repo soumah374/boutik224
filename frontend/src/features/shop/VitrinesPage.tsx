@@ -1,7 +1,7 @@
 import { House, LogIn, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate } from 'react-router-dom';
+import { Redirect } from '../../components/layout/Redirect';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { cx } from '../../components/ui/cx';
 import { PanelMessage } from '../../components/ui/PanelMessage';
@@ -33,7 +33,7 @@ export default function VitrinesPage() {
   useDocumentTitle(t('vitrines.title'));
   const toOwnShop = isAuthenticated && role === 'pro';
   // Rôle connu après le départ, la page encore affichée : ne pas rediriger.
-  if (toOwnShop && stillOnPage()) return <Navigate to="/vitrine" replace />;
+  if (toOwnShop && stillOnPage()) return <Redirect to="/vitrine" replace />;
   // Lecture en cours seulement : hors ligne ou en échec, la page s'affiche.
   if (toOwnShop || (isAuthenticated && profile.isLoading && !slow)) {
     return (

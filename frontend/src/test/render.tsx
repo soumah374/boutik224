@@ -73,7 +73,8 @@ export function renderApp(
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
   const history: { navigate?: NavigateFunction } = {};
   const view = render(
-    <MemoryRouter initialEntries={[route]}>
+    // Comme dans `main.tsx`.
+    <MemoryRouter initialEntries={[route]} useTransitions={false}>
       <AppProviders services={services}>
         <AppRoutes />
         <LocationProbe history={history} />

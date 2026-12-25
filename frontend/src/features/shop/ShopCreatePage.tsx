@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
 import { PageSkeleton } from '../../components/layout/AppShell';
+import { Redirect } from '../../components/layout/Redirect';
 import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
@@ -12,8 +14,9 @@ import { useProfile } from '../profile/profileApi';
 import { NotProfessional } from './NotProfessional';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
-import { useCreateShop, useMyShop } from './shopApi';
-import { createPayload, emptyValues } from './formModel';
+import { MY_SHOP_KEY, useCreateShop, useMyShop, useUpdateShop, type Shop } from './shopApi';
+import { useShopDraft } from './shopDraft';
+import { createPayload, emptyValues, patchPayload, type ShopFormValues } from './formModel';
 
 /** Signale que son contenu a été affiché. */
 function OnShown({ run }: { run: () => void }) {
@@ -26,16 +29,31 @@ export default function ShopCreatePage() {
   const navigate = useNavigate();
   const create = useCreateShop();
   const stillOnPage = useStillOnPage();
-  const initial = useMemo(emptyValues, []);
+  const queryClient = useQueryClient();
+  const draft = useShopDraft();
+  const [initial, setInitial] = useState(emptyValues);
   // Les référentiels sont publics : ces appels révèlent une session à renouveler, un compte qui
   // ne peut pas créer de vitrine ou une vitrine déjà là, avant que la personne remplisse.
   const mine = useMyShop();
+  const update = useUpdateShop();
   const profile = useProfile();
   const online = useOnline();
   // Une fois ouvert, plus rien ne retire le formulaire (coupure, relecture) : la saisie serait
   // perdue. Le serveur tranche à l'envoi.
   const [opened, setOpened] = useState(false);
   const markOpened = useCallback(() => setOpened(true), []);
+
+  /** Crée la vitrine ou, si ce formulaire l'a déjà créée, lui ajoute ce qui a été saisi depuis. */
+  const save = async (values: ShopFormValues) => {
+    // Lue à l'envoi, qui a pu attendre la création : le dernier rendu ne la connaît pas encore.
+    const known = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY);
+    if (!known || known.id !== draft.createdId || known.status === 'closed') {
+      draft.createdId = (await create.mutateAsync(createPayload(values))).id;
+      return;
+    }
+    const body = patchPayload(initial, values);
+    if (Object.keys(body).length > 0) await update.mutateAsync({ shopId: known.id, body });
+  };
 
   if (!opened) {
     const titled = (content: ReactNode) => (
@@ -48,7 +66,7 @@ export default function ShopCreatePage() {
     if (mine.data) {
       // Page déjà quittée, encore affichée le temps de charger la suivante : ne pas rediriger.
       if (!stillOnPage()) return <PageSkeleton />;
-      return <Navigate to="/vitrine" replace state={{ notice: 'exists' }} />;
+      return <Redirect to="/vitrine" replace state={{ notice: 'exists' }} />;
     }
     if ((mine.data === undefined || !profile.data) && !online) {
       return titled(<p role="status">{t('shop.form.offline')}</p>);
@@ -88,7 +106,9 @@ export default function ShopCreatePage() {
               pendingLabel={t('shop.form.creating')}
               onSubmit={async (values) => {
                 try {
-                  await create.mutateAsync(createPayload(values));
+                  const outdated = await draft.send(() => save(values));
+                  setInitial(values);
+                  if (outdated) return t('shop.form.savedExceptNew');
                 } catch (error) {
                   if (error instanceof ApiError && error.code === 'shop_exists') {
                     if (stillOnPage()) {

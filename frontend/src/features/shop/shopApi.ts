@@ -46,11 +46,11 @@ export function useCreateShop() {
   });
 }
 
-export function useUpdateShop(shopId: number) {
+export function useUpdateShop() {
   const { api } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: ShopPatch) => {
+    mutationFn: async ({ shopId, body }: { shopId: number; body: ShopPatch }) => {
       const { data } = await api.PATCH('/api/v1/shops/{shop_id}/', {
         params: { path: { shop_id: shopId } },
         body,
