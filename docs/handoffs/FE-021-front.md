@@ -1,6 +1,6 @@
 # Handoff FE-021 – Les réalisations sur la vitrine
 
-**Branche :** `feat/FE-021-realisations-vitrine` · **Statut :** PRÊT POUR QA
+**Branche :** `feat/FE-021-realisations-vitrine` · **Statut :** QA APPROUVÉE
 
 ## Écrans
 | Écran | Ajout | États |
@@ -20,7 +20,7 @@ Données : `GET /shops/{shop_id}/realizations/`, une page (30 au plus). Relues p
 2d0b0c3 : 13 échecs, 251 réussites (`src/features/shop-public`, `src/features/shop`). La lecture en visiteur a eu son propre rouge (1 échec : un renouvellement au lieu de zéro), constaté avec le code des cartes déjà présent sur le poste ; au commit 97b61ce, qui ne le contient pas, le test échoue plus tôt (« Boubou » introuvable). Les parcours Playwright ont été écrits avant le code mais n'ont pas été lancés sur le rouge.
 
 ## Résultats
-`npx vitest run --coverage` 1281 verts (99,11 % des lignes, 92,38 % des branches) ; `npx playwright test` 225 verts ; `lint` et `typecheck` sans erreur ; JS initial 112 Ko gzip. Schéma inchangé. Exécuté sous Node 21. Lighthouse et un vrai backend n'ont pas été essayés.
+Sur fb545cd, avant les quatre tests de la revue : `npx vitest run --coverage` 1281 verts (99,11 % des lignes, 92,38 % des branches) ; `npx playwright test` 225 verts ; `lint` et `typecheck` sans erreur ; JS initial 112 Ko gzip. Schéma inchangé. Exécuté sous Node 21. Lighthouse et un vrai backend n'ont pas été essayés.
 
 ## Suites de la première revue QA (REJETÉ)
 - BLOQUANT : `URL.canParse`, absent des navigateurs d'avant 2023, faisait tomber la galerie. Remplacé par `new URL` sous `try` ; test écrit d'abord (1 échec, 14 réussites).

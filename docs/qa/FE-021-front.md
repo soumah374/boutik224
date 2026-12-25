@@ -2,8 +2,10 @@
 
 **Date :** 2026-12-25
 **Commit examiné :** `fb545cd` (branche `feat/FE-021-realisations-vitrine`, comparée à `origin/main`)
-**VERDICT : REJETÉ**
-BLOQUANT : 1 · MAJEUR : 1 · MINEUR : 4
+**VERDICT FINAL : APPROUVÉ** (contre-revue de `4ffdadf`, en fin de rapport)
+BLOQUANT : 0 · MAJEUR : 1 (préexistant) · MINEUR : 2
+
+Les sections 1 à 6 décrivent la première revue de `fb545cd`, qui avait rejeté la tâche (1 BLOQUANT, 1 MAJEUR, 4 MINEUR).
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté |
@@ -102,3 +104,34 @@ Le commit `feat` ne modifie aucun test. Les tests adaptés (`ShopDesign`, `Publi
 - Node 22 (exécution sous Node 21, alors que `package.json` demande 22 ou plus).
 - Comparaison visuelle avec les images du modèle Lovable : seules les cotes mesurées par Playwright font foi.
 - F-11 : `docs/specs/` n'est pas dans le dépôt.
+
+## Contre-revue (`fb545cd...4ffdadf`)
+**Date :** 2026-12-25 · **VERDICT : APPROUVÉ**
+
+### Constats de la première revue
+| Constat | État | Vérification |
+|---------|------|--------------|
+| BLOQUANT `URL.canParse` | corrigé | à `7f1ecd9` (test seul) : 1 échec, 14 réussites ; vert avec `4ffdadf`. Revenir à `URL.canParse` ou ôter le `try` fait échouer le test |
+| MAJEUR `npm audit` | ouvert, préexistant, hors tâche | non rejoué, `package-lock.json` non modifié |
+| MINEUR 1, règles sans test | corrigé | clé sans `asOwner`, légende non bornée, photos retirées après échec : chaque mutation fait échouer un test |
+| MINEUR 2, preuve rouge | corrigé | le handoff dit sur quel état le rouge a été relevé |
+| MINEUR 3, squelette | laissé, accepté | raison dans le handoff ; en production, seule la barre d'actions suit la section |
+| MINEUR 4, tests sensibles à la charge | ouvert, préexistant | à suivre hors tâche |
+
+Ordre TDD du correctif : `test` (`7f1ecd9`) avant `fix` (`4ffdadf`). Les trois tests du MINEUR 1 sont des tests de caractérisation, verts dès l'écriture, comme le handoff l'indique. Aucun test existant affaibli.
+
+Le seul autre `URL.canParse` du JS livré vient de `zod`, qui vérifie sa présence avant de l'appeler.
+
+### Résultats
+| Vérification | Résultat |
+|--------------|----------|
+| `vitest run src/features/shop-public src/features/shop src/api/client.test.ts --maxWorkers=3` | 14 fichiers, 331 verts |
+| `npm run lint`, `npm run typecheck` | sans erreur |
+| `playwright test e2e/public-shop.spec.ts e2e/vitrine-maquette.spec.ts --workers=3` | 47 verts, sur des serveurs `preview` construits et lancés à la main : le démarrage par Playwright a dépassé 120 s au premier essai (machine chargée) |
+
+Remarque : la section « Résultats » du handoff donne encore les totaux d'avant les quatre tests ajoutés.
+
+### Non vérifié
+- Suite Vitest complète, couverture et suite Playwright complète sur `4ffdadf` : laissées à la CI.
+- Navigateur ancien réel : l'absence de `URL.canParse` est simulée.
+- Les points de la section 6 restent ouverts (Lighthouse, backend réel, schemathesis, Node 22, comparaison visuelle, F-11).
