@@ -338,3 +338,31 @@ def test_cost_stays_linear_on_repeated_numbers_and_prices(mask, unit):
     large = _cost(mask, _repeated(unit, 16_000))
 
     assert large < max(small, 0.002) * 24
+
+
+# Contre-revue BE-014-d.
+@pytest.mark.parametrize("mask", [mask_phone_numbers, mask_free_text], ids=["publié", "motif"])
+@pytest.mark.parametrize(
+    ("layout", "after"),
+    [
+        ("622 612 345", ", 150 000"),
+        ("622 612 345", ", 150 000 F"),
+        ("622 612 345", " - 250 000 la paire"),
+        ("622 612 345", "\n150,000 GNF"),
+        ("622.123.664", " - 250 000 la paire"),
+        ("622-612-345", " 150 000"),
+    ],
+)
+def test_a_number_ends_where_its_separator_changes(mask, layout, after):
+    assert mask(f"Appelez le {layout}{after}") == f"Appelez le {PHONE_MASK}{after}"
+
+
+def test_a_usual_layout_read_across_two_numbers_does_not_hide_the_second():
+    # « 607 66 89 00 » a la forme habituelle, mais chevauche les deux vrais numéros.
+    assert redact_text("620.013.607 66 89 00 831") == PHONE_MASK
+
+
+def test_two_numbers_then_an_amount_are_not_read_as_one_long_amount():
+    masked = mask_phone_numbers("650 620 488 668 773 321 650 000 000 GNF")
+
+    assert masked == f"{PHONE_MASK} 650 000 000 GNF"
