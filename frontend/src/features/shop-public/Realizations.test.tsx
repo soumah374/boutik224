@@ -1,7 +1,7 @@
 /** Les réalisations de l'API sur la vitrine publique et sur « Ma vitrine » (FE-021). */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { memoryStorage, renderApp } from '../../test/render';
@@ -124,6 +124,31 @@ describe('réalisations sur la vitrine publique', () => {
     expect(within(items[0]!).getByRole('img')).toHaveAttribute('src', image(1, 600).url);
   });
 
+  it('téléphone ancien, sans `URL.canParse` : les photos s’affichent', async () => {
+    const native = Object.getOwnPropertyDescriptor(URL, 'canParse');
+    Object.defineProperty(URL, 'canParse', { configurable: true, value: undefined });
+    try {
+      serve([
+        { ...work(9), images: { 200: { ...image(9, 200), url: 'pas une adresse' } } },
+        work(1, 'Boubou'),
+      ]);
+      renderApp('/shops/7');
+      const region = await section();
+      expect(within(region).queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(region).getAllByRole('listitem')).toHaveLength(1);
+    } finally {
+      if (native) Object.defineProperty(URL, 'canParse', native);
+      else Reflect.deleteProperty(URL, 'canParse');
+    }
+  });
+
+  it('légende bornée à 200 caractères, sans couper un émoji', async () => {
+    serve([work(1, '🧵'.repeat(250))]);
+    renderApp('/shops/7');
+    const item = within(await section()).getByRole('listitem');
+    expect(item.textContent).toBe('🧵'.repeat(200));
+  });
+
   it('panne : le reste de la fiche tient, et on peut réessayer', async () => {
     let calls = 0;
     server.use(
@@ -194,6 +219,47 @@ describe('réalisations sur « Ma vitrine »', () => {
     renderApp('/vitrine', { withSession: true });
     expect(await section()).toHaveTextContent('Boubou');
     expect(auth).toBe('Bearer access-1');
+  });
+
+  it('« Vue publique » relit en visiteur, sans reprendre la réponse du propriétaire', async () => {
+    mine('active');
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(REALIZATIONS, ({ request }) => {
+        const auth = request.headers.get('Authorization');
+        seen.push(auth);
+        return HttpResponse.json(page([work(1, auth ? 'Côté atelier' : 'Côté public')]));
+      }),
+    );
+    renderApp('/vitrine', { withSession: true });
+    await screen.findByText('Côté atelier');
+    await userEvent.click(screen.getByRole('link', { name: 'Vue publique' }));
+    expect(await screen.findByText('Côté public')).toBeInTheDocument();
+    expect(seen).toEqual(['Bearer access-1', null]);
+  });
+
+  it('une relecture en échec garde les photos déjà affichées', async () => {
+    mine('active');
+    serve([work(1, 'Boubou')]);
+    const { back } = renderApp('/vitrine', { withSession: true });
+    await screen.findByText('Boubou');
+    await userEvent.click(screen.getByRole('link', { name: 'Modifier ma vitrine' }));
+    await screen.findByLabelText('Nom de la vitrine');
+    let failed = 0;
+    server.use(
+      http.get(REALIZATIONS, () => {
+        failed++;
+        return HttpResponse.json(apiError('validation_error', 'x'), { status: 400 });
+      }),
+    );
+    // La réponse gardée en mémoire est périmée : elle est redemandée au retour.
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    await back();
+    await waitFor(() => expect(failed).toBe(1));
+    await act(() => delay(50));
+    expect(screen.getByText('Boubou')).toBeInTheDocument();
+    expect(within(await section()).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('la note parle de l’ajout, pas de photos déjà visibles', async () => {
