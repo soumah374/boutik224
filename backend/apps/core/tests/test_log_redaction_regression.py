@@ -378,3 +378,16 @@ def test_the_number_is_hidden_and_what_follows_kept_whatever_precedes(mask, befo
     masked = mask(f"{before}{layout}{after}")
 
     assert masked.endswith(f"{PHONE_MASK}{after}"), masked
+
+
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+@pytest.mark.parametrize(
+    "text",
+    ["HTTP 200, 669 621 942 666-80-80-64", "621 662 421 660-24-25-40", "607 162 656-30-86-29"],
+)
+def test_a_change_of_separator_inside_a_second_number_is_not_an_end(mask, text):
+    masked = mask(text)
+
+    assert masked.endswith(PHONE_MASK), masked
