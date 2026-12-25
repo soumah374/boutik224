@@ -7,20 +7,22 @@ Le masquage est appliqué à trois niveaux, tous idempotents :
 Logs : un numéro est masqué même collé à un point d'abréviation ou à un mot. Restent lisibles les
 UUID, empreintes hexadécimales, dates, horodatages, IPv4 avec port, et montants avec devise.
 
-Limites connues (voir docs/handoffs/BE-007.md, BE-014-b.md et BE-014-c.md) : un numéro local de
-9 chiffres commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un
-identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise. Dans les logs,
-ne sont pas détectés : les découpages inhabituels (« 6221 23 456 »), les séparateurs comme la
-virgule ou le tiret typographique, un numéro suivi de lettres, « 622 123 456 100 » (pris pour une
-liste) ni les fragments répartis entre plusieurs champs. `mask_free_text` (texte saisi à la main)
-couvre tout découpage et tout voisinage. Les formes percent-encodées d'URL
-(%2B224…, %20, %2E, %2D, double encodage) sont reconnues SANS décoder le texte.
+Limites connues (voir docs/handoffs/BE-007.md et BE-014-b à d) : un numéro local de 9 chiffres
+commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un
+identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise et le début
+d'une liste d'entiers de cette forme. Dans les logs, ne sont pas détectés : les découpages
+inhabituels (« 6221 23 456 »), les séparateurs comme la virgule ou le tiret typographique, un
+numéro suivi de lettres ni les fragments répartis entre plusieurs champs. `mask_free_text` (texte
+saisi à la main) couvre tout découpage et tout voisinage. Les chiffres décimaux de toute écriture
+sont reconnus. Les formes percent-encodées d'URL (%2B224…, %20, %2E, %2D, double encodage) le
+sont SANS décoder le texte.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from collections.abc import Callable
 from typing import Any
 
@@ -69,10 +71,9 @@ _PHONE_SPACED = re.compile(
     rf"|6\d(?:{_SPLIT}\d{{2}}){{2}}{_SPLIT}\d{{3}})(?!\d)"
 )
 # « 6XX XXX XXX » est aussi l'écriture d'un montant : pas masqué s'il est suivi d'une devise ou
-# précédé d'un groupe de milliers. Un montant de cette forme écrit sans devise est masqué.
-# Suivi d'un autre groupe de trois chiffres (hors « 6.. », un second numéro), c'est une liste.
-_NOT_A_LIST = r"(?!\s{1,3}(?!6)\d{3}(?!\d))"
-_TRIPLETS = rf"6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY}){_NOT_A_LIST}"
+# précédé d'un groupe de milliers. Un montant de cette forme écrit sans devise est masqué, de même
+# que le début d'une liste d'entiers : ce qui suit (code HTTP, autre nombre) ne le rend pas lisible.
+_TRIPLETS = rf"6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY})"
 _PHONE_TRIPLETS = re.compile(rf"(?i){_START_LOCAL}(?<!\d\s)\(?{_TRIPLETS}")
 # Numéro collé à un mot (« au622… », « A_622… ») ou à un point d'abréviation (« Tél.622… »).
 # Il doit terminer le mot (« abc621234567def » reste un identifiant) et ne jamais suivre
@@ -88,7 +89,13 @@ _PHONE_GLUED = re.compile(
 # Données techniques qui ressemblent à un numéro : laissées lisibles dans les logs.
 _TOKEN_WINDOW = 140  # couvre un SHA-512 hexadécimal
 _HEX_OR_DASH = re.compile(rf"[0-9A-Fa-f-]{{0,{_TOKEN_WINDOW}}}")
-_UUID_OR_HASH = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,}")
+# UUID, ou empreinte d'une taille usuelle (MD5, SHA-1, SHA-2) : une suite hexadécimale d'une autre
+# longueur ne protège pas le numéro qu'elle contient.
+_UUID_OR_HASH = re.compile(
+    r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    r"|(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{56}|[0-9a-fA-F]{64}"
+    r"|[0-9a-fA-F]{96}|[0-9a-fA-F]{128})"
+)
 _DIGIT_OR_DOT = re.compile(r"[0-9.]{0,15}")
 _PORT = re.compile(r":\d")
 
@@ -106,19 +113,28 @@ _PRICE_AFTER = re.compile(r"(?i)\s*(?:GNF|FG|FCFA|CFA|francs?)\b")
 _UNIT_AFTER = re.compile(r"\s*(?:mm|cm|kg|m²|m³)(?!\w)")
 _TIMES = re.compile(r"[×*]")
 
-_KEY = (
-    r"(?:[A-Za-z0-9]+[_-])*"
+# Les règles ci-dessous lisent du texte qu'un tiers peut choisir : chacune ne doit essayer qu'un
+# point de départ par chaîne (`(?<!...)`, groupes possessifs ou atomiques) pour rester linéaire.
+_KEY_CHAR = r"[A-Za-z0-9_-]"
+_KEYWORD = (
     r"(?:token|password|passwd|secret|otp|api[_-]?key|apikey|authorization|cookie|"
     r"sessionid|csrftoken|jwt)"
-    r"(?:[_-][A-Za-z0-9]+)*"
 )
-_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*")
+# Nom de champ dont un des mots (séparés par « _ » ou « - ») est sensible.
+_KEY = (
+    rf"(?=(?:[A-Za-z0-9]*+[_-]++)*?{_KEYWORD}(?![A-Za-z0-9]))"
+    rf"{_KEY_CHAR}++"
+)
+_JWT = re.compile(
+    rf"(?<!{_KEY_CHAR})((?>{_KEY_CHAR}*?\b(?=eyJ)))"
+    r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"
+)
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _KEY_VALUE = re.compile(
-    rf"(?i)\b({_KEY})([\"']?\s*[:=]\s*[\"']?)(?:(?:Bearer|Basic|Token)\s+)?([^\s,;&\"'}}]+)"
+    rf"(?i)(?<!{_KEY_CHAR})({_KEY})([\"']?\s*[:=]\s*[\"']?)(?:(?:Bearer|Basic|Token)\s+)?([^\s,;&\"'}}]+)"
 )
 # Mot de passe d'une URL de connexion : scheme://utilisateur:motdepasse@hôte
-_URL_CREDENTIALS = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s:/@]*):([^\s@/]+)@")
+_URL_CREDENTIALS = re.compile(r"(://[^\s:/@]*):([^\s@/]+)@")
 # Jeton de QR dans le chemin d'une URL (/q/<jeton>/) : secret, jamais journalisé (BE-023).
 _QR_TOKEN_PATH = re.compile(r"(/q/)[^\s/?#\"']+")
 _SENSITIVE_KEY = re.compile(rf"(?i)^{_KEY}$")
@@ -133,18 +149,44 @@ _STANDARD_ATTRIBUTES = frozenset(
     {*logging.makeLogRecord({}).__dict__, "message", "asctime", "taskName", "request_id"}
 )
 _PRIMITIVES = (int, float, bool, type(None))
+# Chiffre décimal d'une autre écriture (arabe, persan, N'Ko, pleine chasse…).
+_NON_ASCII_DIGIT = re.compile(r"(?![0-9])\d")
+
+
+def _ascii_digits(text: str) -> str:
+    """Le même texte, de même longueur, avec ses chiffres décimaux en ASCII."""
+    if text.isascii():
+        return text
+    return _NON_ASCII_DIGIT.sub(lambda digit: str(unicodedata.decimal(digit.group())), text)
+
+
+def _sub_on_digits(
+    pattern: re.Pattern[str], replace: Callable[[re.Match[str]], str | None], text: str
+) -> str:
+    """`pattern.sub` qui reconnaît les chiffres de toute écriture.
+
+    La recherche porte sur la copie en chiffres ASCII ; seules les portions remplacées changent
+    dans `text`. `replace` rend None pour laisser la correspondance telle quelle.
+    """
+    pieces, kept_from = [], 0
+    for match in pattern.finditer(_ascii_digits(text)):
+        replacement = replace(match)
+        if replacement is not None:
+            pieces += [text[kept_from : match.start()], replacement]
+            kept_from = match.end()
+    return "".join([*pieces, text[kept_from:]])
 
 
 def redact_text(text: str) -> str:
     """Masque téléphones et jetons dans un texte libre."""
     text = _URL_CREDENTIALS.sub(rf"\1:{REDACTED}@", text)
     text = _QR_TOKEN_PATH.sub(rf"\1{REDACTED}", text)
-    text = _JWT.sub(REDACTED, text)
+    text = _JWT.sub(rf"\1{REDACTED}", text)
     text = _BEARER.sub(f"Bearer {REDACTED}", text)
     text = _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)
-    text = _PHONE_INTL.sub(PHONE_MASK, text)
+    text = _sub_on_digits(_PHONE_INTL, lambda _: PHONE_MASK, text)
     for pattern in (_PHONE_224, _PHONE_LOCAL, _PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
-        text = pattern.sub(_mask_unless_technical, text)
+        text = _sub_on_digits(pattern, _mask_unless_technical, text)
     return text
 
 
@@ -162,13 +204,13 @@ def _is_ipv4(candidate: str) -> bool:
     return len(parts) == 4 and all(p.isdigit() and int(p) <= 255 for p in parts)
 
 
-def _mask_unless_technical(match: re.Match[str]) -> str:
-    """Masque, sauf UUID, empreinte hexadécimale ou adresse IPv4 suivie de son port."""
+def _mask_unless_technical(match: re.Match[str]) -> str | None:
+    """Masque, sauf UUID, empreinte hexadécimale ou adresse IPv4 suivie de son port (None)."""
     token = _surrounding(match, _HEX_OR_DASH, _TOKEN_WINDOW)
     if _UUID_OR_HASH.fullmatch(token.strip("-")):
-        return match.group()
+        return None
     if _PORT.match(match.string, match.end()) and _is_ipv4(_surrounding(match, _DIGIT_OR_DOT, 15)):
-        return match.group()
+        return None
     return PHONE_MASK
 
 
@@ -179,7 +221,10 @@ def mask_free_text(text: str) -> str:
     exactement un mobile guinéen est masquée, quels que soient les caractères autour et entre eux.
     Seule exception : un montant en groupes de trois chiffres suivi d'une devise.
     """
-    return _DIGIT_RUN.sub(_mask_run, redact_text(text))
+    text = redact_text(text)
+    runs = _DIGIT_RUN.finditer(_ascii_digits(text))
+    spans = [span for run in runs for span in _number_spans(run, _never)]
+    return _replace_spans(text, spans, 0, len(text))
 
 
 def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | None:
@@ -193,6 +238,20 @@ def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | Non
             amount = all(len(g.group()) == 3 for g in groups[first : last + 1])
             return None if amount and _CURRENCY_AHEAD.match(text, groups[last].end()) else last
     return None
+
+
+def _widest_end(text: str, groups: list[re.Match[str]], first: int, last: int) -> int:
+    """Étend le masque aux mobiles qui commencent à l'intérieur de celui trouvé.
+
+    Des nombres placés avant un numéro peuvent former avec son début neuf chiffres : sans cette
+    extension, la fin du numéro resterait visible.
+    """
+    inside = first + 1
+    while inside <= last:
+        other = _mobile_end(text, groups, inside)
+        last = last if other is None else max(last, other)
+        inside += 1
+    return last
 
 
 def _never(text: str, groups: list[re.Match[str]], start: int) -> bool:
@@ -231,6 +290,7 @@ def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[tuple[i
         while start > kept_from and text[start - 1] in "(+":
             start -= 1
         if not keep(text, groups[first : last + 1], start):
+            last = _widest_end(text, groups, first, last)
             spans.append((start, groups[last].end()))
             kept_from = groups[last].end()
         first = last + 1
@@ -244,15 +304,6 @@ def _replace_spans(text: str, spans: list[tuple[int, int]], begin: int, end: int
         pieces += [text[begin:start], PHONE_MASK]
         begin = stop
     return "".join([*pieces, text[begin:end]])
-
-
-def _mask_run(run: re.Match[str]) -> str:
-    return _replace_spans(run.string, _number_spans(run, _never), run.start(), run.end())
-
-
-def _ascii_digits(text: str) -> str:
-    """Copie de même longueur avec les chiffres de toute écriture en ASCII (détection seule)."""
-    return "".join(str(int(char)) if char.isdecimal() else char for char in text)
 
 
 def mask_phone_numbers(text: str) -> str:
