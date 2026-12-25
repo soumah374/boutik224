@@ -1,8 +1,9 @@
-import { MessageCircle } from 'lucide-react';
+import { Images, MessageCircle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
 import button from '../../components/ui/Button.module.css';
+import { ButtonLink } from '../../components/ui/ButtonLink';
 import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
@@ -29,11 +30,10 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-/** Ce qui arrive bientôt, selon le statut ; rien pour une vitrine fermée ou suspendue. */
+/** Ce qui arrive bientôt : l'activation, tant qu'elle n'est pas faite. */
 const LATER: Record<string, string | undefined> = {
   registered: 'shop.laterNote',
   phone_verified: 'shop.laterNote',
-  active: 'shop.photosLater',
 };
 
 /** Ce qui manque à la fiche, dit au propriétaire seul. */
@@ -82,6 +82,14 @@ function MyShop({ mine }: { mine: Shop }) {
               <span>{t('shop.whatsappLink')}</span>
             </a>
           )}
+          <ButtonLink
+            className={fiche.route}
+            variant="secondary"
+            icon={Images}
+            to="/vitrine/realisations"
+          >
+            {t('realizations.manage')}
+          </ButtonLink>
           {(missing || later) && (
             <div className={fiche.help}>
               {missing && <p>{t('shop.missing', { fields: missing })}</p>}

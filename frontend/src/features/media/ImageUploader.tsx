@@ -7,6 +7,8 @@ import { ACCEPT_ATTRIBUTE } from './validateImage';
 
 interface Props {
   onReady?: (media: Media) => void;
+  /** La photo prête est abandonnée pour une autre. */
+  onReset?: () => void;
   /** Réglages (délais, compression, envoi) : surtout utiles aux tests. */
   options?: ImageUploadOptions;
 }
@@ -30,7 +32,7 @@ function statusText(state: UploadState, t: TFunction): string {
   return t(`media.status.${state.step}`);
 }
 
-export default function ImageUploader({ onReady, options }: Props) {
+export default function ImageUploader({ onReady, onReset, options }: Props) {
   const { t } = useTranslation();
   const { state, start, retry, cancel, reset } = useImageUpload(options);
   const alertRef = useRef<HTMLDivElement>(null);
@@ -129,7 +131,13 @@ export default function ImageUploader({ onReady, options }: Props) {
               className="uploaded-photo"
             />
           )}
-          <button type="button" onClick={reset}>
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              onReset?.();
+            }}
+          >
             {t('media.change')}
           </button>
         </div>

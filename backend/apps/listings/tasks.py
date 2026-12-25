@@ -1,4 +1,4 @@
-"""Tâches Celery des médias."""
+"""Tâches Celery des médias et des annonces."""
 
 import logging
 import uuid
@@ -8,11 +8,12 @@ from typing import Any
 from celery import shared_task
 from django.conf import settings
 
-from . import listing_services, services
+from . import lifecycle_services, listing_services, services
 
 logger = logging.getLogger(__name__)
 
 MAX_BACKOFF_SECONDS = 300
+CONTINUATION_DELAY_SECONDS = 60
 
 
 def _run_with_storage_retries(
@@ -75,3 +76,19 @@ def purge_user_media(self: Any, user_id: int) -> None:
 def resume_processing_listings() -> None:
     """Reprise périodique (beat) des annonces restées « en traitement »."""
     listing_services.resume_processing_listings()
+
+
+@shared_task(name="apps.listings.tasks.apply_listing_lifecycle")
+def apply_listing_lifecycle() -> None:
+    """Expiration et archivage (beat, quotidien). Interrompue par son budget de temps, elle se
+    replanifie tant qu'elle avance ; rejouable sans effet de bord."""
+    report = lifecycle_services.apply_lifecycle()
+    logger.info(
+        "listing_lifecycle expired=%s archived=%s failed=%s interrupted=%s",
+        report.expired,
+        report.archived,
+        report.failed,
+        report.interrupted,
+    )
+    if report.interrupted and report.expired + report.archived:
+        apply_listing_lifecycle.apply_async(countdown=CONTINUATION_DELAY_SECONDS)

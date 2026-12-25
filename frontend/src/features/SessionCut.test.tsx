@@ -38,6 +38,7 @@ describe.each([
   ['/vitrine/nouvelle', 1],
   ['/vitrine/modifier', 1],
   ['/vitrine/photos', 1],
+  ['/vitrine/realisations', 1],
 ])('refresh coupé sur %s', (route, buttons) => {
   it('après le délai : se reconnecter, sans renvoyer le jeton', async () => {
     const clocks = fakeClocks();

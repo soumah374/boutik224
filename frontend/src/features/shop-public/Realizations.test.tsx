@@ -262,11 +262,14 @@ describe('réalisations sur « Ma vitrine »', () => {
     expect(within(await section()).queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('la note parle de l’ajout, pas de photos déjà visibles', async () => {
+  it('le propriétaire peut les gérer d’ici', async () => {
     mine('active');
     serve([work(1, 'Boubou')]);
     renderApp('/vitrine', { withSession: true });
     await section();
-    expect(screen.getByText('L’ajout de photos arrive bientôt.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Gérer mes réalisations' })).toHaveAttribute(
+      'href',
+      '/vitrine/realisations',
+    );
   });
 });
