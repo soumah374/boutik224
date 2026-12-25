@@ -11,6 +11,12 @@
 | `/vitrine` | nom et statut, actions, « Informations » et « Horaires d'ouverture » en cartes (deux colonnes dès 900 px) | chargement, erreur, 403, sans vitrine, non professionnel, fermée, hors ligne |
 | `/vitrine/nouvelle`, `/vitrine/modifier` | quatre rubriques : activité, lieu, horaires, contact | chargement, erreurs sous les champs, message général, envoi en cours |
 
+| Route | Pour qui, d'où | Action principale | Données de l'API |
+|---|---|---|---|
+| `/vitrines` | visiteur ou client, depuis la navigation | Se connecter (visiteur) ; Ma vitrine (rôle inconnu) ; aucune pour un client | `role` |
+| `/vitrine` | professionnel, depuis la navigation ou le profil | Modifier ma vitrine, ou Créer ma vitrine | `name`, `status`, `trades`, `quartier`, `commune`, `phone`, `whatsapp_url`, `opening_hours` |
+| `/vitrine/nouvelle`, `/vitrine/modifier` | professionnel, depuis `/vitrine` | Créer ma vitrine, ou Enregistrer | les mêmes et `location`, plus les communes et métiers |
+
 La maquette Lovable n'a **aucun** de ces écrans de gestion : son langage est prolongé, pas copié.
 
 ## 2. Ce qui change au-delà des styles
@@ -48,6 +54,7 @@ c3d0a08 : 17 échecs et 378 réussites (dossiers visés), plus `phone.test.ts` d
 
 - **Curseur (majeur, introduit par FE-018)** : effacer le début d'un numéro envoyait le curseur à la fin. Les séparateurs de tête ne sont plus retirés que si le champ était vide ou avec l'indicatif.
 - **Parcours intermittent (majeur)** : la mesure attend maintenant la liste des appareils.
+- Preuve rouge, 5a575cf : 3 échecs unitaires (`stripPrefix`, curseur dans `fields`, préremplissage dans `ShopEditPage`) et 82 réussites ; 1 échec Playwright (numéro tronqué de 39 px à 200 %).
 - Mineurs : numéro groupé et entier à 200 %, même pictogramme d'erreur partout. Fiche d'écran : le tableau du §1.
 
 ## 7. Points connus

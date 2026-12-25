@@ -1,9 +1,11 @@
 # Rapport QA FE-018 – front
 
 **Date :** 2026-12-25
-**Commit examiné :** 8abe826 (base origin/main 16c2ece)
+**Commit examiné :** b8006fb (contre-revue ; première revue sur 8abe826, base origin/main 16c2ece)
 **VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 4
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 2
+
+Les sections 1 à 5 décrivent la première revue (8abe826). L'état actuel est en section 6.
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté |
@@ -87,3 +89,44 @@ Non vérifié à la main : géolocalisation et coupure réseau du formulaire (co
 - Corriger MAJEUR 1 (avec un test de saisie au milieu du champ) et MAJEUR 2, de préférence avant le merge.
 - MINEUR 1 à 4 dans une tâche de finition.
 - Hors périmètre : à 200 %, les libellés « Accueil » et « Mes cartes » de la barre basse se touchent ; mettre à jour les dépendances de test signalées par `npm audit`.
+
+## 6. Contre-revue (b8006fb)
+
+Diff examiné : `git diff 8abe826..b8006fb`.
+
+### TDD
+`5a575cf` (tests) précède `b8006fb` (correctif). Rouge rejoué sur 5a575cf (dossiers shop, ui, lib) : 3 échecs, 399 réussites (curseur, préremplissage groupé, `stripPrefix`). Le rouge Playwright (numéro à 200 %) n'a pas été rejoué.
+
+### Résultats automatiques
+| Vérification | Résultat |
+|--------------|----------|
+| `npm run lint`, `typecheck`, `api:check` | verts |
+| `npm run test:cov` | 1243 verts (66 fichiers) ; lignes 99,08 %, branches 92,59 % |
+| `npx playwright test --workers=5` | 214 verts |
+| Parcours « chargement, erreur puis suppression », 30 répétitions, 6 processus | 30 verts |
+| Parcours des deux maquettes, 5 répétitions, 8 processus | 220 verts |
+
+### Constats de la première revue
+| Constat | État | Vérification |
+|---------|------|--------------|
+| MAJEUR 1, curseur | corrigé | Chromium, `/vitrine/modifier` et `/connexion` : début effacé puis retapé (« 664 12 34 56 »), remplacé, milieu, fin : curseur en place. |
+| MAJEUR 2, parcours intermittent | corrigé, aucun échec observé | répétitions ci-dessus. La cause n'avait pas été prouvée. |
+| MINEUR 1, numéro tronqué à 200 % | corrigé à 360 px | téléphone et connexion : rien de coupé. À 320 px, hors des largeurs demandées, il manque 16 px. |
+| MINEUR 2, préremplissage et handoff | corrigé | « 622 12 34 56 » ; sans changement, aucun envoi ; nom seul modifié, seul `name` part. |
+| MINEUR 3, pictogramme d'erreur | corrigé | erreurs serveur métiers, quartier, horaires : focus sur le champ, `aria-describedby` vers le message, axe sans violation. |
+| MINEUR 4, fiche d'écran | reste (MINEUR 1 ci-dessous) | |
+
+Indicatif, tapé et collé (champ vide et par-dessus un numéro) : « +224-622… », « (+224) 622… », « +224 622… » et « 00224… » ne laissent pas d'indicatif ; un numéro étranger reste entier. La commune n'a pas de message d'erreur propre.
+
+### Constats restants
+#### [MINEUR] 1. Fiche d'écran incomplète
+- **Où :** docs/handoffs/FE-018-front.md:6-15
+- **Observé :** le tableau du §1 donne routes, présentation et états, pas le visiteur et son origine, l'action principale de chaque écran ni les champs de `openapi/schema.yml` affichés.
+- **Attendu :** la fiche du skill boutik224-ux-ecrans.
+- **Reproduire :** comparer avec « Avant de coder : la fiche d'écran » du skill.
+
+#### [MINEUR] 2. Preuve rouge des corrections absente du handoff
+- **Où :** docs/handoffs/FE-018-front.md, §5 et §6
+- **Observé :** ni le commit 5a575cf ni ses échecs ne sont mentionnés.
+- **Attendu :** commit et sortie des échecs.
+- **Reproduire :** lire le handoff.
