@@ -39,6 +39,8 @@ const communes = [
 const shop = {
   id: 7,
   name: 'Atelier Mariama',
+  description:
+    'Couture sur mesure et retouches, avec un essai avant chaque finition.\n\nMariama vous accueille dans son atelier près du marché.',
   status: 'active',
   trades: ['t0', 't1'],
   quartier: { code: place.code, name: place.name },

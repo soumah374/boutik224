@@ -9,11 +9,13 @@ import { cx } from '../../components/ui/cx';
 import { FieldMessage } from '../../components/ui/FieldMessage';
 import styles from '../../components/ui/Panels.module.css';
 import { PhoneField } from '../../components/ui/PhoneField';
+import { TextArea } from '../../components/ui/TextArea';
 import { TextField } from '../../components/ui/TextField';
 import { HoursEditor } from './HoursEditor';
 import { validateHours, type Day } from './hours';
 import type { Commune, Trade } from './referentialsApi';
 import {
+  MAX_DESCRIPTION_LENGTH,
   MAX_TRADES,
   buildSchema,
   describeSubmitError,
@@ -142,6 +144,16 @@ export function ShopForm({
           autoComplete="organization"
           maxLength={100}
           {...register('name')}
+        />
+        {/* Pas de `maxLength` : un texte collé serait coupé sans le dire. */}
+        <TextArea
+          id="description"
+          rows={6}
+          label={t('shop.form.description.label')}
+          hint={t('shop.form.description.hint', { max: MAX_DESCRIPTION_LENGTH })}
+          error={message('description')}
+          announce={false}
+          {...register('description')}
         />
 
         <fieldset className={shop.group}>

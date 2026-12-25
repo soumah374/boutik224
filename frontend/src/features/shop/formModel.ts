@@ -19,9 +19,14 @@ import type { Shop, ShopPatch, ShopWrite } from './shopApi';
 export const GUINEA_BOUNDS = { lat: [7.0, 12.8], lng: [-15.2, -7.5] } as const;
 export const MAX_TRADES = 5;
 export const MAX_NAME_LENGTH = 100;
+export const MAX_DESCRIPTION_LENGTH = 500;
+
+/** Caractères en trop, comptés comme le serveur : un émoji simple en vaut un. */
+const excess = (text: string) => Array.from(text.trim()).length - MAX_DESCRIPTION_LENGTH;
 
 export interface ShopFormValues {
   name: string;
+  description: string;
   trades: string[];
   commune: string;
   quartier: string;
@@ -37,6 +42,7 @@ export type FieldName = keyof ShopFormValues;
 export function emptyValues(): ShopFormValues {
   return {
     name: '',
+    description: '',
     trades: [],
     commune: '',
     quartier: '',
@@ -57,6 +63,7 @@ function whatsappFromUrl(url: string | null | undefined): string {
 export function valuesFromShop(shop: Shop): ShopFormValues {
   return {
     name: shop.name ?? '',
+    description: shop.description ?? '',
     trades: [...shop.trades],
     commune: shop.commune?.code ?? '',
     quartier: shop.quartier?.code ?? '',
@@ -102,6 +109,7 @@ export function buildSchema(t: TFunction) {
         .trim()
         .min(1, t('shop.form.name.required'))
         .max(MAX_NAME_LENGTH, t('shop.form.name.tooLong')),
+      description: z.string(),
       trades: z.array(z.string()).max(MAX_TRADES, t('shop.form.trades.tooMany')),
       commune: z.string(),
       quartier: z.string(),
@@ -114,6 +122,17 @@ export function buildSchema(t: TFunction) {
     .superRefine((v, ctx) => {
       coordinate(v.lat, v.lng, GUINEA_BOUNDS.lat, 'lat', 'lat', ctx);
       coordinate(v.lng, v.lat, GUINEA_BOUNDS.lng, 'lng', 'lng', ctx);
+      const tooMany = excess(v.description);
+      if (tooMany > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['description'],
+          message: t('shop.form.description.tooLong', {
+            max: MAX_DESCRIPTION_LENGTH,
+            excess: tooMany,
+          }),
+        });
+      }
       const problem = validateHours(v.hours);
       if (problem) {
         ctx.addIssue({
@@ -130,6 +149,8 @@ export function buildSchema(t: TFunction) {
 /** Contenu complet de la vitrine, tel que l'API l'attend (`null` = vide). */
 interface FullPayload {
   name: string;
+  /** Vide : chaîne vide, l'API refuse `null`. */
+  description: string;
   trades: string[];
   quartier: string | null;
   location: { lat: number; lng: number } | null;
@@ -148,6 +169,7 @@ function toFullPayload(v: ShopFormValues): FullPayload {
   const lng = parseCoordinate(v.lng);
   return {
     name: v.name.trim(),
+    description: v.description.trim(),
     trades: v.trades,
     quartier: nonEmpty(v.quartier),
     location: lat !== undefined && lng !== undefined ? { lat, lng } : null,
@@ -162,6 +184,7 @@ export function createPayload(values: ShopFormValues): ShopWrite {
   const full = toFullPayload(values);
   return {
     name: full.name,
+    ...(full.description && { description: full.description }),
     ...(full.trades.length > 0 && { trades: full.trades }),
     ...(full.quartier && { quartier: full.quartier }),
     ...(full.location && { location: full.location }),
@@ -204,7 +227,7 @@ export interface SubmitProblem {
   banner?: string;
 }
 
-const API_FIELDS = ['name', 'trades', 'quartier', 'phone', 'whatsapp'] as const;
+const API_FIELDS = ['name', 'description', 'trades', 'quartier', 'phone', 'whatsapp'] as const;
 
 function validationProblem(details: Record<string, unknown>, fallback: string): SubmitProblem {
   const fields: SubmitProblem['fields'] = {};

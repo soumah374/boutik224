@@ -209,7 +209,8 @@
       "place": "Quartier",
       "trades": "Métiers",
       "phone": "Téléphone",
-      "hours": "Horaires d'ouverture"
+      "hours": "Horaires d'ouverture",
+      "description": "Description"
     },
     "days": {
       "mon": "Lundi",
@@ -242,6 +243,11 @@
         "label": "Nom de la vitrine",
         "required": "Saisissez le nom de votre vitrine.",
         "tooLong": "Le nom compte 100 caractères au plus."
+      },
+      "description": {
+        "label": "Description",
+        "hint": "{{max}} caractères au plus. Les numéros de téléphone y sont masqués : indiquez-les dans « Vous joindre ».",
+        "tooLong": "{{max}} caractères au plus : retirez-en {{excess}}."
       },
       "trades": {
         "legend": "Métiers ({{max}} au plus)",

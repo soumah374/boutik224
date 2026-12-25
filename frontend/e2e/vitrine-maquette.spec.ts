@@ -374,3 +374,35 @@ for (const [width, height] of [
       expect(right).toBeLessThanOrEqual(width);
     }
   });
+
+for (const width of [360, 1280])
+  test(`description de la vitrine : lignes gardées, mots longs contenus, ${width} px`, async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: [] }));
+    await page.route('**/api/v1/shops/7/', (r) =>
+      r.fulfill({
+        json: {
+          id: 7,
+          name: 'Atelier Mariama',
+          description: `Robes\nRetouches ${'w'.repeat(480)}`,
+          status: 'active',
+          trades: [],
+          quartier: null,
+          commune: null,
+          location: null,
+          opening_hours: all,
+          phone: '+224622123456',
+          whatsapp_url: null,
+          photos: [],
+        },
+      }),
+    );
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('http://localhost:4173/shops/7');
+    const text = page.getByText(/^Robes/);
+    await expect(text).toHaveCSS('white-space-collapse', 'preserve-breaks');
+    const card = await box(page.getByRole('heading', { level: 1 }).locator('xpath=../..'));
+    expect((await box(text)).right).toBeLessThanOrEqual(card.right);
+    expect(await page.locator('html').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
