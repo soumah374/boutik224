@@ -247,6 +247,36 @@ describe('ajouter', () => {
     expect(noButton('Ajouter à ma vitrine')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Choisir une photo')).toBeInTheDocument();
   });
+
+  it('pendant l’ajout, la photo ne peut pas être changée', async () => {
+    const { user } = await openList();
+    await upload(user);
+    let release = () => {};
+    server.use(
+      http.post(LIST, async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return HttpResponse.json(work(99), { status: 201 });
+      }),
+    );
+    await user.click(button('Ajouter à ma vitrine'));
+    expect(button('Changer de photo')).toBeDisabled();
+    await waitFor(() => {
+      release();
+      expect(items()).toHaveLength(4);
+    });
+  });
+
+  it('une photo refusée ne reprend pas le focus pendant qu’on fait autre chose', async () => {
+    const { user } = await openList();
+    await user.upload(
+      screen.getByLabelText('Choisir une photo'),
+      new File(['x'], 'p.pdf', { type: 'application/pdf' }),
+    );
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+    await user.click(button('Monter la réalisation 3'));
+    await act(() => delay(30));
+    expect(button('Monter la réalisation 2')).toHaveFocus();
+  });
 });
 
 describe('légende', () => {
