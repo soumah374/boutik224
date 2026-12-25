@@ -15,15 +15,12 @@ describe('Motif', () => {
   });
 
   // Avec un viewBox recadré, on n'en voyait que des blocs, d'autant plus gros que l'écran est large.
-  it.each([
-    ['band', 'scale(0.5)'],
-    ['fill', 'scale(2)'],
-  ] as const)('%s : même dessin, répété à taille fixe quel que soit l’écran', (variant, scale) => {
-    const { container } = render(<Motif variant={variant} />);
+  it('bande : le dessin est répété à taille fixe quel que soit l’écran', () => {
+    const { container } = render(<Motif />);
     expect(container.querySelector('svg')).not.toHaveAttribute('viewBox');
     const pattern = container.querySelector('pattern')!;
     expect(pattern).toHaveAttribute('height', '24');
-    expect(pattern).toHaveAttribute('patternTransform', scale);
+    expect(pattern).toHaveAttribute('patternTransform', 'scale(0.5)');
     for (const shape of ['lozenge', 'heart', 'chevron']) {
       expect(pattern.querySelector(`[data-shape='${shape}']`)).not.toBeNull();
     }
@@ -45,7 +42,7 @@ describe('Motif', () => {
     const { container } = render(
       <>
         <Motif />
-        <Motif variant="fill" />
+        <Motif variant="border" />
       </>,
     );
     const [first, second] = [...container.querySelectorAll('pattern')];

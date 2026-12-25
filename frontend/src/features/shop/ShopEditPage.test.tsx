@@ -67,7 +67,10 @@ describe('Modification de la vitrine', () => {
     await save(user);
     expect(await screen.findByRole('heading', { name: 'Atelier Neuf' })).toBeInTheDocument();
     expect(calls).toEqual([{ name: 'Atelier Neuf' }]);
-    expect(screen.getByRole('status')).toHaveTextContent('Vos modifications sont enregistrées');
+    expect(screen.getByText(/^Vos modifications sont enregistrées/)).toHaveAttribute(
+      'role',
+      'status',
+    );
   });
 
   it("n'envoie pas de requête quand rien n'a changé", async () => {

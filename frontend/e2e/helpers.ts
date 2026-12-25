@@ -19,7 +19,9 @@ export async function violations(page: Page) {
 export const overflow = (page: Page) =>
   page.evaluate(() => {
     const width = document.documentElement.clientWidth;
-    const spilled = [...document.querySelectorAll<HTMLElement>('main *, header *, nav *')]
+    const spilled = [
+      ...document.querySelectorAll<HTMLElement>('main *, header *, nav *, [data-contact-bar] *'),
+    ]
       // Les formes d'un dessin recadré (motif) dépassent de leur SVG sans rien élargir.
       .filter((el) => !el.parentElement?.closest('svg'))
       .filter(

@@ -1,4 +1,4 @@
-import { Motif } from '../../components/ui/Motif';
+import { PhotoMotif } from '../../components/ui/PhotoMotif';
 import { TradeIcon } from '../home/tradeIcons';
 import styles from './PublicShop.module.css';
 
@@ -9,7 +9,7 @@ import styles from './PublicShop.module.css';
 export function PhotoSlot({ trade }: { trade?: string | undefined }) {
   return (
     <div className={styles.photo} aria-hidden="true" data-photo-slot="empty">
-      <Motif variant="fill" />
+      <PhotoMotif />
       <span className={styles.medallion}>
         <TradeIcon code={trade ?? ''} size={30} />
       </span>

@@ -306,12 +306,15 @@
       "created": "Votre vitrine est créée.",
       "saved": "Vos modifications sont enregistrées."
     },
-    "publicLink": "Voir ma vitrine publique",
+    "publicLink": "Vue publique",
     "onlyPro": {
       "text": "Seuls les comptes professionnels peuvent créer une vitrine.",
       "later": "L’application ne permet pas encore de passer en compte professionnel."
     },
-    "info": "Informations"
+    "manage": "Gérer ma vitrine",
+    "missing": "Non renseigné : {{fields}}.",
+    "photosLater": "Les photos arrivent bientôt.",
+    "editShort": "Modifier"
   },
   "ui": {
     "loading": "Chargement",
