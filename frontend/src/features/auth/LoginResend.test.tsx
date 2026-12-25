@@ -224,9 +224,12 @@ describe('Messages et contrôles de la saisie', () => {
   });
 
   it('empêche de changer de numéro pendant la vérification', async () => {
+    // La réponse attend la fin des contrôles : une durée fixe échouait sur une machine chargée.
+    let answer = () => {};
+    const checked = new Promise<void>((resolve) => (answer = resolve));
     server.use(
       http.post(`${API}/api/v1/auth/verify/`, async () => {
-        await delay(150);
+        await checked;
         return HttpResponse.json(exampleTokens);
       }),
     );
@@ -236,6 +239,7 @@ describe('Messages et contrôles de la saisie', () => {
     expect(screen.getByRole('button', { name: 'Changer de numéro' })).toBeDisabled();
     await user.type(input, '{Backspace}');
     expect(screen.getByRole('button', { name: 'Changer de numéro' })).toBeDisabled();
+    answer();
     await screen.findByRole('heading', { name: 'Mariama Diallo' });
   });
 });

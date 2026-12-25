@@ -11,7 +11,6 @@
 .ground {
   fill: var(--motif-ground);
 }
-/* Bande : dessin petit, donc ligne claire et cœur plein pour rester lisible. */
 .line {
   fill: none;
   stroke: var(--motif-line);
@@ -19,21 +18,4 @@
 }
 .heart {
   fill: var(--motif-shape);
-}
-/* Grand format : un seul or, posé à trois forces sur l'indigo. */
-.lozenge,
-.chevron,
-.stroke {
-  fill: none;
-  stroke: var(--motif-shape);
-  stroke-width: 2;
-}
-.lozenge {
-  stroke-opacity: 0.65;
-}
-.chevron {
-  stroke-opacity: 0.9;
-}
-.stroke {
-  stroke-opacity: 0.55;
 }
