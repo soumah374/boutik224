@@ -350,3 +350,27 @@ for (const width of [320, 360])
       expect(inside!.x + inside!.width).toBeLessThanOrEqual(width);
     }
   });
+
+for (const [width, height] of [
+  [768, 900],
+  [812, 375],
+] as const)
+  test(`police à 200 %, ${width} x ${height} : la boîte flottante reste dans l’écran`, async ({
+    page,
+  }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+    await page.setViewportSize({ width, height });
+    await signInWithShop(page);
+    await page.goto('http://localhost:4173/vitrine');
+    const bar = page.getByRole('region', { name: 'Gérer ma vitrine' });
+    await bar.waitFor();
+    await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+    const links = await bar.getByRole('link').all();
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      const { x, right } = await box(link);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(width);
+    }
+  });
