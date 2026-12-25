@@ -95,6 +95,12 @@ describe('copie hors ligne', () => {
     expect(storage.length).toBe(0);
   });
 
+  it('la description est relue hors ligne, retours à la ligne compris', () => {
+    const storage = memoryStorage();
+    saveShop(storage, parsed({ description: 'Robes\n\nRetouches' }));
+    expect(readShop(storage, 7)?.shop.description).toBe('Robes\n\nRetouches');
+  });
+
   it('la position n’est jamais enregistrée', () => {
     const storage = memoryStorage();
     saveShop(storage, parsed());

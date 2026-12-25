@@ -101,6 +101,14 @@ def test_phone_numbers_are_masked(number):
     assert stored(f"Appelez\n{number}") == "Appelez\n[PHONE]"
 
 
+def test_it_is_cleaned_from_the_creation():
+    body = {"name": "Atelier", "description": " Por\u200bte \nAppelez\n622123456 "}
+    response = client_for(make_pro()).post(SHOPS_URL, body, format="json")
+    assert response.status_code == 201, response.content
+    assert response.json()["description"] == "Porte\nAppelez\n[PHONE]"
+    assert Shop.objects.get(pk=response.json()["id"]).description == "Porte\nAppelez\n[PHONE]"
+
+
 def test_the_previous_version_of_the_api_can_still_create_a_shop():
     """Déploiement à deux versions : l'ancienne n'envoie pas la colonne."""
     with connection.cursor() as cursor:
