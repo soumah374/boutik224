@@ -71,6 +71,27 @@ describe('réalisations sur la vitrine publique', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('se lisent comme un visiteur : la session n’est ni envoyée ni renouvelée', async () => {
+    const seen: (string | null)[] = [];
+    let refreshes = 0;
+    server.use(
+      http.get(REALIZATIONS, ({ request }) => {
+        seen.push(request.headers.get('Authorization'));
+        return HttpResponse.json(page([work(1, 'Boubou')]));
+      }),
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        refreshes++;
+        return HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 });
+      }),
+    );
+    const storage = memoryStorage({ 'boutik224.refresh': 'refresh-perime' });
+    const { services } = renderApp('/shops/7', { storage });
+    await screen.findByText('Boubou');
+    expect(seen).toEqual([null]);
+    expect(refreshes).toBe(0);
+    expect(services.tokens.getRefresh()).toBe('refresh-perime');
+  });
+
   it('aucune réalisation : aucune section', async () => {
     serve([]);
     renderApp('/shops/7');

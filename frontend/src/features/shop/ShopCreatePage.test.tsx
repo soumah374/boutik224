@@ -357,7 +357,8 @@ describe('Création de la vitrine', () => {
       await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
       await submit(user);
       expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Vous avez déjà une vitrine');
+      const notice = screen.getByText(/Vous avez déjà une vitrine/);
+      expect(notice).toHaveAttribute('role', 'status');
     });
 
     it('indique le délai à attendre (429)', async () => {
