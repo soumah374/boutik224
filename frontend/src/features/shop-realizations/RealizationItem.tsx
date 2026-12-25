@@ -11,7 +11,7 @@ import { TextField } from '../../components/ui/TextField';
 import type { Realization } from '../shop-public/useRealizations';
 import { captionError, MAX_CAPTION } from './caption';
 import styles from './ShopRealizations.module.css';
-import { galleryMessage, type Gallery } from './useGallery';
+import { galleryMessage, isItemGone, isShopClosed, type Gallery } from './useGallery';
 
 export type Direction = 'up' | 'down';
 
@@ -20,9 +20,10 @@ interface CaptionFormProps {
   n: number;
   rename: Gallery['rename'];
   onClose: (saved: boolean) => void;
+  onLost: (message: string) => void;
 }
 
-function CaptionForm({ item, n, rename, onClose }: CaptionFormProps) {
+function CaptionForm({ item, n, rename, onClose, onLost }: CaptionFormProps) {
   const { t } = useTranslation();
   const [caption, setCaption] = useState(item.caption);
   const [problem, setProblem] = useState<{ text: string; failure?: unknown }>();
@@ -30,8 +31,7 @@ function CaptionForm({ item, n, rename, onClose }: CaptionFormProps) {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const send = async () => {
     if (saving) return;
     const next = caption.trim();
     const tooLong = captionError(next, t);
@@ -43,13 +43,20 @@ function CaptionForm({ item, n, rename, onClose }: CaptionFormProps) {
       await rename.mutateAsync({ id: item.id, caption: next });
       onClose(true);
     } catch (failure) {
+      // Ce formulaire va disparaître avec la réalisation : le message est donné par la page.
+      if (isItemGone(failure)) return onLost(t('realizations.errors.gone', { caption: next }));
+      if (isShopClosed(failure)) return onLost(galleryMessage(failure, t));
       setProblem({ text: galleryMessage(failure, t), failure });
       setSaving(false);
     }
   };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void send();
+  };
 
   return (
-    <form className={cx(panels.column, styles.form)} noValidate onSubmit={(e) => void submit(e)}>
+    <form className={cx(panels.column, styles.form)} noValidate onSubmit={submit}>
       <TextField
         ref={field}
         label={t('realizations.caption.labelOf', { n })}
@@ -60,7 +67,7 @@ function CaptionForm({ item, n, rename, onClose }: CaptionFormProps) {
         onChange={(event) => setCaption(event.target.value)}
       />
       {needsReconnect(problem?.failure) && (
-        <RetryButton error={problem?.failure} onRetry={() => setProblem(undefined)} />
+        <RetryButton error={problem?.failure} onRetry={() => void send()} />
       )}
       <div className={panels.actions}>
         <Button type="submit" icon={Save} loading={saving}>
@@ -80,8 +87,11 @@ interface Props {
   count: number;
   /** Vitrine fermée : seul le retrait reste permis. */
   closed: boolean;
+  /** Un nouvel ordre s'enregistre : rien ne bouge avant la réponse. */
+  frozen: boolean;
   rename: Gallery['rename'];
   onRenamed: () => void;
+  onLost: (message: string) => void;
   onMove: (id: number, direction: Direction) => void;
   onRemove: (id: number) => void;
 }
@@ -91,8 +101,10 @@ export function RealizationItem({
   index,
   count,
   closed,
+  frozen,
   rename,
   onRenamed,
+  onLost,
   onMove,
   onRemove,
 }: Props) {
@@ -110,7 +122,7 @@ export function RealizationItem({
     <Button
       variant="secondary"
       icon={Icon}
-      disabled={disabled}
+      disabled={disabled || frozen}
       data-move={`${item.id}-${direction}`}
       aria-label={t(`realizations.${direction}Of`, { n })}
       onClick={() => onMove(item.id, direction)}
@@ -137,6 +149,7 @@ export function RealizationItem({
             item={item}
             n={n}
             rename={rename}
+            onLost={onLost}
             onClose={(saved) => {
               setEditing(false);
               if (saved) onRenamed();

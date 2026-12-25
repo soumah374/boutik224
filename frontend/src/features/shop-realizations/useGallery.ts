@@ -16,11 +16,12 @@ const OUTDATED: Record<string, string | undefined> = {
   realization_limit: 'realizations.errors.limit',
   invalid_order: 'realizations.errors.order',
   invalid_transition: 'realizations.errors.closed',
-  not_found: 'realizations.errors.gone',
+  not_found: 'realizations.errors.shopGone',
 };
 const REFUSED: Record<string, string | undefined> = {
   media_failed: 'realizations.errors.media',
   media_not_found: 'realizations.errors.media',
+  media_not_ready: 'realizations.errors.notReady',
   not_owner: 'photos.errors.notOwner',
 };
 
@@ -29,10 +30,17 @@ export function galleryMessage(error: unknown, t: TFunction): string {
   return key ? t(key) : messageFor(error);
 }
 
+const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : undefined);
+
+/** La vitrine est fermée : le formulaire qui a fait l'envoi disparaît avec son message. */
+export const isShopClosed = (error: unknown): boolean => codeOf(error) === 'invalid_transition';
+
+/** La réalisation dont on corrige la légende n'est plus dans la galerie. */
+export const isItemGone = (error: unknown): boolean => codeOf(error) === 'not_found';
+
 /** La photo de cet envoi ne pourra jamais être ajoutée : inutile de la garder. */
 export const isPhotoSpent = (error: unknown): boolean =>
-  error instanceof ApiError &&
-  ['media_already_used', 'media_failed', 'media_not_found'].includes(error.code);
+  ['media_already_used', 'media_failed', 'media_not_found'].includes(codeOf(error) ?? '');
 
 export function useGallery(shopId: number) {
   const { api } = useServices();
@@ -98,8 +106,11 @@ export function useGallery(shopId: number) {
           body: { ids },
         })
       ).data,
-    onSuccess: (_data, ids) =>
-      update((items) => [...items].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))),
+    onSuccess: (_data, ids) => {
+      // Une réalisation ajoutée pendant l'envoi n'est pas dans `ids` : elle reste à la fin.
+      const rank = (id: number) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+      return update((items) => [...items].sort((a, b) => rank(a.id) - rank(b.id)));
+    },
   });
 
   const remove = useMutation({

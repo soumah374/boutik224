@@ -11,7 +11,7 @@ import ImageUploader from '../media/ImageUploader';
 import type { Media } from '../media/mediaApi';
 import { captionError, MAX_CAPTION } from './caption';
 import styles from './ShopRealizations.module.css';
-import { galleryMessage, isPhotoSpent, type Gallery } from './useGallery';
+import { galleryMessage, isPhotoSpent, isShopClosed, type Gallery } from './useGallery';
 
 interface Props {
   add: Gallery['add'];
@@ -19,10 +19,12 @@ interface Props {
   full: boolean;
   max: number;
   onAdded: () => void;
+  /** Échec dont le message doit survivre à ce formulaire. */
+  onLost: (message: string) => void;
 }
 
 /** Une photo à la fois : l'envoyer, la légender, l'ajouter. */
-export function AddRealization({ add, full, max, onAdded }: Props) {
+export function AddRealization({ add, full, max, onAdded, onLost }: Props) {
   const { t } = useTranslation();
   const [media, setMedia] = useState<Media | null>(null);
   const [caption, setCaption] = useState('');
@@ -42,15 +44,16 @@ export function AddRealization({ add, full, max, onAdded }: Props) {
     [reset],
   );
 
-  const restart = () => {
+  /** Repart d'un envoi neuf. La légende est gardée quand la photo est à remplacer. */
+  const restart = (keepCaption: boolean) => {
     setMedia(null);
-    setCaption('');
+    if (!keepCaption) setCaption('');
     setInvalid(undefined);
     setRound((n) => n + 1);
+    title.current?.focus();
   };
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const send = () => {
     if (!media || add.isPending) return;
     const problem = captionError(caption, t);
     setInvalid(problem);
@@ -62,15 +65,19 @@ export function AddRealization({ add, full, max, onAdded }: Props) {
       { media_id: media.id, caption: caption.trim() },
       {
         onSuccess: () => {
-          restart();
+          restart(false);
           onAdded();
-          title.current?.focus();
         },
         onError: (error) => {
-          if (isPhotoSpent(error)) restart();
+          if (isShopClosed(error)) onLost(galleryMessage(error, t));
+          else if (isPhotoSpent(error)) restart(true);
         },
       },
     );
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    send();
   };
 
   return (
@@ -78,12 +85,13 @@ export function AddRealization({ add, full, max, onAdded }: Props) {
       <h2 id="realization-add" ref={title} tabIndex={-1} className={styles.focusable}>
         {t('realizations.add.title')}
       </h2>
-      {full ? (
-        <p>{t('realizations.add.full', { max })}</p>
-      ) : (
+      {full && <p>{t('realizations.add.full', { max })}</p>}
+      {add.error && <p role="alert">{galleryMessage(add.error, t)}</p>}
+      {/* Relancer la demande ferme la session et mène à la connexion, sans renvoyer le jeton. */}
+      {needsReconnect(add.error) && <RetryButton error={add.error} onRetry={send} />}
+      {/* Une photo déjà prête reste visible : elle pourra être ajoutée dès qu'une place se libère. */}
+      {(!full || media) && (
         <>
-          {add.error && <p role="alert">{galleryMessage(add.error, t)}</p>}
-          {needsReconnect(add.error) && <RetryButton error={add.error} onRetry={add.reset} />}
           <fieldset className={styles.uploader} disabled={add.isPending}>
             <ImageUploader
               key={round}
@@ -102,6 +110,7 @@ export function AddRealization({ add, full, max, onAdded }: Props) {
                 hint={t('realizations.caption.hint', { max: MAX_CAPTION })}
                 error={invalid}
                 announce={false}
+                readOnly={add.isPending}
                 value={caption}
                 onChange={(event) => setCaption(event.target.value)}
               />

@@ -5,7 +5,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { fakeClocks } from '../../test/clocks';
-import { renderApp } from '../../test/render';
+import { memoryStorage, renderApp } from '../../test/render';
 import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 import { allMediaHandlers, MEDIA_ID } from '../media/mediaMocks';
@@ -86,6 +86,9 @@ const noButton = (name: string | RegExp) => screen.queryByRole('button', { name 
 const items = () =>
   within(screen.getByRole('list', { name: 'Vos réalisations' })).getAllByRole('listitem');
 const captions = () => items().map((item) => item.querySelector('p')?.textContent);
+
+const expectAnnounced = (text: string) =>
+  expect(screen.getByText(text).closest('[role="status"]')).not.toBeNull();
 
 async function open(route = '/vitrine/realisations') {
   const view = renderApp(route, { withSession: true });
@@ -181,8 +184,7 @@ describe('ajouter', () => {
     await waitFor(() => expect(items()).toHaveLength(4));
     expect(calls).toEqual([['POST', { media_id: MEDIA_ID, caption: 'Pagne, 622 12 34 56' }]]);
     expect(captions()[3]).toBe('Pagne, [PHONE]');
-    const status = screen.getByText('Réalisation ajoutée.');
-    expect(status).toHaveAttribute('role', 'status');
+    expectAnnounced('Réalisation ajoutée.');
     expect(screen.getByText('4 réalisations sur 30')).toBeInTheDocument();
     // Prêt pour la photo suivante.
     expect(screen.getByLabelText('Choisir une photo')).toBeInTheDocument();
@@ -327,7 +329,7 @@ describe('ordre', () => {
 
     await user.click(button('Monter la réalisation 3'));
     expect(captions()).toEqual(['Robe', 'Sans légende', 'Boubou']);
-    expect(screen.getByText('Déplacée en position 2 sur 3.')).toHaveAttribute('role', 'status');
+    expectAnnounced('Déplacée en position 2 sur 3.');
     expect(button('Monter la réalisation 2')).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(captions()).toEqual(['Sans légende', 'Robe', 'Boubou']);
@@ -336,7 +338,8 @@ describe('ordre', () => {
     expect(calls).toEqual([]);
 
     await user.click(button('Enregistrer l’ordre'));
-    expect(await screen.findByText('Ordre enregistré.')).toHaveAttribute('role', 'status');
+    await screen.findByText('Ordre enregistré.');
+    expectAnnounced('Ordre enregistré.');
     expect(calls).toEqual([['PUT', [3, 1, 2]]]);
     expect(noButton('Enregistrer l’ordre')).not.toBeInTheDocument();
     expect(captions()).toEqual(['Sans légende', 'Robe', 'Boubou']);
@@ -391,7 +394,7 @@ describe('retirer', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Retirer' }));
     await waitFor(() => expect(captions()).toEqual(['Sans légende', 'Boubou']));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.getByText('Réalisation retirée.')).toHaveAttribute('role', 'status');
+    expectAnnounced('Réalisation retirée.');
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     await user.click(button('Enregistrer l’ordre'));
     await waitFor(() => expect(calls).toEqual([['DELETE 1'], ['PUT', [3, 2]]]));
@@ -646,11 +649,24 @@ describe.each(['ordre', 'légende', 'ajout', 'retrait'])('session perdue : %s', 
     const clocks = fakeClocks();
     let refreshes = 0;
     gallery(THREE);
-    renderApp('/vitrine/realisations', { withSession: true, sleep: async () => undefined });
+    server.use(
+      http.post(`${API}/api/v1/auth/refresh/`, () =>
+        HttpResponse.json({
+          access: 'a1',
+          refresh: 'r1',
+          access_expires_in: 900,
+          refresh_expires_in: 2592000,
+        }),
+      ),
+    );
+    renderApp('/vitrine/realisations', {
+      storage: memoryStorage({ 'boutik224.refresh': 'r0' }),
+      sleep: async () => undefined,
+    });
     const user = userEvent.setup({ applyAccept: false });
     await screen.findByRole('list', { name: 'Vos réalisations' });
     if (kind === 'ajout') await upload(user);
-    const expired = () => fail('invalid_token', 401);
+    const expired = () => fail('token_not_valid', 401);
     server.use(
       http.post(`${API}/api/v1/auth/refresh/`, () => {
         refreshes++;

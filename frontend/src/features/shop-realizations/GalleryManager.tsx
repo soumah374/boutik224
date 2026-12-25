@@ -1,4 +1,4 @@
-import { Save, Trash2, Undo2 } from 'lucide-react';
+import { LogIn, Save, Trash2, Undo2 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { needsReconnect } from '../../api/errors';
@@ -32,10 +32,23 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
   const { t } = useTranslation();
   const { add, rename, reorder, remove } = useGallery(shopId);
   const [order, setOrder] = useState<number[] | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState({ text: '', round: 0 });
+  const [lost, setLost] = useState('');
   const [removing, setRemoving] = useState<number | null>(null);
   const moved = useRef<{ id: number; direction: Direction } | null>(null);
   const list = useRef<HTMLUListElement>(null);
+
+  /** Annonce la réussite ; un texte identique au précédent est annoncé lui aussi. */
+  const announce = (text: string) => {
+    setLost('');
+    setNotice(({ round }) => ({ text, round: round + 1 }));
+  };
+  /** Garde le message d'un formulaire qui disparaît, et reprend son focus. */
+  const reportLost = (message: string) => {
+    announce('');
+    setLost(message);
+    focusTitle();
+  };
 
   const shown = closed ? items : arrange(items, order);
   const dirty = shown.some((item, index) => item.id !== items[index]?.id);
@@ -59,17 +72,16 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
     moved.current = { id, direction };
     reorder.reset();
     setOrder(ids);
-    setNotice(t('realizations.moved', { n: to + 1, count: ids.length }));
+    announce(t('realizations.moved', { n: to + 1, count: ids.length }));
   };
 
   const saveOrder = () =>
     reorder.mutate(
       shown.map(({ id }) => id),
       {
-        onSuccess: (_data, sent) => {
-          // Un déplacement fait pendant l'envoi reste à enregistrer.
-          setOrder((current) => (current?.join() === sent.join() ? null : current));
-          setNotice(t('realizations.order.saved'));
+        onSuccess: () => {
+          setOrder(null);
+          announce(t('realizations.order.saved'));
           focusTitle();
         },
       },
@@ -80,19 +92,22 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
     remove.mutate(removing, {
       onSuccess: () => {
         setRemoving(null);
-        setNotice(t('realizations.removed'));
+        announce(t('realizations.removed'));
         // Après la fermeture de la fenêtre, qui rend le focus à un bouton disparu.
         setTimeout(focusTitle, 0);
       },
     });
   };
 
+  const signedOut = needsReconnect(remove.error);
+
   return (
     <div className={panels.column}>
       {/* Toujours en place : un lecteur d'écran n'annonce que ce qui change dans une zone connue. */}
       <p role="status" className={styles.notice}>
-        {notice}
+        <span key={notice.round}>{notice.text}</span>
       </p>
+      {lost && <p role="alert">{lost}</p>}
       {closed ? (
         <p className={panels.muted}>{t('realizations.closed')}</p>
       ) : (
@@ -100,7 +115,8 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
           add={add}
           full={items.length >= MAX_REALIZATIONS}
           max={MAX_REALIZATIONS}
-          onAdded={() => setNotice(t('realizations.added'))}
+          onAdded={() => announce(t('realizations.added'))}
+          onLost={reportLost}
         />
       )}
       <p className={styles.count}>
@@ -113,7 +129,7 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
           {dirty && <p>{t('realizations.order.unsaved')}</p>}
           {reorder.error && <p role="alert">{galleryMessage(reorder.error, t)}</p>}
           {needsReconnect(reorder.error) && (
-            <RetryButton error={reorder.error} onRetry={reorder.reset} />
+            <RetryButton error={reorder.error} onRetry={saveOrder} />
           )}
           {dirty && (
             <div className={panels.actions}>
@@ -127,7 +143,7 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
                 onClick={() => {
                   setOrder(null);
                   reorder.reset();
-                  setNotice(t('realizations.order.cancelled'));
+                  announce(t('realizations.order.cancelled'));
                   focusTitle();
                 }}
               >
@@ -146,8 +162,10 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
               index={index}
               count={shown.length}
               closed={closed}
+              frozen={reorder.isPending}
               rename={rename}
-              onRenamed={() => setNotice(t('realizations.caption.saved'))}
+              onLost={reportLost}
+              onRenamed={() => announce(t('realizations.caption.saved'))}
               onMove={move}
               onRemove={(id) => {
                 remove.reset();
@@ -161,8 +179,8 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
         open={removing !== null}
         title={t('realizations.confirm.title')}
         description={t('realizations.confirm.text')}
-        confirmLabel={t('realizations.remove')}
-        confirmIcon={Trash2}
+        confirmLabel={t(signedOut ? 'common.reconnect' : 'realizations.remove')}
+        confirmIcon={signedOut ? LogIn : Trash2}
         danger
         loading={remove.isPending}
         {...(remove.error && { error: galleryMessage(remove.error, t) })}

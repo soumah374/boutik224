@@ -233,11 +233,13 @@
     },
     "errors": {
       "alreadyUsed": "Cette photo est déjà dans vos réalisations. Vous pouvez y modifier sa légende.",
-      "limit": "Vous avez atteint le nombre maximal de réalisations.",
+      "limit": "Il n’y a plus de place : cette photo n’a pas été ajoutée.",
       "order": "La liste a changé entre-temps. Vérifiez l’ordre, puis enregistrez-le de nouveau.",
       "closed": "Votre vitrine est fermée : ce changement n’est plus possible.",
-      "gone": "Cette réalisation n’existe plus.",
-      "media": "Cette photo n’a pas pu être utilisée. Choisissez-en une autre."
+      "gone": "Cette réalisation n’existe plus : « {{caption}} » n’a pas été enregistré.",
+      "media": "Cette photo n’a pas pu être utilisée. Choisissez-en une autre.",
+      "shopGone": "Cette vitrine est introuvable. Rechargez la page.",
+      "notReady": "La photo est encore en préparation. Réessayez dans un instant."
     }
   },
   "shop": {
