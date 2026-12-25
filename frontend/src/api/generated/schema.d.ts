@@ -1078,6 +1078,8 @@ export interface components {
         PatchedShopWriteRequest: {
             /** @description Nom de la vitrine (100 car. max). */
             name?: string;
+            /** @description Présentation publique : texte brut sur plusieurs lignes, 500 caractères au plus ; les numéros de téléphone sont masqués. Vide pour l'effacer. */
+            description?: string;
             /** @description Codes de métiers (`GET /api/v1/ref/trades/`), 5 au plus. */
             trades?: string[];
             /** @description Code du quartier (`GET /api/v1/ref/communes/`) ; la commune en découle. */
@@ -1201,6 +1203,7 @@ export interface components {
         Shop: {
             readonly id: number;
             name?: string;
+            readonly description: string;
             status?: components["schemas"]["ShopStatusEnum"];
             readonly trades: string[];
             quartier: components["schemas"]["_Ref"] | null;
@@ -1229,6 +1232,8 @@ export interface components {
         ShopWriteRequest: {
             /** @description Nom de la vitrine (100 car. max). */
             name: string;
+            /** @description Présentation publique : texte brut sur plusieurs lignes, 500 caractères au plus ; les numéros de téléphone sont masqués. Vide pour l'effacer. */
+            description?: string;
             /** @description Codes de métiers (`GET /api/v1/ref/trades/`), 5 au plus. */
             trades?: string[];
             /** @description Code du quartier (`GET /api/v1/ref/communes/`) ; la commune en découle. */

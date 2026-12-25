@@ -45,6 +45,7 @@ describe('Modification de la vitrine', () => {
   it('préremplit le formulaire avec la vitrine, sans violation axe', async () => {
     const { container } = await openForm();
     expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier Mariama');
+    expect(screen.getByLabelText('Description')).toHaveValue('Couture sur mesure et retouches.');
     expect(screen.getByRole('checkbox', { name: 'Couture et stylisme' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Coiffure' })).not.toBeChecked();
     expect(screen.getByLabelText('Commune')).toHaveValue('kaloum');
@@ -56,6 +57,75 @@ describe('Modification de la vitrine', () => {
     expect(screen.getByLabelText('Téléphone')).toHaveValue('622 12 34 56');
     expect(screen.getByLabelText('WhatsApp')).toHaveValue('622 12 34 56');
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('description : texte sur plusieurs lignes envoyé seul, puis montré tel que le serveur le garde', async () => {
+    const calls = capturePatch(() =>
+      HttpResponse.json({ ...exampleShop, description: 'Robes\nAppelez [PHONE]' }),
+    );
+    const { user } = await openForm();
+    const field = screen.getByLabelText('Description');
+    expect(field).toHaveAccessibleDescription(
+      '500 caractères au plus. Les numéros de téléphone y sont masqués : indiquez-les dans « Vous joindre ».',
+    );
+    await user.clear(field);
+    await user.type(field, ' Robes{Enter}Appelez 622 12 34 56 ');
+    await save(user);
+    await screen.findByRole('heading', { name: 'Atelier Mariama' });
+    expect(calls).toEqual([{ description: 'Robes\nAppelez 622 12 34 56' }]);
+    expect(screen.getByText(/Appelez \[PHONE\]/)).toBeInTheDocument();
+  });
+
+  it('description vidée : une chaîne vide, que l’API accepte (`null` serait refusé)', async () => {
+    const calls = capturePatch();
+    const { user } = await openForm();
+    await user.clear(screen.getByLabelText('Description'));
+    await save(user);
+    await waitFor(() => expect(calls).toEqual([{ description: '' }]));
+  });
+
+  it('description trop longue : le texte reste, l’erreur dit de combien, rien n’est envoyé', async () => {
+    const calls = capturePatch();
+    const { user } = await openForm();
+    const field = screen.getByLabelText('Description');
+    await user.clear(field);
+    await user.click(field);
+    await user.paste('é'.repeat(503));
+    await save(user);
+    expect(await screen.findByText('500 caractères au plus : retirez-en 3.')).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveValue('é'.repeat(503));
+    expect(calls).toEqual([]);
+  });
+
+  it('description : un émoji compte pour un caractère, comme sur le serveur', async () => {
+    const calls = capturePatch();
+    const { user } = await openForm();
+    const field = screen.getByLabelText('Description');
+    await user.clear(field);
+    await user.click(field);
+    await user.paste('🧵'.repeat(500));
+    await save(user);
+    await waitFor(() => expect(calls).toHaveLength(1));
+  });
+
+  it('description refusée par le serveur : l’erreur est sous le champ', async () => {
+    capturePatch(() =>
+      HttpResponse.json(
+        {
+          ...apiError('validation_error', 'Données invalides.'),
+          details: { description: ['Caractères non autorisés.'] },
+        },
+        { status: 400 },
+      ),
+    );
+    const { user } = await openForm();
+    const field = screen.getByLabelText('Description');
+    await user.type(field, ' Neuf');
+    await save(user);
+    expect(await screen.findByText('Caractères non autorisés.')).toBeInTheDocument();
+    expect(field).toHaveFocus();
   });
 
   it('envoie seulement les champs modifiés, puis affiche la vitrine avec une confirmation', async () => {

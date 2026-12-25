@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import unicodedata
 import uuid
 from collections.abc import Sequence
@@ -17,7 +16,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.core.log_filters import mask_phone_numbers
 from apps.core.outbox import publish_event
-from apps.core.public_text import clean_public_text
+from apps.core.public_text import clean_public_paragraphs, clean_public_text
 from apps.shops import services as shop_services
 
 from . import listing_selectors as selectors
@@ -55,7 +54,6 @@ ALREADY_PUBLISHING = frozenset(
     {Listing.Status.PROCESSING, Listing.Status.PUBLISHED, Listing.Status.BOOSTED}
 )
 
-_BLANK_LINES = re.compile(r"\n{3,}")
 EDITABLE_FIELDS = ("title", "description", "price", "category", "stock")
 # États visibles (ou rétablissables sans repasser par le traitement) : photos prêtes exigées.
 READY_PHOTOS_ONLY = frozenset(
@@ -71,18 +69,13 @@ def _clean_title(title: str) -> str:
     return cleaned
 
 
-def _clean_description(description: str) -> str:
-    """Texte brut sur plusieurs lignes : nettoyé ligne par ligne, numéros masqués."""
-    lines = "\n".join(clean_public_text(line) for line in description.splitlines())
-    text = _BLANK_LINES.sub("\n\n", lines).strip()
-    return mask_phone_numbers(text)[:DESCRIPTION_MAX_LENGTH].strip()
-
-
 def _clean_texts(fields: dict[str, Any]) -> None:
     if "title" in fields:
         fields["title"] = _clean_title(fields["title"])
     if "description" in fields:
-        fields["description"] = _clean_description(fields["description"])
+        fields["description"] = clean_public_paragraphs(
+            fields["description"], DESCRIPTION_MAX_LENGTH
+        )
 
 
 def _check_coherence(listing: Listing) -> None:

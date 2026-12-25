@@ -19,6 +19,7 @@ TAG = "Vitrines"
 _SHOP_EXAMPLE = {
     "id": 7,
     "name": "Atelier Mariama",
+    "description": "Couture sur mesure et retouches, avec un essai avant chaque finition.",
     "status": "phone_verified",
     "trades": ["couture"],
     "quartier": {"code": "almamya", "name": "Almamya"},
@@ -85,6 +86,7 @@ class ShopCreateView(APIView):
                 "Requête",
                 value={
                     "name": "Atelier Mariama",
+                    "description": "Couture sur mesure et retouches.",
                     "trades": ["couture"],
                     "quartier": "almamya",
                     "location": {"lat": 9.5092, "lng": -13.7122},

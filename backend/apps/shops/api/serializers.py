@@ -9,7 +9,12 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.phone import PhoneNumberError, normalize_phone
-from apps.core.api.fields import StrictCharField, StrictFieldsMixin, StrictIntegerField
+from apps.core.api.fields import (
+    PlainTextField,
+    StrictCharField,
+    StrictFieldsMixin,
+    StrictIntegerField,
+)
 from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
@@ -17,6 +22,7 @@ from apps.referentials import selectors as ref_selectors
 from .. import validators
 from ..models import (
     CAPTION_MAX_LENGTH,
+    DESCRIPTION_MAX_LENGTH,
     MAX_REALIZATIONS,
     Shop,
     ShopPhoto,
@@ -71,6 +77,15 @@ class ShopWriteSerializer(StrictFieldsMixin, serializers.Serializer):
     """Création et PATCH. Seuls ces champs sont acceptés : tout autre (status, owner...) -> 400."""
 
     name = StrictCharField(max_length=100, help_text="Nom de la vitrine (100 car. max).")
+    description = PlainTextField(
+        max_length=DESCRIPTION_MAX_LENGTH,
+        allow_blank=True,
+        required=False,
+        help_text=(
+            "Présentation publique : texte brut sur plusieurs lignes, 500 caractères au plus ; "
+            "les numéros de téléphone sont masqués. Vide pour l'effacer."
+        ),
+    )
     trades = serializers.ListField(
         child=StrictCharField(max_length=60),
         required=False,
@@ -155,6 +170,7 @@ class _RefSerializer(serializers.Serializer):
 class ShopSerializer(serializers.ModelSerializer):
     """Lecture compacte ; aucune donnée sur le propriétaire."""
 
+    description = serializers.CharField(read_only=True)
     trades = serializers.SerializerMethodField()
     quartier = _RefSerializer(allow_null=True)
     commune = serializers.SerializerMethodField()
@@ -167,6 +183,7 @@ class ShopSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "description",
             "status",
             "trades",
             "quartier",

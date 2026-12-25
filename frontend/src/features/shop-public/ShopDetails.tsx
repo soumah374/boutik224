@@ -98,6 +98,11 @@ export function ShopDetails({
           </Suspense>
         )}
         {status}
+        {shop.description && (
+          <p className={styles.description} data-description>
+            {shop.description}
+          </p>
+        )}
         {showOpen && <ShopStatus hours={shop.hours} />}
         {place && (
           <p className={styles.line}>

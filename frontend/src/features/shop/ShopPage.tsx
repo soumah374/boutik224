@@ -41,6 +41,7 @@ function useMissing(mine: Shop, phone: string | undefined) {
   const { t } = useTranslation();
   const empty = {
     trades: mine.trades.length === 0,
+    description: !mine.description,
     place: !mine.quartier,
     phone: !phone,
     hours: DAYS.every((day) => hoursFromApi(mine.opening_hours)[day].length === 0),

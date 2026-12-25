@@ -7,6 +7,8 @@ import { DAYS, hoursFromApi, hoursToApi, MAX_RANGES_PER_DAY, type HoursApi } fro
 export interface PublicShop {
   id: number;
   name?: string;
+  /** Texte brut sur plusieurs lignes. */
+  description?: string;
   /** Codes du référentiel des métiers. */
   trades: string[];
   quartier?: string;
@@ -26,8 +28,11 @@ const CODE = /^[-a-zA-Z0-9_]{1,60}$/;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-const text = (value: unknown) =>
-  typeof value === 'string' && value.trim() ? value.trim().slice(0, 100) : undefined;
+/** Texte borné, compté en caractères entiers pour ne pas couper un émoji. */
+const text = (value: unknown, max = 100) =>
+  typeof value === 'string' && value.trim()
+    ? Array.from(value.trim()).slice(0, max).join('')
+    : undefined;
 
 const matching = (value: unknown, pattern: RegExp) =>
   typeof value === 'string' && pattern.test(value) ? value : undefined;
@@ -53,6 +58,7 @@ export function sanitize(raw: unknown): PublicShop | undefined {
   if (!isObject(raw) || !Number.isSafeInteger(raw.id)) return undefined;
   const optional = {
     name: text(raw.name),
+    description: text(raw.description, 500),
     quartier: text(raw.quartier),
     commune: text(raw.commune),
     location: position(raw.location),
@@ -78,6 +84,7 @@ export function parseShop(body: unknown): PublicShop | undefined {
   return sanitize({
     id: body.id,
     name: body.name,
+    description: body.description,
     trades: body.trades,
     quartier: name(body.quartier),
     commune: name(body.commune),

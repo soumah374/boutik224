@@ -52,6 +52,10 @@
   background: transparent;
   font-size: 1rem;
 }
+.area {
+  line-height: 1.5;
+  resize: vertical;
+}
 .input:focus-visible {
   outline: none;
 }

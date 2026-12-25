@@ -32,6 +32,7 @@ def full_shop(**kwargs):
 
     shop = ActiveShopFactory(
         name=NAME,
+        description="Chez Kadiatou Sylla, à Almamya",
         phone=PHONE,
         whatsapp_phone=WHATSAPP,
         location=Point(-13.7122, 9.5092, srid=4326),
@@ -51,6 +52,7 @@ def assert_emptied(shop_id):
     shop = Shop.objects.get(pk=shop_id)
     assert shop.status == Shop.Status.CLOSED
     assert shop.name == ""
+    assert shop.description == ""
     assert shop.phone == ""
     assert shop.whatsapp_phone == ""
     assert shop.quartier_id is None

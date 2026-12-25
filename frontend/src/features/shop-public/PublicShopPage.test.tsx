@@ -8,6 +8,7 @@ import { createServices } from '../../app/services';
 import { BRAND_NAME } from '../../config/brand';
 import '../../i18n';
 import { memoryStorage, renderApp } from '../../test/render';
+import { read } from '../../test/sources';
 import { API, apiError, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 import PublicShopPage from './PublicShopPage';
@@ -93,6 +94,29 @@ describe('vitrine publique', () => {
     expect(document.title).toBe(`Atelier Mariama – ${BRAND_NAME}`);
     expect(auth).toEqual([null]);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('description : sous le nom, comme sur le modèle, ses lignes gardées et sans HTML', async () => {
+    serveShop({ description: 'Robes <b>sur mesure</b>\nRetouches' });
+    const { container } = renderProduction();
+    const name = await title();
+    const text = screen.getByText(/Robes <b>sur mesure<\/b>/);
+    expect(text.textContent).toBe('Robes <b>sur mesure</b>\nRetouches');
+    expect(name.compareDocumentPosition(text)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(text.compareDocumentPosition(screen.getByText('Almamya, Kaloum'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(container.querySelector('main b')).toBeNull();
+    expect(read('src/features/shop-public/PublicShop.module.css')).toMatch(
+      /\.description {[^}]*white-space: pre-line/,
+    );
+  });
+
+  it('sans description : ni texte vide ni mention', async () => {
+    serveShop({ description: '' });
+    const { container } = renderProduction();
+    await title();
+    expect(container.querySelector('[data-description]')).toBeNull();
   });
 
   it('une seule action principale : « Appeler », sinon « WhatsApp »', async () => {
