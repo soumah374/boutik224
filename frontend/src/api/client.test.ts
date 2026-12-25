@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
 import { ApiError, messageFor } from './errors';
@@ -242,7 +243,7 @@ describe('nouvelles tentatives (réseau lent)', () => {
 });
 
 describe('rafraîchissement de session', () => {
-  it('sur 401 token_not_valid : rafraîchit, enregistre la rotation, rejoue la requête', async () => {
+  it('sur 401 invalid_token : rafraîchit, enregistre la rotation, rejoue la requête', async () => {
     const seen: (string | null)[] = [];
     server.use(
       http.get(`${BASE}/api/v1/me/`, ({ request }) => {
@@ -250,7 +251,7 @@ describe('rafraîchissement de session', () => {
         seen.push(a);
         return a === 'Bearer A1'
           ? HttpResponse.json(profile)
-          : HttpResponse.json(err('token_not_valid'), { status: 401 });
+          : HttpResponse.json(err('invalid_token'), { status: 401 });
       }),
       http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
         expect(await request.json()).toEqual({ refresh: 'R0' });
@@ -272,7 +273,7 @@ describe('rafraîchissement de session', () => {
       http.get(`${BASE}/api/v1/me/`, ({ request }) =>
         request.headers.get('Authorization') === 'Bearer A1'
           ? HttpResponse.json(profile)
-          : HttpResponse.json(err('token_not_valid'), { status: 401 }),
+          : HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
         refreshCalls++;
@@ -288,6 +289,33 @@ describe('rafraîchissement de session', () => {
       api.GET('/api/v1/me/'),
     ]);
     expect(results.every((r) => r.data?.id === 42)).toBe(true);
+    expect(refreshCalls).toBe(1);
+  });
+
+  it('401 arrivé après un renouvellement réussi : rejoue avec le nouvel accès, sans renouveler encore', async () => {
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    let refreshCalls = 0;
+    const answer = (request: Request) =>
+      request.headers.get('Authorization') === 'Bearer A1'
+        ? HttpResponse.json(profile)
+        : HttpResponse.json(err('invalid_token'), { status: 401 });
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, ({ request }) => answer(request)),
+      http.get(`${BASE}/api/v1/shops/mine/`, async ({ request }) => {
+        if (request.headers.get('Authorization') === 'Bearer A0') await released;
+        return answer(request);
+      }),
+      http.post(`${BASE}/api/v1/auth/refresh/`, () =>
+        HttpResponse.json(tokensBody(++refreshCalls)),
+      ),
+    );
+    const { api, tokens } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    const late = api.GET('/api/v1/shops/mine/');
+    await api.GET('/api/v1/me/');
+    release();
+    await expect(late).resolves.toMatchObject({ response: { status: 200 } });
     expect(refreshCalls).toBe(1);
   });
 
@@ -314,7 +342,7 @@ describe('rafraîchissement de session', () => {
   it("si le rafraîchissement répond 401 invalid_token : efface la session, prévient l'app, lève l'erreur", async () => {
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
-        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, () =>
         HttpResponse.json(err('invalid_token'), { status: 401 }),
@@ -336,7 +364,7 @@ describe('rafraîchissement de session', () => {
     let refreshCalls = 0;
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
-        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, () => {
         refreshCalls++;
@@ -355,7 +383,7 @@ describe('rafraîchissement de session', () => {
     let refreshCalls = 0;
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
-        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
         refreshCalls++;
@@ -375,7 +403,7 @@ describe('rafraîchissement de session', () => {
     let refreshCalls = 0;
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
-        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, () => {
         refreshCalls++;
@@ -384,7 +412,7 @@ describe('rafraîchissement de session', () => {
     );
     const { api, tokens } = setup();
     tokens.set({ access: 'A0', refresh: 'R0' });
-    await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'token_not_valid' });
+    await expect(api.GET('/api/v1/me/')).rejects.toMatchObject({ code: 'invalid_token' });
     expect(refreshCalls).toBe(1);
   });
 
@@ -395,7 +423,7 @@ describe('rafraîchissement de session', () => {
         bodies.push(await request.json());
         return request.headers.get('Authorization') === 'Bearer A1'
           ? HttpResponse.json(profile)
-          : HttpResponse.json(err('token_not_valid'), { status: 401 });
+          : HttpResponse.json(err('invalid_token'), { status: 401 });
       }),
       http.post(`${BASE}/api/v1/auth/refresh/`, () => HttpResponse.json(tokensBody(1))),
     );
@@ -408,9 +436,7 @@ describe('rafraîchissement de session', () => {
 
 describe('déconnexion pendant un rafraîchissement en vol (réserve QA M1)', () => {
   const expired = () =>
-    http.get(`${BASE}/api/v1/me/`, () =>
-      HttpResponse.json(err('token_not_valid'), { status: 401 }),
-    );
+    http.get(`${BASE}/api/v1/me/`, () => HttpResponse.json(err('invalid_token'), { status: 401 }));
   /** Rafraîchissement retenu jusqu'à `release()`. */
   function heldRefresh(respond: () => Response) {
     let release!: () => void;
@@ -485,7 +511,7 @@ describe('déconnexion pendant un rafraîchissement en vol (réserve QA M1)', ()
       http.get(`${BASE}/api/v1/me/`, ({ request }) =>
         request.headers.get('Authorization') === 'Bearer A2'
           ? HttpResponse.json(profile)
-          : HttpResponse.json(err('token_not_valid'), { status: 401 }),
+          : HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
         const body = (await request.json()) as { refresh: string };
@@ -536,7 +562,7 @@ describe('délai pendant la lecture du corps (réserve QA M2)', () => {
   it('corps du rafraîchissement bloqué : délai dépassé, session conservée', async () => {
     server.use(
       http.get(`${BASE}/api/v1/me/`, () =>
-        HttpResponse.json(err('token_not_valid'), { status: 401 }),
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, () => stalledBody(200)),
     );
@@ -725,7 +751,7 @@ describe('session remplacée pendant une requête (réserve QA)', () => {
         seen.push(request.headers.get('Authorization'));
         markStarted();
         await released;
-        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+        return HttpResponse.json(err('invalid_token'), { status: 401 });
       }),
       http.post(`${BASE}/api/v1/auth/refresh/`, () => {
         refreshCalls++;
@@ -739,7 +765,7 @@ describe('session remplacée pendant une requête (réserve QA)', () => {
     tokens.clear();
     tokens.set({ access: 'B0', refresh: 'S0' });
     release();
-    await expect(pending).rejects.toMatchObject({ status: 401, code: 'token_not_valid' });
+    await expect(pending).rejects.toMatchObject({ status: 401, code: 'invalid_token' });
     expect(seen).toEqual(['Bearer A0']);
     expect(refreshCalls).toBe(0);
     expect(tokens.getRefresh()).toBe('S0');
@@ -761,7 +787,7 @@ describe('session remplacée pendant une requête (réserve QA)', () => {
       http.get(`${BASE}/api/v1/me/`, ({ request }) =>
         request.headers.get('Authorization') === 'Bearer A2'
           ? HttpResponse.json(profile)
-          : HttpResponse.json(err('token_not_valid'), { status: 401 }),
+          : HttpResponse.json(err('invalid_token'), { status: 401 }),
       ),
       http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
         const { refresh } = (await request.json()) as { refresh: string };
@@ -871,18 +897,21 @@ describe('refresh au sort inconnu : message honnête (réserve QA FE-001-b)', ()
   it('401 arrivé après l’échec du refresh : la même erreur, la session reste à l’écran', async () => {
     let release!: () => void;
     const released = new Promise<void>((r) => (release = r));
-    let calls = 0;
     const { sent } = respondRefresh(() => HttpResponse.error());
     server.use(
-      http.get(`${BASE}/api/v1/me/`, async () => {
-        if (++calls === 2) await released;
-        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+      http.get(`${BASE}/api/v1/me/`, () =>
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
+      ),
+      // Une autre route : l'ordre d'arrivée de deux demandes identiques n'est pas garanti.
+      http.get(`${BASE}/api/v1/shops/mine/`, async () => {
+        await released;
+        return HttpResponse.json(err('invalid_token'), { status: 401 });
       }),
     );
     const { api, tokens, onSessionExpired } = setup();
     tokens.set({ access: 'A0', refresh: 'R0' });
     const first = api.GET('/api/v1/me/').catch((e: unknown) => e);
-    const late = api.GET('/api/v1/me/').catch((e: unknown) => e);
+    const late = api.GET('/api/v1/shops/mine/').catch((e: unknown) => e);
     await expect(first).resolves.toMatchObject({ resumable: true });
     release();
     await expect(late).resolves.toMatchObject({ resumable: true, code: 'network_error' });
@@ -906,7 +935,7 @@ describe('gardes de session (réserve QA FE-001-b)', () => {
         seen.push(request.headers.get('Authorization'));
         markStarted();
         await released;
-        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+        return HttpResponse.json(err('invalid_token'), { status: 401 });
       }),
     );
     return { seen, started, release: () => release() };
@@ -920,7 +949,7 @@ describe('gardes de session (réserve QA FE-001-b)', () => {
     await patch.started;
     tokens.set({ access: 'B0', refresh: 'S0' });
     patch.release();
-    await expect(pending).rejects.toMatchObject({ code: 'token_not_valid' });
+    await expect(pending).rejects.toMatchObject({ code: 'invalid_token' });
     expect(patch.seen).toEqual(['Bearer A0']);
   });
 
@@ -933,7 +962,7 @@ describe('gardes de session (réserve QA FE-001-b)', () => {
     server.use(
       http.patch(`${BASE}/api/v1/me/`, ({ request }) => {
         seen.push(request.headers.get('Authorization'));
-        return HttpResponse.json(err('token_not_valid'), { status: 401 });
+        return HttpResponse.json(err('invalid_token'), { status: 401 });
       }),
       http.post(`${BASE}/api/v1/auth/refresh/`, async () => {
         markStarted();
@@ -948,7 +977,7 @@ describe('gardes de session (réserve QA FE-001-b)', () => {
     tokens.clear();
     tokens.set({ access: 'B0', refresh: 'S0' });
     release();
-    await expect(pending).rejects.toMatchObject({ code: 'token_not_valid' });
+    await expect(pending).rejects.toMatchObject({ code: 'invalid_token' });
     expect(seen).toEqual(['Bearer A0']);
   });
 });
@@ -1019,5 +1048,43 @@ describe('vitrine publique', () => {
     });
     await api.GET('/api/v1/shops/mine/');
     expect(sent).toEqual(['Bearer A0', 'Bearer A0']);
+  });
+});
+
+describe('codes 401 du contrat', () => {
+  // Lus dans le schéma généré : un code renommé par le backend fait échouer ce test.
+  const schema = readFileSync('src/api/generated/schema.d.ts', 'utf8');
+  const [, sentence = ''] = /Authentification requise\. (.*?) Dans les deux cas/.exec(schema) ?? [];
+  const codes = [...sentence.matchAll(/`(\w+)` :/g)].map(([, code]) => code!);
+
+  it('sont bien trouvés', () => {
+    expect(codes).toEqual(['not_authenticated', 'invalid_token']);
+  });
+
+  it.each(codes)('%s : la session est renouvelée et la requête rejouée', async (code) => {
+    server.use(
+      http.get(`${BASE}/api/v1/me/`, ({ request }) =>
+        request.headers.get('Authorization') === 'Bearer A1'
+          ? HttpResponse.json({ id: 1 })
+          : HttpResponse.json(err(code), { status: 401 }),
+      ),
+    );
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          access: 'A1',
+          refresh: 'R1',
+          access_expires_in: 900,
+          refresh_expires_in: 2592000,
+        });
+      }),
+    );
+    const { api, tokens, onSessionExpired } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    await expect(api.GET('/api/v1/me/')).resolves.toMatchObject({ data: { id: 1 } });
+    expect(sent).toEqual([{ refresh: 'R0' }]);
+    expect(onSessionExpired).not.toHaveBeenCalled();
   });
 });

@@ -181,6 +181,36 @@ describe('Appareils connectés', () => {
     expect(services.tokens.hasSession()).toBe(false);
   });
 
+  it('déconnecter cet appareil ne dit pas « session expirée » et ne renvoie pas le jeton révoqué', async () => {
+    // Comme le vrai serveur : après la révocation, l'accès et le rafraîchissement sont refusés.
+    let revoked = false;
+    let refreshes = 0;
+    const refused = () => HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 });
+    server.use(
+      http.get(`${API}/api/v1/auth/devices/`, () =>
+        revoked
+          ? refused()
+          : HttpResponse.json({ next: null, previous: null, results: [currentDevice] }),
+      ),
+      http.delete(`${API}/api/v1/auth/devices/:id/`, () => {
+        revoked = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        if (!revoked) return HttpResponse.json({ access: 'access-2', refresh: 'refresh-2' });
+        refreshes++;
+        return refused();
+      }),
+    );
+    renderApp('/profil', { withSession: true });
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Déconnecter ${currentDevice.name}` }),
+    );
+    await screen.findByRole('heading', { level: 1, name: /connexion/i });
+    expect(screen.queryByText(/session a expiré/i)).not.toBeInTheDocument();
+    expect(refreshes).toBe(0);
+  });
+
   it('est accessible', async () => {
     const { container } = renderApp('/profil', { withSession: true });
     await screen.findByText('Tecno Spark');

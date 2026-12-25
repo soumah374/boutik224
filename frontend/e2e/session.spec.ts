@@ -39,7 +39,7 @@ async function mockApi(page: Page) {
       return route.fulfill({ json: pair(refresh.slice('refresh-'.length)) });
     }
     if (path.includes('/ref/')) return route.fulfill({ json: [] });
-    if (state.expired && who === 'a') return refuse('token_not_valid');
+    if (state.expired && who === 'a') return refuse('invalid_token');
     if (path.endsWith('/me/')) {
       await new Promise((resolve) => setTimeout(resolve, state.meDelay));
       if (state.meStatus !== 200)

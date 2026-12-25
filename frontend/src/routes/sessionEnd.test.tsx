@@ -39,7 +39,7 @@ async function openProfile() {
   server.use(
     http.get(`${API}/api/v1/me/consents/`, async () => {
       await gate;
-      return HttpResponse.json(apiError('token_not_valid', 'x'), { status: 401 });
+      return HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 });
     }),
     http.post(`${API}/api/v1/auth/refresh/`, () =>
       HttpResponse.json(apiError('invalid_token', 'x'), { status: 401 }),

@@ -91,7 +91,7 @@ test('session terminée pendant qu’une page publique se charge : elle s’affi
   const gone = { status: 401, json: { code: 'invalid_token', message: 'x', details: {} } };
   await page.route('**/api/v1/me/**', async (route) => {
     await held;
-    await route.fulfill({ status: 401, json: { code: 'token_not_valid', message: 'x' } });
+    await route.fulfill({ status: 401, json: { code: 'invalid_token', message: 'x' } });
   });
   await page.route('**/api/v1/auth/devices/**', (route) =>
     route.fulfill({ json: { next: null, previous: null, results: [] } }),
