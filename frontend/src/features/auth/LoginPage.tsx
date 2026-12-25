@@ -1,13 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, KeyRound, LogIn, MessageSquare, Phone, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ApiError, messageFor, verifyMessageFor } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
+import { Redirect } from '../../components/layout/Redirect';
 import { Button } from '../../components/ui/Button';
 import { Motif } from '../../components/ui/Motif';
 import { OtpInput } from '../../components/ui/OtpInput';
@@ -303,7 +303,7 @@ export default function LoginPage() {
   // Une personne connectée ne reste jamais devant le formulaire ; si elle a déjà demandé une
   // autre page, encore en chargement, elle n'en est pas détournée.
   if (isAuthenticated) {
-    return stillOnPage() ? <Navigate to={destination} replace /> : <PageSkeleton />;
+    return stillOnPage() ? <Redirect to={destination} replace /> : <PageSkeleton />;
   }
 
   return (

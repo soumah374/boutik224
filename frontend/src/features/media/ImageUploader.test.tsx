@@ -397,7 +397,7 @@ describe('ImageUploader, session à renouveler', () => {
     const clocks = fakeClocks();
     server.use(
       http.post(`${API}/api/v1/media/upload-url/`, () =>
-        HttpResponse.json(apiError('token_not_valid', 'Expiré.'), { status: 401 }),
+        HttpResponse.json(apiError('invalid_token', 'Expiré.'), { status: 401 }),
       ),
       http.post(`${API}/api/v1/auth/refresh/`, () => {
         clocks.advance(60_000);

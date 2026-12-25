@@ -1,0 +1,35 @@
+/* Au-dessus de l'en-tête et hors du flux : rien ne se décale. */
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 110;
+  height: 0.3125rem;
+  overflow: hidden;
+  background: var(--surface-2);
+  pointer-events: none;
+}
+.bar::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--primary);
+  animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* Mouvement réduit : une barre pleine et immobile. */
+@media (prefers-reduced-motion: reduce) {
+  .bar::after {
+    width: 100%;
+    animation: none;
+  }
+}

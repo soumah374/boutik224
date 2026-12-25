@@ -11,7 +11,7 @@ export interface Realization {
 }
 
 /** Bornes du contrat. */
-const MAX_REALIZATIONS = 30;
+export const MAX_REALIZATIONS = 30;
 const MAX_CAPTION = 200;
 const WIDTHS = ['200', '600', '1200'];
 
@@ -55,6 +55,12 @@ function parse(raw: unknown): Realization[] {
   ];
 }
 
+export const parseRealizations = (raw: unknown[]): Realization[] =>
+  raw.flatMap(parse).slice(0, MAX_REALIZATIONS);
+
+export const realizationsKey = (shopId: number, asOwner: boolean) =>
+  ['shop-realizations', shopId, asOwner] as const;
+
 /**
  * Dans l'ordre choisi par le commerçant. Vitrine absente ou retirée : aucune. Le public les lit en
  * visiteur, comme la fiche ; le propriétaire avec sa session, seule à ouvrir une vitrine non publiée.
@@ -62,7 +68,7 @@ function parse(raw: unknown): Realization[] {
 export function useRealizations(shopId: number, asOwner: boolean) {
   const { api } = useServices();
   return useQuery({
-    queryKey: ['shop-realizations', shopId, asOwner],
+    queryKey: realizationsKey(shopId, asOwner),
     queryFn: async (): Promise<Realization[]> => {
       try {
         // Une seule page : le contrat borne la galerie à 30 éléments.
@@ -72,7 +78,7 @@ export function useRealizations(shopId: number, asOwner: boolean) {
         });
         const results: unknown = data?.results;
         if (!Array.isArray(results)) throw new Error('Réponse inexploitable.');
-        return results.flatMap(parse).slice(0, MAX_REALIZATIONS);
+        return parseRealizations(results);
       } catch (error) {
         if (isNotFound(error)) return [];
         throw error;

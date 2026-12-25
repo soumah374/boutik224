@@ -36,12 +36,16 @@ export function useRevokeDevice() {
   const { api } = useServices();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (deviceId: string) => {
+    mutationFn: async ({ id }: Device) => {
       await api.DELETE('/api/v1/auth/devices/{device_id}/', {
-        params: { path: { device_id: deviceId } },
+        params: { path: { device_id: id } },
       });
     },
     // Succès comme 404 (déjà disparu) : la liste du serveur fait foi.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: DEVICES_KEY }),
+    // Sauf cet appareil révoqué : la session est finie, relire la liste renverrait un jeton révoqué.
+    onSettled: (_data, error, device) =>
+      device.is_current && !error
+        ? undefined
+        : queryClient.invalidateQueries({ queryKey: DEVICES_KEY }),
   });
 }

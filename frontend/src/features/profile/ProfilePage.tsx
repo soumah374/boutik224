@@ -21,12 +21,24 @@ export default function ProfilePage() {
   const online = useOnline();
   const pro = profile.data?.role === 'pro';
 
+  const logoutButton = (
+    <Button
+      variant="secondary"
+      icon={LogOut}
+      disabled={logout.isPending}
+      onClick={() => logout.mutate()}
+    >
+      {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
+    </Button>
+  );
+
   // Hors ligne sans données, les requêtes attendent : des squelettes ne finiraient jamais.
   if (!profile.data && !online) {
     return (
       <main className={styles.page}>
         <p role="status">{t('common.needsNetwork')}</p>
         <AppearanceSection />
+        <div className={styles.account}>{logoutButton}</div>
       </main>
     );
   }
@@ -87,14 +99,7 @@ export default function ProfilePage() {
         </div>
       </div>
       <div className={styles.account}>
-        <Button
-          variant="secondary"
-          icon={LogOut}
-          disabled={logout.isPending}
-          onClick={() => logout.mutate()}
-        >
-          {logout.isPending ? t('profile.loggingOut') : t('profile.logout')}
-        </Button>
+        {logoutButton}
         <DeleteAccountSection />
       </div>
     </main>

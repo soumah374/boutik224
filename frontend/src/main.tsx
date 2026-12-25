@@ -17,7 +17,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* Dernier filet : les routes ont leur propre garde, réinitialisé à chaque page. */}
     <ErrorBoundary>
-      <BrowserRouter>
+      {/* C'est `AppRoutes` qui diffère l'affichage, pour savoir qu'une page est attendue. */}
+      <BrowserRouter useTransitions={false}>
         <AppProviders services={services}>
           <AppRoutes />
         </AppProviders>

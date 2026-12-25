@@ -61,7 +61,7 @@ describe('Profil', () => {
       http.get(`${API}/api/v1/me/`, ({ request }) =>
         request.headers.get('Authorization') === 'Bearer access-2'
           ? HttpResponse.json(exampleProfile)
-          : HttpResponse.json(apiError('token_not_valid', 'Session invalide ou expirée.'), {
+          : HttpResponse.json(apiError('invalid_token', 'Session invalide ou expirée.'), {
               status: 401,
             }),
       ),
@@ -82,7 +82,7 @@ describe('Profil', () => {
   it('renvoie à la connexion avec un message si la session est définitivement refusée', async () => {
     server.use(
       http.get(`${API}/api/v1/me/`, () =>
-        HttpResponse.json(apiError('token_not_valid', 'Session invalide ou expirée.'), {
+        HttpResponse.json(apiError('invalid_token', 'Session invalide ou expirée.'), {
           status: 401,
         }),
       ),
@@ -118,7 +118,7 @@ describe('Profil', () => {
   it('se déconnecte quand même si le serveur répond 401 (session déjà morte)', async () => {
     server.use(
       http.post(`${API}/api/v1/auth/logout/`, () =>
-        HttpResponse.json(apiError('token_not_valid', 'Session invalide.'), { status: 401 }),
+        HttpResponse.json(apiError('invalid_token', 'Session invalide.'), { status: 401 }),
       ),
       http.post(`${API}/api/v1/auth/refresh/`, () =>
         HttpResponse.json(apiError('invalid_token', 'Session invalide.'), { status: 401 }),
@@ -162,5 +162,21 @@ describe('Profil hors ligne', () => {
       await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: /^Chargement/ })).not.toBeInTheDocument();
+  });
+
+  it('sans données : « Se déconnecter » reste disponible et ferme la session tout de suite', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () => HttpResponse.error()),
+      http.post(`${API}/api/v1/auth/logout/`, () => HttpResponse.error()),
+    );
+    const { services } = renderApp('/profil', { withSession: true });
+    await screen.findByRole('heading', { name: 'Apparence' });
+    // Coupure après l'ouverture : TanStack Query met alors en attente ce qui ne dit pas le contraire.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    await screen.findByText('Hors ligne. Cet écran a besoin du réseau.');
+    await userEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
+    await waitFor(() => expect(services.tokens.hasSession()).toBe(false));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
   });
 });

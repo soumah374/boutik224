@@ -95,6 +95,17 @@ def validate_trusted_proxy_count(raw: str) -> int:
     return count
 
 
+def validate_int_range(name: str, raw: str, minimum: int, maximum: int) -> int:
+    """Réglage entier borné. Utilisé par tous les environnements."""
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        raise ImproperlyConfigured(f"{name} doit être un entier.") from None
+    if not minimum <= value <= maximum:
+        raise ImproperlyConfigured(f"{name} doit être compris entre {minimum} et {maximum}.")
+    return value
+
+
 def validate_allowed_hosts(hosts: Sequence[str]) -> None:
     cleaned = [host.strip() for host in hosts if host.strip()]
     if not cleaned or "*" in cleaned:

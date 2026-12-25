@@ -282,7 +282,7 @@ export interface paths {
         };
         /**
          * Mes annonces
-         * @description Toutes mes annonces non supprimées, des plus récentes aux plus anciennes.
+         * @description Toutes mes annonces non supprimées, des plus récentes aux plus anciennes. Une annonce publiée sans mise à jour expire (`expires_at`), puis est archivée (`archives_at`) si elle n'est pas remise en vente.
          */
         get: operations["listings_mine"];
         put?: never;
@@ -886,6 +886,16 @@ export interface components {
             readonly photos: components["schemas"]["ListingPhoto"][];
             /** Format: date-time */
             readonly published_at: string | null;
+            /**
+             * Format: date-time
+             * @description Propriétaire seul. Annonce `published` ou `boosted` : date à partir de laquelle elle expire sans mise à jour (modification ou remise en vente). `null` sinon, et tant que la vitrine n'est pas active.
+             */
+            readonly expires_at: string | null;
+            /**
+             * Format: date-time
+             * @description Propriétaire seul. Annonce `expired` : date à partir de laquelle elle est archivée (définitif) si elle n'est pas remise en vente. `null` sinon.
+             */
+            readonly archives_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */

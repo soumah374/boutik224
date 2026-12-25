@@ -39,7 +39,7 @@ async function mockApi(page: Page) {
       return route.fulfill({ json: pair(refresh.slice('refresh-'.length)) });
     }
     if (path.includes('/ref/')) return route.fulfill({ json: [] });
-    if (state.expired && who === 'a') return refuse('token_not_valid');
+    if (state.expired && who === 'a') return refuse('invalid_token');
     if (path.endsWith('/me/')) {
       await new Promise((resolve) => setTimeout(resolve, state.meDelay));
       if (state.meStatus !== 200)
@@ -119,6 +119,34 @@ test('deux onglets : la connexion de B dans l’un fait passer l’autre à B', 
   await other.getByRole('button', { name: 'Se déconnecter' }).click();
   await expect(heading(page, 'Connexion')).toBeVisible();
   await expect(page.getByText(B.full_name)).toHaveCount(0);
+});
+
+test('deux onglets : A remplacé directement par B dans l’un, l’autre passe à B', async ({
+  page,
+  context,
+}) => {
+  await mockApi(page);
+  await page.goto(`${PROD}/connexion`);
+  // Second onglet : B a envoyé son code, la réponse tarde.
+  const other = await context.newPage();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await other.route('**/auth/verify/', async (route) => {
+    await held;
+    await route.fulfill({ json: pair('b') });
+  });
+  await other.goto(`${PROD}/connexion`);
+  await signIn(other);
+  await signIn(page);
+  await expect(heading(page, A.full_name)).toBeVisible();
+
+  // Aucune déconnexion entre A et B.
+  answer();
+  await expect(heading(other, B.full_name)).toBeVisible();
+  await expect(heading(page, B.full_name)).toBeVisible();
+  await expect(page.getByText(A.full_name)).toHaveCount(0);
+  await expect(page.getByText(A.phone_masked)).toHaveCount(0);
+  await expect(vitrine(page)).toHaveAttribute('href', '/vitrines');
 });
 
 test('« Ma vitrine » avant le rôle : un seul « Retour » quitte les vitrines', async ({ page }) => {
