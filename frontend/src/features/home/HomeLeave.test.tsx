@@ -71,8 +71,8 @@ describe('page suivante encore en chargement, accueil toujours affiché', () => 
     await tap('Vitrine');
     expect(screen.getByRole('button', { name: 'Recherche de votre position…' })).toBeVisible();
     act(give);
-    // La sonde montre l'adresse rendue, encore celle de l'accueil : seul le quartier la trahirait.
-    expect(address()).toBe('/');
+    // L'accueil est encore à l'écran, l'adresse est déjà celle de la page demandée (FE-016).
+    expect(address()).toBe('/shops/demo-aissatou');
     await act(async () => chunk.arrive());
     expect(await screen.findByRole('heading', { name: 'Page arrivée' })).toBeInTheDocument();
     expect(address()).toBe('/shops/demo-aissatou');

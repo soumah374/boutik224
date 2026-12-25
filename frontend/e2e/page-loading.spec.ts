@@ -24,6 +24,17 @@ async function hold(page: Page) {
 
 const bar = (page: Page) => page.locator('[data-page-loading]');
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
+/** L'accueil affiché : avant, un appui montre le squelette du premier chargement. */
+async function openHome(page: Page) {
+  await page.goto('/');
+  await expect(title(page)).toBeVisible();
+}
+/** Place du titre dans le document : le clic simulé fait défiler jusqu'au lien, sans rien déplacer. */
+const position = (page: Page) =>
+  title(page).evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+  });
 const openCards = (page: Page) => page.getByRole('link', { name: 'Mes cartes' }).first().click();
 
 for (const theme of ['light', 'dark'] as const) {
@@ -31,17 +42,18 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ colorScheme: theme });
     const release = await hold(page);
-    await page.goto('/');
+    await openHome(page);
     await page.addStyleTag({ content: 'html { font-size: 200%; }' });
-    const before = await title(page).boundingBox();
+    const before = await position(page);
     const spilled = await overflow(page);
     await openCards(page);
     await expect(page.getByText(OPENING)).toBeAttached();
     await expect(bar(page)).toBeVisible();
     // Rien ne bouge ni ne déborde de plus.
-    expect(await title(page).boundingBox()).toEqual(before);
+    expect(await position(page)).toEqual(before);
     expect(await overflow(page)).toEqual(spilled);
-    expect((await bar(page).boundingBox())!.y).toBe(0);
+    // Dans la page : à cette taille l'accueil déborde déjà, ce qui décale la zone visible.
+    expect(await bar(page).evaluate((el) => el.getBoundingClientRect().y)).toBe(0);
     expect(await violations(page)).toEqual([]);
     release();
     await expect(page.getByRole('heading', { name: /cartes de fidélité/ })).toBeVisible();
@@ -52,7 +64,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('mouvement réduit : la barre ne bouge pas', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const release = await hold(page);
-  await page.goto('/');
+  await openHome(page);
   await openCards(page);
   await expect(bar(page)).toBeVisible();
   expect(await bar(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
@@ -61,7 +73,7 @@ test('mouvement réduit : la barre ne bouge pas', async ({ page }) => {
 
 test('code introuvable après un appui : « Réessayer » ouvre la page demandée', async ({ page }) => {
   await page.route(CARDS, (route) => route.abort());
-  await page.goto('/');
+  await openHome(page);
   await openCards(page);
   await expect(page.getByRole('alert')).toContainText('Impossible d’afficher la page');
   await expect(bar(page)).toBeHidden();
