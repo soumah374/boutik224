@@ -1,6 +1,7 @@
 {
   "common": {
     "loading": "Chargement…",
+    "openingPage": "Ouverture de la page…",
     "retry": "Réessayer",
     "reconnect": "Se reconnecter",
     "cancel": "Annuler",
@@ -231,6 +232,7 @@
       "saving": "Enregistrement…",
       "back": "Retour à ma vitrine",
       "unchanged": "Aucune modification à enregistrer.",
+      "savedExceptNew": "Enregistré, sauf ce que vous avez saisi depuis.",
       "closed": "Cette vitrine est fermée et ne peut plus être modifiée.",
       "incomplete": "Une vitrine active doit garder : {{missing}}.",
       "missing": {

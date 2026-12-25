@@ -59,6 +59,8 @@ export function useLogout() {
   const { api, tokens, sessionExpired, leaving } = useServices();
   const navigate = useNavigate();
   return useMutation({
+    // Hors ligne, ne pas attendre le réseau pour fermer la session de cet appareil.
+    networkMode: 'always',
     // Quelle que soit la réponse (204, 401 « déjà déconnecté », réseau absent), on quitte la session.
     onMutate: () => ({ session: tokens.sessionId() }),
     mutationFn: async () => {

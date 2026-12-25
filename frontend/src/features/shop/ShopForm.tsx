@@ -14,6 +14,7 @@ import { TextField } from '../../components/ui/TextField';
 import { HoursEditor } from './HoursEditor';
 import { validateHours, type Day } from './hours';
 import type { Commune, Trade } from './referentialsApi';
+import { useShopDraft } from './shopDraft';
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_TRADES,
@@ -54,6 +55,15 @@ export function ShopForm({
   const { register, control, setValue, setError, watch, formState } = form;
   const errors = formState.errors;
 
+  const draft = useShopDraft();
+  useEffect(() => {
+    const { unsubscribe } = watch(() => void (draft.typed = true));
+    return () => {
+      unsubscribe();
+      draft.typed = false;
+    };
+  }, [watch, draft]);
+
   const formRef = useRef<HTMLFormElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const [banner, setBanner] = useState<string>();
@@ -86,6 +96,7 @@ export function ShopForm({
       setBanner(undefined);
       setNotice(undefined);
       setPending(true);
+      draft.typed = false;
       try {
         setNotice((await onSubmit(values)) || undefined);
       } catch (error) {

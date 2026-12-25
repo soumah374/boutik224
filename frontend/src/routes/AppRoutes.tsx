@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useDeferredValue } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell, PageSkeleton } from '../components/layout/AppShell';
 import { ComingSoon } from '../components/layout/ComingSoon';
+import { PageLoading } from '../components/layout/PageLoading';
 import { RequireAuth } from '../features/auth/RequireAuth';
 
 const HomePage = lazy(() => import('../features/home/HomePage'));
@@ -22,9 +23,14 @@ const StylePage =
     : null;
 
 export function AppRoutes() {
+  // L'adresse change dès l'appui ; l'écran suit quand le code de la page est là. D'ici là, la
+  // précédente reste affichée, et les deux valeurs diffèrent.
+  const location = useLocation();
+  const shown = useDeferredValue(location);
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Routes>
+      <PageLoading pending={shown !== location} />
+      <Routes location={shown}>
         <Route element={<AppShell />}>
           {StylePage && <Route path="/style" element={<StylePage />} />}
           <Route path="/" element={<HomePage />} />
