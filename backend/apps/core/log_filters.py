@@ -9,8 +9,8 @@ UUID, empreintes hexadécimales, dates, horodatages, IPv4 avec port, et montants
 
 Limites connues (voir docs/handoffs/BE-007.md et BE-014-b à d) : un numéro local de 9 chiffres
 commençant par 6 sans séparateur (« 621234567 ») est masqué même si c'est en réalité un
-identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise et le début
-d'une liste d'entiers de cette forme. Dans les logs, ne sont pas détectés : les découpages
+identifiant ou un montant, de même qu'un montant « 650 000 000 » écrit sans devise, une
+liste d'entiers de cette forme et, parfois, le début d'un montant voisin d'un numéro. Dans les logs, ne sont pas détectés : les découpages
 inhabituels (« 6221 23 456 »), les séparateurs comme la virgule ou le tiret typographique, un
 numéro suivi de lettres ni les fragments répartis entre plusieurs champs. `mask_free_text` (texte
 saisi à la main) couvre tout découpage et tout voisinage. Les chiffres décimaux de toute écriture
@@ -44,7 +44,8 @@ _SEP = rf"(?:[\s.\-_/\u200b-\u200d\ufeff+]|{_PCT}(?:20|2[EeDd]))?"
 # Début de numéro : pas au milieu d'un mot, mais permis juste après un caractère encodé (%20, %3D…).
 _AFTER_ENCODED = r"(?<=%[0-9A-Fa-f]{2})"
 _START = rf"(?:(?<!\w)|{_AFTER_ENCODED})"
-_START_LOCAL = rf"(?:(?<![\w+.])|{_AFTER_ENCODED})"
+# Après « chiffre. » (décimaux, adresses IP), seulement si la suite est écrite en groupes espacés.
+_START_LOCAL = rf"(?:(?<![\w+.])|{_AFTER_ENCODED}|(?<=\d\.)(?=6\d{{2}}[\s-]))"
 # +224 / 00224 puis 9 chiffres, séparateurs libres : l'indicatif limite les faux positifs.
 # « +224 » est sans ambiguïté : reconnu même collé à un mot.
 _PHONE_INTL = re.compile(
@@ -70,11 +71,10 @@ _PHONE_SPACED = re.compile(
     rf"|6(?:{_SPLIT}\d{{2}}){{4}}"
     rf"|6\d(?:{_SPLIT}\d{{2}}){{2}}{_SPLIT}\d{{3}})(?!\d)"
 )
-# « 6XX XXX XXX » est aussi l'écriture d'un montant : pas masqué s'il est suivi d'une devise ou
-# précédé d'un groupe de milliers. Un montant de cette forme écrit sans devise est masqué, de même
-# que le début d'une liste d'entiers : ce qui suit (code HTTP, autre nombre) ne le rend pas lisible.
+# « 6XX XXX XXX » est aussi l'écriture d'un montant : pas masqué s'il est suivi d'une devise. Sans
+# devise il est masqué, quels que soient les nombres voisins (code HTTP, liste d'entiers, milliers).
 _TRIPLETS = rf"6\d{{2}}(?:{_SPLIT}\d{{3}}){{2}}(?!\d)(?!{_CURRENCY})"
-_PHONE_TRIPLETS = re.compile(rf"(?i){_START_LOCAL}(?<!\d\s)\(?{_TRIPLETS}")
+_PHONE_TRIPLETS = re.compile(rf"(?i){_START_LOCAL}\(?{_TRIPLETS}")
 # Numéro collé à un mot (« au622… », « A_622… ») ou à un point d'abréviation (« Tél.622… »).
 # Il doit terminer le mot (« abc621234567def » reste un identifiant) et ne jamais suivre
 # « chiffre. » (décimaux, adresses IP).
@@ -106,10 +106,16 @@ _DIGITS = re.compile(r"\d+")
 _CURRENCY_AHEAD = re.compile(_CURRENCY, re.IGNORECASE)
 _MOBILE_DIGITS = re.compile(r"(?:(?:00)?224)?6\d{8}")
 _MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
+# Numéro écrit comme d’habitude : « 622 12 34 56 » ou d’un bloc, indicatif à part ou non.
+_USUAL_LAYOUT = re.compile(r"(?:(?:(?:00)?224 )?6\d\d \d\d \d\d \d\d|(?:(?:00)?224 ?)?6\d{8})")
 
 # Texte publié (légende) : ce qui distingue un prix ou des cotes d'un numéro.
 _PRICE_BEFORE = re.compile(r"(?i)\b(?:GNF|FG|prix|tarif)\s*[:=]?\s*$")
+_PRICE_BEFORE_WINDOW = 40  # au-delà, les blancs séparent le mot du nombre ; borne aussi le coût
 _PRICE_AFTER = re.compile(r"(?i)\s*(?:GNF|FG|FCFA|CFA|francs?)\b")
+_AMOUNT_WITH_CURRENCY = re.compile(
+    rf"(?i)(?:\d{{1,3}}(?:[\s.]\d{{3}}){{1,4}}|\d{{3,15}}){_PRICE_AFTER.pattern.removeprefix('(?i)')}"
+)
 _UNIT_AFTER = re.compile(r"\s*(?:mm|cm|kg|m²|m³)(?!\w)")
 _TIMES = re.compile(r"[×*]")
 
@@ -160,34 +166,58 @@ def _ascii_digits(text: str) -> str:
     return _NON_ASCII_DIGIT.sub(lambda digit: str(unicodedata.decimal(digit.group())), text)
 
 
-def _sub_on_digits(
-    pattern: re.Pattern[str], replace: Callable[[re.Match[str]], str | None], text: str
-) -> str:
-    """`pattern.sub` qui reconnaît les chiffres de toute écriture.
+Span = tuple[int, int]
 
-    La recherche porte sur la copie en chiffres ASCII ; seules les portions remplacées changent
-    dans `text`. `replace` rend None pour laisser la correspondance telle quelle.
+
+def _merged(spans: list[Span]) -> list[Span]:
+    """Positions triées et disjointes couvrant la réunion de `spans`."""
+    merged: list[Span] = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _log_spans(digits: str) -> list[Span]:
+    """Positions des numéros écrits sous une des formes reconnues dans les logs.
+
+    Des chiffres placés avant un numéro peuvent former avec son début une de ces formes : toutes
+    les lectures sont cherchées sur le même texte et leur réunion est masquée. Seule l'écriture
+    « 622 12 34 56 » est sans ambiguïté : rien n'est cherché à l'intérieur.
     """
-    pieces, kept_from = [], 0
-    for match in pattern.finditer(_ascii_digits(text)):
-        replacement = replace(match)
-        if replacement is not None:
-            pieces += [text[kept_from : match.start()], replacement]
-            kept_from = match.end()
-    return "".join([*pieces, text[kept_from:]])
+    spans = [match.span() for match in _PHONE_INTL.finditer(digits)]
+    spans += [
+        match.span()
+        for pattern in (_PHONE_224, _PHONE_LOCAL)
+        for match in pattern.finditer(digits)
+        if not _is_technical(match)
+    ]
+    inside = bytearray(len(digits) + 1)
+    for start, end in spans:
+        inside[start + 1 : end] = b"\x01" * (end - start - 1)
+    for pattern in (_PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
+        match = pattern.search(digits)
+        while match:
+            if not inside[match.start()] and not _is_technical(match):
+                spans.append(match.span())
+            match = pattern.search(digits, match.start() + 1)
+    return _merged(spans)
 
 
-def redact_text(text: str) -> str:
-    """Masque téléphones et jetons dans un texte libre."""
+def _redact_secrets(text: str) -> str:
     text = _URL_CREDENTIALS.sub(rf"\1:{REDACTED}@", text)
     text = _QR_TOKEN_PATH.sub(rf"\1{REDACTED}", text)
     text = _JWT.sub(rf"\1{REDACTED}", text)
     text = _BEARER.sub(f"Bearer {REDACTED}", text)
-    text = _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)
-    text = _sub_on_digits(_PHONE_INTL, lambda _: PHONE_MASK, text)
-    for pattern in (_PHONE_224, _PHONE_LOCAL, _PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
-        text = _sub_on_digits(pattern, _mask_unless_technical, text)
-    return text
+    return _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)
+
+
+def redact_text(text: str) -> str:
+    """Masque téléphones et jetons dans un texte libre."""
+    text = _redact_secrets(text)
+    return _replace_spans(text, _log_spans(_ascii_digits(text)))
 
 
 def _surrounding(match: re.Match[str], characters: re.Pattern[str], width: int) -> str:
@@ -204,14 +234,13 @@ def _is_ipv4(candidate: str) -> bool:
     return len(parts) == 4 and all(p.isdigit() and int(p) <= 255 for p in parts)
 
 
-def _mask_unless_technical(match: re.Match[str]) -> str | None:
-    """Masque, sauf UUID, empreinte hexadécimale ou adresse IPv4 suivie de son port (None)."""
+def _is_technical(match: re.Match[str]) -> bool:
+    """UUID, empreinte hexadécimale ou adresse IPv4 suivie de son port : à laisser lisible."""
     token = _surrounding(match, _HEX_OR_DASH, _TOKEN_WINDOW)
     if _UUID_OR_HASH.fullmatch(token.strip("-")):
-        return None
-    if _PORT.match(match.string, match.end()) and _is_ipv4(_surrounding(match, _DIGIT_OR_DOT, 15)):
-        return None
-    return PHONE_MASK
+        return True
+    port = _PORT.match(match.string, match.end())
+    return bool(port) and _is_ipv4(_surrounding(match, _DIGIT_OR_DOT, 15))
 
 
 def mask_free_text(text: str) -> str:
@@ -221,10 +250,11 @@ def mask_free_text(text: str) -> str:
     exactement un mobile guinéen est masquée, quels que soient les caractères autour et entre eux.
     Seule exception : un montant en groupes de trois chiffres suivi d'une devise.
     """
-    text = redact_text(text)
-    runs = _DIGIT_RUN.finditer(_ascii_digits(text))
+    text = _redact_secrets(text)
+    digits = _ascii_digits(text)
+    runs = _DIGIT_RUN.finditer(digits)
     spans = [span for run in runs for span in _number_spans(run, _never)]
-    return _replace_spans(text, spans, 0, len(text))
+    return _replace_spans(text, _merged([*_log_spans(digits), *spans]))
 
 
 def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | None:
@@ -240,18 +270,36 @@ def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | Non
     return None
 
 
+def _is_usual(groups: list[re.Match[str]]) -> bool:
+    return bool(_USUAL_LAYOUT.fullmatch(" ".join(group.group() for group in groups)))
+
+
 def _widest_end(text: str, groups: list[re.Match[str]], first: int, last: int) -> int:
     """Étend le masque aux mobiles qui commencent à l'intérieur de celui trouvé.
 
     Des nombres placés avant un numéro peuvent former avec son début neuf chiffres : sans cette
-    extension, la fin du numéro resterait visible.
+    extension, la fin du numéro resterait visible. Pas d'extension quand la lecture est sûre :
+    numéro écrit comme d'habitude, ou montant avec sa devise juste après.
     """
+    if _is_usual(groups[first : last + 1]):
+        return last
     inside = first + 1
     while inside <= last:
+        if last + 1 < len(groups) and _AMOUNT_WITH_CURRENCY.match(text, groups[last + 1].start()):
+            break
         other = _mobile_end(text, groups, inside)
         last = last if other is None else max(last, other)
         inside += 1
     return last
+
+
+def _usual_inside(text: str, groups: list[re.Match[str]], first: int, last: int) -> int | None:
+    """Premier groupe, après `first`, d'un numéro écrit comme d'habitude."""
+    for inside in range(first + 1, last + 1):
+        end = _mobile_end(text, groups, inside)
+        if end is not None and _is_usual(groups[inside : end + 1]):
+            return inside
+    return None
 
 
 def _never(text: str, groups: list[re.Match[str]], start: int) -> bool:
@@ -268,18 +316,18 @@ def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> boo
     end = groups[-1].end()
     between = (text[a.end() : b.start()] for a, b in zip(groups, groups[1:], strict=False))
     return bool(
-        _PRICE_BEFORE.search(text, 0, start)
+        _PRICE_BEFORE.search(text, max(0, start - _PRICE_BEFORE_WINDOW), start)
         or _PRICE_AFTER.match(text, end)
         or _UNIT_AFTER.match(text, end)
         or (len(groups) > 1 and all(_TIMES.search(gap) for gap in between))
     )
 
 
-def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[tuple[int, int]]:
+def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[Span]:
     """Positions des mobiles d'une suite de groupes de chiffres."""
     text = run.string
     groups = list(_DIGITS.finditer(text, run.start(), run.end()))
-    spans: list[tuple[int, int]] = []
+    spans: list[Span] = []
     kept_from, first = run.start(), 0
     while first < len(groups):
         last = _mobile_end(text, groups, first)
@@ -289,21 +337,25 @@ def _number_spans(run: re.Match[str], keep: Callable[..., bool]) -> list[tuple[i
         start = groups[first].start()
         while start > kept_from and text[start - 1] in "(+":
             start -= 1
-        if not keep(text, groups[first : last + 1], start):
-            last = _widest_end(text, groups, first, last)
-            spans.append((start, groups[last].end()))
-            kept_from = groups[last].end()
+        if keep(text, groups[first : last + 1], start):
+            # « Prix 600 000 622 12 34 56 » : le numéro commence dans ce qui semblait un prix.
+            number = _usual_inside(text, groups, first, last)
+            first = last + 1 if number is None else number
+            continue
+        last = _widest_end(text, groups, first, last)
+        spans.append((start, groups[last].end()))
+        kept_from = groups[last].end()
         first = last + 1
     return spans
 
 
-def _replace_spans(text: str, spans: list[tuple[int, int]], begin: int, end: int) -> str:
-    """`text[begin:end]` avec chaque position (triées, disjointes) remplacée par le masque."""
-    pieces = []
+def _replace_spans(text: str, spans: list[Span]) -> str:
+    """`text` avec chaque position (triées, disjointes) remplacée par le masque."""
+    pieces, begin = [], 0
     for start, stop in spans:
         pieces += [text[begin:start], PHONE_MASK]
         begin = stop
-    return "".join([*pieces, text[begin:end]])
+    return "".join([*pieces, text[begin:]])
 
 
 def mask_phone_numbers(text: str) -> str:
@@ -313,14 +365,14 @@ def mask_phone_numbers(text: str) -> str:
     shadow = _ascii_digits(text)
     # Indicatif d'abord : jamais un montant.
     spans = [match.span() for match in _PHONE_INTL.finditer(shadow)]
-    text = _replace_spans(text, spans, 0, len(text))
-    shadow = _replace_spans(shadow, spans, 0, len(shadow))
+    text = _replace_spans(text, spans)
+    shadow = _replace_spans(shadow, spans)
     spans = [
         span
         for run in _DIGIT_RUN.finditer(shadow)
         for span in _number_spans(run, _is_price_or_size)
     ]
-    return _replace_spans(text, spans, 0, len(text))
+    return _replace_spans(text, spans)
 
 
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:
