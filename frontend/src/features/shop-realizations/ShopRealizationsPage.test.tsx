@@ -666,7 +666,7 @@ describe.each(['ordre', 'légende', 'ajout', 'retrait'])('session perdue : %s', 
     const user = userEvent.setup({ applyAccept: false });
     await screen.findByRole('list', { name: 'Vos réalisations' });
     if (kind === 'ajout') await upload(user);
-    const expired = () => fail('token_not_valid', 401);
+    const expired = () => fail('invalid_token', 401);
     server.use(
       http.post(`${API}/api/v1/auth/refresh/`, () => {
         refreshes++;

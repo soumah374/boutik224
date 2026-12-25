@@ -23,3 +23,4 @@ Expiration réelle contre le backend en service.
 - **Garde contre un double renouvellement** : testée (« 401 arrivé après un renouvellement réussi ») ; sans la garde, ce test échoue.
 - **`npm audit`** : alertes dans des outils de test, antérieures et hors de ce correctif ; à traiter à part.
 - Directive d'environnement de `client.test.ts` remise en première ligne. Le test du contrat dépend bien du texte de la description : le schéma n'énumère pas ces codes ailleurs.
+- **`main` intégré** (BE-025, FE-022) : les tests de FE-022 répondent eux aussi le code réel. Résultats après intégration : 1372 tests unitaires (99,23 % des lignes, 94,61 % des branches), 244 parcours Playwright, lint et typage sans erreur.
