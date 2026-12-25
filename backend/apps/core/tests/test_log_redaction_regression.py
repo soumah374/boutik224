@@ -366,3 +366,15 @@ def test_two_numbers_then_an_amount_are_not_read_as_one_long_amount():
     masked = mask_phone_numbers("650 620 488 668 773 321 650 000 000 GNF")
 
     assert masked == f"{PHONE_MASK} 650 000 000 GNF"
+
+
+@pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+@pytest.mark.parametrize("before", ["", "lot 62 - ", "total 613 718 - ", "ref 65 43 21 / "])
+@pytest.mark.parametrize("layout", ["657 800 633", "650-68-72-73", "658 66 65 75", "625.622.202"])
+@pytest.mark.parametrize("after", [", 150 000 F", " / 150 000", ". 150,000 GNF"])
+def test_the_number_is_hidden_and_what_follows_kept_whatever_precedes(mask, before, layout, after):
+    masked = mask(f"{before}{layout}{after}")
+
+    assert masked.endswith(f"{PHONE_MASK}{after}"), masked
