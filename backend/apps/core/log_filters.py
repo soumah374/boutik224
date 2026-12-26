@@ -56,6 +56,8 @@ _PHONE_INTL = re.compile(
 _PHONE_224 = re.compile(
     rf"{_START_LOCAL}224{_SEP}6\d{{2}}(?:(?:{_SEP}\d{{2}}){{3}}|(?:{_SEP}\d{{3}}){{2}})(?!\d)"
 )
+# Numéro local : 6XX XX XX XX, seule forme locale qui admet « + » (espace d'une adresse web).
+_PHONE_LOCAL = re.compile(rf"{_START_LOCAL}6\d{{2}}(?:{_SEP}\d{{2}}){{3}}(?!\d)")
 
 # Autres découpages d'un mobile (BE-014-b) : « 622 123 456 », « 6 22 12 34 56 », « 62 21 23 456 »,
 # parenthèses et séparateurs répétés. Découpages explicites : pas de « neuf chiffres quelconques »,
@@ -179,7 +181,7 @@ def _merged(spans: list[Span]) -> list[Span]:
 def _log_readings(digits: str) -> list[Span]:
     """Toutes les lectures d'un numéro écrit sous une des formes reconnues dans les logs."""
     readings = []
-    for pattern in (_PHONE_224, _PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
+    for pattern in (_PHONE_224, _PHONE_LOCAL, _PHONE_SPACED, _PHONE_TRIPLETS, _PHONE_GLUED):
         match = pattern.search(digits)
         while match:
             if not _is_technical(match):
@@ -205,29 +207,19 @@ def _settled(
 ) -> list[Span]:
     """Ce qu'il faut masquer parmi toutes les lectures possibles : en cas de doute, tout.
 
-    Des nombres voisins d'un numéro peuvent former avec lui d'autres suites de neuf chiffres. Une
-    lecture vraisemblable (`_is_plausible`) qui n'en croise aucune autre vraisemblable est sûre :
-    elle écarte celles, invraisemblables, qui commencent en elle (« 622 612 345, 150 000 » ne se
-    lit pas « 612 345, 150 »). Un prix les écarte aussi. Un numéro vraisemblable est donc toujours
-    masqué en entier ; en contrepartie, un nombre voisin peut l'être en partie.
+    Des nombres voisins d'un numéro peuvent former avec lui d'autres suites de neuf chiffres.
+    Toute lecture vraisemblable (`_is_plausible`) est masquée, sauf si elle commence dans un numéro
+    sûr (avec indicatif). Une lecture invraisemblable ne l'est pas si elle commence dans un numéro
+    vraisemblable ou un prix : « 622 612 345, 150 000 » ne se lit pas « 612 345, 150 ». Un numéro
+    vraisemblable est donc masqué en entier, quitte à entamer un nombre voisin.
     """
-    sure = list(sure or [])
-    inside_sure = _inside(sure, len(text))
-    readings = [span for span in readings if not inside_sure[span[0]]]
-    plausible = sorted({span for span in readings if _is_plausible(text, span)})
-    crossed = set()
-    for index, (start, end) in enumerate(plausible):
-        # Une lecture a quatorze chiffres au plus : très peu commencent en elle.
-        following = index + 1
-        while following < len(plausible) and plausible[following][0] < end:
-            other = plausible[following]
-            if other[0] > start and other[1] > end:
-                crossed |= {(start, end), other}
-            following += 1
-    sure += [span for span in plausible if span not in crossed]
-    within = _inside([*sure, *(prices or [])], len(text))
-    kept = set(plausible)
-    return _merged([*sure, *(s for s in readings if s in kept or not within[s[0]])])
+    sure = sure or []
+    within_sure = _inside(sure, len(text))
+    readings = [span for span in readings if not within_sure[span[0]]]
+    plausible = {span for span in readings if _is_plausible(text, span)}
+    certain = [*sure, *plausible]
+    within = _inside([*certain, *(prices or [])], len(text))
+    return _merged([*certain, *(span for span in readings if not within[span[0]])])
 
 
 def _inside(spans: list[Span], length: int) -> bytearray:
@@ -326,6 +318,12 @@ def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> boo
     )
 
 
+def _has_round_thousands(groups: list[re.Match[str]]) -> bool:
+    """Groupes de trois chiffres dont un « 000 » : un montant plutôt qu'un numéro."""
+    written = [group.group() for group in groups]
+    return "000" in written and all(len(group) == 3 for group in written)
+
+
 def _run_readings(run: re.Match[str]) -> Iterator[tuple[Span, list[re.Match[str]]]]:
     """Toutes les lectures d'un mobile dans une suite de groupes de chiffres, avec leurs groupes."""
     text = run.string
@@ -361,7 +359,9 @@ def mask_phone_numbers(text: str) -> str:
     prices: list[Span] = []
     for run in _DIGIT_RUN.finditer(shadow):
         for span, groups in _run_readings(run):
-            kept = _is_price_or_size(shadow, groups, span[0])
+            # « Prix : 620 000 650 000 » : « 650 000 … », dans un prix, en est un autre.
+            in_price = bool(prices) and span[0] < prices[-1][1] and _has_round_thousands(groups)
+            kept = in_price or _is_price_or_size(shadow, groups, span[0])
             (prices if kept else readings).append(span)
     return _replace_spans(text, _settled(shadow, readings, prices=prices))
 
