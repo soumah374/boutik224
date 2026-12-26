@@ -581,3 +581,8 @@ def test_private_texts_never_keep_a_digit_of_a_number_however_it_is_written(mask
             left.append((text, masked))
 
     assert left == []
+
+
+@pytest.mark.parametrize("layout", ["622/612/345", "622 / 612 / 345"])
+def test_any_separator_used_throughout_a_number_keeps_the_amount_that_follows(layout):
+    assert mask_phone_numbers(f"appel {layout}, 150 000 F") == f"appel {PHONE_MASK}, 150 000 F"

@@ -114,6 +114,10 @@ _MAX_MOBILE_DIGITS = 14  # « 00224 » et neuf chiffres
 _PRICE_BEFORE = re.compile(r"(?i)\b(?:GNF|FG|prix|tarif)\s*[:=]?\s*$")
 _PRICE_BEFORE_WINDOW = 40  # au-delà, les blancs séparent le mot du nombre ; borne aussi le coût
 _PRICE_AFTER = re.compile(r"(?i)\s*(?:GNF|FG|FCFA|CFA|francs?)\b")
+# Montant qui suit un numéro : groupes de trois finissant par « 00 », ou nombre avec sa devise.
+_AMOUNT_NEXT = re.compile(
+    rf"(?i)[\W_]+(?:\d{{1,3}}(?:[\s.,]\d{{3}}){{0,3}}[\s.,]\d00(?!\d)|\d{{1,15}}{_PRICE_AFTER.pattern.removeprefix('(?i)')})"
+)
 _UNIT_AFTER = re.compile(r"\s*(?:mm|cm|kg|m²|m³)(?!\w)")
 _TIMES = re.compile(r"[×*]")
 
@@ -199,27 +203,27 @@ def _is_plausible(text: str, span: Span) -> bool:
     return len(gaps) <= 1 or gaps <= _PLAIN_SEPARATORS
 
 
-def _settled(
-    text: str,
-    readings: list[Span],
-    sure: list[Span] | None = None,
-    prices: list[Span] | None = None,
-) -> list[Span]:
-    """Ce qu'il faut masquer parmi toutes les lectures possibles : en cas de doute, tout.
+def _private_spans(digits: str, readings: list[Span]) -> list[Span]:
+    """Texte que le public ne voit pas (logs, motif) : toutes les lectures sont masquées.
 
-    Des nombres voisins d'un numéro peuvent former avec lui d'autres suites de neuf chiffres.
-    Toute lecture vraisemblable (`_is_plausible`) est masquée, sauf si elle commence dans un numéro
-    sûr (avec indicatif). Une lecture invraisemblable ne l'est pas si elle commence dans un numéro
-    vraisemblable ou un prix : « 622 612 345, 150 000 » ne se lit pas « 612 345, 150 ». Un numéro
-    vraisemblable est donc masqué en entier, quitte à entamer un nombre voisin.
+    Seul un numéro avec indicatif est sans ambiguïté : rien n'est cherché à l'intérieur."""
+    sure = [match.span() for match in _PHONE_INTL.finditer(digits)]
+    within = _inside(sure, len(digits))
+    return _merged([*sure, *(span for span in readings if not within[span[0]])])
+
+
+def _published_spans(text: str, readings: list[Span], prices: list[Span]) -> list[Span]:
+    """Texte publié : comme pour un texte privé, sauf qu'un montant voisin est gardé s'il est net.
+
+    Des nombres voisins d'un numéro peuvent former avec lui d'autres suites de neuf chiffres. Une
+    lecture invraisemblable est écartée si elle commence dans un numéro vraisemblable ou un prix
+    suivi d'un montant : « 622 612 345, 150 000 » ne se lit pas « 612 345, 150 ». Dans tous les
+    autres cas de doute, on masque, quitte à entamer un nombre voisin.
     """
-    sure = sure or []
-    within_sure = _inside(sure, len(text))
-    readings = [span for span in readings if not within_sure[span[0]]]
     plausible = {span for span in readings if _is_plausible(text, span)}
-    certain = [*sure, *plausible]
-    within = _inside([*certain, *(prices or [])], len(text))
-    return _merged([*certain, *(span for span in readings if not within[span[0]])])
+    before_amount = [s for s in (*plausible, *prices) if _AMOUNT_NEXT.match(text, s[1])]
+    within = _inside(before_amount, len(text))
+    return _merged([*plausible, *(span for span in readings if not within[span[0]])])
 
 
 def _inside(spans: list[Span], length: int) -> bytearray:
@@ -242,12 +246,7 @@ def redact_text(text: str) -> str:
     """Masque téléphones et jetons dans un texte libre."""
     text = _redact_secrets(text)
     digits = _ascii_digits(text)
-    return _replace_spans(text, _settled(digits, _log_readings(digits), _intl_spans(digits)))
-
-
-def _intl_spans(digits: str) -> list[Span]:
-    """Numéros avec indicatif : sans ambiguïté."""
-    return [match.span() for match in _PHONE_INTL.finditer(digits)]
+    return _replace_spans(text, _private_spans(digits, _log_readings(digits)))
 
 
 def _surrounding(match: re.Match[str], characters: re.Pattern[str], width: int) -> str:
@@ -285,7 +284,7 @@ def mask_free_text(text: str) -> str:
     readings = _log_readings(digits)
     for run in _DIGIT_RUN.finditer(digits):
         readings += [span for span, _ in _run_readings(run)]
-    return _replace_spans(text, _settled(digits, readings, _intl_spans(digits)))
+    return _replace_spans(text, _private_spans(digits, readings))
 
 
 def _mobile_end(text: str, groups: list[re.Match[str]], first: int) -> int | None:
@@ -318,12 +317,6 @@ def _is_price_or_size(text: str, groups: list[re.Match[str]], start: int) -> boo
     )
 
 
-def _has_round_thousands(groups: list[re.Match[str]]) -> bool:
-    """Groupes de trois chiffres dont un « 000 » : un montant plutôt qu'un numéro."""
-    written = [group.group() for group in groups]
-    return "000" in written and all(len(group) == 3 for group in written)
-
-
 def _run_readings(run: re.Match[str]) -> Iterator[tuple[Span, list[re.Match[str]]]]:
     """Toutes les lectures d'un mobile dans une suite de groupes de chiffres, avec leurs groupes."""
     text = run.string
@@ -353,17 +346,15 @@ def mask_phone_numbers(text: str) -> str:
     chiffres ; le texte conservé reste tel que saisi."""
     shadow = _ascii_digits(text)
     # Indicatif d'abord : jamais un montant.
-    spans = _intl_spans(shadow)
+    spans = [match.span() for match in _PHONE_INTL.finditer(shadow)]
     text, shadow = _replace_spans(text, spans), _replace_spans(shadow, spans)
     readings: list[Span] = []
     prices: list[Span] = []
     for run in _DIGIT_RUN.finditer(shadow):
         for span, groups in _run_readings(run):
-            # « Prix : 620 000 650 000 » : « 650 000 … », dans un prix, en est un autre.
-            in_price = bool(prices) and span[0] < prices[-1][1] and _has_round_thousands(groups)
-            kept = in_price or _is_price_or_size(shadow, groups, span[0])
+            kept = _is_price_or_size(shadow, groups, span[0])
             (prices if kept else readings).append(span)
-    return _replace_spans(text, _settled(shadow, readings, prices=prices))
+    return _replace_spans(text, _published_spans(shadow, readings, prices))
 
 
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:
