@@ -536,3 +536,16 @@ def test_a_list_of_prices_stays_readable_in_a_published_text(text):
 @pytest.mark.parametrize("number", ["622 12 34 56", "622 612 345", "622-123-456"])
 def test_a_number_that_starts_inside_what_looked_like_a_price_is_masked(number):
     assert mask_phone_numbers(f"Prix 600 000 {number}") == f"Prix 600 000 {PHONE_MASK}"
+
+
+@ALL_MASKS
+def test_the_country_code_without_plus_is_hidden_with_the_number(mask):
+    assert mask("vu 224 622 12 34 56 fin") == f"vu {PHONE_MASK} fin"
+
+
+@ALL_MASKS
+@pytest.mark.parametrize("number", ["622-00 49+66", "622_32-27 60", "622+32_27.60"])
+def test_simple_separators_may_be_mixed_after_another_number(mask, number):
+    masked = mask(f"total 613 012 {number} fin")
+
+    assert masked.endswith(f"{PHONE_MASK} fin"), masked
