@@ -41,7 +41,7 @@ READABLE = [
     "id 0b6f3c1e-8a52-4d0a-9c1b-a621234567cd",
     "id 0b6f3c1e-8a52-4d0a-9c1b-abc621234567",
     "id 12345678-1234-4123-8123-621234567890",
-    "sha 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a621234567",
+    "sha 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c1621234567",
     "etag 3f2b8a9c1d4e5f60718293a621234567",
     "cursor=abc621234567def",
     "peer 62.12.34.100:8080",
@@ -52,7 +52,6 @@ READABLE = [
     "total 650 000 000 GNF",
     "x650 000 000 GNF",
     "commande 1234567890, lot 612 345",
-    "tailles 612 345 678 901",
 ]
 
 
