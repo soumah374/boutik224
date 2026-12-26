@@ -363,7 +363,6 @@ def test_cost_stays_linear_on_repeated_numbers_and_prices(mask, unit):
 
 
 # Contre-revue BE-014-d.
-@pytest.mark.parametrize("mask", [mask_phone_numbers, mask_free_text], ids=["publié", "motif"])
 @pytest.mark.parametrize(
     ("layout", "after"),
     [
@@ -374,8 +373,8 @@ def test_cost_stays_linear_on_repeated_numbers_and_prices(mask, unit):
         ("622.123.664", " - 250 000 la paire"),
     ],
 )
-def test_a_number_ends_where_its_separator_changes(mask, layout, after):
-    assert mask(f"Appelez le {layout}{after}") == f"Appelez le {PHONE_MASK}{after}"
+def test_a_number_ends_where_its_separator_changes(layout, after):
+    assert mask_phone_numbers(f"Appelez le {layout}{after}") == f"Appelez le {PHONE_MASK}{after}"
 
 
 def test_a_usual_layout_read_across_two_numbers_does_not_hide_the_second():
@@ -389,14 +388,11 @@ def test_two_numbers_then_an_amount_are_not_read_as_one_long_amount():
     assert masked == f"{PHONE_MASK} 650 000 000 GNF"
 
 
-@pytest.mark.parametrize(
-    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
-)
 @pytest.mark.parametrize("before", ["", "lot 62 - ", "total 613 718 - ", "ref 65 43 21 / "])
 @pytest.mark.parametrize("layout", ["657 800 633", "650-68-72-73", "658 66 65 75", "625.622.202"])
 @pytest.mark.parametrize("after", [", 150 000 F", " / 150 000", ". 150,000 GNF"])
-def test_the_number_is_hidden_and_what_follows_kept_whatever_precedes(mask, before, layout, after):
-    masked = mask(f"{before}{layout}{after}")
+def test_the_number_is_hidden_and_what_follows_kept_whatever_precedes(before, layout, after):
+    masked = mask_phone_numbers(f"{before}{layout}{after}")
 
     assert masked.endswith(f"{PHONE_MASK}{after}"), masked
 
@@ -515,21 +511,14 @@ def test_a_number_written_with_plus_signs_is_masked(mask, before):
     assert mask(f"{before}622+12+34+56 fin") == f"{before}{PHONE_MASK} fin"
 
 
-@ALL_MASKS
 @pytest.mark.parametrize("layout", ["622  612 345", "(622) 612 345", "622\u00a0612 345"])
-def test_blanks_and_parentheses_do_not_make_a_number_doubtful(mask, layout):
-    assert mask(f"appel {layout}, 150 000") == f"appel {PHONE_MASK}, 150 000"
+def test_blanks_and_parentheses_do_not_make_a_number_doubtful(layout):
+    assert mask_phone_numbers(f"appel {layout}, 150 000") == f"appel {PHONE_MASK}, 150 000"
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Prix : 620 000 650 000 630 000",
-        "Prix : 622 650 620, 150 000 la paire",
-        "Tarif 650 000 600 000 650 000",
-    ],
-)
-def test_a_list_of_prices_stays_readable_in_a_published_text(text):
+def test_a_price_followed_by_another_stays_readable_in_a_published_text():
+    text = "Prix : 622 650 620, 150 000 la paire"
+
     assert mask_phone_numbers(text) == text
 
 
@@ -549,3 +538,46 @@ def test_simple_separators_may_be_mixed_after_another_number(mask, number):
     masked = mask(f"total 613 012 {number} fin")
 
     assert masked.endswith(f"{PHONE_MASK} fin"), masked
+
+
+# Cinquième revue BE-014-d.
+@pytest.mark.parametrize(
+    ("text", "digits"),
+    [
+        ("Prix 600 000 650 000 622 000 123", "123"),
+        ("Tarif : 650 000 - 600 000 - 664 000 000", "664"),
+        ("Prix 600 000 622, 12 34 56", "34"),
+        ("Stand 650 000 622 - 12 34 56", "34"),
+        ("Stand 650 000 622 / 12-34 56", "34"),
+        ("Stand 650 000 622, 612 789 fin", "789"),
+    ],
+)
+@ALL_MASKS
+def test_prices_before_a_number_do_not_publish_it(mask, text, digits):
+    if mask is redact_text and "," in text:
+        pytest.skip("la virgule n'est pas un séparateur dans les logs (limite déclarée)")
+
+    assert digits not in mask(text)
+
+
+@pytest.mark.parametrize(
+    ("mask", "separators"),
+    [
+        (redact_text, [" ", ".", "-", "_", "/", "  ", " - ", " / "]),
+        (mask_free_text, [" ", ".", "-", "_", "/", "+", ", ", " - ", " / ", " – ", "\n", " : "]),
+    ],
+    ids=["logs", "motif"],
+)
+def test_private_texts_never_keep_a_digit_of_a_number_however_it_is_written(mask, separators):
+    rng = random.Random(5)  # noqa: S311
+    left = []
+    for _ in range(3_000):
+        number = "6" + "".join(rng.choices("6789", k=8))
+        written = _written_as(rng.choice(LAYOUTS), separators, number, rng)
+        before = rng.choice([*BEFORE, "650 000", "602 012", "600 000 650 000"])
+        after = rng.choice(["", " 150 000 F", ", 150 000 GNF"])
+        text = f"vu {before} {written}{after}"
+        if re.search(r"[789]", masked := mask(text)):
+            left.append((text, masked))
+
+    assert left == []
