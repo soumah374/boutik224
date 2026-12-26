@@ -500,3 +500,39 @@ def test_a_number_with_its_country_code_is_never_in_doubt(mask):
     text = "appel +224 622 63 15 06 150 000 F"
 
     assert mask(text) == f"appel {PHONE_MASK} 150 000 F"
+
+
+# Quatrième revue BE-014-d.
+ALL_MASKS = pytest.mark.parametrize(
+    "mask", [redact_text, mask_free_text, mask_phone_numbers], ids=["logs", "motif", "publié"]
+)
+
+
+@ALL_MASKS
+@pytest.mark.parametrize("before", ["GET /search?q=", "phone=", "vu "])
+def test_a_number_written_with_plus_signs_is_masked(mask, before):
+    # Une espace devient « + » dans l'adresse d'une recherche.
+    assert mask(f"{before}622+12+34+56 fin") == f"{before}{PHONE_MASK} fin"
+
+
+@ALL_MASKS
+@pytest.mark.parametrize("layout", ["622  612 345", "(622) 612 345", "622\u00a0612 345"])
+def test_blanks_and_parentheses_do_not_make_a_number_doubtful(mask, layout):
+    assert mask(f"appel {layout}, 150 000") == f"appel {PHONE_MASK}, 150 000"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Prix : 620 000 650 000 630 000",
+        "Prix : 622 650 620, 150 000 la paire",
+        "Tarif 650 000 600 000 650 000",
+    ],
+)
+def test_a_list_of_prices_stays_readable_in_a_published_text(text):
+    assert mask_phone_numbers(text) == text
+
+
+@pytest.mark.parametrize("number", ["622 12 34 56", "622 612 345", "622-123-456"])
+def test_a_number_that_starts_inside_what_looked_like_a_price_is_masked(number):
+    assert mask_phone_numbers(f"Prix 600 000 {number}") == f"Prix 600 000 {PHONE_MASK}"
