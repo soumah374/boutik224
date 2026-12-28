@@ -17,6 +17,10 @@ from .. import services
 from .serializers import PushTokenSerializer
 
 
+def _user_pk(request: Request) -> int:
+    return cast(int, request.user.pk)  # authentifié : IsAuthenticated est la permission par défaut
+
+
 def _current_device_pk(request: Request) -> int:
     return int(cast(Any, request.auth)[DEVICE_CLAIM])
 
@@ -42,13 +46,13 @@ class PushTokenView(APIView):
                 response={"$ref": ERROR_REF},
             ),
         },
-        examples=[OpenApiExample("Requête", value={"token": "d3Vn...:APA91b..."})],
+        examples=[OpenApiExample("Requête", value={"token": "jeton-fourni-par-firebase"})],
     )
     def put(self, request: Request) -> Response:
         serializer = PushTokenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         if not services.register_token(
-            request.user.pk, _current_device_pk(request), serializer.validated_data["token"]
+            _user_pk(request), _current_device_pk(request), serializer.validated_data["token"]
         ):
             raise AuthenticationFailed(SESSION_INVALID_MESSAGE, code=SESSION_INVALID_CODE)
         return Response(status=status.HTTP_204_NO_CONTENT)

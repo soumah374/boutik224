@@ -51,8 +51,10 @@ TEMPLATES: dict[str, Template] = {
             category=SERVICE,
             title="Annonces expirées",
             params=frozenset({"count"}),
-            body=lambda c: _listings(c, "a expiré.", "ont expiré.")
-            + " Ouvrez Boutik224 pour les remettre en ligne.",
+            body=lambda c: (
+                _listings(c, "a expiré.", "ont expiré.")
+                + " Ouvrez Boutik224 pour les remettre en ligne."
+            ),
         ),
         Template(
             name="listing_archived",

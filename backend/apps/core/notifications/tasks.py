@@ -43,9 +43,7 @@ def _release_interrupted() -> list[int]:
                 row.transition_to(State.PENDING)
                 row.next_attempt_at = now
                 released.append(row.pk)
-            row.save(
-                update_fields=["state", "reason", "context", "finished_at", "next_attempt_at"]
-            )
+            row.save(update_fields=["state", "reason", "context", "finished_at", "next_attempt_at"])
     return released
 
 

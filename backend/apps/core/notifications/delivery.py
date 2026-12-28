@@ -51,7 +51,10 @@ def deliver(notification_id: int) -> int | None:
         outcomes = _push(row, tokens, template.title, body)
         if fcm.Outcome.SENT in outcomes:
             return _finish(row, State.SENT, channel=Channel.PUSH)
-        if fcm.Outcome.UNAVAILABLE in outcomes and row.attempts < settings.NOTIFICATION_MAX_ATTEMPTS:
+        if (
+            fcm.Outcome.UNAVAILABLE in outcomes
+            and row.attempts < settings.NOTIFICATION_MAX_ATTEMPTS
+        ):
             return _retry(row)
 
     if template.sms_allowed:
@@ -63,9 +66,7 @@ def deliver(notification_id: int) -> int | None:
     return _finish(row, State.FAILED, reason="push_failed")
 
 
-def _push(
-    row: Notification, tokens: list[DeviceToken], title: str, body: str
-) -> set[fcm.Outcome]:
+def _push(row: Notification, tokens: list[DeviceToken], title: str, body: str) -> set[fcm.Outcome]:
     outcomes = set()
     for device in tokens:
         outcome = fcm.send(device.token, title=title, body=body, data={"template": row.template})
@@ -76,7 +77,7 @@ def _push(
     return outcomes
 
 
-def _send_sms(row: Notification, template: templates.Template, body: str) -> None:
+def _send_sms(row: Notification, template: templates.Template, body: str) -> int | None:
     # Relu juste avant l'envoi : compte et consentement ont pu changer pendant le push.
     recipient = account_selectors.notification_recipient(row.user_id)
     if recipient is None or (
@@ -115,7 +116,8 @@ def _held(row: Notification) -> QuerySet[Notification]:
     return Notification.objects.filter(pk=row.pk, state=State.SENDING, attempts=row.attempts)
 
 
-def _finish(row: Notification, state: str, *, channel: str = "", reason: str = "") -> None:
+def _finish(row: Notification, state: str, *, channel: str = "", reason: str = "") -> int | None:
+    """État final ; renvoie None : aucun nouvel essai."""
     row.transition_to(state)
     _held(row).update(
         state=state, channel=channel, reason=reason, context={}, finished_at=timezone.now()
@@ -124,6 +126,7 @@ def _finish(row: Notification, state: str, *, channel: str = "", reason: str = "
         "notification_finished",
         extra={"notification_id": row.pk, "outcome": state, "channel": channel, "reason": reason},
     )
+    return None
 
 
 def _retry(row: Notification) -> int:

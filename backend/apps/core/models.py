@@ -4,7 +4,6 @@ from django.db import models
 
 from .notifications.models import DeviceToken, Notification
 
-
 __all__ = [
     "DeviceToken",
     "FailedEvent",
