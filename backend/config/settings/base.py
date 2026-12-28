@@ -266,6 +266,11 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
 TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
 TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
 
+# Notifications (BE-061) : jetons push conservés par compte (les plus anciens sont retirés).
+PUSH_MAX_TOKENS_PER_USER = validate_int_range(
+    "PUSH_MAX_TOKENS_PER_USER", env("PUSH_MAX_TOKENS_PER_USER", default="5"), 1, 20
+)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 

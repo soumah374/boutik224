@@ -2,6 +2,17 @@ import uuid
 
 from django.db import models
 
+from .notifications.models import DeviceToken
+
+
+__all__ = [
+    "DeviceToken",
+    "FailedEvent",
+    "OutboxEvent",
+    "ProcessedEvent",
+    "SmsLog",
+]
+
 
 class OutboxEvent(models.Model):
     """Événement à publier de façon asynchrone, écrit dans la transaction métier."""
