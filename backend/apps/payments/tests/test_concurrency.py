@@ -57,9 +57,9 @@ def test_one_reference_confirmed_on_two_orders_at_once_is_recorded(monkeypatch):
 
     outcomes = together(
         *[
-            lambda order=order: services.mark_paid(
-                order.pk, amount=order.amount, provider_reference="SAME"
-            ).status
+            lambda order=order: str(
+                services.mark_paid(order.pk, amount=order.amount, provider_reference="SAME").status
+            )
             for order in orders
         ]
     )

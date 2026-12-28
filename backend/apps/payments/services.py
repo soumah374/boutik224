@@ -9,7 +9,8 @@ from datetime import timedelta
 
 import redis
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -23,12 +24,14 @@ from . import selectors
 from .errors import (
     IdempotencyConflictError,
     InvalidOrderError,
+    InvalidOrderTransitionError,
     OrderAccountDeletedError,
     OrderExpiredError,
     OrderNotFoundError,
     PaymentAmountMismatchError,
     PaymentReferenceConflictError,
     PriceUnavailableError,
+    UnusableConfirmationError,
 )
 from .models import PaymentAnomaly, PaymentOrder, Product
 
@@ -38,10 +41,9 @@ EVENT_ORDER_PAID = "payment.order_paid"
 EVENT_VERSION = 1
 EXPIRY_BATCH_SIZE = 500
 _PROVIDER_REFERENCE = re.compile(r"[A-Za-z0-9._:-]{1,100}")
+_MAX_AMOUNT = 2**63 - 1
 _Status = PaymentOrder.Status
-_PAID_STATES = frozenset(
-    {_Status.PAID, _Status.SERVICE_ACTIVATED, _Status.COMPLETED, _Status.REFUNDED}
-)
+_PAID_STATES = PaymentOrder.PAID_STATES
 
 
 def _enforce_quota(user_id: int) -> None:
@@ -151,46 +153,62 @@ def _lock(order_id: int) -> PaymentOrder:
     return order
 
 
-def _check_reference(reference: str) -> None:
-    if not _PROVIDER_REFERENCE.fullmatch(reference):
-        raise ValueError("Référence opérateur inutilisable.")
+def is_reference(reference: str) -> bool:
+    return bool(_PROVIDER_REFERENCE.fullmatch(reference))
 
 
 def _reference_taken(order: PaymentOrder, reference: str) -> bool:
-    others = PaymentOrder.objects.exclude(pk=order.pk)
-    return others.filter(operator=order.operator, provider_reference=reference).exists()
+    others = PaymentOrder.objects.exclude(pk=order.pk).filter(operator=order.operator)
+    return others.filter(
+        Q(provider_reference=reference) | Q(initiation_reference=reference)
+    ).exists()
 
 
-def mark_pending(order_id: int, *, provider_reference: str = "") -> PaymentOrder:
-    """Paiement lancé chez l'opérateur. Sans effet s'il est déjà lancé ou confirmé."""
-    if provider_reference:
-        _check_reference(provider_reference)
+def mark_pending(
+    order_id: int, *, initiation_reference: str = "", payment_url: str = ""
+) -> PaymentOrder:
+    """Paiement lancé chez l'opérateur. La référence d'initiation est enregistrée même arrivée
+    tard (commande déjà en attente, payée ou expirée) ; elle ne change jamais ensuite."""
+    try:
+        order, refusal = _record_initiation(order_id, initiation_reference, payment_url)
+    except IntegrityError:  # référence prise entre-temps : visible au second passage
+        order, refusal = _record_initiation(order_id, initiation_reference, payment_url)
+    if refusal is not None:  # levée hors transaction : l'expiration et la référence restent
+        raise refusal
+    return order
+
+
+def _record_initiation(
+    order_id: int, reference: str, payment_url: str
+) -> tuple[PaymentOrder, Exception | None]:
     with transaction.atomic(durable=True):
         order = _lock(order_id)
+        if reference:
+            if order.initiation_reference not in ("", reference) or _reference_taken(
+                order, reference
+            ):
+                raise PaymentReferenceConflictError()
+            order.initiation_reference = reference
+        if payment_url:
+            order.payment_url = payment_url
+        order.save(update_fields=["initiation_reference", "payment_url"])
         if order.is_due():
             order.transition_to(_Status.EXPIRED)
-        if order.status in _PAID_STATES:  # confirmation arrivée avant la réponse d'initiation
-            return order
-        if order.status == _Status.PENDING and provider_reference in (
-            "",
-            order.provider_reference,
-        ):
-            return order
-        if order.status != _Status.EXPIRED:
-            if provider_reference and _reference_taken(order, provider_reference):
-                raise PaymentReferenceConflictError()
+        if order.status == _Status.CREATED:
             order.transition_to(_Status.PENDING)
-            order.provider_reference = provider_reference
-            order.save(update_fields=["provider_reference"])
-            return order
-    raise OrderExpiredError()  # hors transaction : l'expiration reste enregistrée
+        if order.status == _Status.EXPIRED:
+            return order, OrderExpiredError()
+        if order.status == _Status.FAILED:
+            details = {"from": str(order.status), "to": str(_Status.PENDING)}
+            return order, InvalidOrderTransitionError(details=details)
+    return order, None
 
 
 def _paid_anomaly(order: PaymentOrder, amount: int, reference: str) -> str | None:
     if amount != order.amount:
         return PaymentAnomaly.Kind.AMOUNT_MISMATCH
     if order.status in _PAID_STATES:
-        same = order.provider_reference == reference
+        same = reference in (order.provider_reference, order.initiation_reference)
         return None if same else PaymentAnomaly.Kind.SECOND_PAYMENT
     if _reference_taken(order, reference):
         return PaymentAnomaly.Kind.REFERENCE_REUSED
@@ -213,23 +231,43 @@ def _confirm(order: PaymentOrder, reference: str) -> None:
 
 def mark_paid(order_id: int, *, amount: int, provider_reference: str) -> PaymentOrder:
     """Confirmation de l'opérateur, montant contrôlé. Rejouable avec la même référence. Une
-    confirmation incohérente est enregistrée (`PaymentAnomaly`) puis refusée."""
-    _check_reference(provider_reference)
-    with transaction.atomic(durable=True):
-        order = _lock(order_id)
-        kind = _paid_anomaly(order, amount, provider_reference)
-        if kind is not None:
-            PaymentAnomaly.objects.get_or_create(
-                order=order, kind=kind, provider_reference=provider_reference, amount=amount
-            )
-        elif order.status not in _PAID_STATES:
-            _confirm(order, provider_reference)
+    confirmation incohérente ou inexploitable est enregistrée (`PaymentAnomaly`) puis refusée."""
+    try:
+        order, kind = _settle(order_id, amount, provider_reference)
+    except IntegrityError:  # même référence confirmée en même temps sur une autre commande
+        order, kind = _settle(order_id, amount, provider_reference)
     if kind is None:
         return order
     logger.error("payment_anomaly order=%s kind=%s", order_id, kind)
     if kind == PaymentAnomaly.Kind.AMOUNT_MISMATCH:
         raise PaymentAmountMismatchError()
+    if kind == PaymentAnomaly.Kind.UNUSABLE_CONFIRMATION:
+        raise UnusableConfirmationError()
     raise PaymentReferenceConflictError()
+
+
+def _settle(order_id: int, amount: int, reference: str) -> tuple[PaymentOrder, str | None]:
+    in_range = 0 <= amount <= _MAX_AMOUNT
+    usable = in_range and is_reference(reference)
+    with transaction.atomic(durable=True):
+        order = _lock(order_id)
+        kind = (
+            _paid_anomaly(order, amount, reference)
+            if usable
+            else PaymentAnomaly.Kind.UNUSABLE_CONFIRMATION
+        )
+        if kind is not None:
+            # Une référence hors format n'est pas conservée : elle pourrait contenir un numéro.
+            record_anomaly(order, kind, reference if usable else "", amount if in_range else 0)
+        elif order.status not in _PAID_STATES:
+            _confirm(order, reference)
+    return order, kind
+
+
+def record_anomaly(order: PaymentOrder, kind: str, reference: str, amount: int) -> None:
+    PaymentAnomaly.objects.get_or_create(
+        order=order, kind=kind, provider_reference=reference, amount=amount
+    )
 
 
 def mark_failed(order_id: int) -> PaymentOrder:

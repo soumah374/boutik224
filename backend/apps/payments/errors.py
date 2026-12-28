@@ -67,3 +67,11 @@ class ReceiptUnavailableError(DomainError):
     code = "receipt_unavailable"
     message = "Le reçu n'existe qu'une fois la commande payée."
     status_code = 409
+
+
+class UnusableConfirmationError(DomainError):
+    """Confirmation qu'on ne sait pas enregistrer (référence ou montant hors format)."""
+
+    code = "unusable_confirmation"
+    message = "Cette confirmation de paiement est inexploitable."
+    status_code = 400

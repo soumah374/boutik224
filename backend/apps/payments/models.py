@@ -90,6 +90,10 @@ class PaymentOrder(models.Model):
         Status.COMPLETED: frozenset({Status.REFUNDED}),
         Status.REFUNDED: frozenset(),
     }
+    # États atteints par un paiement confirmé.
+    PAID_STATES: ClassVar[frozenset[str]] = frozenset(
+        {Status.PAID, Status.SERVICE_ACTIVATED, Status.COMPLETED, Status.REFUNDED}
+    )
     # États soumis au délai de paiement.
     OPEN_STATES: ClassVar[tuple[str, ...]] = (Status.CREATED, Status.PENDING)
 
@@ -113,6 +117,10 @@ class PaymentOrder(models.Model):
     operator = models.CharField(max_length=20, choices=Operator.choices)
     idempotency_key = models.UUIDField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CREATED)
+    # Référence donnée par l'opérateur au lancement (interrogation, rapprochement), distincte de
+    # la référence de la transaction payée.
+    initiation_reference = models.CharField(max_length=255, blank=True)
+    payment_url = models.CharField(max_length=500, blank=True)
     provider_reference = models.CharField(max_length=100, blank=True)
     receipt_number = models.CharField(max_length=30, unique=True, null=True, blank=True)
     paid_late = models.BooleanField(default=False)
@@ -138,6 +146,33 @@ class PaymentOrder(models.Model):
                 fields=["operator", "provider_reference"],
                 name="uniq_order_provider_reference",
                 condition=~models.Q(provider_reference=""),
+            ),
+            models.UniqueConstraint(
+                fields=["operator", "initiation_reference"],
+                name="uniq_order_initiation_reference",
+                condition=~models.Q(initiation_reference=""),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=[
+                        "created",
+                        "pending",
+                        "paid",
+                        "failed",
+                        "expired",
+                        "service_activated",
+                        "completed",
+                        "refunded",
+                    ]
+                ),
+                name="paymentorder_known_status",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(
+                    status__in=["paid", "service_activated", "completed", "refunded"]
+                )
+                | models.Q(paid_at__isnull=False, receipt_number__isnull=False),
+                name="paymentorder_paid_has_receipt",
             ),
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0, duration_days__gt=0),
@@ -181,9 +216,11 @@ class PaymentAnomaly(models.Model):
         AMOUNT_MISMATCH = "amount_mismatch", "Montant différent"
         SECOND_PAYMENT = "second_payment", "Second débit sur une commande payée"
         REFERENCE_REUSED = "reference_reused", "Référence d'une autre commande"
+        CURRENCY_MISMATCH = "currency_mismatch", "Devise différente"
+        UNUSABLE_CONFIRMATION = "unusable_confirmation", "Confirmation inexploitable"
 
     order = models.ForeignKey(PaymentOrder, on_delete=models.PROTECT, related_name="anomalies")
-    kind = models.CharField(max_length=20, choices=Kind.choices)
+    kind = models.CharField(max_length=30, choices=Kind.choices)
     provider_reference = models.CharField(max_length=100)
     amount = models.BigIntegerField()
     created_at = models.DateTimeField(default=timezone.now)
