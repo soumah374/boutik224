@@ -14,6 +14,9 @@ export function sendOutcome(error: unknown): SendOutcome {
   return offline ? 'failed' : 'unknown';
 }
 
+/** 503 : rien n'est parti, mais un SMS d'une autre tentative peut encore arriver. */
+export const isUnavailable = (error: unknown) => error instanceof ApiError && error.status === 503;
+
 export function useRequestOtp(onSettled?: (error: unknown) => void) {
   const { api, smsChallenges, smsGuard } = useServices();
   const mutation = useMutation({

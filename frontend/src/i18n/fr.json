@@ -30,7 +30,8 @@
       "pending": "Votre demande de SMS pour le {{phone}} est encore en cours.",
       "accepted": "Le SMS pour le {{phone}} a été demandé. Quand il arrive, touchez « Saisir le code du SMS ».",
       "refused": "La demande de SMS pour le {{phone}} a été refusée.",
-      "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Si un SMS arrive, son code ne marchera pas : demandez un nouveau code."
+      "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Si un SMS arrive, son code ne marchera pas : demandez un nouveau code.",
+      "sent": "Le SMS pour le {{phone}} a été demandé."
     },
     "block": {
       "wait": "Trop d’essais. Réessayez dans {{wait}}. Un nouveau code par SMS ne lève pas ce blocage.",
@@ -53,16 +54,17 @@
       "submit": "Se connecter",
       "submitting": "Connexion…",
       "resend": "Renvoyer le code",
-      "resent": "Un nouveau SMS a été demandé. Saisissez le code du dernier SMS reçu.",
+      "resent": "Nouveau SMS demandé à {{time}}. Attendez-le, puis saisissez son code. L’ancien code ne marche plus ici.",
       "changePhone": "Changer de numéro",
       "fixPhone": "Touchez « Changer de numéro ».",
       "title": "Saisissez votre code",
       "teamLabel": "Code donné par l’équipe",
-      "resumed": "Saisissez le code du SMS demandé pour le {{phone}}.",
+      "resumed": "Si vous avez demandé un SMS pour le {{phone}}, saisissez son code.",
       "refused": {
-        "sms": "Code refusé. Vérifiez les 6 chiffres. Si vous avez reçu plusieurs SMS, prenez le dernier arrivé après votre demande ici. Sinon, touchez « Renvoyer le code ».",
+        "sms": "Code refusé. Vérifiez les 6 chiffres. Vous avez un autre SMS ? Essayez une fois son code. Sinon, touchez « Renvoyer le code ».",
         "team": "Code refusé. Vérifiez les 6 chiffres. Ici, il faut le code donné par l’équipe, pas le code d’un SMS. S’il ne marche pas, demandez-en un nouveau à l’équipe."
-      }
+      },
+      "expired": "Ce code a expiré. Touchez « Renvoyer le code »."
     },
     "steps": {
       "label": "Étapes de la connexion",
@@ -72,7 +74,11 @@
     "sms": {
       "wait": "Nouveau SMS possible dans {{wait}}.",
       "pending": "Demande de SMS en cours…",
-      "ready": "Vous pouvez demander un nouveau SMS."
+      "ready": "Vous pouvez demander un nouveau SMS.",
+      "lost": "Si un SMS arrive, son code ne marchera pas : demandez un nouveau code.",
+      "lostKeep": "Si un nouveau SMS arrive, son code ne marchera pas. Le code du SMS précédent marche encore.",
+      "quotaKeep": "Le code du dernier SMS reste utilisable.",
+      "blocked": "Trop d’essais avec les codes SMS. Nouveau SMS possible dans {{wait}}."
     }
   },
   "profile": {

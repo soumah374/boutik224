@@ -8,7 +8,7 @@ import { ApiError, messageFor } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { Button } from '../../components/ui/Button';
 import { PhoneField } from '../../components/ui/PhoneField';
-import { useRequestOtp } from './authApi';
+import { isUnavailable, sendOutcome, useRequestOtp } from './authApi';
 import { lateOutcome, type LateRequest } from './LateRequests';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
@@ -60,9 +60,14 @@ export function PhoneStep(props: PhoneStepProps) {
     defaultValues: { phone: '' },
   });
   const fieldError = form.formState.errors.phone?.message;
+  // Sans réponse, un SMS peut arriver : sans identifiant, son code ne servira pas.
+  const lost =
+    request.error && (sendOutcome(request.error) === 'unknown' || isUnavailable(request.error));
+  const requestError =
+    request.error && (serverPhoneError(request.error) ?? messageFor(request.error));
   const error =
     fieldError ??
-    (request.error ? (serverPhoneError(request.error) ?? messageFor(request.error)) : undefined);
+    (requestError && lost ? `${requestError} ${t('auth.sms.lost')}` : (requestError ?? undefined));
   const sendFailed =
     request.error && !(request.error instanceof ApiError && request.error.status === 400);
   const { verifyBlocks, smsChallenges } = useServices();

@@ -377,4 +377,12 @@ describe('Points mineurs de la QA', () => {
     await user.click(button(CHANGE));
     expect(screen.queryByText(/Quand il arrive/)).not.toBeInTheDocument();
   });
+
+  it('oublie l’identifiant et le délai quand une session s’ouvre ailleurs', async () => {
+    otp();
+    const { services, tabStorage } = await smsStep();
+    expect(tabStorage.length).toBe(2);
+    act(() => services.tokens.set({ access: 'a', refresh: 'r' }));
+    expect(tabStorage.length).toBe(0);
+  });
 });

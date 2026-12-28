@@ -53,7 +53,7 @@ describe('Protections de l’écran de connexion', () => {
     await screen.findByRole('alert');
     skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
-    await screen.findByText(/Saisissez le code du dernier SMS reçu/);
+    await screen.findByText(/Attendez-le, puis saisissez son code/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -88,7 +88,7 @@ describe('Protections de l’écran de connexion', () => {
     await user.click(button);
     expect(button).toBeDisabled();
     await user.click(button);
-    await screen.findByText(/Saisissez le code du dernier SMS reçu/);
+    await screen.findByText(/Attendez-le, puis saisissez son code/);
     expect(calls).toBe(1);
   });
 

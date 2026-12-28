@@ -4,12 +4,13 @@ import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
-import { ApiError, messageFor, verifyMessageFor } from '../../api/errors';
+import { ApiError, messageFor, verifyMessageFor, waitText } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { Button } from '../../components/ui/Button';
 import { OtpInput } from '../../components/ui/OtpInput';
 import { formatPhone } from '../../lib/phone';
-import { useRequestOtp, useVerifyOtp } from './authApi';
+import { formatClock } from '../../lib/time';
+import { isUnavailable, sendOutcome, useRequestOtp, useVerifyOtp } from './authApi';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
 import { SmsWaitNotice } from './SmsWaitNotice';
@@ -43,7 +44,10 @@ export function CodeStep(props: CodeStepProps) {
   const current = useVerifyBlock(verifyBlocks, phone, path);
   const { block, remaining, active } = current;
   // Un blocage des codes SMS rend inutile d'en demander un autre, quel que soit l'écran.
-  const smsBlocked = useVerifyBlock(verifyBlocks, phone, 'sms').active;
+  const smsBlock = useVerifyBlock(verifyBlocks, phone, 'sms');
+  const smsBlocked = smsBlock.active;
+  // Sur l'écran de l'équipe, le message du blocage affiché ne dit rien des SMS.
+  const explainSms = !sms && smsBlocked;
   const locked = active && !block?.teamCode;
   // Le 429 de la vérification a son propre affichage, celui du blocage.
   const verifyError =
@@ -51,14 +55,30 @@ export function CodeStep(props: CodeStepProps) {
   // Sans demande de SMS, le serveur contrôle le numéro pour la première fois à la vérification.
   const numberError = serverPhoneError(verify.error);
   const refused = verifyError instanceof ApiError && verifyError.code === 'invalid_otp';
+  // Échéance dépassée : un refus vient alors de l'âge du code.
+  const expired = sms && !smsPending && smsChallenges.latest() !== undefined;
+  const refusedText = expired ? t('auth.code.expired') : t(`auth.code.refused.${path}`);
   const error =
     form.formState.errors.code?.message ??
-    (refused ? t(`auth.code.refused.${path}`) : undefined) ??
+    (refused ? refusedText : undefined) ??
     (verifyError && !numberError ? verifyMessageFor(verifyError) : undefined) ??
-    (request.error && !smsBlocked ? messageFor(request.error) : undefined);
+    (request.error && !smsBlocked ? sendError(request.error) : undefined);
   let status = '';
-  if (!active && request.isSuccess && sms) status = t('auth.code.resent');
-  else if (block && !active) status = t('auth.block.over');
+  if (!active && request.isSuccess && sms) {
+    status = t('auth.code.resent', { time: formatClock(request.variables.ticket.at) });
+  } else if (block && !active) status = t('auth.block.over');
+  /** Échec d'une demande de SMS : ce qu'il reste possible de faire. */
+  function sendError(failure: Error): string {
+    const message = messageFor(failure);
+    const keeps = sms && smsPending;
+    if (failure instanceof ApiError && failure.status === 429) {
+      return keeps ? `${message} ${t('auth.sms.quotaKeep')}` : message;
+    }
+    // Refus net avant tout envoi (numéro, appareil hors ligne) : rien à ajouter.
+    const lost = sendOutcome(failure) === 'unknown' || isUnavailable(failure);
+    if (!lost) return message;
+    return `${message} ${t(keeps ? 'auth.sms.lostKeep' : 'auth.sms.lost')}`;
+  }
   const { setFocus } = form;
   useEffect(() => {
     setFocus('code');
@@ -72,6 +92,8 @@ export function CodeStep(props: CodeStepProps) {
     verify.reset();
     const typed = form.getValues('code');
     request.send(phone, () => {
+      // Le bouton touché s'est désactivé : le focus revient au champ.
+      if (sms) setFocus('code');
       // Un code de l'équipe saisi pendant l'attente n'est pas effacé sous les doigts.
       if (!sms && form.getValues('code') === typed) onSwitch('sms');
     });
@@ -87,7 +109,11 @@ export function CodeStep(props: CodeStepProps) {
         icon={sms ? RotateCw : MessageSquare}
         type="button"
         aria-describedby={
-          [smsBlocked && active && 'verify-wait', wait.held && 'sms-wait']
+          [
+            explainSms && 'sms-blocked',
+            smsBlocked && active && !explainSms && 'verify-wait',
+            wait.held && 'sms-wait',
+          ]
             .filter(Boolean)
             .join(' ') || undefined
         }
@@ -96,6 +122,9 @@ export function CodeStep(props: CodeStepProps) {
       >
         {t(sms ? 'auth.code.resend' : 'auth.code.requestNew')}
       </Button>
+      {explainSms && (
+        <p id="sms-blocked">{t('auth.sms.blocked', { wait: waitText(smsBlock.remaining) })}</p>
+      )}
       <SmsWaitNotice seconds={wait.seconds} busy={wait.busy && !request.isPending} />
     </>
   );

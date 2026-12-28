@@ -50,7 +50,7 @@ export default function LoginPage() {
           </span>
           <h1 className={styles.title}>{t(step ? 'auth.code.title' : 'auth.title')}</h1>
           {sessionExpired && <p role="status">{t('auth.sessionExpired')}</p>}
-          <LateRequests requests={late} />
+          <LateRequests requests={late} current={step?.phone} />
           {step === null ? (
             <PhoneStep
               focusOnMount={cameBack}

@@ -115,7 +115,7 @@ describe('Identifiant de la demande', () => {
     const { user } = await smsStep();
     skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
-    await screen.findByText(/Saisissez le code du dernier SMS reçu/);
+    await screen.findByText(/Attendez-le, puis saisissez son code/);
     await submit(user);
     await connected();
     expect(calls.bodies[0]!.challenge_id).toBe('demande-2');
@@ -259,6 +259,7 @@ describe('Réponse tardive de la demande de SMS', () => {
     await screen.findByLabelText(SMS_LABEL);
     release();
     await act(() => arrived);
+    server.events.removeAllListeners();
     await submit(user);
     await connected();
     expect(calls.bodies[0]!.challenge_id).toBe('recente');
@@ -298,7 +299,7 @@ describe('Rechargement de la page', () => {
     await typePhone(user);
     await user.keyboard('{Enter}');
     expect(await screen.findByLabelText(SMS_LABEL)).toHaveAccessibleDescription(
-      /Saisissez le code du SMS demandé pour le \+224/,
+      /Si vous avez demandé un SMS pour le \+224/,
     );
     await submit(user);
     await connected();
@@ -399,7 +400,7 @@ describe('Code refusé', () => {
     const { user } = await smsStep();
     await submit(user);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('prenez le dernier arrivé après votre demande ici');
+    expect(alert).toHaveTextContent('Essayez une fois son code');
     expect(alert).toHaveTextContent('« Renvoyer le code »');
     expect(alert).not.toHaveTextContent(/quelqu’un|compte|autre personne/);
   });
