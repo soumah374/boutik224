@@ -167,27 +167,23 @@ def mark_pending(order_id: int, *, provider_reference: str = "") -> PaymentOrder
         _check_reference(provider_reference)
     with transaction.atomic(durable=True):
         order = _lock(order_id)
+        if order.is_due():
+            order.transition_to(_Status.EXPIRED)
         if order.status in _PAID_STATES:  # confirmation arrivée avant la réponse d'initiation
             return order
         if order.status == _Status.PENDING and provider_reference in (
             "",
             order.provider_reference,
         ):
-            if not order.is_due():
-                return order
-        stale = order.is_due() or order.status == _Status.EXPIRED
-        if stale:
-            if order.status != _Status.EXPIRED:
-                order.transition_to(_Status.EXPIRED)
-        else:
+            return order
+        if order.status != _Status.EXPIRED:
             if provider_reference and _reference_taken(order, provider_reference):
                 raise PaymentReferenceConflictError()
             order.transition_to(_Status.PENDING)
             order.provider_reference = provider_reference
             order.save(update_fields=["provider_reference"])
-    if stale:
-        raise OrderExpiredError()
-    return order
+            return order
+    raise OrderExpiredError()  # hors transaction : l'expiration reste enregistrée
 
 
 def _paid_anomaly(order: PaymentOrder, amount: int, reference: str) -> str | None:

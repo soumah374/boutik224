@@ -43,9 +43,7 @@ def test_list_shows_only_my_orders_newest_first_with_a_cursor(api_client, buyer)
     first = api_client.get(ORDERS_URL, {"limit": 2}).json()
     second = api_client.get(first["next"]).json()
 
-    assert [o["id"] for o in first["results"] + second["results"]] == [
-        o.pk for o in reversed(mine)
-    ]
+    assert [o["id"] for o in first["results"] + second["results"]] == [o.pk for o in reversed(mine)]
     assert "count" not in first
 
 

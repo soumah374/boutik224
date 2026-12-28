@@ -160,9 +160,7 @@ class PaymentOrder(models.Model):
         """Seul point de changement d'état : refuse tout ce que la table n'autorise pas."""
         stale = self.is_due() and target in (self.Status.PENDING, self.Status.PAID)
         if stale or target not in self.TRANSITIONS.get(self.status, frozenset()):
-            raise InvalidOrderTransitionError(
-                details={"from": str(self.status), "to": str(target)}
-            )
+            raise InvalidOrderTransitionError(details={"from": str(self.status), "to": str(target)})
         now = timezone.now()
         fields = ["status", "status_changed_at"]
         if target == self.Status.PAID:

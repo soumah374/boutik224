@@ -1,6 +1,7 @@
 """Machine d'états d'une commande : chaque transition autorisée ET interdite."""
 
 from datetime import timedelta
+from typing import cast
 
 import pytest
 from django.db import IntegrityError, transaction
@@ -43,7 +44,7 @@ ALLOWED = {
 
 
 def _order_in(state: str) -> PaymentOrder:
-    order = PaymentOrderFactory()
+    order = cast(PaymentOrder, PaymentOrderFactory())
     PaymentOrder.objects.filter(pk=order.pk).update(status=state)
     order.refresh_from_db()
     return order
