@@ -66,16 +66,14 @@ def test_scan_after_midnight_replaces_the_request_of_the_day_before():
     assert confirmed_rows().count() == 1
 
 
-def test_a_second_visit_confirmed_the_same_day_is_refused_without_account():
+def test_entering_the_number_again_after_midnight_keeps_a_single_request():
     with freeze_time("2026-12-28T23:50:00Z"):
-        shop, first, first_code = pending()
+        shop, first, _ = pending()
     with freeze_time("2026-12-29T00:05:00Z"):
-        _, second, second_code = pending(shop)
-    with freeze_time("2026-12-29T00:10:00Z"):
-        assert first.pk == second.pk or confirm(shop, second.pk, second_code).status_code == 200
-        response = confirm(shop, first.pk, first_code)
-    assert response.status_code != 200
-    assert confirmed_rows().count() == 1
+        _, second, code = pending(shop)
+        assert second.pk == first.pk
+        assert confirm(shop, second.pk, code).status_code == 200
+    assert confirmed_rows().get().day == date(2026, 12, 29)
 
 
 def test_day_of_an_account_is_checked_at_confirmation_not_at_request():

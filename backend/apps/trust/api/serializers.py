@@ -76,7 +76,9 @@ class ClientTransactionSerializer(serializers.Serializer):
     shop = TransactionShopSerializer()
     method = serializers.ChoiceField(choices=Transaction.Method.choices)
     status = serializers.ChoiceField(choices=Transaction.Status.choices)
-    day = serializers.DateField(help_text="Jour de Conakry.")
+    day = serializers.DateField(
+        help_text="Jour de Conakry de la confirmation (de la demande tant qu'elle est en attente)."
+    )
     created_at = serializers.DateTimeField()
     confirmed_at = serializers.DateTimeField(allow_null=True)
     dispute_status = serializers.ChoiceField(

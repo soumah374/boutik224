@@ -1,19 +1,24 @@
 """Transaction : une prestation confirmée entre un client et une vitrine (F-50, F-61).
 
-Le numéro du client n'est jamais stocké. Seule son empreinte (`client_phone_hash`) reste sur une
-transaction par code SMS, le temps de l'anti-doublon et du rattachement à son compte. Le client
+Le numéro du client n'est jamais stocké. Seule son empreinte (`client_phone_hash`) reste sur la
+transaction, le temps de l'anti-doublon et du rattachement à son compte. Elle désigne la
+personne, avec ou sans compte : un seul passage confirmé par personne, boutique et jour de
+confirmation. Le client
 est une clé étrangère vers son compte (anonymisé, jamais supprimé), nulle tant qu'il n'en a pas.
 La contestation (`Dispute`) porte le délai à partir de `confirmed_at` ; seule sa décision
 d'acceptation passe la transaction de `confirmed` à `cancelled`.
 """
 
 from typing import ClassVar
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 from .errors import InvalidDisputeTransitionError, InvalidTransactionTransitionError
+
+CONAKRY = ZoneInfo("Africa/Conakry")
 
 
 class Transaction(models.Model):
@@ -48,7 +53,8 @@ class Transaction(models.Model):
     )
     method = models.CharField(max_length=3, choices=Method.choices)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
-    day = models.DateField()  # jour de Conakry de la prestation
+    # Jour de Conakry de la confirmation (tant qu'elle manque : celui de la demande).
+    day = models.DateField()
     created_at = models.DateTimeField(default=timezone.now)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     expired_at = models.DateTimeField(null=True, blank=True)
@@ -86,8 +92,16 @@ class Transaction(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["client_phone_hash", "shop", "day"],
-                condition=~models.Q(status="expired") & ~models.Q(client_phone_hash=""),
+                condition=models.Q(status__in=["confirmed", "cancelled"])
+                & ~models.Q(client_phone_hash=""),
                 name="trust_one_per_phone_shop_day",
+            ),
+            # Une seule demande de code en attente par numéro et par boutique.
+            models.UniqueConstraint(
+                fields=["client_phone_hash", "shop"],
+                condition=models.Q(status="pending", method="sms")
+                & ~models.Q(client_phone_hash=""),
+                name="trust_one_pending_sms_per_phone",
             ),
             models.CheckConstraint(
                 condition=models.Q(method__in=["qr", "sms"]), name="trust_method_valid"
@@ -122,7 +136,12 @@ class Transaction(models.Model):
             self.client_phone_hash = ""
             changed.append("client_phone_hash")
         self.status = target
-        setattr(self, dated, timezone.now())
+        now = timezone.now()
+        setattr(self, dated, now)
+        if target == self.Status.CONFIRMED:
+            # Compte et jour écrits avec l'état : les contraintes les jugent ensemble.
+            self.day = timezone.localdate(now, timezone=CONAKRY)
+            changed += ["day", "client"]
         self.save(update_fields=changed)
 
 

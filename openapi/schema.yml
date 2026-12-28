@@ -4632,7 +4632,8 @@ components:
         day:
           type: string
           format: date
-          description: Jour de Conakry.
+          description: Jour de Conakry de la confirmation (de la demande tant qu'elle
+            est en attente).
         created_at:
           type: string
           format: date-time

@@ -11,8 +11,8 @@ from apps.accounts.tests.factories import ModeratorFactory, UserFactory
 from apps.core.models import OutboxEvent
 from apps.trust import services
 
-from .helpers import make_client, make_shop, model, token_of
 from .factories import ConfirmedTransactionFactory
+from .helpers import make_client, make_shop, model, token_of
 from .sms_helpers import PHONE, confirmed_by_sms, pending, wrong
 
 pytestmark = pytest.mark.django_db(transaction=True)

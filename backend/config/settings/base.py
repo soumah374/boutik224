@@ -267,10 +267,25 @@ TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
 TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
 # Code de passage par SMS (BE-033) : envois par vitrine, par numéro destinataire et au total, sur
 # la même fenêtre (refus compris ; fermé si Redis tombe).
-TRANSACTION_SMS_SHOP_LIMIT = env.int("TRANSACTION_SMS_SHOP_LIMIT", default=50)
-TRANSACTION_SMS_PHONE_LIMIT = env.int("TRANSACTION_SMS_PHONE_LIMIT", default=3)
-TRANSACTION_SMS_GLOBAL_LIMIT = env.int("TRANSACTION_SMS_GLOBAL_LIMIT", default=1000)
-TRANSACTION_SMS_WINDOW_SECONDS = env.int("TRANSACTION_SMS_WINDOW_SECONDS", default=86400)
+TRANSACTION_SMS_SHOP_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_SHOP_LIMIT", env("TRANSACTION_SMS_SHOP_LIMIT", default="50"), 0, 100_000
+)
+TRANSACTION_SMS_PHONE_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_PHONE_LIMIT", env("TRANSACTION_SMS_PHONE_LIMIT", default="3"), 0, 100
+)
+TRANSACTION_SMS_GLOBAL_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_GLOBAL_LIMIT",
+    env("TRANSACTION_SMS_GLOBAL_LIMIT", default="1000"),
+    0,
+    1_000_000,
+)
+# Une fenêtre nulle ferait expirer les compteurs aussitôt : plus aucun quota.
+TRANSACTION_SMS_WINDOW_SECONDS = validate_int_range(
+    "TRANSACTION_SMS_WINDOW_SECONDS",
+    env("TRANSACTION_SMS_WINDOW_SECONDS", default="86400"),
+    60,
+    604_800,
+)
 TRANSACTION_EXPIRY_BATCH_SIZE = validate_int_range(
     "TRANSACTION_EXPIRY_BATCH_SIZE", env("TRANSACTION_EXPIRY_BATCH_SIZE", default="200"), 1, 1000
 )

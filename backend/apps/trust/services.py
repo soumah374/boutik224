@@ -11,7 +11,6 @@ import re
 import uuid
 from datetime import date, timedelta
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 import redis
 from django.conf import settings
@@ -49,12 +48,11 @@ from .errors import (
     TransactionExpiredError,
     TransactionNotFoundError,
 )
-from .models import Dispute, Transaction
+from .models import CONAKRY, Dispute, Transaction
 from .sms_codes import code_hash, generate_code, sms_text
 
 logger = logging.getLogger(__name__)
 
-CONAKRY = ZoneInfo("Africa/Conakry")
 EVENT_VERSION = 1
 CODE_TTL = timedelta(hours=24)  # celle de la transaction en attente ; reprise dans le SMS
 CODE_MAX_ATTEMPTS = 3
@@ -97,13 +95,8 @@ def confirm_by_qr(client: User, scanned: str) -> Transaction:
         raise OwnShopError()
     with transaction.atomic():
         _lock_live_account(client)
-        _expire(
-            Transaction.objects.filter(
-                shop_id=shop.pk, client_phone_hash=client.phone_hash, day=conakry_day()
-            )
-        )
-        created = _insert_pending(client, shop.pk, Transaction.Method.QR)
-        created.transition_to(Transaction.Status.CONFIRMED)
+        _expire(Transaction.objects.filter(shop_id=shop.pk, client_phone_hash=client.phone_hash))
+        created = _insert_confirmed(client, shop.pk, Transaction.Method.QR)
         _publish("transaction.confirmed", created)
     return created
 
@@ -132,16 +125,23 @@ def _lock_live_account(client: User) -> None:
         raise AccountUnavailableError()
 
 
-def _insert_pending(client: User, shop_id: int, method: str) -> Transaction:
-    """La contrainte unique en base arbitre les doublons, y compris concurrents."""
+def _insert_confirmed(client: User, shop_id: int, method: str) -> Transaction:
+    """Les contraintes uniques en base arbitrent les doublons, y compris concurrents."""
     day = conakry_day()
     try:
         with transaction.atomic():
-            return Transaction.objects.create(
-                client=client, shop_id=shop_id, method=method, day=day
+            created = Transaction.objects.create(
+                client=client,
+                shop_id=shop_id,
+                method=method,
+                day=day,
+                client_phone_hash=client.phone_hash,
             )
+            created.transition_to(Transaction.Status.CONFIRMED)
+            return created
     except IntegrityError:
-        occupied = Transaction.objects.filter(client=client, shop_id=shop_id, day=day)
+        same_person = Q(client=client) | Q(client_phone_hash=client.phone_hash)
+        occupied = Transaction.objects.filter(same_person, shop_id=shop_id, day=day)
         if occupied.exclude(status=Transaction.Status.EXPIRED).exists():
             raise DailyTransactionExistsError() from None
         raise
@@ -168,8 +168,11 @@ def initiate_by_sms(actor: User, shop_id: int, raw_phone: str) -> Transaction:
     if phone_hash == actor.phone_hash:
         raise OwnShopError()
     day = conakry_day()
-    rows = Transaction.objects.filter(shop_id=shop_id, client_phone_hash=phone_hash, day=day)
-    if rows.filter(status__in=_SETTLED).exists():
+    # Demandes SMS seules : un scan du client ne doit rien changer à la réponse.
+    rows = Transaction.objects.filter(
+        shop_id=shop_id, client_phone_hash=phone_hash, method=Transaction.Method.SMS
+    )
+    if rows.filter(day=day, status__in=_SETTLED).exists():
         raise DailyTransactionExistsError()
     _enforce_sms_quota(f"phone:{phone_hash}", settings.TRANSACTION_SMS_PHONE_LIMIT)
     _enforce_sms_quota("global", settings.TRANSACTION_SMS_GLOBAL_LIMIT)
@@ -238,7 +241,7 @@ def _open_pending(
                 subject.save(update_fields=["code_hash", "code_attempts"])
                 return subject
         except IntegrityError:
-            if retry:  # créée puis confirmée entre-temps par une requête concurrente
+            if retry:
                 raise DailyTransactionExistsError() from None
     raise AssertionError("inaccessible")  # pragma: no cover
 
@@ -367,16 +370,14 @@ def _check_code(subject: Transaction, code: str) -> DomainError | None:
 
 def _settle(subject: Transaction, account: User | None) -> DomainError | None:
     """Code prouvé : confirmation, sauf si ce compte a déjà sa prestation du jour ici."""
-    if account is not None:
-        try:
-            with transaction.atomic():
-                subject.client = account
-                subject.save(update_fields=["client"])
-        except IntegrityError:
-            subject.client = None
-            subject.transition_to(Transaction.Status.EXPIRED)
-            return DailyTransactionExistsError()
-    subject.transition_to(Transaction.Status.CONFIRMED)
+    try:
+        with transaction.atomic():
+            subject.client = account
+            subject.transition_to(Transaction.Status.CONFIRMED)
+    except IntegrityError:
+        subject.refresh_from_db()
+        subject.transition_to(Transaction.Status.EXPIRED)
+        return DailyTransactionExistsError()
     _publish("transaction.confirmed", subject)
     return None
 
@@ -425,12 +426,17 @@ def attach_client(user: User) -> int:
     """
     if not user.is_phone_verified:
         return 0
+    waiting = Transaction.objects.filter(
+        client__isnull=True, client_phone_hash=user.phone_hash, status__in=_SETTLED
+    )
+    if not waiting.exists():
+        return 0
     attached = 0
     with transaction.atomic():
-        rows = Transaction.objects.select_for_update().filter(
-            client__isnull=True, client_phone_hash=user.phone_hash, status__in=_SETTLED
-        )
-        for row in rows.order_by("pk"):
+        # Compte d'abord, comme partout : sans quoi la clé étrangère interbloque.
+        if not User.objects.select_for_update().filter(pk=user.pk, is_active=True):
+            return 0
+        for row in waiting.select_for_update().order_by("pk"):
             try:
                 with transaction.atomic():
                     row.client = user
@@ -492,7 +498,7 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
         subject = Transaction.objects.select_for_update().filter(dispute__pk=dispute_id).first()
         if subject is None:
             raise TransactionNotFoundError()
-        dispute = Dispute.objects.select_for_update().get(pk=dispute_id)
+        dispute = Dispute.objects.get(pk=dispute_id)  # protégée par le verrou ci-dessus
         target = Dispute.Status.ACCEPTED if accepted else Dispute.Status.REJECTED
         dispute.transition_to(target, moderator_id=moderator.pk)
         if accepted:
