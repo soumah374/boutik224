@@ -72,8 +72,8 @@ def _push(row: Notification, tokens: list[DeviceToken], title: str, body: str) -
         outcome = fcm.send(device.token, title=title, body=body, data={"template": row.template})
         outcomes.add(outcome)
         if outcome is fcm.Outcome.INVALID_TOKEN:
-            # Par identifiant ET empreinte : un jeton renouvelé entre-temps n'est pas perdu.
-            DeviceToken.objects.filter(pk=device.pk, token_hash=device.token_hash).delete()
+            # Un jeton renouvelé entre-temps est une autre ligne : il n'est pas perdu.
+            DeviceToken.objects.filter(pk=device.pk).delete()
     return outcomes
 
 

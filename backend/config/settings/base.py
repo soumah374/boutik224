@@ -385,12 +385,19 @@ CELERY_TASK_DEFAULT_QUEUE = "default"
 OUTBOX_PUBLISHER = env("OUTBOX_PUBLISHER", default="apps.core.publishers.CeleryEventPublisher")
 OUTBOX_EVENTS_QUEUE = env("OUTBOX_EVENTS_QUEUE", default="events")
 OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
-# Files déclarées côté broker : `default` (tâches courantes) et `events` (dispatch des événements).
-# Le worker doit les consommer toutes les deux (`-Q default,events`, voir compose.yaml).
+# Files déclarées côté broker : `default` (tâches courantes), `events` (dispatch des événements) et
+# `notifications` (envois push). Chacune doit être consommée par un worker (voir compose.yaml) ;
+# `notifications` a le SIEN : une panne FCM n'occupe aucun processus qui envoie les SMS d'OTP.
 # Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
+NOTIFICATIONS_QUEUE = "notifications"
 CELERY_TASK_QUEUES = tuple(
-    Queue(name, Exchange(name), routing_key=name) for name in ("default", OUTBOX_EVENTS_QUEUE)
+    Queue(name, Exchange(name), routing_key=name)
+    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE)
 )
+# Seul l'envoi (appels réseau lents) est isolé ; reprise et purge restent sur `default`.
+CELERY_TASK_ROUTES = {
+    "apps.core.notifications.tasks.deliver_notification": {"queue": NOTIFICATIONS_QUEUE},
+}
 # Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
 # `base * 2^(essai-1)` plafonnée à `max` (secondes).
 EVENT_HANDLER_MAX_ATTEMPTS = env.int("EVENT_HANDLER_MAX_ATTEMPTS", default=5)

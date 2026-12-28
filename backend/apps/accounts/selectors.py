@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass, field
 
+from django.conf import settings
 from django.db.models import QuerySet
+from django.utils import timezone
 
 from .models import Device, User
 
@@ -13,9 +15,14 @@ def devices_of(user: User) -> QuerySet[Device]:
 
 
 def live_device_pks(user_id: int) -> QuerySet[Device, int]:
-    """Appareils encore connectés d'un compte actif (sous-requête)."""
+    """Appareils encore connectés d'un compte actif (sous-requête).
+
+    Ni révoqués, ni expirés : `last_seen_at` avance à chaque connexion et renouvellement, donc
+    au-delà de la durée d'un jeton de rafraîchissement la session ne peut plus être reprise.
+    """
+    oldest = timezone.now() - settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
     return Device.objects.filter(
-        user_id=user_id, user__is_active=True, revoked_at__isnull=True
+        user_id=user_id, user__is_active=True, revoked_at__isnull=True, last_seen_at__gt=oldest
     ).values_list("pk", flat=True)
 
 
