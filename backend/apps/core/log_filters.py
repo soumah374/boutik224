@@ -153,6 +153,33 @@ _PHONE_KEY = re.compile(r"(?i)phone|msisdn|telephone|mobile|^tel$|^gsm$")
 _CELERY_LOGGERS = ("celery.worker.strategy", "celery.app.trace")
 _CELERY_TASK_FIELDS = ("args", "kwargs", "return_value")
 
+# Chaîne de requête d'une URL : saisies, position, curseurs. Jamais journalisée, quelle que soit la
+# route. Un mot sans espace après un chemin (`/x?...`) ou de la forme `?clé=` en est une ; la
+# coupe va jusqu'au prochain blanc (un « ' » peut figurer dans la chaîne).
+_TOKEN = re.compile(r"\S+")
+_QUERY_KEY = re.compile(r"\?[\w%.+\[\]-]+=")
+_QUERY_STRING_KEY = re.compile(r"(?i)^query_?(?:string|params)$")
+
+
+def _without_query(match: re.Match[str]) -> str:
+    token = match.group()
+    slash = token.find("/")
+    start = token.find("?", slash) if slash >= 0 else -1
+    if start < 0 or start == len(token) - 1:
+        key = _QUERY_KEY.search(token)
+        if key is None:
+            return token
+        start = key.start()
+    return f"{token[:start]}?{REDACTED}"
+
+
+def redact_log_text(text: str) -> str:
+    """`redact_text`, puis retrait des chaînes de requête : pour tout ce qui part dans un log."""
+    if "?" in text:
+        text = _TOKEN.sub(_without_query, text)
+    return redact_text(text)
+
+
 _STANDARD_ATTRIBUTES = frozenset(
     {*logging.makeLogRecord({}).__dict__, "message", "asctime", "taskName", "request_id"}
 )
@@ -360,21 +387,21 @@ def mask_phone_numbers(text: str) -> str:
 def redact_value(value: Any, key: str | None = None, depth: int = 0) -> Any:
     """Masque récursivement une valeur structurée ; la clé peut suffire à la rendre sensible."""
     if key is not None:
-        if _SENSITIVE_KEY.match(key):
+        if _SENSITIVE_KEY.match(key) or _QUERY_STRING_KEY.match(key):
             return REDACTED
         if _PHONE_KEY.search(key) and not isinstance(value, dict | list | tuple):
             return PHONE_MASK
     if depth >= _MAX_DEPTH:
         return REDACTED
     if isinstance(value, str):
-        return redact_text(value)
+        return redact_log_text(value)
     if isinstance(value, _PRIMITIVES):
         return value
     if isinstance(value, dict):
         return {k: redact_value(v, str(k), depth + 1) for k, v in value.items()}
     if isinstance(value, list | tuple | set | frozenset):
         return [redact_value(v, None, depth + 1) for v in value]
-    return redact_text(str(value))
+    return redact_log_text(str(value))
 
 
 def _hide_celery_task_fields(record: logging.LogRecord) -> None:
@@ -405,16 +432,16 @@ class RedactionFilter(logging.Filter):
             message = record.getMessage()
         except (TypeError, ValueError, KeyError):
             message = f"{record.msg!s} {record.args!s}"
-        record.msg = redact_text(message)
+        record.msg = redact_log_text(message)
         record.args = None
         for key in set(record.__dict__) - _STANDARD_ATTRIBUTES:
             record.__dict__[key] = redact_value(record.__dict__[key], key)
         if record.exc_info and not record.exc_text:
             record.exc_text = logging.Formatter().formatException(record.exc_info)
         if record.exc_text:
-            record.exc_text = redact_text(record.exc_text)
+            record.exc_text = redact_log_text(record.exc_text)
         if record.stack_info:
-            record.stack_info = redact_text(record.stack_info)
+            record.stack_info = redact_log_text(record.stack_info)
         return True
 
 
@@ -422,7 +449,7 @@ class RedactingJsonFormatter(JsonFormatter):
     """Formatteur JSON dont la sortie passe une dernière fois par le masquage."""
 
     def formatException(self, ei: Any) -> str:  # noqa: N802 - API logging
-        return redact_text(super().formatException(ei))  # type: ignore[arg-type]
+        return redact_log_text(super().formatException(ei))  # type: ignore[arg-type]
 
     def process_log_record(self, log_data: Any) -> Any:
         return redact_value(super().process_log_record(log_data))

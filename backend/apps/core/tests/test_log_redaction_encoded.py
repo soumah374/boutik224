@@ -100,7 +100,9 @@ def test_django_request_log_masks_encoded_phone_in_query_string():
     assert "621234567" not in raw
     assert "621%2023" not in raw
     assert "%2B224621" not in raw
-    assert any(PHONE_MASK in line["request"] for line in json_lines(stream) if "request" in line)
+    # La chaîne de requête n'est plus journalisée du tout (BE-030).
+    requests = [line["request"] for line in json_lines(stream) if "request" in line]
+    assert requests and all("/api/v1/health/?[REDACTED]" in request for request in requests)
 
 
 def test_django_server_access_line_masks_encoded_phone():
@@ -109,7 +111,7 @@ def test_django_server_access_line_masks_encoded_phone():
     logger.info('"GET /api/v1/x/?phone=+224%20621%2023%2045%2067 HTTP/1.1" 200 15')
     out = stream.getvalue()
     assert "621" not in out
-    assert out.count(PHONE_MASK) == 2
+    assert out.count("/api/v1/x/?[REDACTED]") == 2  # chaîne de requête retirée (BE-030)
 
 
 def test_extra_and_args_with_encoded_urls_are_masked():

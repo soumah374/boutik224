@@ -449,6 +449,10 @@ LOGGING = {
         "boutik224.otp_dev": {"handlers": ["otp_dev_file"], "level": "INFO", "propagate": False},
         # Remplace le handler texte de runserver, qui logue les URL (et leurs paramètres) en clair.
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # Le handler de développement de Django n'est pas masqué : la racine s'en charge.
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        # « Error handling request <url> » : gunicorn a son propre handler, à remplacer.
+        "gunicorn.error": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
     "root": {"handlers": ["console"], "level": LOG_LEVEL},
 }
