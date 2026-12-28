@@ -51,3 +51,15 @@ class SelfReferralError(DomainError):
     code = "self_referral"
     message = "Vous ne pouvez pas utiliser votre propre code."
     status_code = 409
+
+
+class InvalidCommissionTransitionError(DomainError):
+    code = "invalid_transition"
+    message = "Ce changement d'état n'est pas autorisé."
+    status_code = 409
+
+
+class CommissionUnpricedError(DomainError):
+    code = "commission_unpriced"
+    message = "Aucun montant : saisissez un barème en vigueur."
+    status_code = 409

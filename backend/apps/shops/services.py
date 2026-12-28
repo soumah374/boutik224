@@ -420,6 +420,11 @@ def lock_owner_shop(owner_id: int) -> tuple[ShopRef, bool] | None:
     return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id), never_active
 
 
+def activation_date(shop_id: int) -> datetime | None:
+    """Date de la PREMIÈRE activation (inchangée par une suspension puis un rétablissement)."""
+    return Shop.objects.filter(pk=shop_id).values_list("activated_at", flat=True).first()
+
+
 def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
     """Résumés en deux requêtes, quel que soit le nombre de vitrines."""
     result = {}

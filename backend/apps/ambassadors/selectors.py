@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from .models import CODE_LENGTH, AmbassadorProfile, Registration
+from datetime import datetime
+
+from .models import CODE_LENGTH, AmbassadorProfile, CommissionRate, Registration
 
 
 def usable_ambassador(code: str) -> AmbassadorProfile | None:
@@ -23,3 +25,16 @@ def usable_ambassador(code: str) -> AmbassadorProfile | None:
 
 def registration_of_shop(shop_id: int) -> Registration | None:
     return Registration.objects.select_related("ambassador").filter(shop_id=shop_id).first()
+
+
+def locked_registration_of_shop(shop_id: int) -> Registration | None:
+    return Registration.objects.select_for_update().filter(shop_id=shop_id).first()
+
+
+def rate_at(moment: datetime) -> CommissionRate | None:
+    """Barème en vigueur à cette date : le dernier entré en effet."""
+    return (
+        CommissionRate.objects.filter(effective_from__lte=moment)
+        .order_by("-effective_from")
+        .first()
+    )

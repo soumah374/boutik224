@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import secrets
+from datetime import datetime
 
 import redis
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
@@ -22,13 +24,20 @@ from .errors import (
     AdminRequiredError,
     AlreadyReferredError,
     AmbassadorIneligibleError,
+    CommissionUnpricedError,
     InvalidAmbassadorCodeError,
     NotProfessionalError,
     ReferralTooLateError,
     SelfReferralError,
     ShopRequiredError,
 )
-from .models import CODE_ALPHABET, CODE_LENGTH, AmbassadorProfile, Registration
+from .models import (
+    CODE_ALPHABET,
+    CODE_LENGTH,
+    AmbassadorProfile,
+    Commission,
+    Registration,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,3 +135,61 @@ def attach_referral(owner: User, raw_code: str, *, client_ip: str) -> tuple[Regi
         if ambassador.user_id == owner.pk:
             raise SelfReferralError()
         return Registration.objects.create(ambassador=ambassador, shop_id=shop.id), True
+
+
+# ------------------------------------------------------------------------------ commissions
+@transaction.atomic
+def record_activation(shop_id: int) -> None:
+    """Commission due à la première activation d'une vitrine rattachée. Rejouable : la vitrine
+    suspendue puis rétablie, ou l'événement redélivré, ne créent rien de plus."""
+    registration = selectors.locked_registration_of_shop(shop_id)
+    if registration is None:
+        return
+    activated_at = shop_services.activation_date(shop_id)
+    if activated_at is None:
+        return
+    Commission.objects.get_or_create(
+        registration=registration,
+        defaults={"earned_at": activated_at, "amount": _amount_at(activated_at)},
+    )
+
+
+def _amount_at(moment: datetime) -> int | None:
+    rate = selectors.rate_at(moment)
+    return None if rate is None else rate.amount
+
+
+def _locked_commission(commission_id: int) -> Commission:
+    return Commission.objects.select_for_update().get(pk=commission_id)
+
+
+@transaction.atomic
+def price_commission(actor: User, commission_id: int) -> Commission:
+    """Pose le montant d'une commission en attente : barème en vigueur à l'activation, à défaut
+    celui d'aujourd'hui. Un montant déjà posé ne change pas."""
+    ensure_admin(actor)
+    commission = _locked_commission(commission_id)
+    if commission.amount is None and commission.status == Commission.Status.DUE:
+        amount = _amount_at(commission.earned_at) or _amount_at(timezone.now())
+        if amount is None:
+            raise CommissionUnpricedError()
+        commission.amount = amount
+        commission.save(update_fields=["amount"])
+    return commission
+
+
+@transaction.atomic
+def mark_commission_paid(actor: User, commission_id: int) -> Commission:
+    """Constate un versement fait hors de la plateforme (aucun versement réel ici)."""
+    ensure_admin(actor)
+    commission = _locked_commission(commission_id)
+    commission.transition_to(Commission.Status.PAID)
+    return commission
+
+
+@transaction.atomic
+def cancel_commission(actor: User, commission_id: int) -> Commission:
+    ensure_admin(actor)
+    commission = _locked_commission(commission_id)
+    commission.transition_to(Commission.Status.CANCELLED)
+    return commission

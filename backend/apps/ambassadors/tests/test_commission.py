@@ -24,7 +24,7 @@ def deliver() -> None:
     """Rejoue TOUS les événements de vitrine publiés (livraison au moins une fois)."""
     for event in OutboxEvent.objects.filter(event_type="shop.status_changed").order_by("id"):
         for handler in handlers_for(event.event_type):
-            handler(str(event.event_id), event.payload)
+            handler(str(event.pk), event.payload)
 
 
 def rate(amount: int, days_ago: int = 1) -> CommissionRate:
