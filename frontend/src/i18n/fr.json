@@ -18,50 +18,51 @@
       "required": "Saisissez votre numéro de téléphone.",
       "submit": "Recevoir le code",
       "submitting": "Envoi en cours…",
-      "haveCode": "J’ai déjà un code",
-      "haveCodeHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai déjà un code ».",
-      "warning": "Demander un SMS annule un code déjà reçu.",
+      "haveCode": "J’ai un code de l’équipe",
+      "haveCodeHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai un code de l’équipe ».",
       "invalid": "Numéro invalide. Exemple : 622 12 34 56.",
-      "firstTime": "Première fois ? Votre compte est créé à la première connexion."
+      "firstTime": "Première fois ? Votre compte est créé à la première connexion.",
+      "resume": "Saisir le code du SMS",
+      "resumeHint": "Un SMS a déjà été demandé. Saisissez votre numéro, puis touchez « Saisir le code du SMS ».",
+      "newCode": "Recevoir un nouveau code"
     },
     "late": {
-      "pending": "Une demande de SMS pour le {{phone}} est encore en cours. Elle peut remplacer le code reçu avant.",
-      "accepted": "La demande de SMS pour le {{phone}} a été acceptée. Le code reçu avant a pu être remplacé.",
-      "refused": "La demande de SMS pour le {{phone}} a été refusée. Elle n’a pas remplacé votre code.",
-      "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Elle a pu quand même annuler le code reçu avant."
+      "pending": "Votre demande de SMS pour le {{phone}} est encore en cours.",
+      "accepted": "Le SMS pour le {{phone}} a été demandé. Quand il arrive, touchez « Saisir le code du SMS ».",
+      "refused": "La demande de SMS pour le {{phone}} a été refusée.",
+      "unknown": "La demande de SMS pour le {{phone}} n’a pas abouti. Si un SMS arrive, son code ne marchera pas : demandez un nouveau code."
     },
     "block": {
       "wait": "Trop d’essais. Réessayez dans {{wait}}. Un nouveau code par SMS ne lève pas ce blocage.",
       "waitUnknown": "Trop d’essais. Patientez quelques minutes, puis réessayez.",
-      "teamCode": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans {{wait}}.",
-      "teamCodeUnknown": "Saisissez le code de l’équipe. Envoi d’un SMS possible dans quelques minutes.",
+      "teamCode": "Saisissez le nouveau code donné par l’équipe.",
       "teamCodeRefused": "Trop d’essais. Votre code n’a pas été lu. Réessayez dans {{wait}}. S’il ne marche plus, rappelez l’équipe.",
       "teamCodeRefusedUnknown": "Trop d’essais. Votre code n’a pas été lu. Patientez quelques minutes. S’il ne marche plus, rappelez l’équipe.",
       "haveTeamCode": "L’équipe m’a donné un nouveau code",
-      "phoneHint": "Si l’équipe {{brand}} vous a donné un nouveau code, touchez « J’ai déjà un code ».",
-      "over": "Vous pouvez réessayer."
+      "over": "Vous pouvez réessayer.",
+      "teamWait": "Trop d’essais. Réessayez dans {{wait}}.",
+      "teamWaitUnknown": "Trop d’essais. Patientez quelques minutes, puis réessayez.",
+      "smsHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai un code de l’équipe »."
     },
     "code": {
       "label": "Code reçu par SMS",
-      "directLabel": "Code à 6 chiffres",
-      "enterFor": "Saisissez le code reçu pour le {{phone}}.",
-      "requestNew": "Recevoir un nouveau code par SMS",
-      "resendWarning": "Demander un nouveau code annule le code que vous avez déjà reçu, même si le SMS n’arrive pas.",
+      "enterFor": "Saisissez le code que l’équipe {{brand}} vous a donné pour le {{phone}}.",
+      "requestNew": "Recevoir un code par SMS",
       "sentTo": "Un code à 6 chiffres a été envoyé au {{phone}}.",
       "invalid": "Le code compte 6 chiffres.",
       "submit": "Se connecter",
       "submitting": "Connexion…",
       "resend": "Renvoyer le code",
-      "resent": "Un nouveau code a été envoyé.",
+      "resent": "Un nouveau SMS a été demandé. Saisissez le code du dernier SMS reçu.",
       "changePhone": "Changer de numéro",
       "fixPhone": "Touchez « Changer de numéro ».",
-      "confirm": {
-        "title": "Annuler le code déjà reçu ?",
-        "accept": "Oui, annuler mon code actuel",
-        "send": "Envoyer le nouveau code",
-        "keep": "Garder mon code"
-      },
-      "title": "Saisissez votre code"
+      "title": "Saisissez votre code",
+      "teamLabel": "Code donné par l’équipe",
+      "resumed": "Saisissez le code du SMS demandé pour le {{phone}}.",
+      "refused": {
+        "sms": "Code refusé. Vérifiez les 6 chiffres. Si vous avez reçu plusieurs SMS, prenez le dernier arrivé après votre demande ici. Sinon, touchez « Renvoyer le code ».",
+        "team": "Code refusé. Vérifiez les 6 chiffres. Ici, il faut le code donné par l’équipe, pas le code d’un SMS. S’il ne marche pas, demandez-en un nouveau à l’équipe."
+      }
     },
     "steps": {
       "label": "Étapes de la connexion",

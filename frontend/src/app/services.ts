@@ -1,5 +1,6 @@
 import { createApiClient, type ApiClient } from '../api/client';
 import { createTokenStore, type TokenStore } from '../api/tokens';
+import { createSmsChallenges, type SmsChallenges } from '../features/auth/smsChallenge';
 import { createVerifyBlocks, type VerifyBlocks } from '../features/auth/verifyBlocks';
 import { purgeShops } from '../features/shop-public/shopCache';
 
@@ -37,11 +38,15 @@ export interface Services {
   storage: Storage | undefined;
   /** Numéros dont la vérification du code est bloquée (429). */
   verifyBlocks: VerifyBlocks;
+  /** Dernière demande de SMS, dont l'identifiant accompagne le code. */
+  smsChallenges: SmsChallenges;
 }
 
 export interface ServicesOptions {
   baseUrl?: string;
   storage?: Storage;
+  /** Stockage limité à l'onglet (`sessionStorage`). */
+  tabStorage?: Storage;
   timeoutMs?: number;
   /** Attente entre deux tentatives (remplacée par les tests). */
   sleep?: (ms: number) => Promise<void>;
@@ -67,7 +72,16 @@ export function createServices(options: ServicesOptions = {}): Services {
     leaving: createFlag(),
     storage,
     verifyBlocks: createVerifyBlocks(),
+    smsChallenges: createSmsChallenges(options.tabStorage ?? safeSessionStorage()),
   };
+}
+
+function safeSessionStorage(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 function safeLocalStorage(): Storage | undefined {

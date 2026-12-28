@@ -204,7 +204,8 @@ describe('Blocage et numéro', () => {
       expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
       expect(send).toHaveAccessibleDescription(/Réessayez dans 15 minutes/);
       await user.type(screen.getByLabelText('Numéro de téléphone'), '{Enter}');
-      expect(calls.otp).toBe(0);
+      // La seule demande est celle d’avant le blocage.
+      expect(calls.otp).toBe(1);
 
       await user.click(screen.getByRole('button', { name: HAVE_CODE }));
       await screen.findByLabelText('Code donné par l’équipe');
@@ -305,17 +306,14 @@ describe('Les autres réponses ne bloquent rien', () => {
 });
 
 describe('Corrections QA : saisie après le code de l’équipe', () => {
-  it.each(['sms', 'direct'] as const)(
-    'Entrée sur le champ vide reste en français (%s)',
-    async (path) => {
-      verifyReplies(() => tooMany());
-      const { user, input } = await blocked(path);
-      await user.click(screen.getByRole('button', { name: TEAM_CODE }));
-      await user.type(input, '{Enter}');
-      expect(await screen.findByText('Le code compte 6 chiffres.')).toBeInTheDocument();
-      expect(screen.queryByText(/Invalid input/)).not.toBeInTheDocument();
-    },
-  );
+  it('Entrée sur le champ vide reste en français', async () => {
+    verifyReplies(() => tooMany());
+    const { user, input } = await blocked();
+    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    await user.type(input, '{Enter}');
+    expect(await screen.findByText('Le code compte 6 chiffres.')).toBeInTheDocument();
+    expect(screen.queryByText(/Invalid input/)).not.toBeInTheDocument();
+  });
 
   it('un second 429 dit que le code de l’équipe n’a pas été lu', async () => {
     const calls = verifyReplies(() => tooMany());

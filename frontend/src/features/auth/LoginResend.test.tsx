@@ -1,7 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http, HttpResponse } from 'msw';
-import { axe } from 'vitest-axe';
+import { http, HttpResponse } from 'msw';
 import '../../i18n';
 import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';

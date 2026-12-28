@@ -1,9 +1,14 @@
 /**
- * Blocages 429 de la vérification du code, par numéro. En mémoire seulement (un numéro est une
+ * Blocages 429 de la vérification du code, par numéro et par sorte de code (le serveur les compte
+ * à part). En mémoire seulement (un numéro est une
  * donnée personnelle) : ils survivent à la navigation, pas au rechargement de la page. Le serveur
  * reste seul juge ; ici, on évite d'inviter à des essais ou à des SMS voués à l'échec.
  */
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
+import { phoneKey } from './phoneKey';
+
+/** Code reçu par SMS, ou donné par l'équipe. */
+export type CodePath = 'sms' | 'team';
 
 /** Sans `Retry-After` exploitable : attente courte, pour ne pas enfermer la personne. */
 const UNKNOWN_DELAY_SECONDS = 60;
@@ -21,16 +26,14 @@ export interface VerifyBlock {
 }
 
 export interface VerifyBlocks {
-  get(phone: string): VerifyBlock | undefined;
-  block(phone: string, retryAfter: number | undefined): void;
+  get(phone: string, path: CodePath): VerifyBlock | undefined;
+  block(phone: string, path: CodePath, retryAfter: number | undefined): void;
   allowTeamCode(phone: string): void;
-  clear(phone: string): void;
-  clearExpired(phone: string): void;
+  /** Sans `path`, lève les blocages des deux sortes de code. */
+  clear(phone: string, path?: CodePath): void;
+  clearExpired(phone: string, path: CodePath): void;
   subscribe(listener: () => void): () => void;
 }
-
-/** Les 9 derniers chiffres : « 622 12 34 56 » et « +224622123456 » sont le même numéro. */
-const phoneKey = (phone: string) => phone.replace(/\D/g, '').slice(-9);
 
 /**
  * Compte à rebours sur deux horloges, en retenant à chaque lecture celle qui a le plus avancé :
@@ -55,35 +58,38 @@ export function createVerifyBlocks(): VerifyBlocks {
   const blocks = new Map<string, VerifyBlock>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
-  const set = (phone: string, block: VerifyBlock) => {
-    blocks.set(phoneKey(phone), block);
+  const key = (phone: string, path: CodePath) => `${path}:${phoneKey(phone)}`;
+  const set = (phone: string, path: CodePath, block: VerifyBlock) => {
+    blocks.set(key(phone, path), block);
     notify();
   };
-  const clear = (phone: string) => {
-    if (blocks.delete(phoneKey(phone))) notify();
+  const clear = (phone: string, path?: CodePath) => {
+    const paths: CodePath[] = path ? [path] : ['sms', 'team'];
+    const removed = paths.filter((item) => blocks.delete(key(phone, item)));
+    if (removed.length) notify();
   };
-  const get = (phone: string) => blocks.get(phoneKey(phone));
+  const get = (phone: string, path: CodePath) => blocks.get(key(phone, path));
 
   return {
     get,
     clear,
-    block(phone, retryAfter) {
+    block(phone, path, retryAfter) {
       const delayKnown = retryAfter !== undefined && retryAfter > 0;
       const seconds = delayKnown ? Math.min(retryAfter, MAX_DELAY_SECONDS) : UNKNOWN_DELAY_SECONDS;
-      set(phone, {
+      set(phone, path, {
         remainingMs: countdown(seconds * 1000),
         delayKnown,
         teamCode: false,
-        teamCodeRefused: get(phone)?.teamCode ?? false,
+        teamCodeRefused: get(phone, path)?.teamCode ?? false,
       });
     },
     allowTeamCode(phone) {
-      const block = get(phone);
-      if (block) set(phone, { ...block, teamCode: true });
+      const block = get(phone, 'team');
+      if (block) set(phone, 'team', { ...block, teamCode: true });
     },
-    clearExpired(phone) {
-      const block = get(phone);
-      if (block && block.remainingMs() <= 0) clear(phone);
+    clearExpired(phone, path) {
+      const block = get(phone, path);
+      if (block && block.remainingMs() <= 0) clear(phone, path);
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -93,8 +99,8 @@ export function createVerifyBlocks(): VerifyBlocks {
 }
 
 /** Blocage d'un numéro et secondes restantes, tenus à jour jusqu'à l'échéance. */
-export function useVerifyBlock(blocks: VerifyBlocks, phone: string) {
-  const block = useSyncExternalStore(blocks.subscribe, () => blocks.get(phone));
+export function useVerifyBlock(blocks: VerifyBlocks, phone: string, path: CodePath) {
+  const block = useSyncExternalStore(blocks.subscribe, () => blocks.get(phone, path));
   const [, tick] = useReducer((count: number) => count + 1, 0);
   const remaining = block ? Math.ceil(block.remainingMs() / 1000) : 0;
   const active = remaining > 0;

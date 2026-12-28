@@ -3,15 +3,19 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
+import type { CodePath } from './verifyBlocks';
 
 export function useRequestOtp(onSettled?: (error: unknown) => void) {
-  const { api } = useServices();
+  const { api, smsChallenges } = useServices();
   return useMutation({
     // Hors ligne, échouer tout de suite : une demande mise en attente partirait au retour du
-    // réseau et annulerait le code que la personne a pu recevoir entre-temps.
+    // réseau, et la personne recevrait un SMS qu'elle n'attend plus.
     networkMode: 'always',
     mutationFn: async (phone: string) => {
+      const rank = smsChallenges.begin();
       const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
+      // Ici plutôt que dans l'écran : la réponse compte même si la personne l'a quitté.
+      if (data) smsChallenges.save(rank, phone, data.challenge_id, data.expires_in);
       return data;
     },
     onSettled: (_data, error) => onSettled?.(error),
@@ -30,25 +34,34 @@ export function useLoginDestination(): string {
 
 /** La session ouverte, c'est `LoginPage` qui quitte le formulaire. */
 export function useVerifyOtp() {
-  const { api, tokens, sessionExpired, storage, verifyBlocks } = useServices();
+  const { api, tokens, sessionExpired, storage, verifyBlocks, smsChallenges } = useServices();
   return useMutation({
     networkMode: 'always',
-    mutationFn: async (input: { phone: string; code: string }) => {
+    mutationFn: async ({ phone, code, path }: { phone: string; code: string; path: CodePath }) => {
+      // Sans identifiant, le serveur essaie le code de l'équipe et lui seul.
+      const challenge = path === 'sms' ? smsChallenges.latest() : undefined;
       const { data } = await api.POST('/api/v1/auth/verify/', {
-        body: { ...input, device_id: getOrCreateDeviceId(storage) },
+        body: {
+          phone,
+          code,
+          device_id: getOrCreateDeviceId(storage),
+          ...(challenge && { challenge_id: challenge.id }),
+        },
       });
       if (!data) throw new Error('Réponse vide.');
       return data;
     },
-    onMutate: ({ phone }) => verifyBlocks.clearExpired(phone),
-    onError: (error, { phone }) => {
+    onMutate: ({ phone, path }) => verifyBlocks.clearExpired(phone, path),
+    onError: (error, { phone, path }) => {
       if (!(error instanceof ApiError)) return;
-      if (error.status === 429) verifyBlocks.block(phone, error.retryAfter);
+      if (error.status === 429) verifyBlocks.block(phone, path, error.retryAfter);
       // Code lu puis refusé (ou compte désactivé) : le blocage de ce numéro est levé.
-      else if (error.status === 401 || error.status === 403) verifyBlocks.clear(phone);
+      else if (error.status === 401 || error.status === 403) verifyBlocks.clear(phone, path);
     },
     onSuccess: (data, { phone }) => {
+      // La première connexion annule tous les codes du numéro.
       verifyBlocks.clear(phone);
+      smsChallenges.clear();
       tokens.set({ access: data.access, refresh: data.refresh });
       sessionExpired.set(false);
     },
