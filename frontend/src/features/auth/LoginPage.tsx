@@ -11,6 +11,7 @@ import { CodeStep } from './CodeStep';
 import { LateRequests, type LateRequest } from './LateRequests';
 import styles from './Login.module.css';
 import { LoginSteps } from './LoginSteps';
+import { samePhone } from './phoneKey';
 import { PhoneStep } from './PhoneStep';
 import { useSession } from './useSession';
 import type { CodePath } from './verifyBlocks';
@@ -72,6 +73,9 @@ export default function LoginPage() {
             <CodeStep
               key={step.path}
               {...step}
+              awaitingSms={late.some(
+                (item) => item.outcome === 'pending' && samePhone(item.phone, step.phone),
+              )}
               onSwitch={(path) => setStep({ ...step, path })}
               onChangePhone={() => {
                 smsChallenges.forget(step.phone);

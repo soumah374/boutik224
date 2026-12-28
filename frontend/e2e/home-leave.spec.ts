@@ -52,7 +52,7 @@ test('connexion quittée puis retrouvée avant la réponse : on arrive au profil
   page,
 }) => {
   await page.route('**/api/v1/auth/otp/', (route) =>
-    route.fulfill({ status: 202, json: { detail: 'Code envoyé.', expires_in: 300 } }),
+    route.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } }),
   );
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));

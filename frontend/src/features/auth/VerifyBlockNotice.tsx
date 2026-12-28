@@ -7,6 +7,8 @@ interface VerifyBlockNoticeProps {
   block: VerifyBlock;
   remaining: number;
   path: CodePath;
+  /** À l'étape du numéro : ce qu'il reste possible de toucher. */
+  hint?: string;
 }
 
 /** Durée laissée aux lecteurs d'écran pour saisir l'annonce avant de la retirer. */
@@ -36,11 +38,10 @@ function messageKey(block: VerifyBlock, path: CodePath) {
 }
 
 /** Attente imposée : temps restant à l'écran (hors zone vivante), annonce à part. */
-export function VerifyBlockNotice({ block, remaining, path }: VerifyBlockNoticeProps) {
+export function VerifyBlockNotice({ block, remaining, path, hint }: VerifyBlockNoticeProps) {
   const { t } = useTranslation();
   const message = t(messageKey(block, path), { wait: waitText(remaining) });
-  // Les codes de l'équipe sont comptés à part : c'est la sortie d'un blocage des SMS.
-  const full = path === 'sms' ? `${message} ${t('auth.block.smsHint')}` : message;
+  const full = hint ? `${message} ${hint}` : message;
 
   return (
     <>

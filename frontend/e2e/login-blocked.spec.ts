@@ -8,7 +8,7 @@ async function mockApi(page: Page) {
   const calls = { otp: 0, verify: 0 };
   await page.route('**/api/v1/auth/otp/', (route) => {
     calls.otp++;
-    return route.fulfill({ status: 202, json: { expires_in: 300 } });
+    return route.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } });
   });
   await page.route('**/api/v1/auth/verify/', (route) => {
     if (calls.verify++ === 0) {
@@ -75,16 +75,15 @@ test('blocage après un code reçu par SMS : attente, puis de nouveau possible',
   expect(calls).toEqual({ otp: 1, verify: 2 });
 });
 
-test('« J’ai déjà un code » : numéro toujours bloqué au retour, code de l’équipe', async ({
+test('blocage des SMS : toujours là au retour, le code de l’équipe reste ouvert', async ({
   page,
 }) => {
   const calls = await mockApi(page);
   await page.goto('/connexion');
   const phone = page.getByLabel('Numéro de téléphone');
-  const haveCode = page.getByRole('button', { name: 'J’ai déjà un code' });
   await phone.fill(PHONE);
-  await haveCode.click();
-  await send(page, 'Code à 6 chiffres');
+  await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  await send(page, 'Code reçu par SMS');
   await expect(page.getByTestId('verify-wait')).toBeVisible();
 
   await page.getByRole('button', { name: 'Changer de numéro' }).click();
@@ -92,12 +91,26 @@ test('« J’ai déjà un code » : numéro toujours bloqué au retour, code de 
   await expect(page.getByRole('button', { name: 'Recevoir le code' })).toBeEnabled();
   await phone.fill('+224 622 12 34 56');
   await expect(page.getByRole('button', { name: 'Recevoir le code' })).toBeDisabled();
-  await haveCode.click();
+  await page.getByRole('button', { name: 'J’ai un code de l’équipe' }).click();
+
+  await expect(page.getByLabel('Code donné par l’équipe')).toBeFocused();
+  await send(page, 'Code donné par l’équipe');
+  await expect(page.getByRole('heading', { name: 'Mariama Diallo' })).toBeVisible();
+  expect(calls).toEqual({ otp: 1, verify: 2 });
+});
+
+test('blocage du code de l’équipe : un nouveau code rouvre la saisie', async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.goto('/connexion');
+  await page.getByLabel('Numéro de téléphone').fill(PHONE);
+  await page.getByRole('button', { name: 'J’ai un code de l’équipe' }).click();
+  await send(page, 'Code donné par l’équipe');
   await expect(page.getByRole('button', { name: 'Se connecter' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Recevoir un code par SMS' })).toBeEnabled();
 
   await page.getByRole('button', { name: 'L’équipe m’a donné un nouveau code' }).click();
-  await expect(page.getByLabel('Code à 6 chiffres')).toBeFocused();
-  await send(page, 'Code à 6 chiffres');
+  await expect(page.getByLabel('Code donné par l’équipe')).toBeFocused();
+  await send(page, 'Code donné par l’équipe');
   await expect(page.getByRole('heading', { name: 'Mariama Diallo' })).toBeVisible();
   expect(calls).toEqual({ otp: 0, verify: 2 });
 });
@@ -109,11 +122,11 @@ test('horloge de l’appareil reculée : le délai ne s’allonge pas et finit �
   await page.clock.install();
   await page.goto('/connexion');
   await page.getByLabel('Numéro de téléphone').fill(PHONE);
-  await page.getByRole('button', { name: 'J’ai déjà un code' }).click();
-  await send(page, 'Code à 6 chiffres');
+  await page.getByRole('button', { name: 'J’ai un code de l’équipe' }).click();
+  await send(page, 'Code donné par l’équipe');
   const wait = page.getByTestId('verify-wait');
   await expect(wait).toContainText('15 minutes');
-  await expect(page.getByLabel('Code à 6 chiffres')).toBeFocused();
+  await expect(page.getByLabel('Code donné par l’équipe')).toBeFocused();
 
   await page.clock.setSystemTime(Date.now() - 3_600_000);
   await page.clock.fastForward('10:00');
@@ -150,9 +163,9 @@ for (const theme of ['light', 'dark'] as const) {
       // mobile les points de clic de Playwright.
       const press = (name: string) => page.getByRole('button', { name }).press('Enter');
       await page.getByLabel('Numéro de téléphone').fill(PHONE);
-      await press('J’ai déjà un code');
-      await page.getByLabel('Code à 6 chiffres').fill('048213');
-      await page.getByLabel('Code à 6 chiffres').press('Enter');
+      await press('Recevoir le code');
+      await page.getByLabel('Code reçu par SMS').fill('048213');
+      await page.getByLabel('Code reçu par SMS').press('Enter');
       await expect(page.getByTestId('verify-wait')).toBeVisible();
 
       const check = async () => {
@@ -161,9 +174,19 @@ for (const theme of ['light', 'dark'] as const) {
         expect(await violations(page)).toEqual([]);
       };
       await check();
+      await press('J’ai un code de l’équipe');
+      await expect(page.getByLabel('Code donné par l’équipe')).toBeVisible();
+      await check();
       await press('Changer de numéro');
       await page.getByLabel('Numéro de téléphone').fill(PHONE);
       await expect(page.getByTestId('verify-wait')).toBeVisible();
+      await check();
+      // Après un rechargement : l’écran qui propose de saisir le code du SMS.
+      await page.getByLabel('Numéro de téléphone').fill('655 00 00 01');
+      await press('Recevoir le code');
+      await expect(page.getByLabel('Code reçu par SMS')).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Saisir le code du SMS' })).toBeVisible();
       await check();
     });
   }

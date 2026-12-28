@@ -21,11 +21,14 @@ interface CodeStepProps {
   path: CodePath;
   /** Code d'un SMS demandé auparavant : rien ne dit qu'il est parti pour ce numéro. */
   resumed?: boolean;
+  /** Une demande de SMS pour ce numéro attend encore sa réponse. */
+  awaitingSms: boolean;
   onChangePhone: () => void;
   onSwitch: (path: CodePath) => void;
 }
 
-export function CodeStep({ phone, path, resumed, onChangePhone, onSwitch }: CodeStepProps) {
+export function CodeStep(props: CodeStepProps) {
+  const { phone, path, resumed, awaitingSms, onChangePhone, onSwitch } = props;
   const { t } = useTranslation();
   const sms = path === 'sms';
   const verify = useVerifyOtp();
@@ -79,6 +82,19 @@ export function CodeStep({ phone, path, resumed, onChangePhone, onSwitch }: Code
   let intro: 'sentTo' | 'resumed' | 'enterFor' = 'enterFor';
   if (sms) intro = resumed && !request.isSuccess ? 'resumed' : 'sentTo';
 
+  const requestButton = (
+    <Button
+      variant="quiet"
+      icon={sms ? RotateCw : MessageSquare}
+      type="button"
+      aria-describedby={smsBlocked && active ? 'verify-wait' : undefined}
+      disabled={request.isPending || awaitingSms || verify.isPending || smsBlocked}
+      onClick={requestSms}
+    >
+      {t(sms ? 'auth.code.resend' : 'auth.code.requestNew')}
+    </Button>
+  );
+
   return (
     <form
       className={styles.form}
@@ -109,6 +125,20 @@ export function CodeStep({ phone, path, resumed, onChangePhone, onSwitch }: Code
       >
         {t('auth.code.changePhone')}
       </Button>
+      {/* Code de l'équipe : en haut aussi. Sous « Se connecter », un double toucher sur « J'ai un
+          code de l'équipe » tombait sur la demande d'un SMS. */}
+      {!sms && smsPending && (
+        <Button
+          variant="secondary"
+          icon={MessageSquare}
+          type="button"
+          disabled={verify.isPending}
+          onClick={() => onSwitch('sms')}
+        >
+          {t('auth.phone.resume')}
+        </Button>
+      )}
+      {!sms && requestButton}
       <Controller
         control={form.control}
         name="code"
@@ -152,27 +182,7 @@ export function CodeStep({ phone, path, resumed, onChangePhone, onSwitch }: Code
           {t('auth.block.haveTeamCode')}
         </Button>
       )}
-      {!sms && smsPending && (
-        <Button
-          variant="secondary"
-          icon={MessageSquare}
-          type="button"
-          disabled={verify.isPending}
-          onClick={() => onSwitch('sms')}
-        >
-          {t('auth.phone.resume')}
-        </Button>
-      )}
-      <Button
-        variant="quiet"
-        icon={sms ? RotateCw : MessageSquare}
-        type="button"
-        aria-describedby={smsBlocked && active ? 'verify-wait' : undefined}
-        disabled={request.isPending || verify.isPending || smsBlocked}
-        onClick={requestSms}
-      >
-        {t(sms ? 'auth.code.resend' : 'auth.code.requestNew')}
-      </Button>
+      {sms && requestButton}
       {sms && (
         <Button
           variant="quiet"

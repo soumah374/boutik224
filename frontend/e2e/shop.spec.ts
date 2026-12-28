@@ -46,7 +46,7 @@ test('un professionnel crée sa vitrine', async ({ page }) => {
   let created = false;
   let postBody: Record<string, unknown> = {};
   await page.route('**/api/v1/auth/otp/', (r) =>
-    r.fulfill({ status: 202, json: { expires_in: 300 } }),
+    r.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } }),
   );
   await page.route('**/api/v1/auth/verify/', (r) => r.fulfill({ json: tokens }));
   await page.route('**/api/v1/me/', (r) => r.fulfill({ json: profile }));

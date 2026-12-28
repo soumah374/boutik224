@@ -42,7 +42,7 @@
       "over": "Vous pouvez réessayer.",
       "teamWait": "Trop d’essais. Réessayez dans {{wait}}.",
       "teamWaitUnknown": "Trop d’essais. Patientez quelques minutes, puis réessayez.",
-      "smsHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai un code de l’équipe »."
+      "phoneHint": "Si l’équipe {{brand}} vous a donné un code, touchez « J’ai un code de l’équipe »."
     },
     "code": {
       "label": "Code reçu par SMS",

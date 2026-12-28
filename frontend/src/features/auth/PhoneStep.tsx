@@ -99,7 +99,14 @@ export function PhoneStep(props: PhoneStepProps) {
           />
         )}
       />
-      {block && active && <VerifyBlockNotice block={block} remaining={remaining} path="sms" />}
+      {block && active && (
+        <VerifyBlockNotice
+          block={block}
+          remaining={remaining}
+          path="sms"
+          hint={t('auth.block.phoneHint')}
+        />
+      )}
       {resumable && (
         <>
           <p id="resume-hint">{t('auth.phone.resumeHint')}</p>

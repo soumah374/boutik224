@@ -1,7 +1,7 @@
 /** BE-012-b : le code reçu par SMS est lié à la demande, le code de l'équipe est à part. */
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { API, apiError, exampleTokens, server } from '../../test/server';
@@ -241,7 +241,8 @@ describe('Réponse tardive de la demande de SMS', () => {
     await user.click(screen.getByRole('button', { name: SEND }));
     await screen.findByLabelText(SMS_LABEL);
     release();
-    await screen.findByRole('alert');
+    // La nouvelle demande a retiré l'avertissement : on laisse la réponse ancienne arriver.
+    await delay(50);
     await submit(user);
     await connected();
     expect(calls.bodies[0]!.challenge_id).toBe('recente');
