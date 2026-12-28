@@ -42,7 +42,7 @@ class OtpExpirySerializer(serializers.Serializer):
     challenge_id = serializers.CharField(
         help_text=(
             "Identifiant opaque de cette demande, à renvoyer à `/auth/verify/` avec le code reçu "
-            "par SMS. À garder en mémoire seulement : ni stockage, ni URL, ni journal."
+            "par SMS. Sans lui ce code est inutilisable. Jamais dans une URL ni un journal."
         )
     )
 

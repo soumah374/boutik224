@@ -4390,9 +4390,9 @@ components:
           description: Validité du code, en secondes.
         challenge_id:
           type: string
-          description: 'Identifiant opaque de cette demande, à renvoyer à `/auth/verify/`
-            avec le code reçu par SMS. À garder en mémoire seulement : ni stockage,
-            ni URL, ni journal.'
+          description: Identifiant opaque de cette demande, à renvoyer à `/auth/verify/`
+            avec le code reçu par SMS. Sans lui ce code est inutilisable. Jamais dans
+            une URL ni un journal.
       required:
       - challenge_id
       - expires_in
