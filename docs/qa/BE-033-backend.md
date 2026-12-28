@@ -5,6 +5,8 @@
 **VERDICT : APPROUVÉ**
 BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 7
 
+**Après contre-revue (3f6bd3a) : APPROUVÉ, 0 BLOQUANT · 0 MAJEUR · 4 MINEUR.** Voir la dernière section.
+
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté |
 |--------------|-------------|-------------|----------------|
@@ -95,3 +97,56 @@ Autres points vérifiés sans défaut :
 - Regrouper les MINEUR 3, 6 et 8 dans un correctif BE-033-a ; décider du MINEUR 5 avant BE-041.
 - Hors BE-033 : traiter l'avis `pip-audit` sur `pillow` ; corriger le test `listings` fragile en suite découpée.
 - Les points « À valider » du handoff (§10) restent à trancher par le produit, en particulier le quota par numéro commun à toutes les vitrines et le passage fabriqué avec un second numéro (§11), à peser avant BE-034 et BE-041.
+
+## Contre-revue (commits 7f6d100 à 3f6bd3a)
+
+**VERDICT : APPROUVÉ** — BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 4
+
+### Vérifications
+| Vérification | Résultat |
+|--------------|----------|
+| TDD | d0c196c rejoué : 14 échecs, 152 réussites, puis correction deb97f2. Le test réécrit dans le commit `fix` est annoncé au handoff et justifié |
+| Suite complète, un seul processus, sur 3f6bd3a | 4851 réussis, 2 ignorés |
+| `checks.sh 033` (lint, bandit, migrations, typage) | code 0 |
+| Arbre fusionné avec `main` actuel (BE-040), conflits résolus dans une copie | 4911 réussis, 2 ignorés ; schéma identique au résultat de la fusion ; aucune migration manquante. Lint et typage non relancés sur cet arbre |
+| Migration sur une base en `trust/0001` avec 20 transactions scannées (tous états, plusieurs jours) | appliquée ; nouveau scan le jour même refusé ; expiration et effacement fonctionnent |
+| Code de BE-032 sur le nouveau schéma | tous les tests `trust` passent. Dans `accounts`, 10 échecs et 14 erreurs dus au montage (l'ancien code ignore `trust_dispute` et ne peut pas vider la base de test) |
+| Réglages | fenêtre 0 ou 59, limite négative ou non entière : démarrage refusé ; 60 et limite 0 acceptés |
+
+### Unicité par personne, boutique et jour de confirmation
+Vérifiée sous vraie concurrence, sans défaut : scan et SMS dans les deux ordres, avec compte ; passage sans compte puis connexion OTP réelle puis scan ; deux scans contre une saisie de code (25 fois) ; compte créé pendant la confirmation contre scan (20 fois) ; minuit. Un seul passage et un seul `transaction.confirmed` à chaque fois.
+
+- **Rattachement en conflit :** la connexion réussit (200) et le passage reste confirmé, sans compte. Ce cas ne peut venir que d'une ligne sans empreinte écrite par l'ancienne API. Il n'est pas journalisé.
+- **Empreinte posée par le scan :** absente des réponses et des événements, effacée le lendemain par la tâche périodique et à la suppression du compte. La saisie par le propriétaire répond de la même façon que le client ait scanné ou non.
+- **Verrous :** compte puis transaction partout. 0 interblocage sur 30 courses « code ressaisi contre connexion », ni sur 25 courses mêlant rattachement, scan, code, saisie, expiration et suppression.
+- **Verrou de contestation retiré :** sans effet ; 20 courses de trois décisions contre une suppression de compte donnent une seule décision.
+
+### Points de la première revue
+| Point | État |
+|-------|------|
+| M1 test instable | corrigé (code fixé) |
+| M2 verrous et atomicité | corrigé : les six mutations sont tuées, rejouées ici |
+| 3 interblocage | corrigé |
+| 4 compte créé pendant la confirmation | corrigé (le jour est occupé) |
+| 5 minuit | corrigé |
+| 6 réglages | corrigé |
+| 7 texte dans le SMS | accepté, inchangé |
+| 8 retour arrière | corrigé (handoff §9) |
+| 9 déploiement mixte | inchangé, documenté (§11) |
+
+Autres mutations tuées : empreinte non posée au scan, jour non mis à la confirmation, contrainte d'unicité par numéro retirée, fenêtre minimale à 0.
+
+### Problèmes restants
+#### [MINEUR] 1. « Une seule demande en attente » sans test déterministe
+- **Où :** `trust_one_pending_sms_per_phone` (`models.py`, migration 0002).
+- **Observé :** sans la contrainte, la suite `trust` peut rester verte ; `test_simultaneous_initiations_keep_one_pending_transaction` n'a échoué que 6 fois sur 10.
+- **Attendu :** un test d'insertion directe refusée, comme pour `trust_one_per_phone_shop_day`.
+
+#### [MINEUR] 2. Suppression puis réinscription le même jour
+- **Observé :** scan, suppression du compte, nouveau compte au même numéro, scan : deux passages confirmés le même jour. Existait depuis BE-032, conséquence de l'effacement de l'empreinte ; documenté (§11). À peser avant BE-041.
+
+#### [MINEUR] 3. Texte libre résiduel dans le SMS (point 7)
+#### [MINEUR] 4. Déploiement mixte (point 9)
+
+### Avant la fusion
+La branche est en conflit avec `main` depuis BE-040 : `apps/accounts/services.py` (garder les deux appels, `trust_services.erase_client_data` et `loyalty_services.erase_client_cards`) et `config/settings/base.py` (garder les deux ensembles de `ENUM_NAME_OVERRIDES`). Après résolution : régénérer le schéma et le client, relancer les contrôles.
