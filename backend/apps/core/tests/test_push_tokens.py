@@ -1,13 +1,16 @@
 """BE-061 : enregistrement et retrait du jeton FCM de l'appareil connecté."""
 
 import logging
+from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.core.management import call_command
 from django.db import connection
+from django.utils import timezone
 
 from apps.accounts import services as account_services
+from apps.accounts.models import Device
 from apps.core.models import DeviceToken
 from apps.core.notifications import selectors, services
 
@@ -175,3 +178,22 @@ def test_key_rotation_covers_the_push_tokens(settings):
     row = DeviceToken.objects.get()
     assert raw_column(row.pk) != before
     assert row.token == fcm_token()
+
+
+@pytest.mark.parametrize("age, usable", [(timedelta(days=29), True), (timedelta(days=31), False)])
+def test_an_expired_session_receives_no_push(age, usable):
+    user, device, client = session()
+    client.put(PUSH_URL, {"token": fcm_token()}, format="json")
+    Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now() - age)
+
+    assert selectors.has_push_token(user.pk) is usable
+    assert [t.token for t in selectors.usable_tokens(user.pk)] == ([fcm_token()] if usable else [])
+
+
+def test_the_session_lifetime_is_the_refresh_token_lifetime(settings):
+    settings.SIMPLE_JWT = {**settings.SIMPLE_JWT, "REFRESH_TOKEN_LIFETIME": timedelta(days=2)}
+    user, device, client = session()
+    client.put(PUSH_URL, {"token": fcm_token()}, format="json")
+    Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now() - timedelta(days=3))
+
+    assert selectors.has_push_token(user.pk) is False
