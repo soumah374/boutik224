@@ -3,8 +3,8 @@
 import pytest
 
 from apps.accounts import services as account_services
-from apps.core.crypto import blind_index
 from apps.core import events
+from apps.core.crypto import blind_index
 
 from .helpers import client_for, make_client, make_program, make_shop, models, services
 

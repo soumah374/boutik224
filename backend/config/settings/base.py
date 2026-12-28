@@ -320,6 +320,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
+        "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
     "COMPONENT_SPLIT_REQUEST": True,
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
