@@ -29,6 +29,7 @@ def test_the_gdpr_consumers_are_registered_at_startup():
         check=True,
     )
     assert sorted(json.loads(done.stdout.splitlines()[-1])) == [
+        "apps.core.notifications.handlers.on_account_anonymized",
         "apps.listings.events.on_account_anonymized",
         "apps.shops.events.on_account_anonymized",
     ]
