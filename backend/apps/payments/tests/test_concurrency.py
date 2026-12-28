@@ -6,7 +6,8 @@ import pytest
 
 from apps.core.models import OutboxEvent
 from apps.payments import selectors, services
-from apps.payments.models import PaymentOrder
+from apps.payments.errors import PaymentReferenceConflictError
+from apps.payments.models import PaymentAnomaly, PaymentOrder
 from apps.referentials.tests.factories import CommuneFactory
 
 from .factories import PaymentOrderFactory, TariffFactory
@@ -48,3 +49,23 @@ def test_two_simultaneous_confirmations_publish_one_event(monkeypatch):
 
     assert together(confirm, confirm) == ["paid", "paid"]
     assert OutboxEvent.objects.filter(event_type="payment.order_paid").count() == 1
+
+
+def test_one_reference_confirmed_on_two_orders_at_once_is_recorded(monkeypatch):
+    orders = PaymentOrderFactory.create_batch(2)
+    monkeypatch.setattr(services, "_paid_anomaly", meeting(services._paid_anomaly))
+
+    outcomes = together(
+        *[
+            lambda order=order: services.mark_paid(
+                order.pk, amount=order.amount, provider_reference="SAME"
+            ).status
+            for order in orders
+        ]
+    )
+
+    assert sorted(type(o).__name__ for o in outcomes) == [
+        PaymentReferenceConflictError.__name__,
+        "str",
+    ]
+    assert PaymentAnomaly.objects.get().kind == "reference_reused"
