@@ -115,3 +115,38 @@ Parcours Playwright écrits ou adaptés après le code (déclaré). Le test « n
 - MAJEUR 1 à 3, à traiter de préférence avec le BLOQUANT (même écran).
 - MINEURS 1 à 9 à regrouper.
 - Essai sur téléphone réel avec TalkBack, et Lighthouse, avant l'ouverture au public.
+
+## Contre-revue (commits 2d5106e..0d491a7)
+
+**État : REVUE INCOMPLÈTE** (interrompue : limite d'usage). Aucun nouveau verdict ; le « REJETÉ » ci-dessus n'est ni confirmé ni levé. Commit examiné : 0d491a7.
+
+### Vérifié par exécution
+| Vérification | Résultat |
+|--------------|----------|
+| Client OpenAPI régénéré et comparé | identique |
+| `tsc --noEmit`, `eslint .`, `prettier --check .` | code 0 |
+| Vitest avec couverture | 75 fichiers, 1438 verts ; 99,21 % des lignes ; `features/auth` 100 % |
+| `vite build` | JS et CSS initiaux environ 118 Ko gzip |
+| Playwright complet (serveurs 4173/4174 de ce worktree) | 258 verts, dont `login-sms-taps.spec.ts` (parcours du développeur, 4 tailles) |
+| Reproduction tactile indépendante du BLOQUANT 1 | **une seule combinaison terminée** : 320x568, réponse en 5 ms, 2 et 3 touchers à 0, 120, 150, 350, 1100 et 2300 ms sur les quatre boutons d'envoi : un SMS par geste |
+
+Le cas suivant (réponse en 900 ms) a échoué en dépassant les 120 s accordées à mon scénario, sur machine très chargée : ce n'est pas un résultat, ni dans un sens ni dans l'autre.
+
+### Lu dans le code, non reproduit
+- **BLOQUANT 1 et MAJEUR 1 :** `smsGuard.ts` est le seul passage vers `/auth/otp/` (`useRequestOtp().send`), la place est prise de façon synchrone et par numéro. La correction paraît couvrir les deux.
+- **MAJEUR 2 et 3 :** les textes proposés sont en place (`fr.json`, `CodeStep.tsx`, `PhoneStep.tsx`).
+- **Stockage :** `boutik224.sms_sent` ne reçoit qu'une heure ; ni numéro ni code.
+- **Horloge et rechargement :** compte à rebours sur deux horloges ; une heure restaurée à venir ou échue est ignorée ; aucun blocage durable visible à la lecture.
+
+### Défaut probable à confirmer (choix 2), gravité non arrêtée
+`authApi.ts` (`sendOutcome`) classe 429 et 503 en « failed », et `smsGuard.ts` rouvre alors le bouton 2 s après. `retry_after` n'est **pas** pris en compte par la garde (il n'apparaît que dans le texte d'erreur). D'après le code, après un 429 « Réessayez dans 15 minutes » serait suivi 2 s plus tard de l'annonce « Vous pouvez demander un nouveau SMS » (`SmsWaitNotice.tsx`), contradictoire. Côté serveur, un 429 répété ne prolonge pas la fenêtre (`core/rate_limit.py`), mais un 503 dû à un échec de mise en file survient **après** le décompte du quota du numéro (`accounts/services.py`) : trois essais rapprochés peuvent épuiser le quota. À reproduire avant de classer.
+
+### Reste à faire
+1. Toucher réels : 360x640, 360x740, 393x727, 412x800, et réponses lentes (900 ms, 4 s), avec un délai de test plus long.
+2. Changement d'écran ou de numéro pendant l'envoi, réponse tardive, deux onglets.
+3. Délai de 45 s : horloge reculée et avancée, rechargement, échec net, numéro différent, valeur trafiquée.
+4. Choix 2 : reproduire 429 et 503.
+5. Textes, annonces, focus, rendu (360 px, zoom 200 %, clair et sombre).
+6. Les neuf mineurs un par un, mutations sur la garde, rejeu des commits rouges (60f6c5e, 43d432b, c2d86bc), vérification des tests existants ajustés.
+
+Scénarios préparés pour les points 1 à 5 : `/private/tmp/claude-501/s/545497040244/scratchpad/qa-front-012/copy/frontend/qa_scratch/re.spec.ts` (dossier temporaire conservé pour la reprise, à supprimer ensuite).
