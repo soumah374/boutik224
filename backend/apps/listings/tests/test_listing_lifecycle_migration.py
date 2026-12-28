@@ -51,7 +51,7 @@ def test_the_previous_release_can_still_create_listings():
     known = [
         field.column
         for field in Listing._meta.concrete_fields
-        if field.column not in {"id", "refreshed_at"}
+        if field.column not in {"id", "refreshed_at"} and not field.generated
     ]
     columns = ", ".join(connection.ops.quote_name(column) for column in known)
     with connection.cursor() as cursor:
