@@ -173,11 +173,18 @@ def _without_query(match: re.Match[str]) -> str:
     return f"{token[:start]}?{REDACTED}"
 
 
+# Requête que gunicorn refuse de lire : son message recopie la saisie du client (ligne de requête,
+# en-tête), où un numéro, une position ou un jeton peuvent se trouver sans forme reconnaissable.
+# Seuls l'adresse et le nom de l'erreur sont gardés.
+_BAD_REQUEST = re.compile(r"(?s)^(Invalid request from ip=\S*?: (?:[A-Za-z][A-Za-z ]*: )?).+")
+
+
 def redact_log_text(text: str) -> str:
-    """`redact_text`, puis retrait des chaînes de requête : pour tout ce qui part dans un log."""
-    if "?" in text:
-        text = _TOKEN.sub(_without_query, text)
-    return redact_text(text)
+    """Pour tout ce qui part dans un log : `redact_text`, puis retrait des chaînes de requête.
+
+    Les numéros d'abord : couper avant laisserait la fin d'un numéro écrit avec des espaces."""
+    text = redact_text(_BAD_REQUEST.sub(rf"\1{REDACTED}", text))
+    return _TOKEN.sub(_without_query, text) if "?" in text else text
 
 
 _STANDARD_ATTRIBUTES = frozenset(
