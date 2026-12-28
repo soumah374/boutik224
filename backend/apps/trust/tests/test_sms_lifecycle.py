@@ -10,9 +10,8 @@ from apps.accounts import services as account_services
 from apps.accounts.tests.factories import UserFactory
 from apps.accounts.tests.otp_helpers import issue_code, verify_otp
 from apps.core.crypto import blind_index
-from apps.core.events import handlers_for
 from apps.core.models import OutboxEvent
-from apps.trust import services, tasks
+from apps.trust import events, services, tasks
 
 from .helpers import URL, client_for, make_client, make_shop, model, scan, token_of
 from .sms_helpers import OTHER_PHONE, PHONE, confirmed_by_sms, initiate, pending
@@ -136,8 +135,9 @@ def test_account_deletion_event_erases_the_data_again():
         day=timezone.now().date() - timedelta(days=1),
         client_phone_hash="a" * 64,
     )
-    for handler in handlers_for("account.anonymized"):
-        handler("evt", {"user_id": client.pk})
+    # Appel direct : d'autres tests vident le registre (son contenu au démarrage est vérifié par
+    # shops/tests/test_consumer_registration.py).
+    events.on_account_anonymized("evt", {"user_id": client.pk})
     subject.refresh_from_db()
     assert subject.client_phone_hash == ""
 
