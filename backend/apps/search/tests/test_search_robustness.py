@@ -81,7 +81,5 @@ def test_erased_account_leaves_nothing_searchable(api_client):
     Listing.erase_many([listing.pk], Actor.OWNER)
 
     assert ids(api_client, q="indigo") == []
-    listing.refresh_from_db()
-    assert not Listing.objects.filter(pk=listing.pk, search_vector__isnull=False).exclude(
-        search_vector=""
-    ).exists()
+    vectors = Listing.objects.filter(pk=listing.pk).values_list("search_vector", flat=True)
+    assert list(vectors) == [""]

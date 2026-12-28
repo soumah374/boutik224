@@ -1,9 +1,10 @@
-"""BE-030 : requêtes bornées et index utilisables (la mesure sur 100 000 annonces est au handoff)."""
+"""BE-030 : requêtes bornées et index utilisé (mesure sur 100 000 annonces au handoff)."""
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from apps.listings.models import Listing
 from apps.listings.tests.factories import ReadyMediaFactory
 
 from .helpers import LAT, LNG, commune, publish, quartier, search, shop
@@ -47,19 +48,20 @@ def test_cards_carry_the_first_ready_photo(api_client):
     assert str(listing.photos.first().media_id) in item["images"]["200"]["url"]
 
 
-def test_text_search_can_use_the_full_text_index(api_client):
-    place = quartier(commune("kaloum"))
-    _listing_with_photo(place)
+def test_text_search_uses_the_full_text_index(api_client):
+    """Sur un volume suffisant, le mot rare est cherché par l'index GIN, avec la requête même
+    de l'API. Données insérées en masse, sans passer par la machine d'états."""
+    current = shop(quartier=quartier(commune("kaloum")))
+    titles = ["Sac en cuir"] + [f"Robe {n}" for n in range(3000)]
+    Listing.objects.bulk_create(
+        Listing(shop=current, kind="product", title=title, price=1, status="published")
+        for title in titles
+    )
     with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("ANALYZE listings_listing, shops_shop")
     with CaptureQueriesContext(connection) as queries:
-        search(api_client, q="sac")
-    (sql,) = [
-        q["sql"]
-        for q in queries.captured_queries
-        if 'FROM "listings_listing"' in q["sql"] and "ORDER BY" in q["sql"]
-        and '"search_rank"' in q["sql"]
-    ]
+        assert len(search(api_client, q="sac").json()["results"]) == 1
+    (sql,) = [q["sql"] for q in queries.captured_queries if '"search_rank"' in q["sql"]]
     with connection.cursor() as cursor:
         cursor.execute(f"EXPLAIN {sql}")
         plan = "\n".join(row[0] for row in cursor.fetchall())

@@ -2052,6 +2052,169 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/search/:
+    get:
+      operationId: search_listings
+      description: 'Public. Seules les annonces publiées ou boostées d''une vitrine
+        active. La position d''une vitrine est la sienne ou, à défaut, le centre de
+        son quartier. `sort` : `distance` (position obligatoire), `rating` (note puis
+        nombre d''avis), `recent`, `price_asc`, `price_desc` (« sur devis » en dernier).
+        Les valeurs absentes sont toujours en dernier. Les annonces boostées viennent
+        en tête quand la recherche porte sur leur zone : la commune filtrée, sinon
+        la plus proche de la position. Envoyer `lat` et `lng` arrondis à 3 décimales
+        suffit. Pagination : suivre `next` (20 par défaut, `limit` jusqu''à 100) ;
+        un curseur vaut 24 h et pour le même tri.'
+      summary: Rechercher des annonces
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code ; une racine inclut ses sous-catégories.
+      - in: query
+        name: commune
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de commune.
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Valeur opaque reprise de `next`.
+      - in: query
+        name: kind
+        schema:
+          enum:
+          - product
+          - service
+          type: string
+          minLength: 1
+        description: |-
+          * `product` - Produit
+          * `service` - Service
+      - in: query
+        name: lat
+        schema:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 'Taille de page : 20, au plus 100.'
+      - in: query
+        name: lng
+        schema:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+        description: Mots cherchés (8 au plus), sans égard aux accents, à la casse
+          ni au pluriel, dans le titre, la description, le nom et les métiers de la
+          vitrine et la catégorie. Tous les mots doivent être trouvés.
+      - in: query
+        name: radius_km
+        schema:
+          type: number
+          format: double
+          maximum: 100.0
+          minimum: 0.1
+        description: Rayon autour de la position (`lat` et `lng` obligatoires).
+      - in: query
+        name: sort
+        schema:
+          enum:
+          - distance
+          - rating
+          - recent
+          - price_asc
+          - price_desc
+          type: string
+          minLength: 1
+        description: |-
+          Défaut : `distance` avec une position, sinon `recent`.
+
+          * `distance` - distance
+          * `rating` - rating
+          * `recent` - recent
+          * `price_asc` - price_asc
+          * `price_desc` - price_desc
+      - in: query
+        name: trade
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de métier.
+      tags:
+      - Recherche
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPage'
+              examples:
+                Page:
+                  value:
+                    next: null
+                    results:
+                    - id: 42
+                      kind: service
+                      title: Électricien à domicile
+                      price: null
+                      category: null
+                      shop:
+                        id: 7
+                        name: Atelier Sékou
+                        quartier:
+                          code: kaloum-almamya
+                          name: Almamya
+                        commune:
+                          code: kaloum
+                          name: Kaloum
+                        trades:
+                        - electricite-batiment
+                        rating_average: 4.5
+                        rating_count: 12
+                      images: {}
+                      published_at: '2026-12-20T10:15:00Z'
+                      distance_m: 600
+                      is_boosted: false
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Paramètre invalide (`validation_error`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Curseur invalide ou périmé (`not_found`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/:
     post:
       operationId: shops_create
@@ -4591,6 +4754,111 @@ components:
       - access_expires_in
       - refresh
       - refresh_expires_in
+    SearchPage:
+      type: object
+      properties:
+        next:
+          type: string
+          format: uri
+          nullable: true
+          description: Page suivante, ou `null`.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+      required:
+      - next
+      - results
+    SearchRef:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    SearchResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        title:
+          type: string
+        price:
+          type: integer
+          nullable: true
+          description: GNF ; `null` = sur devis.
+        category:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        shop:
+          $ref: '#/components/schemas/SearchShop'
+        images:
+          allOf:
+          - $ref: '#/components/schemas/_Images'
+          readOnly: true
+          description: Première photo prête ; vide sans photo.
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        distance_m:
+          type: integer
+          nullable: true
+          description: Arrondie à 100 m ; `null` sans position.
+        is_boosted:
+          type: boolean
+          description: Mise en tête par un boost dans cette zone.
+      required:
+      - category
+      - distance_m
+      - id
+      - images
+      - is_boosted
+      - kind
+      - price
+      - published_at
+      - shop
+      - title
+    SearchShop:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        quartier:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        trades:
+          type: array
+          items:
+            type: string
+        rating_average:
+          type: number
+          format: double
+          nullable: true
+          description: '`null` sans avis.'
+        rating_count:
+          type: integer
+      required:
+      - commune
+      - id
+      - name
+      - quartier
+      - rating_average
+      - rating_count
+      - trades
     Shop:
       type: object
       description: Lecture compacte ; aucune donnée sur le propriétaire.
@@ -4924,6 +5192,15 @@ components:
       - max_bytes
       - media_id
       - upload
+    _Images:
+      type: object
+      properties:
+        '200':
+          $ref: '#/components/schemas/Thumbnail'
+        '600':
+          $ref: '#/components/schemas/Thumbnail'
+        '1200':
+          $ref: '#/components/schemas/Thumbnail'
     _Ref:
       type: object
       properties:

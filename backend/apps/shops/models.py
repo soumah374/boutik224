@@ -17,8 +17,12 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.contrib.gis.db import models as gis_models
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector, SearchVectorField
 from django.db import models
 from django.utils import timezone
+
+from apps.core.search_text import SEARCH_CONFIG
 
 from .errors import InvalidShopTransitionError, ShopIncompleteError
 from .qr import SHORT_CODE_LENGTH, unique_short_code
@@ -75,9 +79,32 @@ class Shop(models.Model):
     )
     qr_version = models.PositiveIntegerField(default=1)
     qr_rotated_at = models.DateTimeField(null=True, blank=True)
+    # Note moyenne des avis (nulle sans avis), tenue par le module des avis (BE-034).
+    rating_average = models.DecimalField(max_digits=3, decimal_places=2, null=True, blank=True)
+    rating_count = models.PositiveIntegerField(default=0, db_default=0)
+    search_vector = models.GeneratedField(
+        expression=SearchVector("name", config=SEARCH_CONFIG),
+        output_field=SearchVectorField(),
+        db_persist=True,
+    )
 
     class Meta:
-        indexes = [models.Index(fields=["status", "quartier"], name="shop_status_quartier_idx")]
+        indexes = [
+            models.Index(fields=["status", "quartier"], name="shop_status_quartier_idx"),
+            GinIndex(fields=["search_vector"], name="shop_search_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(rating_average__isnull=True, rating_count=0)
+                | models.Q(
+                    rating_average__isnull=False,
+                    rating_average__gte=1,
+                    rating_average__lte=5,
+                    rating_count__gt=0,
+                ),
+                name="shop_rating_consistent",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Vitrine {self.pk}"

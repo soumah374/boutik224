@@ -39,10 +39,8 @@ def shop(*, north: float | None = None, quartier=None, rating=None, **fields: An
     return ActiveShopFactory(**fields)
 
 
-def publish(
-    *, age_days: int = 0, boosted_in=None, boost_days: int = 7, **fields: Any
-) -> Listing:
-    listing = ListingFactory(**fields)
+def publish(*, age_days: int = 0, boosted_in=None, boost_days: int = 7, **fields: Any) -> Listing:
+    listing: Listing = ListingFactory(**fields)  # type: ignore[assignment]
     listing.transition_to(Listing.Status.PROCESSING, Actor.OWNER)
     listing.transition_to(Listing.Status.PUBLISHED, Actor.SYSTEM)
     changes: dict[str, Any] = {}
