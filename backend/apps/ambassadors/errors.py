@@ -63,3 +63,27 @@ class CommissionUnpricedError(DomainError):
     code = "commission_unpriced"
     message = "Aucun montant : saisissez un barème en vigueur."
     status_code = 409
+
+
+class NotAmbassadorError(DomainError):
+    code = "not_ambassador"
+    message = "Réservé aux ambassadeurs."
+    status_code = 403
+
+
+class AmbassadorInactiveError(DomainError):
+    code = "ambassador_inactive"
+    message = "Votre profil d'ambassadeur est désactivé."
+    status_code = 403
+
+
+class VisitedShopNotFoundError(DomainError):
+    code = "not_found"
+    message = "Non trouvé."
+    status_code = 404
+
+
+class VisitedShopClosedError(DomainError):
+    code = "shop_closed"
+    message = "La vitrine est fermée."
+    status_code = 409

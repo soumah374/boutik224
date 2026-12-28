@@ -69,6 +69,8 @@ class Shop(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
     activated_at = models.DateTimeField(null=True, blank=True)
+    # Badge « vérifié terrain », posé par une visite (module ambassadors).
+    field_verified_at = models.DateTimeField(null=True, blank=True)
     # Lien court public (stable) et version du jeton du QR (la rotation l'incrémente) : voir qr.py.
     short_code = models.CharField(
         max_length=SHORT_CODE_LENGTH, unique=True, default=unique_short_code, editable=False

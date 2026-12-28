@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from django.conf import settings
+from django.contrib.gis.db import models as gis_models
 from django.db import models
 from django.utils import timezone
 
@@ -124,3 +125,25 @@ class Commission(models.Model):
         setattr(self, field, timezone.now())
         self.status = target
         self.save(update_fields=["status", field])
+
+
+class FieldVisit(models.Model):
+    """Visite sur place : qui, quand, et éventuellement où (jamais publié)."""
+
+    shop = models.ForeignKey("shops.Shop", on_delete=models.PROTECT, related_name="field_visits")
+    visitor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="field_visits"
+    )
+    visited_at = models.DateTimeField(default=timezone.now)
+    visited_on = models.DateField()  # jour de Conakry (UTC)
+    location = gis_models.PointField(srid=4326, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "visitor", "visited_on"], name="uniq_field_visit_per_day"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Visite {self.pk}"

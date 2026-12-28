@@ -8,6 +8,7 @@ from datetime import datetime
 
 import redis
 from django.conf import settings
+from django.contrib.gis.geos import Point
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -24,18 +25,23 @@ from .errors import (
     AdminRequiredError,
     AlreadyReferredError,
     AmbassadorIneligibleError,
+    AmbassadorInactiveError,
     CommissionUnpricedError,
     InvalidAmbassadorCodeError,
+    NotAmbassadorError,
     NotProfessionalError,
     ReferralTooLateError,
     SelfReferralError,
     ShopRequiredError,
+    VisitedShopClosedError,
+    VisitedShopNotFoundError,
 )
 from .models import (
     CODE_ALPHABET,
     CODE_LENGTH,
     AmbassadorProfile,
     Commission,
+    FieldVisit,
     Registration,
 )
 
@@ -193,3 +199,56 @@ def cancel_commission(actor: User, commission_id: int) -> Commission:
     commission = _locked_commission(commission_id)
     commission.transition_to(Commission.Status.CANCELLED)
     return commission
+
+
+# ------------------------------------------------------------------------ vérification terrain
+def _is_staff(actor: User) -> bool:
+    return actor.is_active and actor.is_staff and actor.role in User.STAFF_ROLES
+
+
+def require_profile(user: User) -> AmbassadorProfile:
+    profile = selectors.profile_of(user.pk)
+    if profile is None:
+        raise NotAmbassadorError()
+    return profile
+
+
+def _ensure_can_verify(actor: User, shop_id: int) -> None:
+    """Le staff, ou l'ambassadeur actif sur ses propres inscriptions."""
+    if actor.is_superuser or _is_staff(actor):
+        return
+    profile = require_profile(actor)
+    if not profile.is_active:
+        raise AmbassadorInactiveError()
+    registration = selectors.registration_of_shop(shop_id)
+    if registration is None or registration.ambassador_id != profile.pk:
+        raise VisitedShopNotFoundError()
+
+
+@transaction.atomic
+def record_field_visit(
+    actor: User, shop_id: int, *, location: tuple[float, float] | None = None
+) -> tuple[FieldVisit, bool]:
+    """Enregistre la visite et pose le badge ; une visite par personne, vitrine et jour."""
+    _ensure_can_verify(actor, shop_id)
+    now = timezone.now()
+    # Verrouille la vitrine : visites concurrentes et fermeture sont sérialisées.
+    if not shop_services.mark_field_verified(shop_id, now):
+        raise VisitedShopClosedError()
+    return FieldVisit.objects.get_or_create(
+        shop_id=shop_id,
+        visitor=actor,
+        visited_on=now.date(),
+        defaults={
+            "visited_at": now,
+            "location": None if location is None else Point(location[1], location[0], srid=4326),
+        },
+    )
+
+
+@transaction.atomic
+def revoke_field_verification(actor: User, shop_id: int) -> None:
+    """Retire le badge (visite de complaisance) ; les visites restent tracées."""
+    if not (actor.is_superuser or _is_staff(actor)):
+        raise AdminRequiredError("Réservé à l'équipe Boutik224.")
+    shop_services.clear_field_verification(shop_id)

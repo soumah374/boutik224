@@ -178,6 +178,15 @@ def update_shop(
         missing = [field for field, is_blank in blanked.items() if is_blank]
         if missing:
             raise ShopIncompleteError(missing)
+    moved = (
+        quartier is not _UNSET
+        and locked.quartier_id is not None
+        and (quartier is None or quartier.pk != locked.quartier_id)
+    ) or (
+        location is not _UNSET and locked.location is not None and _point(location) != locked.location
+    )
+    if moved:
+        locked.field_verified_at = None
     fields = {
         "name": name,
         "description": description if description is _UNSET else _clean_description(description),
@@ -425,6 +434,26 @@ def activation_date(shop_id: int) -> datetime | None:
     return Shop.objects.filter(pk=shop_id).values_list("activated_at", flat=True).first()
 
 
+@transaction.atomic
+def mark_field_verified(shop_id: int, at: datetime) -> bool:
+    """Pose le badge « vérifié terrain » (la première date est gardée). False si fermée.
+
+    Le verrou de ligne tient jusqu'à la fin de la transaction de l'appelant.
+    """
+    shop = _locked_shops().filter(pk=shop_id).first()
+    if shop is None or shop.status == Shop.Status.CLOSED:
+        return False
+    if shop.field_verified_at is None:
+        shop.field_verified_at = at
+        shop.save(update_fields=["field_verified_at", "updated_at"])
+    return True
+
+
+@transaction.atomic
+def clear_field_verification(shop_id: int) -> None:
+    Shop.objects.filter(pk=shop_id).update(field_verified_at=None, updated_at=timezone.now())
+
+
 def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
     """Résumés en deux requêtes, quel que soit le nombre de vitrines."""
     result = {}
@@ -487,6 +516,7 @@ def _erase(shop: Shop) -> None:
     shop.name = shop.description = shop.phone = shop.whatsapp_phone = ""
     shop.quartier = None
     shop.location = None
+    shop.field_verified_at = None
     shop.opening_hours = {}
     shop.save(
         update_fields=[
@@ -496,6 +526,7 @@ def _erase(shop: Shop) -> None:
             "whatsapp_phone",
             "quartier",
             "location",
+            "field_verified_at",
             "opening_hours",
             "updated_at",
         ]

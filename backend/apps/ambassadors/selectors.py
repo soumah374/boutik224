@@ -38,3 +38,11 @@ def rate_at(moment: datetime) -> CommissionRate | None:
         .order_by("-effective_from")
         .first()
     )
+
+
+def profile_of(user_id: int) -> AmbassadorProfile | None:
+    return AmbassadorProfile.objects.filter(user_id=user_id).first()
+
+
+def registration_of(ambassador_id: int, registration_id: int) -> Registration | None:
+    return Registration.objects.filter(ambassador_id=ambassador_id, pk=registration_id).first()
