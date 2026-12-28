@@ -1,0 +1,142 @@
+"""Commission sur les inscriptions actives (F-102)."""
+
+from datetime import timedelta
+
+import pytest
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.ambassadors import services
+from apps.ambassadors.errors import CommissionUnpricedError, InvalidCommissionTransitionError
+from apps.ambassadors.models import Commission, CommissionRate
+from apps.core.events import handlers_for
+from apps.core.models import OutboxEvent
+from apps.shops import services as shop_services
+
+from .factories import activate, make_admin, make_ambassador, make_shop, refer
+
+pytestmark = pytest.mark.django_db
+
+Status = Commission.Status
+
+
+def deliver() -> None:
+    """Rejoue TOUS les événements de vitrine publiés (livraison au moins une fois)."""
+    for event in OutboxEvent.objects.filter(event_type="shop.status_changed").order_by("id"):
+        for handler in handlers_for(event.event_type):
+            handler(str(event.event_id), event.payload)
+
+
+def rate(amount: int, days_ago: int = 1) -> CommissionRate:
+    return CommissionRate.objects.create(
+        amount=amount, effective_from=timezone.now() - timedelta(days=days_ago)
+    )
+
+
+def referred():
+    shop = make_shop()
+    refer(make_ambassador(), shop)
+    return shop
+
+
+def earned(amount: int | None = 1000) -> Commission:
+    if amount:
+        rate(amount)
+    activate(referred())
+    deliver()
+    return Commission.objects.get()
+
+
+def test_nothing_is_due_before_the_shop_is_active():
+    rate(1000)
+    referred()
+    deliver()
+    assert not Commission.objects.exists()
+
+
+def test_activation_makes_the_commission_due_once():
+    rate(1000, days_ago=10)
+    rate(2000, days_ago=1)
+    rate(9000, days_ago=-1)  # pas encore en vigueur
+    shop = referred()
+    activate(shop)
+    deliver()
+    deliver()
+    shop_services.suspend_shop(shop.pk)
+    shop_services.reinstate_shop(shop.pk)
+    deliver()
+    commission = Commission.objects.get()
+    assert (commission.status, commission.amount) == (Status.DUE, 2000)
+    shop.refresh_from_db()
+    assert commission.earned_at == shop.activated_at
+
+
+def test_a_shop_without_ambassador_earns_nothing():
+    activate(make_shop())
+    deliver()
+    assert not Commission.objects.exists()
+
+
+def test_without_a_rate_the_amount_waits_then_is_priced_by_an_administrator():
+    commission = earned(amount=None)
+    assert (commission.status, commission.amount) == (Status.DUE, None)
+    admin = make_admin()
+    with pytest.raises(CommissionUnpricedError):
+        services.price_commission(admin, commission.pk)
+    with pytest.raises(CommissionUnpricedError):
+        services.mark_commission_paid(admin, commission.pk)
+    rate(1500, days_ago=0)
+    assert services.price_commission(admin, commission.pk).amount == 1500
+    rate(7000, days_ago=0)
+    assert services.price_commission(admin, commission.pk).amount == 1500  # figé
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "allowed"),
+    [
+        (Status.DUE, Status.PAID, True),
+        (Status.DUE, Status.CANCELLED, True),
+        (Status.PAID, Status.CANCELLED, False),
+        (Status.PAID, Status.DUE, False),
+        (Status.PAID, Status.PAID, False),
+        (Status.CANCELLED, Status.PAID, False),
+        (Status.CANCELLED, Status.DUE, False),
+        (Status.DUE, Status.DUE, False),
+    ],
+)
+def test_state_machine(source, target, allowed):
+    commission = earned()
+    Commission.objects.filter(pk=commission.pk).update(status=source)
+    commission.refresh_from_db()
+    if allowed:
+        commission.transition_to(target)
+        commission.refresh_from_db()
+        assert commission.status == target
+        stamp = commission.paid_at if target == Status.PAID else commission.cancelled_at
+        assert stamp is not None
+    else:
+        with pytest.raises(InvalidCommissionTransitionError):
+            commission.transition_to(target)
+
+
+def test_paid_and_cancelled_are_administrator_decisions():
+    commission = earned()
+    ambassador = commission.registration.ambassador
+    for action in (services.mark_commission_paid, services.cancel_commission):
+        with pytest.raises(Exception) as error:
+            action(ambassador.user, commission.pk)
+        assert error.value.code == "permission_denied"
+    assert services.mark_commission_paid(make_admin(), commission.pk).status == Status.PAID
+
+
+def test_the_database_allows_one_commission_per_registration():
+    commission = earned()
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Commission.objects.create(registration=commission.registration, earned_at=timezone.now())
+
+
+def test_an_event_about_a_shop_never_activated_is_ignored():
+    shop = referred()
+    for handler in handlers_for("shop.status_changed"):
+        handler("x", {"shop_id": shop.pk, "from": "phone_verified", "to": "active"})
+    assert not Commission.objects.exists()
