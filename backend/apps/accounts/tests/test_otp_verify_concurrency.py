@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import Device
 
-from .otp_helpers import issue_code, verify_otp
+from .otp_helpers import challenge_of, issue_code, verify_otp
 
 User = get_user_model()
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -18,6 +18,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 def test_concurrent_verifications_with_the_right_code_issue_tokens_once(api_client, sms_outbox):
     code = issue_code(api_client, sms_outbox)
+    challenge_id = challenge_of(api_client)
     workers = 8
     barrier = threading.Barrier(workers)
 
@@ -25,7 +26,7 @@ def test_concurrent_verifications_with_the_right_code_issue_tokens_once(api_clie
         client = APIClient()
         barrier.wait()
         try:
-            return verify_otp(client, code, ip=f"10.3.3.{index}")
+            return verify_otp(client, code, ip=f"10.3.3.{index}", challenge_id=challenge_id)
         finally:
             connections.close_all()
 

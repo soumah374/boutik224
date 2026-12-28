@@ -4,6 +4,7 @@ Constat d'origine : `docs/qa/BE-012-a-backend.md`, MAJEUR 1 (un tiers détruit l
 numéro). Sans l'identifiant de la demande, seul un code donné par l'équipe est essayé.
 """
 
+import json
 import logging
 import re
 import threading
@@ -14,6 +15,7 @@ import pytest
 import redis
 from django.contrib.auth import get_user_model
 from django.db import connections
+from prometheus_client import REGISTRY
 from rest_framework.test import APIClient
 
 from apps.accounts import services
@@ -22,8 +24,10 @@ from apps.core.redis_client import get_redis
 
 from .admin_otp_helpers import REASON, make_issuer
 from .otp_helpers import (
+    DEVICE,
     OTHER_PHONE,
     PHONE,
+    VERIFY_URL,
     all_redis_content,
     code_in,
     comparable_headers,
@@ -185,7 +189,7 @@ def test_a_success_cancels_every_other_pending_code_of_the_number(api_client, sm
 
 
 @pytest.mark.parametrize(
-    "bad_id", ["", " ", "x" * 65, "a b", "é" * 10, "\ud800", "a/b", 12, None, ["x"], {"a": 1}]
+    "bad_id", ["", " ", "x" * 65, "a b", "é" * 10, "a/b", 12, None, ["x"], {"a": 1}]
 )
 def test_malformed_id_is_a_validation_error(api_client, sms_outbox, bad_id):
     _, code = ask(api_client, sms_outbox)
@@ -196,11 +200,47 @@ def test_malformed_id_is_a_validation_error(api_client, sms_outbox, bad_id):
     assert stored_entry()["attempts"] == "0"
 
 
+def test_surrogate_in_the_id_is_a_validation_error(api_client):
+    body = json.dumps(
+        {"phone": PHONE, "code": "123456", "device_id": DEVICE, "challenge_id": "\ud800"}
+    )  # JSON écrit avec l'échappement : le client de test ne sait pas encoder le caractère
+    response = api_client.post(VERIFY_URL, body, content_type="application/json")
+    assert response.status_code == 400
+    assert response.json()["code"] == "validation_error"
+
+
+def test_each_path_reports_its_quota(api_client, sms_outbox, settings):
+    def reached(scope: str) -> float:
+        labels = {"scope": scope}
+        return REGISTRY.get_sample_value("boutik_quota_reached_total", labels) or 0.0
+
+    settings.VERIFY_NUMBER_IP_LIMIT = 1
+    before = reached("verify_number_ip"), reached("verify_team_ip")
+    challenge_id, code = ask(api_client, sms_outbox)
+    for _ in range(2):
+        guess(api_client, wrong_code(code), challenge_id=challenge_id)
+        guess(api_client, "000000", challenge_id=None)
+    assert (reached("verify_number_ip"), reached("verify_team_ip")) == (
+        before[0] + 1,
+        before[1] + 1,
+    )
+
+
 def test_pending_codes_and_their_index_expire(api_client, sms_outbox):
     ask(api_client, sms_outbox)
     client = get_redis()
     for key in [*sms_keys(), f"otp:codes:{blind_index(PHONE)}"]:
         assert 0 < client.ttl(key) <= 300
+
+
+def test_account_deletion_discards_every_pending_code(api_client, sms_outbox):
+    user = User.objects.create_user(PHONE)
+    ask(api_client, sms_outbox)
+    ask(api_client, sms_outbox)
+    team_code()
+    services.anonymize_account(user)
+    assert sms_keys() == []
+    assert team_entry() == {}
 
 
 # ------------------------------------------------------------- code donné par l'équipe
