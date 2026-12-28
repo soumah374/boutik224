@@ -125,3 +125,15 @@ def test_api_hides_the_registrations_of_others(api_client):
     response = api_client.post(url(registration), {}, format="json")
     assert (response.status_code, response.json()["code"]) == (403, "not_ambassador")
     assert not is_verified(shop)
+
+
+@pytest.mark.parametrize(
+    ("new_position", "kept"),
+    [((9.50920, -13.71220), True), ((9.6, -13.7), False)],
+)
+def test_resending_the_same_position_keeps_the_badge(new_position, kept):
+    ambassador, shop, _ = referred()
+    shop_services.update_shop(shop.owner, shop, location=(9.5092000004, -13.7122000004))
+    services.record_field_visit(ambassador.user, shop.pk)
+    shop_services.update_shop(shop.owner, shop, location=new_position)
+    assert is_verified(shop) is kept
