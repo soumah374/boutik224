@@ -135,7 +135,7 @@ def test_code_lasts_as_long_as_the_transaction(at, status, code):
 def test_visit_code_never_logs_in(api_client):
     UserFactory(phone=PHONE, verified=True)
     _, _, code = pending()
-    assert verify_otp(api_client, code, phone=PHONE).status_code == 400
+    assert verify_otp(api_client, code, phone=PHONE).status_code == 401
     # Même en recopiant son hash à la place d'un code de connexion, il ne vaut rien.
     assert model().objects.get().code_hash != otp.code_hash(blind_index(PHONE), code)
 
@@ -152,7 +152,9 @@ def test_login_code_never_confirms_a_visit(api_client, sms_outbox):
 def test_code_of_one_transaction_does_not_confirm_another():
     shop, created, code = pending()
     other_shop, other, _ = pending()
-    model().objects.filter(pk=other.pk).update(code_hash=model().objects.get(pk=created.pk).code_hash)
+    model().objects.filter(pk=other.pk).update(
+        code_hash=model().objects.get(pk=created.pk).code_hash
+    )
     assert confirm(other_shop, other.pk, code).json()["code"] == "invalid_code"
 
 

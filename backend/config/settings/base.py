@@ -265,6 +265,23 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
 # (ouvert si Redis tombe : l'unicité par jour reste garantie en base).
 TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
 TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
+# Code de passage par SMS (BE-033) : envois par vitrine, par numéro destinataire et au total, sur
+# la même fenêtre (refus compris ; fermé si Redis tombe).
+TRANSACTION_SMS_SHOP_LIMIT = env.int("TRANSACTION_SMS_SHOP_LIMIT", default=50)
+TRANSACTION_SMS_PHONE_LIMIT = env.int("TRANSACTION_SMS_PHONE_LIMIT", default=3)
+TRANSACTION_SMS_GLOBAL_LIMIT = env.int("TRANSACTION_SMS_GLOBAL_LIMIT", default=1000)
+TRANSACTION_SMS_WINDOW_SECONDS = env.int("TRANSACTION_SMS_WINDOW_SECONDS", default=86400)
+TRANSACTION_EXPIRY_BATCH_SIZE = validate_int_range(
+    "TRANSACTION_EXPIRY_BATCH_SIZE", env("TRANSACTION_EXPIRY_BATCH_SIZE", default="200"), 1, 1000
+)
+# Empreinte du numéro d'un client sans compte, gardée pour le rattacher s'il en crée un (au moins
+# le délai de contestation de 7 jours).
+TRANSACTION_PHONE_HASH_RETENTION_DAYS = validate_int_range(
+    "TRANSACTION_PHONE_HASH_RETENTION_DAYS",
+    env("TRANSACTION_PHONE_HASH_RETENTION_DAYS", default="30"),
+    7,
+    365,
+)
 
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
@@ -320,6 +337,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
     },
     "COMPONENT_SPLIT_REQUEST": True,
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
@@ -376,6 +394,10 @@ CELERY_BEAT_SCHEDULE = {
     "listings-lifecycle": {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
+    },
+    "trust-expire-transactions": {
+        "task": "apps.trust.tasks.expire_transactions",
+        "schedule": 600.0,
     },
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",

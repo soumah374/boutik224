@@ -37,6 +37,7 @@ from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 from apps.listings import listing_services
 from apps.shops import services as shop_services
+from apps.trust import services as trust_services
 
 from . import metrics, otp, tokens, verify_quota
 from .errors import (
@@ -308,6 +309,8 @@ def verify_otp(
             raise AccountDisabledError()
         if user.phone_verified_at is None:
             user.mark_phone_verified()
+        # Prestations confirmées par SMS avant la création du compte (BE-033).
+        trust_services.attach_client(user)
         device = _register_device(user, device_id, device_name)
         issued = tokens.issue_tokens(user, device)
         device.start_session(issued.refresh_jti)  # l'ancien refresh de l'appareil est révoqué
@@ -760,6 +763,7 @@ def anonymize_account(user: User) -> None:
         # vitrine par sa clé étrangère).
         listing_services.erase_owner_listings(locked.pk)
         shop_services.erase_owner_shop(locked.pk)
+        trust_services.erase_client_data(locked.pk, old_phone_hash)
         publish_event("account.anonymized", {"user_id": locked.pk})
     _discard_quietly(old_phone_hash)
     user.refresh_from_db()

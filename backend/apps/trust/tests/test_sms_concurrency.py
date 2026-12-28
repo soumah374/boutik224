@@ -37,8 +37,7 @@ def in_threads(*targets) -> list:
 def wait_until_blocking_someone(done: threading.Event) -> None:
     """Rend la main quand un autre processus attend nos verrous (ou a déjà terminé)."""
     query = (
-        "SELECT count(*) FROM pg_stat_activity "
-        "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+        "SELECT count(*) FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))"
     )
     for _ in range(600):
         if done.wait(0.05):

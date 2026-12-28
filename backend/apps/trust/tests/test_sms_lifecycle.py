@@ -14,7 +14,7 @@ from apps.core.events import handlers_for
 from apps.core.models import OutboxEvent
 from apps.trust import services, tasks
 
-from .helpers import client_for, make_client, make_shop, model, scan, token_of, URL
+from .helpers import URL, client_for, make_client, make_shop, model, scan, token_of
 from .sms_helpers import OTHER_PHONE, PHONE, confirmed_by_sms, initiate, pending
 
 pytestmark = pytest.mark.django_db
