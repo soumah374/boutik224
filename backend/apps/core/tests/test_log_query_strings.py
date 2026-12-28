@@ -8,6 +8,14 @@ import logging
 
 import pytest
 from django.test import Client
+from gunicorn.http.errors import (
+    InvalidHeader,
+    InvalidHeaderName,
+    InvalidHTTPVersion,
+    InvalidRequestLine,
+    InvalidRequestMethod,
+    LimitRequestHeaders,
+)
 
 from apps.core.tests.log_helpers import console_capture, json_lines
 
@@ -144,3 +152,53 @@ def test_server_loggers_cannot_write_without_the_redaction(name):
     for handler in handlers:
         assert "redact" in settings.LOGGING["handlers"][handler]["filters"]
     assert handlers or name == "django"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "appel /x?phone=621 23 45 67 refusé",
+        "?phone=+224 621 23 45 67",
+        "GET /x?q=a&tel=621 234 567 HTTP/1.1",
+    ],
+)
+def test_a_phone_with_unencoded_spaces_is_masked_in_full(capture, line):
+    stream = capture("tests.query")
+
+    logging.getLogger("tests.query").warning(line, extra={"url": line})
+
+    raw = stream.getvalue()
+    for fragment in ("621", "23 45", "45 67", "234 567"):
+        assert fragment not in raw, raw
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        InvalidHTTPVersion("SECRET lat=9.54512 HTTP/1.1"),
+        InvalidRequestLine("GET /api/v1/search/?q=mot SECRET"),
+        InvalidRequestMethod("SECRET"),
+        InvalidHeader("COOKIE: SECRET"),
+        InvalidHeaderName("SECRET nom"),
+        LimitRequestHeaders("SECRET"),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+def test_a_malformed_request_is_logged_without_its_text(capture, error):
+    """Le message exact de gunicorn (`workers/base.py`, `handle_error`)."""
+    stream = capture("gunicorn.error")
+
+    logging.getLogger("gunicorn.error").warning(f"Invalid request from ip=::1: {error}")
+
+    (line,) = json_lines(stream)
+    assert "SECRET" not in line["message"] and "9.54512" not in line["message"]
+    assert line["message"].startswith("Invalid request from ip=::1: ")
+    assert line["message"].endswith("[REDACTED]")
+
+
+def test_other_gunicorn_messages_are_kept(capture):
+    stream = capture("gunicorn.error")
+
+    logging.getLogger("gunicorn.error").warning("Worker exiting (pid: 12)")
+
+    assert json_lines(stream)[0]["message"] == "Worker exiting (pid: 12)"
