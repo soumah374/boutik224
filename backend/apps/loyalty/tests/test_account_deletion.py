@@ -3,8 +3,8 @@
 import pytest
 
 from apps.accounts import services as account_services
-from apps.core import events
 from apps.core.crypto import blind_index
+from apps.loyalty import events
 
 from .helpers import client_for, make_client, make_program, make_shop, models, services
 
@@ -50,11 +50,10 @@ def test_owner_is_not_deleted_if_the_program_cannot_be_erased(monkeypatch):
 def test_anonymized_event_erases_the_program_and_can_be_replayed():
     shop = make_shop()
     make_program(shop)
-    handlers = [h for h in events.handlers_for("account.anonymized") if "loyalty" in h.__module__]
-    assert len(handlers) == 1
-
+    # Appel direct : d'autres tests vident le registre (son contenu est vérifié au démarrage par
+    # `shops/tests/test_consumer_registration.py`).
     for _ in range(2):
-        handlers[0]("evt", {"user_id": shop.owner_id})
+        events.on_account_anonymized("evt", {"user_id": shop.owner_id})
 
     assert_erased(shop)
 
