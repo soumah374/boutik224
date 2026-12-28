@@ -3,13 +3,14 @@
 import threading
 
 import pytest
+from celery.result import task_join_will_block
 from django.db import connection, transaction
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
 from apps.accounts.tests.factories import ModeratorFactory, UserFactory
 from apps.core.models import OutboxEvent
-from apps.trust import services
+from apps.trust import services, tasks
 
 from .factories import ConfirmedTransactionFactory
 from .helpers import make_client, make_shop, model, token_of
@@ -76,7 +77,16 @@ def test_scan_waits_for_an_account_deletion_in_progress():
     assert not model().objects.exists()
 
 
-def test_simultaneous_initiations_keep_one_pending_transaction():
+@pytest.fixture
+def no_eager_task(monkeypatch):
+    """Celery en mode immédiat n'est pas sûr entre fils : son interdiction de `result.get()` est
+    un drapeau global qui peut rester levé et faire échouer un test ultérieur."""
+    monkeypatch.setattr(tasks.send_visit_code_sms, "apply_async", lambda **kwargs: None)
+    yield
+    assert not task_join_will_block()
+
+
+def test_simultaneous_initiations_keep_one_pending_transaction(no_eager_task):
     shop = make_shop()
     barrier = threading.Barrier(3)
 
@@ -205,8 +215,9 @@ def test_code_entered_again_while_the_client_logs_in_does_not_deadlock():
     assert results == ["ok", "InvalidTransactionTransitionError"]
 
 
-def test_entering_the_number_waits_for_the_code_being_confirmed():
+def test_entering_the_number_waits_for_the_code_being_confirmed(monkeypatch):
     shop, created, code = pending()
+    monkeypatch.setattr(tasks.send_visit_code_sms, "apply_async", lambda **kwargs: None)
     results = while_held(
         lambda: services.confirm_by_code(shop.owner, shop.pk, created.pk, code),
         lambda: services.initiate_by_sms(shop.owner, shop.pk, PHONE).pk,
