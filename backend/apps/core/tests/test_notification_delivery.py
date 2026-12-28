@@ -1,10 +1,11 @@
 """BE-061 : choix du canal, idempotence, consentement, nouvelles tentatives, purge."""
 
 import logging
+import threading
 from datetime import timedelta
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.accounts import services as account_services
@@ -460,3 +461,24 @@ def test_messages_are_short_french_and_gsm7(name, count):
 def test_gsm7_detection():
     assert templates.is_gsm7("été à côté".replace("ô", "o"))
     assert not templates.is_gsm7("côté")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_workers_on_the_same_notification_send_it_once(push):
+    row = notify(with_token())
+    barrier = threading.Barrier(2, timeout=10)
+
+    def work():
+        try:
+            barrier.wait()
+            tasks.deliver_notification(row.pk)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=work) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+
+    assert len(push.sent) == 1
