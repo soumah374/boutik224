@@ -212,3 +212,14 @@ def test_a_deleted_account_cannot_create_an_order(listing):
             commune=CommuneFactory().code,
             operator="orange_money",
         )
+
+
+def test_replaying_a_stale_order_returns_it_expired(api_client, listing):
+    key, body = uuid.uuid4(), boost_request(listing)
+    created = post_order(api_client, body, key).json()
+
+    with freeze_time(PaymentOrder.objects.get().expires_at):
+        replay = post_order(api_client, body, key)
+
+    assert (replay.status_code, replay.json()["id"]) == (200, created["id"])
+    assert replay.json()["status"] == "expired"
