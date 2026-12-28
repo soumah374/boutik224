@@ -453,3 +453,12 @@ def test_simultaneous_right_team_code_succeeds_once(api_client):
         8, lambda client, i: guess(client, code, challenge_id=None, ip=f"10.5.5.{i}")
     )
     assert sorted(statuses) == [200] + [401] * 7
+
+
+def test_account_deletion_succeeds_when_redis_cannot_discard_the_codes():
+    """Les codes expirent d'eux-mêmes : une panne ici ne retient pas le compte."""
+    user = User.objects.create_user(PHONE)
+    with mock.patch("apps.accounts.otp.discard_all", side_effect=redis.ConnectionError("down")):
+        services.anonymize_account(user)
+    user.refresh_from_db()
+    assert user.anonymized_at is not None
