@@ -57,7 +57,7 @@ Outils lancés par `node node_modules/.bin/...` sous Node 21 (npm absent ; le pr
 
 Non vérifié : essai contre la vraie API, téléphone réel, lecteur d'écran réel. Rendu regardé à 360 px (clair et sombre) ; police à 32 px couverte par Playwright pour les écrans bloqués et l'écran après rechargement.
 
-## 5. Choix à valider
+## 5. Choix à valider (première version ; 4 à 6 sont remplacés par le §6)
 1. `sessionStorage` (ouvert au handoff backend §8).
 2. « J’ai déjà un code » renommé « J’ai un code de l’équipe ». Qui a un SMS passe par « Saisir le code du SMS » ; après 5 min ou dans un nouvel onglet, il faut redemander un SMS.
 3. Écran du code de l'équipe : les actions SMS sont **au-dessus** du champ, pour qu'un double toucher n'envoie rien. Ordre inhabituel.
@@ -65,3 +65,32 @@ Non vérifié : essai contre la vraie API, téléphone réel, lecteur d'écran r
 5. Après un rechargement, le numéro est inconnu : « Changer de numéro » garde alors l'identifiant, pour permettre de corriger une faute de frappe.
 6. Une réponse tardive arrivée après un changement de numéro est gardée pour l'ancien numéro, et proposée pour lui seul.
 7. Depuis l'écran de l'équipe, « Recevoir un code par SMS » passe à la saisie du SMS, sauf si un code a été tapé pendant l'attente.
+
+## 6. Réponse à la revue QA (`docs/qa/BE-012-b-front.md`)
+| Point | Réponse | Preuve |
+|---|---|---|
+| BLOQUANT 1, double toucher | Corrigé. 45 s entre deux SMS pour un numéro, comptées depuis le départ, temps restant écrit ; annonce au début et à la fin seulement. Place prise de façon synchrone avant l'envoi. Heure seule en `sessionStorage` (`boutik224.sms_sent`) | `LoginSmsGuard.test.tsx` ; `e2e/login-sms-taps.spec.ts` (vrais touchers, 4 tailles, 2 à 0 et 350 ms, 3 à 150 ms) |
+| MAJEUR 1, second SMS en route | Une seule garde (`smsGuard.ts`), dans les services, seul passage vers `/auth/otp/` | « Une seule demande à la fois pour un numéro » |
+| MAJEUR 2, ancien SMS | « Nouveau SMS demandé à HH:MM. Attendez-le… » (heure de Conakry), placé avant le champ ; au refus, « Vous avez un autre SMS ? Essayez une fois son code. » Aucun essai automatique | « Après un renvoi » |
+| MAJEUR 3, réponse perdue | Réseau, délai, 500, 503 : « Si un SMS arrive, son code ne marchera pas », avec le délai ; après un renvoi, « le code du SMS précédent marche encore » | « Réponse à la demande perdue » |
+| Mineur 1, bouton fermé sans explication | Texte du blocage des SMS sur l'écran de l'équipe | « Points mineurs de la QA » |
+| Mineur 2, envoi affirmé | « Si vous avez demandé un SMS pour le …, saisissez son code. » | idem |
+| Mineur 3, identifiant jeté | Gardé au retour sur le même numéro ; effacé quand la personne passe à un autre | `LoginChallenge.test.tsx`, `smsChallenge.test.ts` |
+| Mineur 4, focus | Rendu au champ du code | « Points mineurs de la QA » |
+| Mineur 5, quota | « Le code du dernier SMS reste utilisable. » | idem |
+| Mineur 6, messages périmés | Invitation retirée à l'expiration, et sans « touchez » pour un autre numéro ; « Ce code a expiré » | idem |
+| Mineur 7, connexion ailleurs | Identifiant et délai effacés dès qu'une session s'ouvre | « oublie l'identifiant et le délai… » |
+| Mineur 8, mutants | Les trois sont tués (rejoués à la main) | `smsChallenge.test.ts` |
+| Mineur 9, discipline | Parcours tactile commité rouge avant la correction ; l'attente fixe de 50 ms remplacée par l'arrivée de la réponse | 60f6c5e |
+
+**TDD.** Rouges : 60f6c5e (12 échecs Vitest, 8 Playwright), 43d432b (12), puis le message avant le champ (1). Deux écarts : la correction du mineur 7 (854ea4b) a précédé son test, ajouté ensuite et vérifié en échec sans elle ; `smsChallenge.test.ts` couvre des protections déjà présentes, il n'a donc jamais été rouge.
+
+**Tests existants ajustés :** les renvois attendent la fin du délai ; textes changés ; « efface l'identifiant au changement de numéro » devient « … quand la personne passe à un autre numéro ».
+
+**Résultats (14cba81).** Client inchangé ; ESLint, Prettier, `tsc` sans erreur ; Vitest 75 fichiers, 1438 verts, 99,2 % des lignes ; Playwright 258 verts ; JS et CSS initiaux 118 Ko gzip. Toujours non vérifié : vraie API, téléphone réel, lecteur d'écran réel.
+
+**Choix à valider (nouveaux).**
+- Le délai restauré après un rechargement vaut pour tout numéro (le numéro n'est pas gardé), 45 s au plus.
+- Après un échec net (400, 429, 503, appareil hors ligne), le bouton reste fermé 2 s, contre le double toucher. Un 429 ou un 503 peut donc être retenté presque aussitôt.
+- Mineur 3 : « Changer de numéro » seul n'efface plus l'identifiant, ce qui nuance la consigne « effacé au changement de numéro ».
+- Pendant les 45 s, une personne dont le SMS n'arrive pas ne peut qu'attendre ou utiliser un code de l'équipe.
