@@ -142,6 +142,8 @@ export function CodeStep(props: CodeStepProps) {
       <p id="code-intro" className={styles.muted}>
         {t(`auth.code.${intro}`, { phone: formatPhone(phone) })}
       </p>
+      {/* Avant le champ : on le lit avant de taper, sans défiler. */}
+      <p role="status">{status}</p>
       {numberError && (
         <p id="number-error" role="alert">
           {numberError} {t('auth.code.fixPhone')}
@@ -228,7 +230,6 @@ export function CodeStep(props: CodeStepProps) {
           {t('auth.phone.haveCode')}
         </Button>
       )}
-      <p role="status">{status}</p>
     </form>
   );
 }
