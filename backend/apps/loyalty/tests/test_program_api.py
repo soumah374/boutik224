@@ -230,3 +230,16 @@ def test_another_owner_learns_nothing_of_a_hidden_shop():
     assert_error(intruder.patch(url(shop.pk), {"goal": 3}, format="json"), 404, "not_found")
     assert_error(intruder.delete(url(shop.pk)), 404, "not_found")
     assert client_for(shop.owner).get(url(shop.pk)).json() == STAMPS_VIEW
+
+
+def test_program_transitions():
+    program = make_program(make_shop()).program
+    errors = models().InvalidProgramTransitionError
+
+    with pytest.raises(errors):
+        program.transition_to("active")
+    program.transition_to("stopped")
+    assert program.stopped_at is not None
+    for target in ("active", "stopped"):
+        with pytest.raises(errors):
+            program.transition_to(target)

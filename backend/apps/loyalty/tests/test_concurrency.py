@@ -1,6 +1,7 @@
 """Un seul programme actif par vitrine et une seule carte, même sous concurrence (BE-040)."""
 
 import threading
+import time
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -62,3 +63,43 @@ def test_database_refuses_a_second_active_program():
     refused = pytest.raises(IntegrityError, match="loyalty_one_active_program")
     with refused, transaction.atomic():
         models().Program.objects.create(shop_id=shop.pk, kind="stamps")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_opening_a_card_does_not_deadlock_with_the_owner_deletion(monkeypatch):
+    """L'ouverture tient le programme puis, au commit, la vitrine (clé étrangère) : la suppression
+    doit prendre ces deux verrous dans le même ordre."""
+    from apps.accounts import services as account_services
+    from apps.loyalty import selectors
+
+    shop, client = make_shop(), make_client()
+    make_program(shop)
+    holds_program = threading.Event()
+    latest_version = selectors.latest_version
+
+    def slow_latest_version(program_id):
+        holds_program.set()
+        time.sleep(1.5)  # la suppression démarre et attend pendant ce temps
+        return latest_version(program_id)
+
+    monkeypatch.setattr(selectors, "latest_version", slow_latest_version)
+    errors: list = []
+
+    def opening() -> None:
+        try:
+            services().open_card(shop.pk, client_id=client.pk)
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=opening)
+    thread.start()
+    assert holds_program.wait(timeout=10)
+    try:
+        account_services.anonymize_account(shop.owner)
+    finally:
+        thread.join(timeout=20)
+    assert errors == []
+    assert models().Card.objects.count() == 1
+    assert not models().Program.objects.filter(status="active").exists()
