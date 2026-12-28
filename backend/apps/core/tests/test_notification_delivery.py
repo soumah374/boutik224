@@ -24,10 +24,12 @@ State = Notification.State
 class FakePush:
     def __init__(self):
         self.sent = []
+        self.keys = []
         self.outcomes = {}
         self.configured = True
 
-    def send(self, token, *, title, body, data):
+    def send(self, token, *, title, body, data, key):
+        self.keys.append(key)
         self.sent.append((token, title, body, data))
         return self.outcomes.get(token, fcm.Outcome.SENT)
 
@@ -162,6 +164,15 @@ def test_push_first_and_no_sms(push, sms_template):
     assert push.sent == [(fcm_token(), "Essai", "Essai.", {"template": sms_template})]
     assert InMemorySmsSender.sent == []
     assert row.finished_at is not None
+
+
+def test_each_notification_has_its_own_grouping_key(push):
+    user = with_token()
+
+    first = deliver(notify(user, key="k1"))
+    second = deliver(notify(user, key="k2"))
+
+    assert push.keys == [f"notification-{first.pk}", f"notification-{second.pk}"]
 
 
 def test_the_context_is_not_kept_once_sent(push):
@@ -426,6 +437,37 @@ def test_an_interrupted_delivery_never_repeats_an_sms(push, channel, attempts, s
     row.refresh_from_db()
     assert row.state == state
     assert InMemorySmsSender.sent == []
+
+
+def test_the_sweeper_publications_expire_and_take_the_oldest_first(push, monkeypatch):
+    published = []
+    monkeypatch.setattr(
+        tasks.deliver_notification, "apply_async", lambda **kw: published.append(kw)
+    )
+    monkeypatch.setattr(tasks, "SWEEP_BATCH_SIZE", 1)
+    recent, old = notify(with_token(), key="a"), notify(UserFactory(), key="b")
+    for row, minutes in ((recent, 5), (old, 50)):
+        Notification.objects.filter(pk=row.pk).update(
+            next_attempt_at=timezone.now() - timedelta(minutes=minutes)
+        )
+    published.clear()
+
+    tasks.resume_notifications()
+
+    assert published == [{"args": [old.pk], "expires": 60}]
+
+
+def test_an_interrupted_delivery_given_up_is_logged(push, caplog):
+    caplog.set_level(logging.INFO)
+    row = notify(with_token())
+    Notification.objects.filter(pk=row.pk).update(
+        state=State.SENDING, channel="sms", attempts=1, next_attempt_at=timezone.now()
+    )
+
+    tasks.resume_notifications()
+
+    logged = [r for r in caplog.records if r.message == "notification_interrupted"]
+    assert [r.notification_id for r in logged] == [row.pk]
 
 
 def test_old_history_is_purged(push, settings):

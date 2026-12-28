@@ -3,14 +3,16 @@
 import base64
 import json
 import logging
+import time
 from urllib.parse import parse_qs
 
 import pytest
 import requests
 import responses
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from django.core.exceptions import ImproperlyConfigured
+from freezegun import freeze_time
 
 from apps.core.notifications import fcm
 
@@ -50,7 +52,9 @@ def grant(http, value="ya29.access"):
 
 
 def send():
-    return fcm.send(DEVICE, title="Titre", body="Texte", data={"template": "listing_expired"})
+    return fcm.send(
+        DEVICE, title="Titre", body="Texte", data={"template": "listing_expired"}, key="n-7"
+    )
 
 
 def decode(part: str) -> bytes:
@@ -86,6 +90,7 @@ def test_the_access_token_is_asked_with_a_signed_service_account_assertion(http)
     )
 
 
+@freeze_time("2026-12-28 12:00:00")
 def test_the_message_follows_the_http_v1_format_with_bounded_delays(http):
     grant(http)
     http.post(SEND_URL, json={})
@@ -99,6 +104,15 @@ def test_the_message_follows_the_http_v1_format_with_bounded_delays(http):
             "token": DEVICE,
             "notification": {"title": "Titre", "body": "Texte"},
             "data": {"template": "listing_expired"},
+            # Un message en attente expire au bout d'un jour ; un doublon remplace le premier.
+            "android": {"ttl": "86400s", "notification": {"tag": "n-7"}},
+            "apns": {
+                "headers": {
+                    "apns-collapse-id": "n-7",
+                    "apns-expiration": str(int(time.time()) + 86400),
+                }
+            },
+            "webpush": {"headers": {"TTL": "86400"}, "notification": {"tag": "n-7"}},
         }
     }
     assert request.req_kwargs["timeout"] == (2.0, 4.0)
@@ -197,6 +211,15 @@ def test_failures_are_logged_without_token_or_key(http, caplog):
         assert secret not in caplog.text
 
 
+def test_a_refusal_that_is_not_about_the_token_is_logged_as_an_error(http, caplog):
+    grant(http)
+    http.post(SEND_URL, **error(403, "SENDER_ID_MISMATCH"))
+
+    send()
+
+    assert [r.levelname for r in caplog.records if r.message == "fcm_send_failed"] == ["ERROR"]
+
+
 # ------------------------------------------------------------------ production
 PROD_FCM = {
     "FCM_PROJECT_ID": "boutik224",
@@ -223,3 +246,18 @@ def test_production_refuses_an_unreadable_key_without_quoting_it(monkeypatch):
         import_prod(monkeypatch, **{**PROD_FCM, "FCM_PRIVATE_KEY": "s3cr3t-garbage"})
 
     assert "s3cr3t" not in str(caught.value)
+
+
+def test_production_refuses_a_key_that_is_not_rsa(monkeypatch):
+    other = (
+        ec.generate_private_key(ec.SECP256R1())
+        .private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        .decode()
+    )
+
+    with pytest.raises(ImproperlyConfigured, match="FCM_PRIVATE_KEY"):
+        import_prod(monkeypatch, **{**PROD_FCM, "FCM_PRIVATE_KEY": other})

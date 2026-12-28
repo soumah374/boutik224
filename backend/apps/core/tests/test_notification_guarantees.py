@@ -184,7 +184,7 @@ def test_an_expired_access_token_is_renewed(settings):
     fcm.reset_access_token()
     responses.post(TOKEN_URL, json={"access_token": "a", "expires_in": 3600})
     responses.post(SEND_URL, json={})
-    message = {"title": "T", "body": "B", "data": {}}
+    message = {"title": "T", "body": "B", "data": {}, "key": "k"}
 
     with freeze_time() as clock:
         fcm.send("jeton", **message)

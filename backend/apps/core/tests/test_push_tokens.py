@@ -197,3 +197,28 @@ def test_the_session_lifetime_is_the_refresh_token_lifetime(settings):
     Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now() - timedelta(days=3))
 
     assert selectors.has_push_token(user.pk) is False
+
+
+def test_changing_the_blind_index_key_keeps_one_owner_per_token(settings):
+    _, _, first = session()
+    second_user, _, second = session()
+    first.put(PUSH_URL, {"token": fcm_token()}, format="json")
+    settings.BLIND_INDEX_KEY = "another-test-blind-index-key-0123456789"
+    out = StringIO()
+
+    call_command("rebuild_phone_hashes", stdout=out)
+    second.put(PUSH_URL, {"token": fcm_token()}, format="json")
+
+    assert "core.DeviceToken.token_hash - recalculées : 1" in out.getvalue()
+    assert [t.user_id for t in DeviceToken.objects.all()] == [second_user.pk]
+
+
+def test_a_simulated_rebuild_leaves_the_token_fingerprints(settings):
+    _, _, client = session()
+    client.put(PUSH_URL, {"token": fcm_token()}, format="json")
+    before = DeviceToken.objects.get().token_hash
+    settings.BLIND_INDEX_KEY = "another-test-blind-index-key-0123456789"
+
+    call_command("rebuild_phone_hashes", "--dry-run", stdout=StringIO())
+
+    assert DeviceToken.objects.get().token_hash == before
