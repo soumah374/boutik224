@@ -80,9 +80,7 @@ def test_asking_again_returns_the_same_page_without_calling_the_operator(api_cli
 
 
 @pytest.mark.parametrize("operator", ["orange_money", "mtn_momo"])
-def test_an_unconfigured_operator_leaves_the_order_untouched(
-    api_client, order, settings, operator
-):
+def test_an_unconfigured_operator_leaves_the_order_untouched(api_client, order, settings, operator):
     settings.ORANGE_MONEY_MERCHANT_KEY = ""
     type(order).objects.filter(pk=order.pk).update(operator=operator)
 

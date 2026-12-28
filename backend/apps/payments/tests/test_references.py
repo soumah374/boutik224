@@ -1,4 +1,4 @@
-"""Références d'initiation et de transaction (QA BE-045, M2) et confirmations inexploitables (m2)."""
+"""Références d'initiation et de transaction (QA BE-045, M2), confirmations inexploitables (m2)."""
 
 import logging
 

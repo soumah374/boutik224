@@ -32,7 +32,7 @@ from .base import (
 )
 
 SIGNATURE_HEADER = "X-Orange-Signature"  # HMAC-SHA256 hexadécimal du corps brut
-TOKEN_PATH = "/oauth/v3/token"  # nosec B105 : chemin, pas un secret
+TOKEN_PATH = "/oauth/v3/token"  # noqa: S105  # nosec B105
 PAYMENT_PATH = "/orange-money-webpay/{country}/v1/webpayment"
 STATUS_PATH = "/orange-money-webpay/{country}/v1/transactionstatus"
 MERCHANT_LABEL = "Boutik224"

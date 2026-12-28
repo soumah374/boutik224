@@ -75,3 +75,68 @@ class UnusableConfirmationError(DomainError):
     code = "unusable_confirmation"
     message = "Cette confirmation de paiement est inexploitable."
     status_code = 400
+
+
+class OperatorUnavailableError(DomainError):
+    code = "operator_unavailable"
+    message = "Ce moyen de paiement n'est pas disponible pour le moment."
+    status_code = 503
+
+
+class OrderNotPayableError(DomainError):
+    code = "order_not_payable"
+    message = "Cette commande ne peut plus être payée."
+    status_code = 409
+
+
+class PaymentInitiationFailedError(DomainError):
+    code = "payment_initiation_failed"
+    message = "L'opérateur a refusé le paiement. Créez une nouvelle commande."
+    status_code = 502
+
+
+class PaymentInitiationUnknownError(DomainError):
+    code = "payment_initiation_unknown"
+    message = (
+        "La réponse de l'opérateur n'est pas connue. Ne payez pas deux fois : attendez "
+        "l'expiration de la commande avant d'en créer une autre."
+    )
+    status_code = 502
+
+
+class PaymentUnconfirmedError(DomainError):
+    """L'opérateur n'a pas confirmé la notification : il doit la renvoyer."""
+
+    code = "payment_unconfirmed"
+    message = "Le paiement n'est pas encore confirmé."
+    status_code = 503
+
+
+class CurrencyMismatchError(DomainError):
+    code = "currency_mismatch"
+    message = "La devise du paiement ne correspond pas à la commande."
+    status_code = 400
+
+
+class InvalidSignatureError(DomainError):
+    code = "invalid_signature"
+    message = "Signature refusée."
+    status_code = 401
+
+
+class ForbiddenSourceError(DomainError):
+    code = "forbidden_source"
+    message = "Source refusée."
+    status_code = 403
+
+
+class UnreadableNotificationError(DomainError):
+    code = "unreadable_notification"
+    message = "Notification illisible."
+    status_code = 400
+
+
+class PayloadTooLargeError(DomainError):
+    code = "payload_too_large"
+    message = "Corps trop volumineux."
+    status_code = 413

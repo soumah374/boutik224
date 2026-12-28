@@ -32,7 +32,7 @@ def mock_token(mock):
     mock.add(responses.POST, TOKEN_URL, json={"access_token": "jeton-factice", "expires_in": 3600})
 
 
-def mock_initiation(mock, pay_token="PAYTOKEN1", **kwargs):
+def mock_initiation(mock, pay_token="PAYTOKEN1", **kwargs):  # noqa: S107
     mock_token(mock)
     body = {"status": 201, "pay_token": pay_token, "payment_url": PAY_PAGE, "notif_token": "n1"}
     mock.add(responses.POST, PAYMENT_URL, **(kwargs or {"status": 201, "json": body}))

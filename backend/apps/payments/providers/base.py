@@ -1,7 +1,7 @@
 """Contrat commun des opérateurs de paiement (BE-046, repris tel quel par BE-047) et appel HTTP.
 
 Un adaptateur ne fait que traduire le protocole d'un opérateur : il n'écrit rien en base et ne
-décide d'aucun état de commande (voir `gateway.py`). Il ne lit jamais le numéro du payeur dans les
+décide d'aucun état de commande (voir `services.py`). Il ne lit jamais le numéro du payeur dans les
 réponses ou les notifications. Ses exceptions ne portent ni corps, ni URL, ni secret.
 """
 

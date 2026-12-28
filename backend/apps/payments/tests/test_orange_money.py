@@ -151,7 +151,9 @@ def test_status_query(adapter, http, status, state):
         json={"status": status, "order_id": "BTK-7", "txnid": "T1"},
     )
 
-    report = adapter.query_status(merchant_reference="BTK-7", amount=1_000, initiation_reference="P1")
+    report = adapter.query_status(
+        merchant_reference="BTK-7", amount=1_000, initiation_reference="P1"
+    )
 
     assert (report.state, report.transaction_reference, report.amount) == (state, "T1", None)
     assert json.loads(http.calls[1].request.body) == {
@@ -163,7 +165,12 @@ def test_status_query(adapter, http, status, state):
 
 @pytest.mark.parametrize(
     "answer",
-    [{"status": 404}, {"body": "?"}, {"json": {}}, {"json": {"status": "SUCCESS", "order_id": "X"}}],
+    [
+        {"status": 404},
+        {"body": "?"},
+        {"json": {}},
+        {"json": {"status": "SUCCESS", "order_id": "X"}},
+    ],
 )
 def test_an_unusable_status_answer_is_uncertain(adapter, http, answer):
     orange.mock_token(http)

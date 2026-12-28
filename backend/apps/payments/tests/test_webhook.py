@@ -189,9 +189,7 @@ def test_a_second_debit_on_a_paid_order_is_recorded(api_client, http):
         {"json": {"status": "SUCCESS", "txnid": "AUTRE"}},
     ],
 )
-def test_an_unconfirmed_notification_changes_nothing_and_asks_for_a_retry(
-    api_client, http, answer
-):
+def test_an_unconfirmed_notification_changes_nothing_and_asks_for_a_retry(api_client, http, answer):
     order = _order()
     orange.mock_token(http)
     http.add(responses.POST, orange.STATUS_URL, **answer)
