@@ -28,6 +28,7 @@ from .errors import (
     ListingMediaFailedError,
     ListingMediaNotReadyError,
     ListingMediaUnknownError,
+    ListingNotBoostableError,
     ListingNotModifiableError,
     ListingNotProfessionalError,
     ListingPhotoLimitError,
@@ -111,6 +112,16 @@ def ensure_can_manage(actor: User, listing: Listing) -> None:
         if not selectors.is_public(listing):
             raise ListingHiddenError()
         raise NotListingOwnerError()
+
+
+def check_boostable(owner_id: int, listing_id: int) -> None:
+    """Service public (paiements) : l'annonce appartient à `owner_id` et peut être boostée.
+    Celle d'un autre compte est introuvable."""
+    listing = selectors.get_listing(listing_id)
+    if listing is None or listing.shop.owner_id != owner_id:
+        raise ListingHiddenError()
+    if not selectors.is_public(listing):
+        raise ListingNotBoostableError(details={"status": str(listing.status)})
 
 
 def _lock(listing_id: int) -> Listing:

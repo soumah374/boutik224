@@ -86,7 +86,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-042 | Utilisation et expiration des récompenses | À faire | — | — | — |
 | BE-043 | Solde de fidélité par SMS | À faire | — | — | — |
 | BE-044 | Fichier clients du professionnel | À faire | — | — | — |
-| BE-045 | Commandes de paiement | À faire | — | — | — |
+| BE-045 | Commandes de paiement | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-28 | `docs/handoffs/BE-045.md` · `docs/qa/BE-045-backend.md` ; suivi en BE-046 : tests des verrous (M1), référence d’initiation distincte de celle du paiement (M2), mineurs ; tarifs à saisir (BE-065) |
 | BE-046 | Adaptateur Orange Money | À faire | — | — | — |
 | BE-047 | Adaptateur MTN MoMo | À faire | — | — | — |
 | BE-048 | Activation et expiration du boost | À faire | — | — | — |
