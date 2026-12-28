@@ -98,7 +98,9 @@ def rebuild_token_hashes(*, dry_run: bool) -> int:
     créé ne garde que l'enregistrement le plus récent.
     """
     changed = 0
-    for pk in list(DeviceToken.objects.order_by("registered_at", "pk").values_list("pk", flat=True)):
+    for pk in list(
+        DeviceToken.objects.order_by("registered_at", "pk").values_list("pk", flat=True)
+    ):
         with transaction.atomic():
             row = DeviceToken.objects.select_for_update().filter(pk=pk).first()
             if row is None or row.token_hash == (token_hash := blind_index(row.token)):

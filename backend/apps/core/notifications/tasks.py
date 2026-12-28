@@ -34,9 +34,11 @@ def _release_interrupted() -> list[int]:
     now = timezone.now()
     released = []
     with transaction.atomic():
-        rows = Notification.objects.select_for_update(skip_locked=True).filter(
-            state=State.SENDING, next_attempt_at__lte=now
-        ).order_by("next_attempt_at", "pk")[:SWEEP_BATCH_SIZE]
+        rows = (
+            Notification.objects.select_for_update(skip_locked=True)
+            .filter(state=State.SENDING, next_attempt_at__lte=now)
+            .order_by("next_attempt_at", "pk")[:SWEEP_BATCH_SIZE]
+        )
         for row in rows:
             spent = row.attempts >= settings.NOTIFICATION_MAX_ATTEMPTS
             if row.channel == Notification.Channel.SMS or spent:
