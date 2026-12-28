@@ -271,6 +271,13 @@ PUSH_MAX_TOKENS_PER_USER = validate_int_range(
     "PUSH_MAX_TOKENS_PER_USER", env("PUSH_MAX_TOKENS_PER_USER", default="5"), 1, 20
 )
 
+# Firebase Cloud Messaging (compte de service). Les trois valeurs ensemble ou aucune : sans elles
+# le push est désactivé. La clé privée PEM tient sur une ligne, avec des « \n » littéraux.
+FCM_PROJECT_ID = env("FCM_PROJECT_ID", default="")
+FCM_CLIENT_EMAIL = env("FCM_CLIENT_EMAIL", default="")
+FCM_PRIVATE_KEY = env("FCM_PRIVATE_KEY", default="")
+FCM_CONNECT_TIMEOUT = env.float("FCM_CONNECT_TIMEOUT", default=2.0)
+FCM_READ_TIMEOUT = env.float("FCM_READ_TIMEOUT", default=4.0)
 # Envoi : essais au total (premier compris), attente avant le 2e en secondes (doublée ensuite),
 # durée de conservation de l'historique en jours.
 NOTIFICATION_MAX_ATTEMPTS = validate_int_range(
