@@ -121,3 +121,13 @@ def test_a_notification_token_of_another_order_is_refused():
 
     with pytest.raises(PaymentReferenceConflictError):
         services.mark_pending(PaymentOrderFactory().pk, notification_token=orange.NOTIF_TOKEN)
+
+
+def test_an_encrypted_secret_cannot_be_searched_by_value():
+    from django.core.exceptions import FieldError
+
+    from apps.payments.models import PaymentOrder
+
+    with pytest.raises(FieldError):
+        PaymentOrder.objects.filter(initiation_reference=orange.PAY_TOKEN)
+    assert not PaymentOrder.objects.filter(initiation_reference__isnull=False).exists()
