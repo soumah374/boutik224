@@ -72,7 +72,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 |----|-------|--------|------------|------|-------------------|
 | BE-030 | Recherche géographique | À faire | — | — | — |
 | BE-031 | Vitrine publique et compteurs | À faire | — | — | — |
-| BE-032 | Transaction confirmée par scan du QR | À faire | — | — | — |
+| BE-032 | Transaction confirmée par scan du QR | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-28 | `docs/handoffs/BE-032.md` · `docs/qa/BE-032-backend.md` ; suivi en BE-033 : test du verrou contre la suppression de compte, jour occupé par une transaction en attente ou expirée |
 | BE-033 | Transaction confirmée par code SMS | À faire | — | — | — |
 | BE-034 | Avis vérifiés | À faire | — | — | — |
 | BE-035 | Signalements et modération des avis | À faire | — | — | — |
