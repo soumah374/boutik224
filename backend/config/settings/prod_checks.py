@@ -117,12 +117,9 @@ def validate_allowed_hosts(hosts: Sequence[str]) -> None:
         )
 
 
-MIN_WEBHOOK_SECRET_LENGTH = 16
-
-
 def validate_payment_provider(prefix: str, values: Mapping[str, str]) -> None:
     """Opérateur de paiement : absent (tout vide) ou complet et sûr, jamais partiel. `values` est
-    indexé par le suffixe du réglage (BASE_URL, WEBHOOK_SECRET...)."""
+    indexé par le suffixe du réglage (BASE_URL, CLIENT_ID...)."""
     if not any(values.values()):
         return
     missing = [f"{prefix}_{name}" for name, value in values.items() if not value]
@@ -134,7 +131,6 @@ def validate_payment_provider(prefix: str, values: Mapping[str, str]) -> None:
         raise ImproperlyConfigured(f"{prefix}_BASE_URL doit commencer par https://.")
     if "COUNTRY" in values and not re.fullmatch(r"[a-z]{2,10}", values["COUNTRY"]):
         raise ImproperlyConfigured(f"{prefix}_COUNTRY doit être en lettres minuscules.")
-    _check_one(f"{prefix}_WEBHOOK_SECRET", values["WEBHOOK_SECRET"], MIN_WEBHOOK_SECRET_LENGTH)
 
 
 def validate_networks(name: str, networks: Sequence[str]) -> None:

@@ -323,7 +323,6 @@ ORANGE_MONEY_COUNTRY = env("ORANGE_MONEY_COUNTRY", default="")
 ORANGE_MONEY_CLIENT_ID = env("ORANGE_MONEY_CLIENT_ID", default="")
 ORANGE_MONEY_CLIENT_SECRET = env("ORANGE_MONEY_CLIENT_SECRET", default="")
 ORANGE_MONEY_MERCHANT_KEY = env("ORANGE_MONEY_MERCHANT_KEY", default="")
-ORANGE_MONEY_WEBHOOK_SECRET = env("ORANGE_MONEY_WEBHOOK_SECRET", default="")
 ORANGE_MONEY_CURRENCY = env("ORANGE_MONEY_CURRENCY", default="GNF")
 ORANGE_MONEY_ALLOWED_IPS: list[str] = env.list("ORANGE_MONEY_ALLOWED_IPS", default=[])
 # Bornés : une notification enchaîne deux appels dans la requête (délai gunicorn : 30 s).
@@ -333,6 +332,10 @@ ORANGE_MONEY_CONNECT_TIMEOUT = validate_int_range(
 ORANGE_MONEY_READ_TIMEOUT = validate_int_range(
     "ORANGE_MONEY_READ_TIMEOUT", env("ORANGE_MONEY_READ_TIMEOUT", default="8"), 1, 9
 )
+# Interrogations déclenchées par les notifications : au plus N par commande et par adresse.
+PAYMENT_WEBHOOK_ORDER_LIMIT = env.int("PAYMENT_WEBHOOK_ORDER_LIMIT", default=5)
+PAYMENT_WEBHOOK_IP_LIMIT = env.int("PAYMENT_WEBHOOK_IP_LIMIT", default=120)
+PAYMENT_WEBHOOK_WINDOW_SECONDS = env.int("PAYMENT_WEBHOOK_WINDOW_SECONDS", default=60)
 # Page du client après le paiement ou l'abandon (jamais déduite de la requête).
 PAYMENT_RETURN_URL = env("PAYMENT_RETURN_URL", default=f"{PUBLIC_BASE_URL}/paiements/retour")
 

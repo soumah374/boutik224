@@ -118,9 +118,11 @@ class CurrencyMismatchError(DomainError):
     status_code = 400
 
 
-class InvalidSignatureError(DomainError):
-    code = "invalid_signature"
-    message = "Signature refusée."
+class InvalidNotificationTokenError(DomainError):
+    """Jeton faux ou absent, commande inconnue : réponses indiscernables."""
+
+    code = "invalid_notification_token"
+    message = "Notification refusée."
     status_code = 401
 
 

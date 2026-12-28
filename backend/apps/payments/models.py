@@ -22,6 +22,7 @@ from django.db import models
 from django.utils import timezone
 
 from .errors import InvalidOrderTransitionError
+from .fields import EncryptedSecretField
 
 
 class Product(models.TextChoices):
@@ -117,10 +118,13 @@ class PaymentOrder(models.Model):
     operator = models.CharField(max_length=20, choices=Operator.choices)
     idempotency_key = models.UUIDField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CREATED)
-    # Référence donnée par l'opérateur au lancement (interrogation, rapprochement), distincte de
-    # la référence de la transaction payée.
-    initiation_reference = models.CharField(max_length=255, blank=True)
-    payment_url = models.CharField(max_length=500, blank=True)
+    # Ce que l'opérateur remet au lancement. La référence d'initiation (`pay_token` chez Orange)
+    # sert à interroger : chiffrée, effacée une fois inutile. Les empreintes SHA-256 restent
+    # (unicité, reconnaissance du même débit) ; le jeton de notification n'existe qu'ainsi.
+    initiation_reference = EncryptedSecretField()
+    payment_url = EncryptedSecretField()
+    initiation_fingerprint = models.CharField(max_length=64, blank=True)
+    notification_fingerprint = models.CharField(max_length=64, blank=True)
     provider_reference = models.CharField(max_length=100, blank=True)
     receipt_number = models.CharField(max_length=30, unique=True, null=True, blank=True)
     paid_late = models.BooleanField(default=False)
@@ -148,9 +152,14 @@ class PaymentOrder(models.Model):
                 condition=~models.Q(provider_reference=""),
             ),
             models.UniqueConstraint(
-                fields=["operator", "initiation_reference"],
-                name="uniq_order_initiation_reference",
-                condition=~models.Q(initiation_reference=""),
+                fields=["operator", "initiation_fingerprint"],
+                name="uniq_order_initiation_fingerprint",
+                condition=~models.Q(initiation_fingerprint=""),
+            ),
+            models.UniqueConstraint(
+                fields=["operator", "notification_fingerprint"],
+                name="uniq_order_notification_fingerprint",
+                condition=~models.Q(notification_fingerprint=""),
             ),
             models.CheckConstraint(
                 condition=models.Q(
@@ -203,6 +212,9 @@ class PaymentOrder(models.Model):
             self.paid_at = now
             self.receipt_number = f"REC-{now:%Y}-{self.pk:08d}"
             fields += ["paid_late", "paid_at", "receipt_number"]
+        if target in (self.Status.PAID, self.Status.FAILED):  # plus rien à demander
+            self.initiation_reference = self.payment_url = ""
+            fields += ["initiation_reference", "payment_url"]
         self.status = target
         self.status_changed_at = now
         self.save(update_fields=fields)

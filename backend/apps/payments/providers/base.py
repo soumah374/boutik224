@@ -1,7 +1,8 @@
 """Contrat commun des opérateurs de paiement (BE-046, repris tel quel par BE-047) et appel HTTP.
 
 Un adaptateur ne fait que traduire le protocole d'un opérateur : il n'écrit rien en base et ne
-décide d'aucun état de commande (voir `services.py`). Il ne lit jamais le numéro du payeur dans les
+décide d'aucun état de commande (voir `services.py`). Seule l'interrogation du statut vaut preuve
+de paiement ; une notification n'est qu'un signal. Il ne lit jamais le numéro du payeur dans les
 réponses ou les notifications. Ses exceptions ne portent ni corps, ni URL, ni secret.
 """
 
@@ -34,14 +35,16 @@ class InitiationRequest:
     return_url: str
     cancel_url: str
     notification_url: str
+    reference: str = ""  # référence d'initiation choisie par nous (MTN : X-Reference-Id)
     # Opérateurs qui poussent la demande sur le téléphone (MTN MoMo) : transmis, jamais conservé.
     payer_phone: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
 class InitiationResult:
-    reference: str  # référence d'initiation chez l'opérateur
-    payment_url: str = ""  # vide si le paiement se valide sur le téléphone
+    reference: str = field(repr=False)  # ce qu'il faut présenter pour interroger (secret)
+    payment_url: str = field(default="", repr=False)  # vide si validation sur le téléphone
+    notification_token: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,7 @@ class PaymentReport:
     amount: int | None = None
     currency: str = ""
     merchant_reference: str = ""
+    notification_token: str = field(default="", repr=False)
 
 
 class ProviderError(Exception):
@@ -68,10 +72,6 @@ class ProviderUncertain(ProviderError):
     """Résultat inconnu : la demande a pu être prise en compte."""
 
 
-class WebhookSignatureError(ProviderError):
-    pass
-
-
 class WebhookUnreadableError(ProviderError):
     pass
 
@@ -79,12 +79,15 @@ class WebhookUnreadableError(ProviderError):
 class PaymentProvider(Protocol):
     operator: str
     allowed_networks: tuple[str, ...]  # sources des notifications ; vide : toutes
+    # Vrai : une notification doit porter le jeton remis au lancement. Faux (MTN) : rappel
+    # anonyme, qui ne peut que déclencher une interrogation sous quota.
+    uses_notification_token: bool
+
+    def new_initiation_reference(self) -> str:
+        """Référence choisie par nous, enregistrée AVANT l'appel ; vide si l'opérateur la donne."""
 
     def initiate(self, request: InitiationRequest) -> InitiationResult:
         """Lève `ProviderRejected` ou `ProviderUncertain`."""
-
-    def can_query(self, initiation_reference: str) -> bool:
-        """L'interrogation du statut est-elle possible avec ce qu'on connaît ?"""
 
     def query_status(
         self, *, merchant_reference: str, amount: int, initiation_reference: str
@@ -92,7 +95,7 @@ class PaymentProvider(Protocol):
         """Lève `ProviderError` si l'opérateur ne donne pas de réponse exploitable."""
 
     def read_webhook(self, body: bytes, headers: Mapping[str, str]) -> PaymentReport:
-        """Vérifie la signature sur le corps brut AVANT de le lire."""
+        """Lit la notification ; lève `WebhookUnreadableError`."""
 
 
 def post(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, Any]:

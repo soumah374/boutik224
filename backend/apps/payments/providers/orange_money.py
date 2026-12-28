@@ -1,16 +1,13 @@
 """Orange Money « Web Payment ».
 
-AVERTISSEMENT : aucune documentation contractuelle ni compte de test n'ont été consultés. Les
-chemins, noms de champs et statuts s'inspirent de la forme publique de l'API telle qu'on la
-connaît ; la SIGNATURE des notifications est une hypothèse (l'API publique nous semble
-authentifier par un `notif_token`, pas par une signature). Tout le protocole est dans ce fichier.
-Liste des points à confirmer : docs/handoffs/BE-046.md.
+AVERTISSEMENT : ni documentation contractuelle ni compte de test n'ont été consultés. Les chemins,
+champs et statuts reprennent des guides publics d'intégrateurs qui concordent : notification sans
+signature, authentifiée par le `notif_token` remis au lancement, puis statut à vérifier par
+`pay_token`. Tout le protocole est dans ce fichier. Points à confirmer : docs/handoffs/BE-046.md.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import re
 from collections.abc import Mapping
@@ -26,12 +23,10 @@ from .base import (
     PaymentState,
     ProviderRejected,
     ProviderUncertain,
-    WebhookSignatureError,
     WebhookUnreadableError,
     post,
 )
 
-SIGNATURE_HEADER = "X-Orange-Signature"  # HMAC-SHA256 hexadécimal du corps brut
 TOKEN_PATH = "/oauth/v3/token"  # noqa: S105  # nosec B105
 PAYMENT_PATH = "/orange-money-webpay/{country}/v1/webpayment"
 STATUS_PATH = "/orange-money-webpay/{country}/v1/transactionstatus"
@@ -49,9 +44,9 @@ REQUIRED_SETTINGS = (
     "CLIENT_ID",
     "CLIENT_SECRET",
     "MERCHANT_KEY",
-    "WEBHOOK_SECRET",
 )
 _PAY_TOKEN = re.compile(r"[A-Za-z0-9._:=+/-]{1,255}")
+_NOTIF_TOKEN = re.compile(r"[A-Za-z0-9._:=+/-]{16,255}")  # trop court : devinable
 _COUNTRY = re.compile(r"[a-z]{2,10}")
 _DIGITS = re.compile(r"[0-9]{1,19}")
 _MAX_URL = 500
@@ -68,15 +63,20 @@ def _integer(value: Any) -> int | None:
     return value if type(value) is int else None
 
 
+def _text(data: Mapping[str, Any], name: str) -> str:
+    value = data.get(name)
+    return value if isinstance(value, str) else ""
+
+
 class OrangeMoneyProvider:
     operator = "orange_money"
+    uses_notification_token = True
 
     def __init__(self) -> None:
         self._base_url = _setting("BASE_URL").rstrip("/")
         self._country = _setting("COUNTRY")
         self._client = (_setting("CLIENT_ID"), _setting("CLIENT_SECRET"))
         self._merchant_key = _setting("MERCHANT_KEY")
-        self._secret = _setting("WEBHOOK_SECRET").encode()
         self._currency = _setting("CURRENCY") or "GNF"  # « OUV » en bac à sable
         self._timeout = (
             float(getattr(settings, "ORANGE_MONEY_CONNECT_TIMEOUT", 3.0)),
@@ -110,6 +110,9 @@ class OrangeMoneyProvider:
         url = f"{self._base_url}{path.format(country=self._country)}"
         return post(url, headers=headers, json=body, timeout=self._timeout)
 
+    def new_initiation_reference(self) -> str:
+        return ""  # Orange rend le `pay_token`
+
     def initiate(self, request: InitiationRequest) -> InitiationResult:
         try:
             headers = self._bearer()
@@ -132,18 +135,18 @@ class OrangeMoneyProvider:
             },
         )
         token, page = data.get("pay_token"), data.get("payment_url")
+        notification = data.get("notif_token")
         if not (
             isinstance(token, str)
             and _PAY_TOKEN.fullmatch(token)
+            and isinstance(notification, str)
+            and _NOTIF_TOKEN.fullmatch(notification)
             and isinstance(page, str)
             and len(page) <= _MAX_URL
             and urlsplit(page).scheme == "https"
         ):
             raise ProviderUncertain("invalid_response")
-        return InitiationResult(reference=token, payment_url=page)
-
-    def can_query(self, initiation_reference: str) -> bool:
-        return bool(initiation_reference)  # le statut exige le `pay_token`
+        return InitiationResult(reference=token, payment_url=page, notification_token=notification)
 
     def query_status(
         self, *, merchant_reference: str, amount: int, initiation_reference: str
@@ -154,40 +157,39 @@ class OrangeMoneyProvider:
         except ProviderRejected:  # un refus de l'interrogation ne dit rien du paiement
             raise ProviderUncertain("status_refused") from None
         status = data.get("status")
-        if not isinstance(status, str) or data.get("order_id", merchant_reference) != (
-            merchant_reference
-        ):
+        # Notre référence doit revenir : sans montant ni devise, c'est ce qui lie la réponse.
+        if not isinstance(status, str) or data.get("order_id") != merchant_reference:
             raise ProviderUncertain("invalid_response")
         return self._report(status, data, merchant_reference)
 
     # ------------------------------------------------------------------ notification
     def read_webhook(self, body: bytes, headers: Mapping[str, str]) -> PaymentReport:
-        expected = hmac.new(self._secret, body, hashlib.sha256).hexdigest()
-        received = headers.get(SIGNATURE_HEADER, "").strip().lower()
-        if not hmac.compare_digest(expected.encode(), received.encode("utf-8", "replace")):
-            raise WebhookSignatureError("signature")
         try:
             data = json.loads(body)
         except (ValueError, RecursionError):
             data = None
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not isinstance(data.get("status"), str):
             raise WebhookUnreadableError("body")
-        reference, status = data.get("order_id"), data.get("status")
-        if not isinstance(reference, str) or not isinstance(status, str):
-            raise WebhookUnreadableError("fields")
-        return self._report(status, data, reference)
+        return self._report(data["status"], data, _text(data, "order_id"))
 
     def _report(
         self, status: str, data: Mapping[str, Any], merchant_reference: str
     ) -> PaymentReport:
         # Seuls ces champs sont lus : un numéro présent dans le message n'est jamais repris.
-        transaction = data.get("txnid")
-        currency = data.get("currency")
-        currency = currency if isinstance(currency, str) else ""
+        # Absent : None ou vide. Présent mais illisible : valeur forcément fausse (-1, « ? »).
+        amount, currency = data.get("amount"), data.get("currency")
+        if amount is not None:
+            read = _integer(amount)
+            amount = -1 if read is None else read
+        if currency is None:
+            currency = ""
+        elif not isinstance(currency, str) or not currency:
+            currency = "?"
         return PaymentReport(
             state=STATES.get(status.upper(), PaymentState.UNKNOWN),
-            transaction_reference=transaction if isinstance(transaction, str) else "",
-            amount=_integer(data.get("amount")),
+            transaction_reference=_text(data, "txnid"),
+            amount=amount,
             currency="GNF" if currency == self._currency else currency,
             merchant_reference=merchant_reference,
+            notification_token=_text(data, "notif_token"),
         )

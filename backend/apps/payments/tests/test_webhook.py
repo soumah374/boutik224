@@ -421,9 +421,7 @@ def test_two_simultaneous_notifications_pay_once(http, monkeypatch):
     assert _events() == 1
 
 
-def test_a_success_announced_after_a_confirmed_failure_is_kept_for_reconciliation(
-    api_client, http
-):
+def test_a_success_announced_after_a_confirmed_failure_is_kept_for_reconciliation(api_client, http):
     order = _order()
     services.mark_failed(order.pk)  # le `pay_token` est effacé
 

@@ -11,5 +11,9 @@ urlpatterns = [
         views.OrderReceiptView.as_view(),
         name="payment-order-receipt",
     ),
-    path("webhooks/<slug:operator>/", views.WebhookView.as_view(), name="payment-webhook"),
+    path(
+        "webhooks/<slug:operator>/<slug:reference>/",
+        views.WebhookView.as_view(),
+        name="payment-webhook",
+    ),
 ]

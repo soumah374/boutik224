@@ -120,7 +120,6 @@ validate_payment_provider(
             "CLIENT_ID",
             "CLIENT_SECRET",
             "MERCHANT_KEY",
-            "WEBHOOK_SECRET",
         )
     },
 )

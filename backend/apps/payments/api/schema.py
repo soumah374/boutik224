@@ -189,8 +189,10 @@ webhook = extend_schema(
     tags=[TAG],
     summary="Notification d'un opérateur (serveur à serveur)",
     description=(
-        "Réservé à l'opérateur, jamais appelé par les applications. Signature vérifiée sur le "
-        "corps brut ; un doublon reçoit la même réponse."
+        "Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est "
+        "fournie au lancement du paiement. Authentification par le `notif_token` du corps. La "
+        "notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de "
+        "l'opérateur. Un doublon reçoit la même réponse."
     ),
     request={"application/json": OpenApiTypes.OBJECT},
     responses={
@@ -199,11 +201,12 @@ webhook = extend_schema(
             "`unreadable_notification`, `amount_mismatch`, `currency_mismatch`, "
             "`unusable_confirmation`."
         ),
-        401: _error("Signature refusée (`invalid_signature`)."),
+        401: _error("Jeton faux ou absent, commande inconnue (`invalid_notification_token`)."),
         403: _error("Adresse source refusée (`forbidden_source`)."),
-        404: _error("Commande ou opérateur inconnu (`not_found`)."),
+        404: _error("Opérateur inconnu (`not_found`)."),
         409: _error("`payment_reference_conflict`."),
         413: _error("`payload_too_large`."),
+        429: _error("Trop d'interrogations demandées (`rate_limited`)."),
         503: _error("À renvoyer (`payment_unconfirmed`, `operator_unavailable`)."),
     },
 )

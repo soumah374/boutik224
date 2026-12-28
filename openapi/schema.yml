@@ -2413,15 +2413,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v1/payments/webhooks/{operator}/:
+  /api/v1/payments/webhooks/{operator}/{reference}/:
     post:
       operationId: payments_webhook
-      description: Réservé à l'opérateur, jamais appelé par les applications. Signature
-        vérifiée sur le corps brut ; un doublon reçoit la même réponse.
+      description: 'Réservé à l''opérateur, jamais appelé par les applications. L''URL
+        (notre référence) est fournie au lancement du paiement. Authentification par
+        le `notif_token` du corps. La notification n''est qu''un signal : le paiement
+        n''est acquis qu''après interrogation de l''opérateur. Un doublon reçoit la
+        même réponse.'
       summary: Notification d'un opérateur (serveur à serveur)
       parameters:
       - in: path
         name: operator
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: reference
         schema:
           type: string
         required: true
@@ -2454,7 +2462,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Signature refusée (`invalid_signature`).
+          description: Jeton faux ou absent, commande inconnue (`invalid_notification_token`).
         '403':
           content:
             application/json:
@@ -2466,7 +2474,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Commande ou opérateur inconnu (`not_found`).
+          description: Opérateur inconnu (`not_found`).
         '409':
           content:
             application/json:
@@ -2479,19 +2487,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: '`payload_too_large`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop d'interrogations demandées (`rate_limited`).
         '503':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: À renvoyer (`payment_unconfirmed`, `operator_unavailable`).
-        '429':
-          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
-            de secondes de `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list

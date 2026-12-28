@@ -102,15 +102,15 @@ class OrderPayView(APIView):
 
 
 class WebhookView(APIView):
-    """Notifications des opérateurs : publiques, authentifiées par leur signature."""
+    """Notifications des opérateurs : publiques, authentifiées par leur jeton."""
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
     throttle_classes: list = []  # l'opérateur ne doit pas être freiné par la limite anonyme
 
     @schema.webhook
-    def post(self, request: Request, operator: str) -> Response:
-        # Corps brut, lecture bornée : la signature porte sur les octets reçus.
+    def post(self, request: Request, operator: str, reference: str) -> Response:
+        # Corps brut, lecture bornée avant toute analyse.
         body = request._request.read(services.WEBHOOK_MAX_BYTES + 1)
-        services.handle_webhook(operator, body, request.headers, get_client_ip(request))
+        services.handle_webhook(operator, reference, body, request.headers, get_client_ip(request))
         return Response({"status": "ok"})

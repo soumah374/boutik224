@@ -9,7 +9,6 @@ from .base import (
     ProviderError,
     ProviderRejected,
     ProviderUncertain,
-    WebhookSignatureError,
     WebhookUnreadableError,
 )
 from .orange_money import OrangeMoneyProvider
@@ -33,7 +32,6 @@ __all__ = [
     "ProviderError",
     "ProviderRejected",
     "ProviderUncertain",
-    "WebhookSignatureError",
     "WebhookUnreadableError",
     "get_provider",
 ]
