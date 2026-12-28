@@ -1,0 +1,150 @@
+"""Documentation OpenAPI des paiements (BE-045), tenue à part pour garder les vues minces."""
+
+from drf_spectacular.utils import (
+    OpenApiExample,
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+)
+
+from apps.core.api.schema_hooks import ERROR_REF, EXTRA_401_PREFIX
+
+from . import serializers
+
+TAG = "Paiements"
+_ORDER_EXAMPLE = {
+    "id": 12,
+    "product": "listing_boost",
+    "listing_id": 42,
+    "duration_days": 7,
+    "commune": {"code": "kaloum", "name": "Kaloum"},
+    "amount": 1000,
+    "currency": "GNF",
+    "operator": "orange_money",
+    "status": "created",
+    "created_at": "2026-12-28T10:00:00Z",
+    "expires_at": "2026-12-28T10:15:00Z",
+    "paid_at": None,
+}
+
+
+def _error(description: str) -> OpenApiResponse:
+    return OpenApiResponse(description=description, response={"$ref": ERROR_REF})
+
+
+def _order_example(*status_codes: str) -> list[OpenApiExample]:
+    return [
+        OpenApiExample(
+            "Commande", value=_ORDER_EXAMPLE, response_only=True, status_codes=list(status_codes)
+        )
+    ]
+
+
+_NOT_FOUND = _error("Commande inconnue ou d'un autre compte (`not_found`).")
+
+create = extend_schema(
+    operation_id="payments_orders_create",
+    tags=[TAG],
+    summary="Créer une commande de paiement",
+    description=(
+        "Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu "
+        "(`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le "
+        "rejouer avec la même demande renvoie la même commande (200). La commande expire 15 "
+        "minutes après sa création. Le paiement chez l'opérateur n'est pas encore disponible : "
+        "la commande reste `created`."
+    ),
+    parameters=[
+        OpenApiParameter(
+            "Idempotency-Key",
+            str,
+            OpenApiParameter.HEADER,
+            required=True,
+            description="UUID généré par le client, un par intention de paiement.",
+        )
+    ],
+    request=serializers.OrderCreateSerializer,
+    responses={
+        200: serializers.OrderSerializer,
+        201: serializers.OrderSerializer,
+        400: _error("Saisie invalide ou en-tête absent (`validation_error`)."),
+        401: _error(f"{EXTRA_401_PREFIX}`account_deleted`, compte supprimé pendant la requête."),
+        404: _error("Annonce inconnue ou d'un autre compte (`not_found`)."),
+        409: _error(
+            "Annonce non boostable (`listing_not_boostable`), aucun tarif "
+            "(`price_unavailable`), clé déjà utilisée pour une autre demande "
+            "(`idempotency_conflict`)."
+        ),
+        429: _error("Quota de commandes dépassé (`rate_limited`)."),
+    },
+    examples=[
+        OpenApiExample(
+            "Requête",
+            value={
+                "product": "listing_boost",
+                "listing_id": 42,
+                "duration_days": 7,
+                "commune": "kaloum",
+                "operator": "orange_money",
+            },
+            request_only=True,
+        ),
+        *_order_example("200", "201"),
+    ],
+)
+
+mine = extend_schema(
+    operation_id="payments_orders_list",
+    tags=[TAG],
+    summary="Mes commandes",
+    description="De la plus récente à la plus ancienne, pagination par curseur.",
+    parameters=[
+        OpenApiParameter("cursor", str, description="Curseur de page."),
+        OpenApiParameter("limit", int, description="Taille de page (20 par défaut, 100 au plus)."),
+    ],
+    responses={200: serializers.OrderSerializer(many=True), 401: _error("Non authentifié.")},
+)
+
+retrieve = extend_schema(
+    operation_id="payments_orders_retrieve",
+    tags=[TAG],
+    summary="Détail d'une commande",
+    responses={
+        200: serializers.OrderSerializer,
+        401: _error("Non authentifié."),
+        404: _NOT_FOUND,
+    },
+    examples=_order_example("200"),
+)
+
+receipt = extend_schema(
+    operation_id="payments_orders_receipt",
+    tags=[TAG],
+    summary="Reçu d'une commande payée",
+    description="Données du reçu ; il reste disponible après un remboursement (`status`).",
+    responses={
+        200: serializers.ReceiptSerializer,
+        401: _error("Non authentifié."),
+        404: _NOT_FOUND,
+        409: _error("Commande non payée (`receipt_unavailable`)."),
+    },
+    examples=[
+        OpenApiExample(
+            "Reçu",
+            value={
+                "receipt_number": "REC-2026-00000012",
+                "order_id": 12,
+                "product": "listing_boost",
+                "listing_id": 42,
+                "duration_days": 7,
+                "amount": 1000,
+                "currency": "GNF",
+                "operator": "orange_money",
+                "provider_reference": "TX-EXEMPLE",
+                "status": "paid",
+                "paid_at": "2026-12-28T10:03:00Z",
+            },
+            response_only=True,
+            status_codes=["200"],
+        )
+    ],
+)

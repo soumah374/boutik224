@@ -1,1 +1,200 @@
-"""apps.payments.models."""
+"""Commandes de paiement (F-70, F-72) et tarifs.
+
+Machine d'états d'une commande, UNE seule méthode de transition (`PaymentOrder.transition_to`).
+Le diagramme UML (États 4.3) n'est pas dans le dépôt : transitions « à valider », voir
+docs/handoffs/BE-045.md.
+
+    créée -> en attente -> payée -> service activé -> terminée
+    (créée | en attente) -> échouée | expirée
+    (payée | service activé | terminée) -> remboursée (état final)
+    (échouée | expirée) -> payée : confirmation tardive de l'opérateur, `paid_late` posé
+
+Une commande est une pièce comptable : elle n'est jamais supprimée et ne contient aucune donnée
+personnelle (ni numéro mobile money, ni nom).
+"""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+from .errors import InvalidOrderTransitionError
+
+
+class Product(models.TextChoices):
+    LISTING_BOOST = "listing_boost", "Boost d'annonce"
+    SUBSCRIPTION = "subscription", "Abonnement"  # pas encore vendu (BE-080)
+    SMS_CREDITS = "sms_credits", "Crédits SMS"  # pas encore vendu (BE-081)
+
+
+class Operator(models.TextChoices):
+    ORANGE_MONEY = "orange_money", "Orange Money"
+    MTN_MOMO = "mtn_momo", "MTN MoMo"
+
+
+class Tariff(models.Model):
+    """Prix d'un produit à partir d'une date. Le tarif en vigueur est le dernier entré en effet ;
+    les précédents restent (historique). Aucun tarif n'est chargé par migration (BE-065)."""
+
+    product = models.CharField(max_length=20, choices=Product.choices)
+    duration_days = models.PositiveSmallIntegerField()
+    # Nul : toutes les communes. Un tarif propre à une commune l'emporte.
+    commune = models.ForeignKey(
+        "referentials.Commune",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="tariffs",
+    )
+    amount = models.BigIntegerField()  # GNF
+    effective_from = models.DateTimeField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "duration_days", "commune", "effective_from"],
+                name="uniq_tariff_per_instant",
+                nulls_distinct=False,
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0, duration_days__gt=0), name="tariff_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Tarif {self.pk}"
+
+
+class PaymentOrder(models.Model):
+    class Status(models.TextChoices):
+        CREATED = "created", "Créée"
+        PENDING = "pending", "En attente"
+        PAID = "paid", "Payée"
+        FAILED = "failed", "Échouée"
+        EXPIRED = "expired", "Expirée"
+        SERVICE_ACTIVATED = "service_activated", "Service activé"
+        COMPLETED = "completed", "Terminée"
+        REFUNDED = "refunded", "Remboursée"
+
+    TRANSITIONS: ClassVar[dict[str, frozenset[str]]] = {
+        Status.CREATED: frozenset({Status.PENDING, Status.FAILED, Status.EXPIRED}),
+        Status.PENDING: frozenset({Status.PAID, Status.FAILED, Status.EXPIRED}),
+        Status.PAID: frozenset({Status.SERVICE_ACTIVATED, Status.REFUNDED}),
+        Status.FAILED: frozenset({Status.PAID}),
+        Status.EXPIRED: frozenset({Status.PAID}),
+        Status.SERVICE_ACTIVATED: frozenset({Status.COMPLETED, Status.REFUNDED}),
+        Status.COMPLETED: frozenset({Status.REFUNDED}),
+        Status.REFUNDED: frozenset(),
+    }
+    # États soumis au délai de paiement.
+    OPEN_STATES: ClassVar[tuple[str, ...]] = (Status.CREATED, Status.PENDING)
+
+    # PROTECT : le compte est anonymisé, jamais supprimé ; la pièce comptable reste.
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payment_orders"
+    )
+    product = models.CharField(max_length=20, choices=Product.choices)
+    # Identifiant de l'objet visé (annonce pour un boost), sans clé étrangère : frontière de module.
+    target_id = models.PositiveBigIntegerField(null=True, blank=True)
+    commune = models.ForeignKey(  # zone du boost
+        "referentials.Commune",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payment_orders",
+    )
+    # Montant et durée figés à la création : un changement de tarif ne les touche pas.
+    amount = models.BigIntegerField()  # GNF
+    duration_days = models.PositiveSmallIntegerField()
+    operator = models.CharField(max_length=20, choices=Operator.choices)
+    idempotency_key = models.UUIDField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CREATED)
+    provider_reference = models.CharField(max_length=100, blank=True)
+    receipt_number = models.CharField(max_length=30, unique=True, null=True, blank=True)
+    paid_late = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    status_changed_at = models.DateTimeField(default=timezone.now)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["buyer", "-id"], name="paymentorder_buyer_idx"),
+            models.Index(
+                fields=["expires_at"],
+                name="paymentorder_due_idx",
+                condition=models.Q(status__in=["created", "pending"]),
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["buyer", "idempotency_key"], name="uniq_order_idempotency_key"
+            ),
+            models.UniqueConstraint(
+                fields=["operator", "provider_reference"],
+                name="uniq_order_provider_reference",
+                condition=~models.Q(provider_reference=""),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0, duration_days__gt=0),
+                name="paymentorder_positive",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(product="listing_boost") | models.Q(target_id__isnull=False),
+                name="paymentorder_boost_has_target",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Commande {self.pk}"
+
+    def is_due(self) -> bool:
+        """Délai de paiement dépassé, que la tâche d'expiration soit passée ou non."""
+        return self.status in self.OPEN_STATES and timezone.now() >= self.expires_at
+
+    def transition_to(self, target: str) -> None:
+        """Seul point de changement d'état : refuse tout ce que la table n'autorise pas."""
+        stale = self.is_due() and target in (self.Status.PENDING, self.Status.PAID)
+        if stale or target not in self.TRANSITIONS.get(self.status, frozenset()):
+            raise InvalidOrderTransitionError(details={"from": str(self.status), "to": str(target)})
+        now = timezone.now()
+        fields = ["status", "status_changed_at"]
+        if target == self.Status.PAID:
+            self.paid_late = self.status in (self.Status.EXPIRED, self.Status.FAILED)
+            self.paid_at = now
+            self.receipt_number = f"REC-{now:%Y}-{self.pk:08d}"
+            fields += ["paid_late", "paid_at", "receipt_number"]
+        self.status = target
+        self.status_changed_at = now
+        self.save(update_fields=fields)
+
+
+class PaymentAnomaly(models.Model):
+    """Confirmation refusée alors que de l'argent a pu être débité : à traiter au rapprochement
+    (BE-049), jamais à perdre."""
+
+    class Kind(models.TextChoices):
+        AMOUNT_MISMATCH = "amount_mismatch", "Montant différent"
+        SECOND_PAYMENT = "second_payment", "Second débit sur une commande payée"
+        REFERENCE_REUSED = "reference_reused", "Référence d'une autre commande"
+
+    order = models.ForeignKey(PaymentOrder, on_delete=models.PROTECT, related_name="anomalies")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    provider_reference = models.CharField(max_length=100)
+    amount = models.BigIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "kind", "provider_reference", "amount"],
+                name="uniq_payment_anomaly",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Anomalie {self.pk}"
