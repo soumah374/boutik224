@@ -221,3 +221,160 @@ describe('Une seule demande à la fois pour un numéro', () => {
     release();
   });
 });
+
+const SUBMIT = 'Se connecter';
+const refused = () => HttpResponse.json(apiError('invalid_otp', 'x'), { status: 401 });
+
+async function submit(user: User) {
+  await user.type(screen.getByLabelText(/^Code (reçu|donné)/), '048213');
+  await user.click(button(SUBMIT));
+}
+
+describe('Après un renvoi (MAJEUR 2)', () => {
+  it('dit d’attendre le nouveau SMS et donne l’heure de la demande à Conakry', async () => {
+    otp();
+    const { user } = await smsStep();
+    skipSeconds(46);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 28, 14, 32, 10));
+    await user.click(button(RESEND));
+    expect(
+      await screen.findByText(
+        'Nouveau SMS demandé à 14:32. Attendez-le, puis saisissez son code. L’ancien code ne marche plus ici.',
+      ),
+    ).toHaveAttribute('role', 'status');
+  });
+
+  it('au refus, invite à essayer une fois l’autre SMS, sans essai automatique', async () => {
+    otp();
+    let verifies = 0;
+    server.use(
+      http.post(`${API}/api/v1/auth/verify/`, () => {
+        verifies++;
+        return refused();
+      }),
+    );
+    const { user } = await smsStep();
+    await submit(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Code refusé. Vérifiez les 6 chiffres. Vous avez un autre SMS ? Essayez une fois son code.',
+    );
+    expect(verifies).toBe(1);
+  });
+});
+
+describe('Réponse à la demande perdue (MAJEUR 3)', () => {
+  const LOST = 'Si un SMS arrive, son code ne marchera pas : demandez un nouveau code.';
+
+  it.each([
+    ['réseau coupé', () => HttpResponse.error()],
+    ['503', () => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 })],
+    ['500', () => HttpResponse.json(apiError('server_error', 'x'), { status: 500 })],
+  ])('premier envoi, %s : le dit', async (_label, response) => {
+    otp(response);
+    const { user } = await open();
+    await user.click(button(SEND));
+    expect(await screen.findByRole('alert')).toHaveTextContent(LOST);
+  });
+
+  it('ne l’ajoute pas à un refus net (429)', async () => {
+    otp(() => HttpResponse.json(apiError('rate_limited', 'x'), { status: 429 }));
+    const { user } = await open();
+    await user.click(button(SEND));
+    expect(await screen.findByRole('alert')).not.toHaveTextContent('Si un SMS arrive');
+  });
+
+  it('renvoi perdu : le SMS précédent reste le bon, avec le délai', async () => {
+    otp();
+    const { user } = await smsStep();
+    skipSeconds(46);
+    otp(() => HttpResponse.error());
+    await user.click(button(RESEND));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Si un nouveau SMS arrive, son code ne marchera pas. Le code du SMS précédent marche encore.',
+    );
+    expect(button(RESEND)).toHaveAccessibleDescription(WAIT);
+  });
+});
+
+describe('Points mineurs de la QA', () => {
+  it('dit pourquoi le SMS est fermé, sur l’écran de l’équipe, après un blocage des SMS', async () => {
+    otp();
+    server.use(
+      http.post(`${API}/api/v1/auth/verify/`, () =>
+        HttpResponse.json(apiError('rate_limited', 'x'), {
+          status: 429,
+          headers: { 'Retry-After': '900' },
+        }),
+      ),
+    );
+    const { user } = await smsStep();
+    await submit(user);
+    await waitFor(() => expect(button(SUBMIT)).toBeDisabled());
+    skipSeconds(46);
+    await user.click(button(TEAM));
+    expect(await screen.findByRole('button', { name: TEAM_SEND })).toHaveAccessibleDescription(
+      /Trop d’essais avec les codes SMS\. Nouveau SMS possible dans 1\d minutes\./,
+    );
+  });
+
+  it('n’affirme aucune demande pour le numéro ressaisi après un rechargement', async () => {
+    otp();
+    const tabStorage = memoryStorage();
+    const first = await smsStep({ tabStorage });
+    first.unmount();
+    const { user } = await open({ tabStorage }, OTHER);
+    await user.click(button('Saisir le code du SMS'));
+    expect(await screen.findByLabelText('Code reçu par SMS')).toHaveAccessibleDescription(
+      'Si vous avez demandé un SMS pour le +224 655 00 00 01, saisissez son code.',
+    );
+  });
+
+  it('rend le focus au champ du code après un renvoi au clavier', async () => {
+    otp();
+    const { user } = await smsStep();
+    skipSeconds(46);
+    button(RESEND).focus();
+    await user.keyboard('{Enter}');
+    await screen.findByText(/Nouveau SMS demandé/);
+    expect(screen.getByLabelText('Code reçu par SMS')).toHaveFocus();
+  });
+
+  it('quota de SMS atteint : rappelle que le dernier code reste utilisable', async () => {
+    otp();
+    const { user } = await smsStep();
+    skipSeconds(46);
+    otp(() =>
+      HttpResponse.json(apiError('rate_limited', 'x'), {
+        status: 429,
+        headers: { 'Retry-After': '900' },
+      }),
+    );
+    await user.click(button(RESEND));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Trop de tentatives. Réessayez dans 15 minutes. Le code du dernier SMS reste utilisable.',
+    );
+  });
+
+  it('dit que le code a expiré plutôt que « refusé »', async () => {
+    otp();
+    server.use(http.post(`${API}/api/v1/auth/verify/`, refused));
+    const { user } = await smsStep();
+    skipSeconds(301);
+    await submit(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ce code a expiré. Touchez « Renvoyer le code ».',
+    );
+  });
+
+  it('retire l’invitation à saisir un SMS quand son code a expiré', async () => {
+    const { release } = held();
+    const { user } = await open();
+    await user.click(button(SEND));
+    await user.click(button(TEAM));
+    release();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Quand il arrive');
+    skipSeconds(301);
+    await user.click(button(CHANGE));
+    expect(screen.queryByText(/Quand il arrive/)).not.toBeInTheDocument();
+  });
+});
