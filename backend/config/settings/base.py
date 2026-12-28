@@ -8,6 +8,7 @@ import environ
 from celery.schedules import crontab
 from kombu import Exchange, Queue
 
+from .database import connection_options
 from .prod_checks import validate_int_range, validate_trusted_proxy_count
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -110,11 +111,15 @@ TEMPLATES = [
     },
 ]
 
+_DATABASE = env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis")
 DATABASES = {
     "default": {
-        **env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis"),
+        **_DATABASE,
         "ATOMIC_REQUESTS": False,
-        "OPTIONS": {"connect_timeout": env.int("DATABASE_CONNECT_TIMEOUT", default=5)},
+        "OPTIONS": connection_options(
+            _DATABASE.get("OPTIONS", {}),
+            connect_timeout=env.int("DATABASE_CONNECT_TIMEOUT", default=5),
+        ),
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
