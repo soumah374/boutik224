@@ -33,16 +33,19 @@ def _idempotency_key(request: Request) -> uuid.UUID:
         ) from None
 
 
-def _own_order(request: Request, order_id: int) -> PaymentOrder:
-    """Commande de l'acheteur, expirée à la lecture si son délai est passé."""
-    buyer_id = _user(request).pk
-    order = selectors.order_of(buyer_id, order_id)
-    if order is None:
-        raise OrderNotFoundError()
+def _expired_if_due(order: PaymentOrder) -> PaymentOrder:
+    """Expiration à la lecture : la réponse ne dépend pas du passage de la tâche."""
     if order.is_due():
-        services.expire_due_orders(buyer_id=buyer_id, order_id=order.pk)
+        services.expire_due_orders(buyer_id=order.buyer_id, order_id=order.pk)
         order.refresh_from_db(fields=["status", "status_changed_at"])
     return order
+
+
+def _own_order(request: Request, order_id: int) -> PaymentOrder:
+    order = selectors.order_of(_user(request).pk, order_id)
+    if order is None:
+        raise OrderNotFoundError()
+    return _expired_if_due(order)
 
 
 class OrderPagination(DefaultCursorPagination):
@@ -69,7 +72,7 @@ class OrderListView(APIView):
             _user(request), idempotency_key=key, **body.validated_data
         )
         return Response(
-            serializers.OrderSerializer(order).data,
+            serializers.OrderSerializer(_expired_if_due(order)).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
