@@ -3,7 +3,7 @@ import { onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import '../../i18n';
-import { API, apiError, exampleTokens, server } from '../../test/server';
+import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 const PHONE = '622 12 34 56';
@@ -49,7 +49,7 @@ describe('Protections de l’écran de connexion', () => {
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
     await screen.findByRole('alert');
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
-    await screen.findByText('Un nouveau code a été envoyé.');
+    await screen.findByText(/Saisissez le code du dernier SMS reçu/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -76,14 +76,14 @@ describe('Protections de l’écran de connexion', () => {
       http.post(`${API}/api/v1/auth/otp/`, async () => {
         calls++;
         await delay(200);
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
     const button = screen.getByRole('button', { name: 'Renvoyer le code' });
     await user.click(button);
     expect(button).toBeDisabled();
     await user.click(button);
-    await screen.findByText('Un nouveau code a été envoyé.');
+    await screen.findByText(/Saisissez le code du dernier SMS reçu/);
     expect(calls).toBe(1);
   });
 
@@ -106,10 +106,8 @@ describe('Protections de l’écran de connexion', () => {
     expect(calls).toBe(1);
   });
 
-  it('avertit aussi sur le parcours SMS qu’un nouveau code annule le précédent', async () => {
+  it('ne prétend plus qu’un renvoi annule le code déjà reçu', async () => {
     await toSmsCodeStep();
-    expect(screen.getByRole('button', { name: 'Renvoyer le code' })).toHaveAccessibleDescription(
-      /annule le code que vous avez déjà reçu/,
-    );
+    expect(screen.queryByText(/annule/)).not.toBeInTheDocument();
   });
 });
