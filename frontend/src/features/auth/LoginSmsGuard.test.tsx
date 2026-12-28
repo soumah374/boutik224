@@ -244,6 +244,16 @@ describe('Après un renvoi (MAJEUR 2)', () => {
     ).toHaveAttribute('role', 'status');
   });
 
+  it('place ce message avant le champ, pour qu’il soit lu avant la saisie', async () => {
+    otp();
+    const { user } = await smsStep();
+    skipSeconds(46);
+    await user.click(button(RESEND));
+    const message = await screen.findByText(/Nouveau SMS demandé/);
+    const field = screen.getByLabelText('Code reçu par SMS');
+    expect(message.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('au refus, invite à essayer une fois l’autre SMS, sans essai automatique', async () => {
     otp();
     let verifies = 0;
