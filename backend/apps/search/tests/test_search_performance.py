@@ -67,3 +67,9 @@ def test_text_search_uses_the_full_text_index(api_client):
         plan = "\n".join(row[0] for row in cursor.fetchall())
 
     assert "listing_search_idx" in plan, plan
+
+
+def test_a_repeated_word_costs_no_more_than_once(api_client):
+    _listing_with_photo(quartier(commune("kaloum")))
+
+    assert _count(api_client, q="sac Sac SAC sac") == _count(api_client, q="sac")
