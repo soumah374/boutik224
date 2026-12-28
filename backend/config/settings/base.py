@@ -311,20 +311,28 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": False,
 }
 
+# Commandes de paiement (BE-045) : délai pour payer et quota de création par compte.
+PAYMENT_ORDER_TTL_SECONDS = env.int("PAYMENT_ORDER_TTL_SECONDS", default=900)
+PAYMENT_ORDER_LIMIT = env.int("PAYMENT_ORDER_LIMIT", default=20)
+PAYMENT_ORDER_WINDOW_SECONDS = env.int("PAYMENT_ORDER_WINDOW_SECONDS", default=3600)
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Boutik224 API",
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     # Noms fixés pour le client généré (le même choix sert à plusieurs composants).
-    "ENUM_NAME_OVERRIDES": {
-        "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
-        "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
-    },
     "COMPONENT_SPLIT_REQUEST": True,
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
     # des routes de docs et des sondes racine (/health/, /metrics).
     "SCHEMA_PATH_PREFIX": r"/api/v[0-9]+",
+    # Noms stables des listes de valeurs qui partagent un nom de champ avec d'autres modules.
+    "ENUM_NAME_OVERRIDES": {
+        "PaymentOrderStatusEnum": "apps.payments.models.PaymentOrder.Status",
+        "PaymentProductEnum": "apps.payments.models.Product",
+        "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
+        "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+    },
     # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
     # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.
     "POSTPROCESSING_HOOKS": [
@@ -367,6 +375,11 @@ EVENT_HANDLER_BACKOFF_MAX = env.float("EVENT_HANDLER_BACKOFF_MAX", default=300.0
 # nettement supérieur à EVENT_HANDLER_BACKOFF_MAX.
 EVENT_RETRYING_STALE_AFTER = env.float("EVENT_RETRYING_STALE_AFTER", default=3600.0)
 CELERY_BEAT_SCHEDULE = {
+    # Commandes non payées après 15 minutes (aussi vérifié à la lecture et à chaque transition).
+    "payments-expire-orders": {
+        "task": "apps.payments.tasks.expire_payment_orders",
+        "schedule": 60.0,
+    },
     "listings-resume-processing": {
         "task": "apps.listings.tasks.resume_processing_listings",
         "schedule": 600.0,

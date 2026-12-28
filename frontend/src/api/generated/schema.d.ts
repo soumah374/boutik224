@@ -399,6 +399,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/orders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mes commandes
+         * @description De la plus récente à la plus ancienne, pagination par curseur.
+         */
+        get: operations["payments_orders_list"];
+        put?: never;
+        /**
+         * Créer une commande de paiement
+         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement chez l'opérateur n'est pas encore disponible : la commande reste `created`.
+         */
+        post: operations["payments_orders_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/orders/{order_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Détail d'une commande */
+        get: operations["payments_orders_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/orders/{order_id}/receipt/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reçu d'une commande payée
+         * @description Données du reçu ; il reste disponible après un remboursement (`status`).
+         */
+        get: operations["payments_orders_receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ref/categories/": {
         parameters: {
             query?: never;
@@ -866,6 +927,10 @@ export interface components {
             readonly centroid: components["schemas"]["Centroid"] | null;
             readonly quartiers: components["schemas"]["Quartier"][];
         };
+        CommuneRef: {
+            code: string;
+            name: string;
+        };
         Consents: {
             /** @description Consentement aux communications marketing. */
             marketing: boolean;
@@ -1046,6 +1111,43 @@ export interface components {
         MediaStatusEnum: "pending" | "uploaded" | "ready" | "failed" | "deleted";
         /** @enum {unknown} */
         NullEnum: null;
+        /**
+         * @description * `orange_money` - Orange Money
+         *     * `mtn_momo` - MTN MoMo
+         * @enum {string}
+         */
+        OperatorEnum: "orange_money" | "mtn_momo";
+        Order: {
+            readonly id: number;
+            readonly product: components["schemas"]["PaymentProductEnum"];
+            listing_id: number | null;
+            readonly duration_days: number;
+            commune: components["schemas"]["CommuneRef"] | null;
+            readonly amount: number;
+            readonly currency: string;
+            readonly operator: components["schemas"]["OperatorEnum"];
+            readonly status: components["schemas"]["PaymentOrderStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+            /** Format: date-time */
+            readonly paid_at: string | null;
+        };
+        /**
+         * @description * `listing_boost` - listing_boost
+         * @enum {string}
+         */
+        OrderCreateProductEnum: "listing_boost";
+        OrderCreateRequest: {
+            product: components["schemas"]["OrderCreateProductEnum"];
+            /** Format: int64 */
+            listing_id: number;
+            duration_days: number;
+            /** @description Code de la commune (zone du boost). */
+            commune: string;
+            operator: components["schemas"]["OperatorEnum"];
+        };
         OtpExpiry: {
             /** @description Validité du code, en secondes. */
             expires_in: number;
@@ -1105,6 +1207,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Listing"][];
+        };
+        PaginatedOrderList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/payments/orders/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/payments/orders/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Order"][];
         };
         PaginatedRealizationList: {
             /**
@@ -1200,6 +1315,25 @@ export interface components {
             /** @description Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur. */
             whatsapp?: string | null;
         };
+        /**
+         * @description * `created` - Créée
+         *     * `pending` - En attente
+         *     * `paid` - Payée
+         *     * `failed` - Échouée
+         *     * `expired` - Expirée
+         *     * `service_activated` - Service activé
+         *     * `completed` - Terminée
+         *     * `refunded` - Remboursée
+         * @enum {string}
+         */
+        PaymentOrderStatusEnum: "created" | "pending" | "paid" | "failed" | "expired" | "service_activated" | "completed" | "refunded";
+        /**
+         * @description * `listing_boost` - Boost d'annonce
+         *     * `subscription` - Abonnement
+         *     * `sms_credits` - Crédits SMS
+         * @enum {string}
+         */
+        PaymentProductEnum: "listing_boost" | "subscription" | "sms_credits";
         Photo: {
             readonly id: number;
             key: string;
@@ -1284,6 +1418,22 @@ export interface components {
         };
         RealizationOrderResponse: {
             results: components["schemas"]["Realization"][];
+        };
+        /** @description Données du reçu : rien qui identifie la personne. */
+        Receipt: {
+            readonly receipt_number: string | null;
+            order_id: number;
+            readonly product: components["schemas"]["PaymentProductEnum"];
+            listing_id: number | null;
+            readonly duration_days: number;
+            readonly amount: number;
+            readonly currency: string;
+            readonly operator: components["schemas"]["OperatorEnum"];
+            /** @default  */
+            readonly provider_reference: string;
+            readonly status: components["schemas"]["PaymentOrderStatusEnum"];
+            /** Format: date-time */
+            readonly paid_at: string | null;
         };
         RefreshRequestRequest: {
             /** @description Jeton de rafraîchissement reçu à la connexion ou au dernier tour. */
@@ -2888,6 +3038,270 @@ export interface operations {
                 };
             };
             /** @description Trop de demandes (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_orders_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20 par défaut, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOrderList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_orders_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID généré par le client, un par intention de paiement. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderCreateRequest"];
+                "multipart/form-data": components["schemas"]["OrderCreateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Saisie invalide ou en-tête absent (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé pendant la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce inconnue ou d'un autre compte (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Annonce non boostable (`listing_not_boostable`), aucun tarif (`price_unavailable`), clé déjà utilisée pour une autre demande (`idempotency_conflict`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Quota de commandes dépassé (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_orders_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande inconnue ou d'un autre compte (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_orders_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande inconnue ou d'un autre compte (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande non payée (`receipt_unavailable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
             429: {
                 headers: {
                     [name: string]: unknown;
