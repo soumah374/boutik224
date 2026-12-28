@@ -1,9 +1,10 @@
 /** BE-012-b : le code reçu par SMS est lié à la demande, le code de l'équipe est à part. */
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { skipSeconds } from '../../test/clocks';
 import { API, apiError, exampleTokens, server } from '../../test/server';
 import { memoryStorage, renderApp } from '../../test/render';
 
@@ -98,6 +99,8 @@ const dump = (storage: Storage) =>
 
 afterEach(() => vi.useRealTimers());
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('Identifiant de la demande', () => {
   it('est envoyé avec le code reçu par SMS', async () => {
     const calls = api();
@@ -110,6 +113,7 @@ describe('Identifiant de la demande', () => {
   it('est celui du dernier renvoi', async () => {
     const calls = api();
     const { user } = await smsStep();
+    skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
     await screen.findByText(/Saisissez le code du dernier SMS reçu/);
     await submit(user);
@@ -121,6 +125,7 @@ describe('Identifiant de la demande', () => {
     const calls = api();
     const { user } = await smsStep();
     server.use(http.post(`${API}/api/v1/auth/otp/`, unavailable));
+    skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
     await screen.findByRole('alert');
     await submit(user);
@@ -230,7 +235,15 @@ describe('Réponse tardive de la demande de SMS', () => {
     await user.click(screen.getByRole('button', { name: SEND }));
     await user.click(screen.getByRole('button', { name: TEAM }));
     await user.click(await screen.findByRole('button', { name: 'Changer de numéro' }));
-    await typePhone(user);
+    await typePhone(user, OTHER);
+    const arrived = new Promise<void>((resolve) => {
+      server.events.on('response:mocked', ({ response }) => {
+        void response
+          .clone()
+          .text()
+          .then((body) => body.includes('ancienne') && resolve());
+      });
+    });
     server.use(
       http.post(`${API}/api/v1/auth/otp/`, () => accepted('recente')),
       http.post(`${API}/api/v1/auth/verify/`, async ({ request }) => {
@@ -241,8 +254,7 @@ describe('Réponse tardive de la demande de SMS', () => {
     await user.click(screen.getByRole('button', { name: SEND }));
     await screen.findByLabelText(SMS_LABEL);
     release();
-    // La nouvelle demande a retiré l'avertissement : on laisse la réponse ancienne arriver.
-    await act(() => delay(50));
+    await act(() => arrived);
     await submit(user);
     await connected();
     expect(calls.bodies[0]!.challenge_id).toBe('recente');
@@ -270,6 +282,7 @@ describe('Rechargement de la page', () => {
     expect(stored.replace(/\s/g, '')).not.toContain('12345');
     expect(stored).not.toContain('048213');
     expect(Object.keys(JSON.parse(tabStorage.getItem(ENTRY)!))).toEqual(['id', 'until']);
+    expect(tabStorage.getItem('boutik224.sms_sent')).toMatch(/^\d+$/);
     expect(calls.otp).toBe(1);
   });
 
@@ -313,14 +326,18 @@ describe('Rechargement de la page', () => {
     expect(tabStorage.getItem(ENTRY)).not.toBeNull();
   });
 
-  it('efface l’identifiant au changement de numéro', async () => {
+  it('efface l’identifiant quand la personne passe à un autre numéro', async () => {
     api();
     const tabStorage = memoryStorage();
     const { user } = await smsStep({ tabStorage });
     await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));
-    await screen.findByLabelText('Numéro de téléphone');
+    // Le même numéro : rien à repayer.
+    await typePhone(user);
+    expect(screen.getByRole('button', { name: SMS })).toBeInTheDocument();
+    await typePhone(user, OTHER);
+    await user.click(screen.getByRole('button', { name: TEAM }));
+    await screen.findByLabelText(TEAM_LABEL);
     expect(tabStorage.getItem(ENTRY)).toBeNull();
-    expect(screen.queryByRole('button', { name: SMS })).not.toBeInTheDocument();
   });
 
   it.each([

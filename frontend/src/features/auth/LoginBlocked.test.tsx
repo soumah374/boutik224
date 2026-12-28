@@ -53,6 +53,8 @@ async function blocked(path: 'sms' | 'direct' = 'direct') {
   const view = renderApp('/connexion');
   const user = userEvent.setup();
   const input = await toCodeStep(user, path);
+  // Le délai entre deux SMS n'est pas l'objet de ces tests.
+  if (path === 'sms') comeBackAfter(46);
   await submitCode(user, input);
   await screen.findByRole('alert');
   return { ...view, user, input };
