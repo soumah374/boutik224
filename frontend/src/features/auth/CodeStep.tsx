@@ -19,8 +19,6 @@ import { useVerifyBlock, type CodePath } from './verifyBlocks';
 interface CodeStepProps {
   phone: string;
   path: CodePath;
-  /** Code d'un SMS demandé auparavant : rien ne dit qu'il est parti pour ce numéro. */
-  resumed?: boolean;
   /** Une demande de SMS pour ce numéro attend encore sa réponse. */
   awaitingSms: boolean;
   onChangePhone: () => void;
@@ -28,7 +26,7 @@ interface CodeStepProps {
 }
 
 export function CodeStep(props: CodeStepProps) {
-  const { phone, path, resumed, awaitingSms, onChangePhone, onSwitch } = props;
+  const { phone, path, awaitingSms, onChangePhone, onSwitch } = props;
   const { t } = useTranslation();
   const sms = path === 'sms';
   const verify = useVerifyOtp();
@@ -40,7 +38,7 @@ export function CodeStep(props: CodeStepProps) {
     resolver: zodResolver(schema),
     defaultValues: { code: '' },
   });
-  const { verifyBlocks } = useServices();
+  const { verifyBlocks, smsChallenges } = useServices();
   const current = useVerifyBlock(verifyBlocks, phone, path);
   const { block, remaining, active } = current;
   // Un blocage des codes SMS rend inutile d'en demander un autre, quel que soit l'écran.
@@ -79,8 +77,9 @@ export function CodeStep(props: CodeStepProps) {
       },
     });
   };
+  // Après un rechargement, rien ne dit que le SMS est parti pour le numéro ressaisi.
   let intro: 'sentTo' | 'resumed' | 'enterFor' = 'enterFor';
-  if (sms) intro = resumed && !request.isSuccess ? 'resumed' : 'sentTo';
+  if (sms) intro = smsChallenges.latest()?.phone ? 'sentTo' : 'resumed';
 
   const requestButton = (
     <Button

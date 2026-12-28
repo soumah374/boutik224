@@ -23,9 +23,7 @@ export default function LoginPage() {
   const stillOnPage = useStillOnPage();
   const { smsChallenges } = useServices();
   // Numéro et code restent en mémoire : ni URL, ni stockage.
-  const [step, setStep] = useState<{ phone: string; path: CodePath; resumed?: boolean } | null>(
-    null,
-  );
+  const [step, setStep] = useState<{ phone: string; path: CodePath } | null>(null);
   const [cameBack, setCameBack] = useState(false);
   const [late, setLate] = useState<LateRequest[]>([]);
   const lastLateId = useRef(0);
@@ -66,7 +64,7 @@ export default function LoginPage() {
                 setLate((list) => list.filter((item) => item.phone !== phone));
                 setStep({ phone, path: 'sms' });
               }}
-              onResume={(phone) => setStep({ phone, path: 'sms', resumed: true })}
+              onResume={(phone) => setStep({ phone, path: 'sms' })}
               onTeamCode={(phone) => setStep({ phone, path: 'team' })}
             />
           ) : (
