@@ -157,3 +157,10 @@ def test_account_deletion_erases_the_reason():
     item.refresh_from_db()
     assert item.reason == ""
     assert item.status == "open"
+
+
+def test_deciding_an_unknown_dispute_is_a_business_error():
+    from apps.trust.errors import TransactionNotFoundError
+
+    with pytest.raises(TransactionNotFoundError):
+        services.decide_dispute(999_999, accepted=True, moderator=ModeratorFactory())
