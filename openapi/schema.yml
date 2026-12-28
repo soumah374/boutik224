@@ -3806,6 +3806,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/transactions/:
+    get:
+      operationId: shops_transactions_list
+      description: Propriétaire seul. Aucune information sur les clients.
+      summary: Transactions de ma vitrine
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20 par défaut, 100 au plus).
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Transactions
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedShopTransactionList'
+              examples:
+                Transaction:
+                  value:
+                    next: http://api.example.org/api/v1/shops/7/transactions/?cursor=cD0yMDI2
+                    previous: http://api.example.org/api/v1/shops/7/transactions/?cursor=cj0xJnA9MjAyNg
+                    results:
+                    - id: 31
+                      method: qr
+                      status: confirmed
+                      day: '2026-12-28'
+                      created_at: '2026-12-28T10:00:00Z'
+                      confirmed_at: '2026-12-28T10:00:00Z'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue ou non visible.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /api/v1/shops/mine/:
     get:
       operationId: shops_mine
@@ -3863,6 +3949,199 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/transactions/:
+    get:
+      operationId: transactions_list
+      description: Transactions du client connecté, de la plus récente à la plus ancienne.
+      summary: Mes transactions
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20 par défaut, 100 au plus).
+      tags:
+      - Transactions
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClientTransactionList'
+              examples:
+                Transaction:
+                  value:
+                    next: http://api.example.org/api/v1/transactions/?cursor=cD0yMDI2
+                    previous: http://api.example.org/api/v1/transactions/?cursor=cj0xJnA9MjAyNg
+                    results:
+                    - id: 31
+                      method: qr
+                      status: confirmed
+                      day: '2026-12-28'
+                      created_at: '2026-12-28T10:00:00Z'
+                      confirmed_at: '2026-12-28T10:00:00Z'
+                      shop:
+                        id: 7
+                        name: Atelier Mariama
+          description: ''
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: transactions_create
+      description: Le client connecté envoie le jeton du QR (ou l'URL scannée, jamais
+        suivie). La transaction est créée confirmée. Une seule par jour (heure de
+        Conakry), par client et par boutique, même annulée. Quota par compte.
+      summary: Confirmer une prestation en scannant le QR
+      tags:
+      - Transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QrScanRequest'
+            examples:
+              Scan:
+                value:
+                  qr_token: https://boutik224.example/q/7.1.Zm9vYmFyYmF6cXV4MTIzNA/
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QrScanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QrScanRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientTransaction'
+              examples:
+                Confirmée:
+                  value:
+                    id: 31
+                    method: qr
+                    status: confirmed
+                    day: '2026-12-28'
+                    created_at: '2026-12-28T10:00:00Z'
+                    confirmed_at: '2026-12-28T10:00:00Z'
+                    shop:
+                      id: 7
+                      name: Atelier Mariama
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                InvalidQrToken:
+                  value:
+                    code: invalid_qr_token
+                    message: Ce QR code n'est pas valide.
+                    details: {}
+                  summary: invalid_qr_token
+          description: '`invalid_qr_token` (falsifié, révoqué, vitrine inactive) ou
+            validation.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                OwnShop:
+                  value:
+                    code: own_shop
+                    message: Vous ne pouvez pas confirmer chez vous.
+                    details: {}
+                  summary: own_shop
+          description: '`own_shop` (sa propre boutique) ou `account_unavailable`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                DailyTransactionExists:
+                  value:
+                    code: daily_transaction_exists
+                    message: Déjà enregistrée aujourd'hui.
+                    details: {}
+                  summary: daily_transaction_exists
+          description: '`daily_transaction_exists` : déjà enregistrée aujourd''hui.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /q/{token}/:
     get:
       operationId: shops_qr_link
@@ -4018,6 +4297,37 @@ components:
       required:
       - lat
       - lng
+    ClientTransaction:
+      type: object
+      description: Forme d'une transaction côté client (contrat ; rendue par `client_representation`).
+      properties:
+        id:
+          type: integer
+        shop:
+          $ref: '#/components/schemas/TransactionShop'
+        method:
+          $ref: '#/components/schemas/TransactionMethodEnum'
+        status:
+          $ref: '#/components/schemas/TransactionStatusEnum'
+        day:
+          type: string
+          format: date
+          description: Jour de Conakry.
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - confirmed_at
+      - created_at
+      - day
+      - id
+      - method
+      - shop
+      - status
     Commune:
       type: object
       properties:
@@ -4590,6 +4900,25 @@ components:
       - code
       - device_id
       - phone
+    PaginatedClientTransactionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/transactions/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/transactions/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientTransaction'
     PaginatedDeviceList:
       type: object
       required:
@@ -4666,6 +4995,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Realization'
+    PaginatedShopTransactionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/transactions/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/transactions/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopTransaction'
     PatchedConsentsUpdateRequest:
       type: object
       properties:
@@ -5008,6 +5356,16 @@ components:
       - short_code
       - short_url
       - version
+    QrScanRequest:
+      type: object
+      properties:
+        qr_token:
+          type: string
+          minLength: 1
+          description: Jeton du QR, ou URL complète scannée (`…/q/<jeton>/`).
+          maxLength: 500
+      required:
+      - qr_token
     Quartier:
       type: object
       properties:
@@ -5256,6 +5614,40 @@ components:
         * `active` - Active
         * `suspended` - Suspendue
         * `closed` - Fermée
+    ShopTransaction:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        method:
+          allOf:
+          - $ref: '#/components/schemas/TransactionMethodEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TransactionStatusEnum'
+          readOnly: true
+        day:
+          type: string
+          format: date
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        confirmed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - confirmed_at
+      - created_at
+      - day
+      - id
+      - method
+      - status
     ShopWriteRequest:
       type: object
       description: 'Création et PATCH. Seuls ces champs sont acceptés : tout autre
@@ -5470,6 +5862,37 @@ components:
       required:
       - code
       - name
+    TransactionMethodEnum:
+      enum:
+      - qr
+      - sms
+      type: string
+      description: |-
+        * `qr` - Scan du QR
+        * `sms` - Code SMS
+    TransactionShop:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          description: Vide si la vitrine a été supprimée.
+      required:
+      - id
+      - name
+    TransactionStatusEnum:
+      enum:
+      - pending
+      - confirmed
+      - expired
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - En attente
+        * `confirmed` - Confirmée
+        * `expired` - Expirée
+        * `cancelled` - Annulée
     UploadUrlRequestRequest:
       type: object
       properties:
