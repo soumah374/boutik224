@@ -35,3 +35,7 @@ def active_category(code: str) -> Category | None:
     """Catégorie choisissable : active, et sa racine aussi (comme la liste publique)."""
     reachable = Q(parent__isnull=True) | Q(parent__is_active=True)
     return Category.objects.filter(reachable, code=code, is_active=True).first()
+
+
+def active_commune(code: str) -> Commune | None:
+    return Commune.objects.filter(code=code, is_active=True).first()
