@@ -151,6 +151,20 @@ def test_decision_is_reserved_to_staff():
     assert subject.status == "confirmed"
 
 
+def test_cancellation_is_rolled_back_when_the_event_cannot_be_written(monkeypatch):
+    subject, item = opened()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("outbox indisponible")
+
+    monkeypatch.setattr(services, "publish_event", fail)
+    with pytest.raises(RuntimeError):
+        services.decide_dispute(item.pk, accepted=True, moderator=ModeratorFactory())
+    subject.refresh_from_db()
+    item.refresh_from_db()
+    assert (subject.status, item.status) == ("confirmed", "open")
+
+
 def test_account_deletion_erases_the_reason():
     subject, item = opened()
     account_services.anonymize_account(subject.client)

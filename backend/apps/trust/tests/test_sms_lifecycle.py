@@ -98,7 +98,15 @@ def test_attached_visit_is_listed_and_blocks_a_scan():
 def test_attach_skips_a_visit_that_would_duplicate_the_day():
     shop, subject = confirmed_by_sms()
     client = UserFactory(phone=PHONE, verified=True)
-    assert scan(client, token_of(shop)).status_code == 201  # avant tout rattachement
+    # Ligne écrite par la version précédente de l'API (déploiement progressif) : sans empreinte.
+    model().objects.create(
+        shop_id=shop.pk,
+        client=client,
+        method="qr",
+        status="confirmed",
+        day=subject.day,
+        confirmed_at=timezone.now(),
+    )
     services.attach_client(client)
     subject.refresh_from_db()
     assert (subject.client_id, subject.client_phone_hash) == (None, "")

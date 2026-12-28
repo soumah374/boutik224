@@ -6,11 +6,14 @@ import pytest
 from django.db import connection, transaction
 
 from apps.accounts import services as account_services
-from apps.accounts.tests.factories import UserFactory
+from apps.accounts.models import User
+from apps.accounts.tests.factories import ModeratorFactory, UserFactory
+from apps.core.models import OutboxEvent
 from apps.trust import services
 
 from .helpers import make_client, make_shop, model, token_of
-from .sms_helpers import PHONE, pending, wrong
+from .factories import ConfirmedTransactionFactory
+from .sms_helpers import PHONE, confirmed_by_sms, pending, wrong
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -128,3 +131,111 @@ def test_confirmation_racing_an_account_deletion_never_links_the_deleted_account
     subject = model().objects.get()
     assert subject.client_phone_hash == "" or subject.client_id is None
     assert subject.status in {"expired", "confirmed"}
+
+
+def while_held(first, second) -> list:
+    """`first` s'exécute sans valider ; `second` démarre alors ; la validation n'a lieu que
+    lorsque `second` attend ces verrous (ou a terminé). Aucun délai n'est supposé."""
+    held, done = threading.Event(), threading.Event()
+
+    def holder() -> str:
+        with transaction.atomic():
+            first()
+            held.set()
+            wait_until_blocking_someone(done)
+        return "ok"
+
+    def follower():
+        assert held.wait(30)
+        try:
+            return second()
+        finally:
+            done.set()
+
+    return in_threads(holder, follower)
+
+
+def events_of(name: str) -> int:
+    return OutboxEvent.objects.filter(event_type=f"transaction.{name}").count()
+
+
+def test_two_decisions_cancel_only_once():
+    subject = ConfirmedTransactionFactory()
+    item = services.open_dispute(subject.client, subject.pk, "Je ne suis pas venu.")
+    moderator = ModeratorFactory()
+
+    def decide() -> str:
+        services.decide_dispute(item.pk, accepted=True, moderator=moderator)
+        return "decided"
+
+    assert while_held(decide, decide) == ["ok", "InvalidDisputeTransitionError"]
+    assert events_of("cancelled") == 1
+
+
+def test_two_attachments_publish_once():
+    confirmed_by_sms()
+    client = UserFactory(phone=PHONE, verified=True)
+    attach = lambda: services.attach_client(client)  # noqa: E731
+    assert while_held(attach, attach) == ["ok", 0]
+    assert events_of("client_linked") == 1
+
+
+def test_attachment_waits_for_a_cancellation_in_progress():
+    """Sinon les points seraient crédités après l'annulation."""
+    _, subject = confirmed_by_sms()
+    client = UserFactory(phone=PHONE, verified=True)
+
+    def cancel() -> None:
+        row = model().objects.select_for_update().get(pk=subject.pk)
+        row.transition_to("cancelled")
+
+    assert while_held(cancel, lambda: services.attach_client(client)) == ["ok", 1]
+    assert events_of("client_linked") == 0
+
+
+def test_code_entered_again_while_the_client_logs_in_does_not_deadlock():
+    shop, created, code = pending()
+    services.confirm_by_code(shop.owner, shop.pk, created.pk, code)
+    client = UserFactory(phone=PHONE, verified=True)
+
+    def confirm_again() -> None:
+        services.confirm_by_code(shop.owner, shop.pk, created.pk, code)
+
+    results = while_held(lambda: services.attach_client(client), confirm_again)
+    assert results == ["ok", "InvalidTransactionTransitionError"]
+
+
+def test_entering_the_number_waits_for_the_code_being_confirmed():
+    shop, created, code = pending()
+    results = while_held(
+        lambda: services.confirm_by_code(shop.owner, shop.pk, created.pk, code),
+        lambda: services.initiate_by_sms(shop.owner, shop.pk, PHONE).pk,
+    )
+    assert results[0] == "ok"
+    assert results[1] != created.pk
+    row = model().objects.get(pk=created.pk)
+    assert (row.status, row.code_hash) == ("confirmed", "")
+
+
+def test_confirmation_waits_for_an_account_deletion_from_its_start():
+    client = UserFactory(phone=PHONE, verified=True)
+    shop, created, code = pending()
+    locked, done = threading.Event(), threading.Event()
+
+    def delete() -> str:
+        with transaction.atomic():
+            User.objects.select_for_update().get(pk=client.pk)
+            locked.set()
+            wait_until_blocking_someone(done)
+            account_services.anonymize_account(User.objects.get(pk=client.pk))
+        return "deleted"
+
+    def confirm() -> None:
+        assert locked.wait(30)
+        try:
+            services.confirm_by_code(shop.owner, shop.pk, created.pk, code)
+        finally:
+            done.set()
+
+    assert in_threads(delete, confirm) == ["deleted", "TransactionExpiredError"]
+    assert model().objects.get().client_id is None

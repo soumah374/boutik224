@@ -22,6 +22,11 @@ from .sms_helpers import OTHER_PHONE, PHONE, confirm, initiate, last_code, pendi
 pytestmark = pytest.mark.django_db
 
 
+def fix_code(monkeypatch, code: str = "135790") -> None:
+    """Un code tiré au hasard peut contenir les chiffres qu'un test cherche."""
+    monkeypatch.setattr(services, "generate_code", lambda: code)
+
+
 def assert_refused(response, status: int, code: str) -> None:
     assert response.status_code == status, response.content
     assert response.json()["code"] == code
@@ -53,7 +58,8 @@ def test_initiation_creates_a_pending_transaction_and_sends_the_code():
     assert not OutboxEvent.objects.filter(event_type__startswith="transaction.").exists()
 
 
-def test_neither_code_nor_number_is_stored_logged_or_returned(caplog):
+def test_neither_code_nor_number_is_stored_logged_or_returned(caplog, monkeypatch):
+    fix_code(monkeypatch, "808172")
     shop = make_shop()
     with caplog.at_level(logging.DEBUG):
         response = initiate(shop)
@@ -261,7 +267,8 @@ def test_unreadable_message_is_dropped():
         "A" * 100,
     ],
 )
-def test_shop_name_cannot_inject_a_link_or_a_message(name):
+def test_shop_name_cannot_inject_a_link_or_a_message(name, monkeypatch):
+    fix_code(monkeypatch)
     shop = make_shop(name=name)
     assert initiate(shop).status_code == 201
     message = InMemorySmsSender.sent[-1].message
