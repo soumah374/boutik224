@@ -82,7 +82,7 @@ class Hit:
 def _words(text: str) -> list[str]:
     """Mots porteurs de sens : la ponctuation et la syntaxe tsquery disparaissent, puis les mots
     vides (« de », « le »), qui sinon ne correspondraient à rien."""
-    words = _WORD.findall(text)[:MAX_WORDS]
+    words = list(dict.fromkeys(_WORD.findall(text.lower())))[:MAX_WORDS]
     if not words:
         return []
     sql = (
