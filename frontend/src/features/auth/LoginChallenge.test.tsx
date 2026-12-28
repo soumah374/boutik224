@@ -214,6 +214,14 @@ describe('Réponse tardive de la demande de SMS', () => {
     expect(screen.queryByRole('button', { name: SMS })).not.toBeInTheDocument();
   });
 
+  it('ne propose pas un second SMS tant que la demande est en cours', async () => {
+    const { release } = await leftPending();
+    const send = screen.getByRole('button', { name: 'Recevoir un code par SMS' });
+    expect(send).toBeDisabled();
+    release();
+    await waitFor(() => expect(send).toBeEnabled());
+  });
+
   it('ne remplace pas l’identifiant d’une demande plus récente', async () => {
     const release = slowOtp(() => accepted('ancienne'));
     const calls = { bodies: [] as Record<string, string>[] };
@@ -221,6 +229,8 @@ describe('Réponse tardive de la demande de SMS', () => {
     await typePhone(user);
     await user.click(screen.getByRole('button', { name: SEND }));
     await user.click(screen.getByRole('button', { name: TEAM }));
+    await user.click(await screen.findByRole('button', { name: 'Changer de numéro' }));
+    await typePhone(user);
     server.use(
       http.post(`${API}/api/v1/auth/otp/`, () => accepted('recente')),
       http.post(`${API}/api/v1/auth/verify/`, async ({ request }) => {
@@ -228,7 +238,7 @@ describe('Réponse tardive de la demande de SMS', () => {
         return HttpResponse.json(exampleTokens);
       }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Recevoir un code par SMS' }));
+    await user.click(screen.getByRole('button', { name: SEND }));
     await screen.findByLabelText(SMS_LABEL);
     release();
     await screen.findByRole('alert');
