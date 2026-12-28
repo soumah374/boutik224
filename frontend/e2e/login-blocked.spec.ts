@@ -90,7 +90,7 @@ test('blocage des SMS : toujours là au retour, le code de l’équipe reste ouv
   await phone.fill('655 00 00 01');
   await expect(page.getByRole('button', { name: 'Recevoir le code' })).toBeEnabled();
   await phone.fill('+224 622 12 34 56');
-  await expect(page.getByRole('button', { name: 'Recevoir le code' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Recevoir un nouveau code' })).toBeDisabled();
   await page.getByRole('button', { name: 'J’ai un code de l’équipe' }).click();
 
   await expect(page.getByLabel('Code donné par l’équipe')).toBeFocused();

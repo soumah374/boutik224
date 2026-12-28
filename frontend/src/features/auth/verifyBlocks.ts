@@ -4,8 +4,10 @@
  * donnée personnelle) : ils survivent à la navigation, pas au rechargement de la page. Le serveur
  * reste seul juge ; ici, on évite d'inviter à des essais ou à des SMS voués à l'échec.
  */
-import { useEffect, useReducer, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import { countdown } from './countdown';
 import { phoneKey } from './phoneKey';
+import { useCountdownTick } from './useCountdownTick';
 
 /** Code reçu par SMS, ou donné par l'équipe. */
 export type CodePath = 'sms' | 'team';
@@ -33,25 +35,6 @@ export interface VerifyBlocks {
   clear(phone: string, path?: CodePath): void;
   clearExpired(phone: string, path: CodePath): void;
   subscribe(listener: () => void): () => void;
-}
-
-/**
- * Compte à rebours sur deux horloges, en retenant à chaque lecture celle qui a le plus avancé :
- * `performance.now()` ignore les réglages de l'heure, `Date.now()` compte la veille de l'appareil.
- * Une horloge reculée n'ajoute donc rien ; une horloge avancée finit plus tôt, sans gravité.
- */
-function countdown(durationMs: number): () => number {
-  let elapsed = 0;
-  let wall = Date.now();
-  let monotonic = performance.now();
-  return () => {
-    const nextWall = Date.now();
-    const nextMonotonic = performance.now();
-    elapsed += Math.max(0, nextWall - wall, nextMonotonic - monotonic);
-    wall = nextWall;
-    monotonic = nextMonotonic;
-    return Math.max(0, durationMs - elapsed);
-  };
 }
 
 export function createVerifyBlocks(): VerifyBlocks {
@@ -101,19 +84,9 @@ export function createVerifyBlocks(): VerifyBlocks {
 /** Blocage d'un numéro et secondes restantes, tenus à jour jusqu'à l'échéance. */
 export function useVerifyBlock(blocks: VerifyBlocks, phone: string, path: CodePath) {
   const block = useSyncExternalStore(blocks.subscribe, () => blocks.get(phone, path));
-  const [, tick] = useReducer((count: number) => count + 1, 0);
   const remaining = block ? Math.ceil(block.remainingMs() / 1000) : 0;
   const active = remaining > 0;
-
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(tick, 1000);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [active]);
+  useCountdownTick(active);
 
   return { block, remaining, active };
 }

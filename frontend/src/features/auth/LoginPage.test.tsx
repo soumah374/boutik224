@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { skipSeconds } from '../../test/clocks';
 import { API, apiError, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
@@ -12,6 +13,8 @@ async function askCode(phone = '622 12 34 56') {
   await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
   return user;
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('Connexion par code SMS : étape numéro', () => {
   it('affiche un formulaire accessible, sans violation axe', async () => {
@@ -201,6 +204,7 @@ describe('Connexion par code SMS : étape code', () => {
       }),
     );
     const { user } = await toCodeStep();
+    skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
     await waitFor(() => expect(otpCalls).toBe(2));
     await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));

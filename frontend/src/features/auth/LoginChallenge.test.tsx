@@ -224,7 +224,11 @@ describe('Réponse tardive de la demande de SMS', () => {
     const send = screen.getByRole('button', { name: 'Recevoir un code par SMS' });
     expect(send).toBeDisabled();
     release();
-    await waitFor(() => expect(send).toBeEnabled());
+    await screen.findByRole('alert');
+    // Le délai court ensuite depuis le départ de cette demande.
+    expect(send).toBeDisabled();
+    skipSeconds(46);
+    expect(send).toBeEnabled();
   });
 
   it('ne remplace pas l’identifiant d’une demande plus récente', async () => {

@@ -1,25 +1,48 @@
 import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ApiError } from '../../api/errors';
+import { ApiError, CLIENT_ERROR_CODES } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
+import type { SendOutcome, SmsTicket } from './smsGuard';
 import type { CodePath } from './verifyBlocks';
 
+/** Un refus du serveur, ou un envoi resté sur l'appareil : aucun SMS n'est parti. */
+export function sendOutcome(error: unknown): SendOutcome {
+  if (!(error instanceof ApiError)) return 'unknown';
+  if (error.status === 400 || error.status === 429 || error.status === 503) return 'failed';
+  const offline = error.code === CLIENT_ERROR_CODES.network && !navigator.onLine;
+  return offline ? 'failed' : 'unknown';
+}
+
 export function useRequestOtp(onSettled?: (error: unknown) => void) {
-  const { api, smsChallenges } = useServices();
-  return useMutation({
+  const { api, smsChallenges, smsGuard } = useServices();
+  const mutation = useMutation({
     // Hors ligne, échouer tout de suite : une demande mise en attente partirait au retour du
     // réseau, et la personne recevrait un SMS qu'elle n'attend plus.
     networkMode: 'always',
-    mutationFn: async (phone: string) => {
+    mutationFn: async ({ phone, ticket }: { phone: string; ticket: SmsTicket }) => {
       const rank = smsChallenges.begin();
-      const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
-      // Ici plutôt que dans l'écran : la réponse compte même si la personne l'a quitté.
-      if (data) smsChallenges.save(rank, phone, data.challenge_id, data.expires_in);
-      return data;
+      try {
+        const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
+        // Ici plutôt que dans l'écran : la réponse compte même si la personne l'a quitté.
+        if (data) smsChallenges.save(rank, phone, data.challenge_id, data.expires_in);
+        ticket.settle('sent');
+        return data;
+      } catch (error) {
+        ticket.settle(sendOutcome(error));
+        throw error;
+      }
     },
     onSettled: (_data, error) => onSettled?.(error),
   });
+  /** Seule façon de demander un SMS : la garde commune peut refuser, et rien ne part alors. */
+  const send = (phone: string, onSuccess?: () => void) => {
+    const ticket = smsGuard.take(phone);
+    if (!ticket) return;
+    smsChallenges.keepOnly(phone);
+    mutation.mutate({ phone, ticket }, { ...(onSuccess && { onSuccess }) });
+  };
+  return { ...mutation, send };
 }
 
 /**
@@ -59,9 +82,7 @@ export function useVerifyOtp() {
       else if (error.status === 401 || error.status === 403) verifyBlocks.clear(phone, path);
     },
     onSuccess: (data, { phone }) => {
-      // La première connexion annule tous les codes du numéro.
       verifyBlocks.clear(phone);
-      smsChallenges.clear();
       tokens.set({ access: data.access, refresh: data.refresh });
       sessionExpired.set(false);
     },

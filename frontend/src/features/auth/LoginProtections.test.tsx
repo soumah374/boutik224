@@ -3,6 +3,7 @@ import { onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import '../../i18n';
+import { skipSeconds } from '../../test/clocks';
 import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
@@ -18,6 +19,8 @@ async function toSmsCodeStep() {
 }
 
 afterEach(() => onlineManager.setOnline(true));
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('Protections de l’écran de connexion', () => {
   it('vérification hors ligne : erreur immédiate, aucun envoi différé', async () => {
@@ -48,6 +51,7 @@ describe('Protections de l’écran de connexion', () => {
     await user.type(input, '000000');
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
     await screen.findByRole('alert');
+    skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
     await screen.findByText(/Saisissez le code du dernier SMS reçu/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -79,6 +83,7 @@ describe('Protections de l’écran de connexion', () => {
         return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
+    skipSeconds(46);
     const button = screen.getByRole('button', { name: 'Renvoyer le code' });
     await user.click(button);
     expect(button).toBeDisabled();

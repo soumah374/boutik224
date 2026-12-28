@@ -12,26 +12,27 @@ import { formatPhone } from '../../lib/phone';
 import { useRequestOtp, useVerifyOtp } from './authApi';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
+import { SmsWaitNotice } from './SmsWaitNotice';
 import { useSmsPending } from './useSmsChallenge';
+import { useSmsWait } from './useSmsWait';
 import { VerifyBlockNotice } from './VerifyBlockNotice';
 import { useVerifyBlock, type CodePath } from './verifyBlocks';
 
 interface CodeStepProps {
   phone: string;
   path: CodePath;
-  /** Une demande de SMS pour ce numéro attend encore sa réponse. */
-  awaitingSms: boolean;
   onChangePhone: () => void;
   onSwitch: (path: CodePath) => void;
 }
 
 export function CodeStep(props: CodeStepProps) {
-  const { phone, path, awaitingSms, onChangePhone, onSwitch } = props;
+  const { phone, path, onChangePhone, onSwitch } = props;
   const { t } = useTranslation();
   const sms = path === 'sms';
   const verify = useVerifyOtp();
   const request = useRequestOtp();
   const smsPending = useSmsPending(phone);
+  const wait = useSmsWait(phone);
   const schema = z.object({ code: z.string().regex(/^\d{6}$/, t('auth.code.invalid')) });
   // Valeur par défaut : sans elle, `resetField` rend le champ `undefined` (message zod en anglais).
   const form = useForm<z.infer<typeof schema>>({
@@ -70,11 +71,9 @@ export function CodeStep(props: CodeStepProps) {
   const requestSms = () => {
     verify.reset();
     const typed = form.getValues('code');
-    request.mutate(phone, {
-      onSuccess: () => {
-        // Un code de l'équipe saisi pendant l'attente n'est pas effacé sous les doigts.
-        if (!sms && form.getValues('code') === typed) onSwitch('sms');
-      },
+    request.send(phone, () => {
+      // Un code de l'équipe saisi pendant l'attente n'est pas effacé sous les doigts.
+      if (!sms && form.getValues('code') === typed) onSwitch('sms');
     });
   };
   // Après un rechargement, rien ne dit que le SMS est parti pour le numéro ressaisi.
@@ -82,16 +81,23 @@ export function CodeStep(props: CodeStepProps) {
   if (sms) intro = smsChallenges.latest()?.phone ? 'sentTo' : 'resumed';
 
   const requestButton = (
-    <Button
-      variant="quiet"
-      icon={sms ? RotateCw : MessageSquare}
-      type="button"
-      aria-describedby={smsBlocked && active ? 'verify-wait' : undefined}
-      disabled={request.isPending || awaitingSms || verify.isPending || smsBlocked}
-      onClick={requestSms}
-    >
-      {t(sms ? 'auth.code.resend' : 'auth.code.requestNew')}
-    </Button>
+    <>
+      <Button
+        variant="quiet"
+        icon={sms ? RotateCw : MessageSquare}
+        type="button"
+        aria-describedby={
+          [smsBlocked && active && 'verify-wait', wait.held && 'sms-wait']
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
+        disabled={request.isPending || wait.held || verify.isPending || smsBlocked}
+        onClick={requestSms}
+      >
+        {t(sms ? 'auth.code.resend' : 'auth.code.requestNew')}
+      </Button>
+      <SmsWaitNotice seconds={wait.seconds} busy={wait.busy && !request.isPending} />
+    </>
   );
 
   return (

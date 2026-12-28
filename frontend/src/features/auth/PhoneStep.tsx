@@ -12,7 +12,9 @@ import { useRequestOtp } from './authApi';
 import { lateOutcome, type LateRequest } from './LateRequests';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
+import { SmsWaitNotice } from './SmsWaitNotice';
 import { useSmsPending } from './useSmsChallenge';
+import { useSmsWait } from './useSmsWait';
 import { VerifyBlockNotice } from './VerifyBlockNotice';
 import { useVerifyBlock } from './verifyBlocks';
 
@@ -63,10 +65,11 @@ export function PhoneStep(props: PhoneStepProps) {
     (request.error ? (serverPhoneError(request.error) ?? messageFor(request.error)) : undefined);
   const sendFailed =
     request.error && !(request.error instanceof ApiError && request.error.status === 400);
-  const { verifyBlocks } = useServices();
+  const { verifyBlocks, smsChallenges } = useServices();
   const typed = useWatch({ control: form.control, name: 'phone' });
   const { block, remaining, active } = useVerifyBlock(verifyBlocks, typed, 'sms');
   const resumable = useSmsPending(typed);
+  const wait = useSmsWait(typed);
   const { setFocus } = form;
   useEffect(() => {
     if (focusOnMount) setFocus('phone');
@@ -74,7 +77,7 @@ export function PhoneStep(props: PhoneStepProps) {
 
   const send = form.handleSubmit(({ phone }) => {
     // Un SMS serait payé pour un code refusé.
-    if (!active) request.mutate(phone, { onSuccess: () => onSent(phone) });
+    if (!active) request.send(phone, () => onSent(phone));
   });
   const resume = form.handleSubmit(({ phone }) => onResume(phone));
 
@@ -120,21 +123,25 @@ export function PhoneStep(props: PhoneStepProps) {
         variant={resumable ? 'secondary' : 'primary'}
         icon={MessageSquare}
         type={resumable ? 'button' : 'submit'}
-        aria-describedby={active ? 'verify-wait' : undefined}
-        disabled={request.isPending || active}
+        aria-describedby={
+          [active && 'verify-wait', wait.held && 'sms-wait'].filter(Boolean).join(' ') || undefined
+        }
+        disabled={request.isPending || active || wait.held}
         onClick={resumable ? send : undefined}
       >
         {request.isPending
           ? t('auth.phone.submitting')
           : t(resumable ? 'auth.phone.newCode' : 'auth.phone.submit')}
       </Button>
+      <SmsWaitNotice seconds={wait.seconds} busy={wait.busy && !request.isPending} />
       <p aria-live="polite">{sendFailed ? t('auth.phone.haveCodeHint') : ''}</p>
       <Button
         variant="secondary"
         icon={KeyRound}
         type="button"
         onClick={form.handleSubmit(({ phone }) => {
-          if (request.isPending) lateId.current = onLeavePending(request.variables);
+          if (request.isPending) lateId.current = onLeavePending(request.variables.phone);
+          smsChallenges.keepOnly(phone);
           onTeamCode(phone);
         })}
       >

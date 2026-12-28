@@ -1,7 +1,6 @@
 import { Phone, ShieldCheck } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
 import { Redirect } from '../../components/layout/Redirect';
 import { Motif } from '../../components/ui/Motif';
@@ -11,7 +10,6 @@ import { CodeStep } from './CodeStep';
 import { LateRequests, type LateRequest } from './LateRequests';
 import styles from './Login.module.css';
 import { LoginSteps } from './LoginSteps';
-import { samePhone } from './phoneKey';
 import { PhoneStep } from './PhoneStep';
 import { useSession } from './useSession';
 import type { CodePath } from './verifyBlocks';
@@ -21,7 +19,6 @@ export default function LoginPage() {
   const { isAuthenticated, sessionExpired } = useSession();
   const destination = useLoginDestination();
   const stillOnPage = useStillOnPage();
-  const { smsChallenges } = useServices();
   // Numéro et code restent en mémoire : ni URL, ni stockage.
   const [step, setStep] = useState<{ phone: string; path: CodePath } | null>(null);
   const [cameBack, setCameBack] = useState(false);
@@ -71,12 +68,8 @@ export default function LoginPage() {
             <CodeStep
               key={step.path}
               {...step}
-              awaitingSms={late.some(
-                (item) => item.outcome === 'pending' && samePhone(item.phone, step.phone),
-              )}
               onSwitch={(path) => setStep({ ...step, path })}
               onChangePhone={() => {
-                smsChallenges.forget(step.phone);
                 setCameBack(true);
                 setStep(null);
               }}

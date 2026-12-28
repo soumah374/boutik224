@@ -26,8 +26,8 @@ export interface SmsChallenges {
   /** Réserve le rang d'une demande, à donner à `save` : la réponse la plus récente l'emporte. */
   begin(): number;
   save(rank: number, phone: string, id: string, expiresIn: number): void;
-  /** La personne abandonne ce numéro. */
-  forget(phone: string): void;
+  /** La personne passe à ce numéro : la demande faite pour un autre ne la concerne plus. */
+  keepOnly(phone: string): void;
   clear(): void;
   subscribe(listener: () => void): () => void;
 }
@@ -112,10 +112,10 @@ export function createSmsChallenges(storage: Storage | undefined): SmsChallenges
       keep({ challenge: { id, phone }, until, rank });
       notify();
     },
-    forget(phone) {
+    keepOnly(phone) {
       const known = entry?.challenge.phone;
-      if (!known || !samePhone(known, phone)) return;
-      // Les demandes encore en route gardent leur chance : la personne peut revenir à ce numéro.
+      // Numéro inconnu (page rechargée) : ce peut être une faute de frappe, on garde.
+      if (!known || samePhone(known, phone)) return;
       erase();
       entry = undefined;
       notify();

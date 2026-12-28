@@ -68,6 +68,11 @@
       "label": "Étapes de la connexion",
       "phone": "Numéro",
       "code": "Code"
+    },
+    "sms": {
+      "wait": "Nouveau SMS possible dans {{wait}}.",
+      "pending": "Demande de SMS en cours…",
+      "ready": "Vous pouvez demander un nouveau SMS."
     }
   },
   "profile": {

@@ -201,7 +201,7 @@ describe('Blocage et numéro', () => {
       await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));
       await user.type(await screen.findByLabelText('Numéro de téléphone'), same);
 
-      const send = screen.getByRole('button', { name: 'Recevoir le code' });
+      const send = screen.getByRole('button', { name: /^Recevoir (un nouveau|le) code$/ });
       expect(send).toBeDisabled();
       expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
       expect(send).toHaveAccessibleDescription(/Réessayez dans 15 minutes/);
