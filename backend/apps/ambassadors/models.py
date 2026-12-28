@@ -65,9 +65,7 @@ class CommissionRate(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(
-                condition=models.Q(amount__gt=0), name="commissionrate_positive"
-            )
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="commissionrate_positive")
         ]
 
     def __str__(self) -> str:

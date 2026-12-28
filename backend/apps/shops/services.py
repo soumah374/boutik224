@@ -190,7 +190,7 @@ def update_shop(
         quartier is not _UNSET
         and locked.quartier_id is not None
         and (quartier is None or quartier.pk != locked.quartier_id)
-) or (location is not _UNSET and _moved(locked.location, _point(location)))
+    ) or (location is not _UNSET and _moved(locked.location, _point(location)))
     if moved:
         locked.field_verified_at = None
     fields = {

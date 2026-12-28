@@ -1,15 +1,17 @@
 """Factories des ambassadeurs. Le rattachement passe par les services, comme en production."""
 
+from typing import cast
+
 from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
 from apps.ambassadors import services
-from apps.shops.tests.factories import ShopFactory, ShopPhotoFactory
 from apps.referentials.tests.factories import QuartierFactory, TradeFactory
 from apps.shops import services as shop_services
+from apps.shops.tests.factories import ShopFactory, ShopPhotoFactory
 
 
 def make_admin() -> User:
-    return UserFactory(role=User.Role.ADMIN, verified=True)
+    return cast(User, UserFactory(role=User.Role.ADMIN, verified=True))
 
 
 def make_ambassador():

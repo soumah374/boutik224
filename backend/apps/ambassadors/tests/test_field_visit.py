@@ -86,7 +86,9 @@ def test_staff_revoke_the_badge():
     assert FieldVisit.objects.count() == 1  # la trace reste
 
 
-@pytest.mark.parametrize(("change", "kept"), [({"name": "Autre"}, True), ({"quartier": None}, False)])
+@pytest.mark.parametrize(
+    ("change", "kept"), [({"name": "Autre"}, True), ({"quartier": None}, False)]
+)
 def test_a_moved_shop_loses_its_badge(change, kept):
     ambassador, shop, _ = referred()
     services.record_field_visit(ambassador.user, shop.pk)

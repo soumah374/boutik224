@@ -1,4 +1,4 @@
-"""API de l'ambassadeur : son profil, ses inscriptions et ses commissions, jamais celles d'autrui."""
+"""API de l'ambassadeur : profil, inscriptions et commissions, jamais celles d'autrui."""
 
 import pytest
 from django.utils import timezone

@@ -135,9 +135,11 @@ def test_admin_records_a_visit_and_revokes_the_badge(staff):
 def test_accounting_pieces_are_read_only(staff, model):
     signup()
     assert staff.get(reverse(f"admin:ambassadors_{model}_add")).status_code == 403
-    pk = {"registration": Registration, "commission": Commission, "fieldvisit": FieldVisit}[
-        model
-    ].objects.get().pk
+    pk = (
+        {"registration": Registration, "commission": Commission, "fieldvisit": FieldVisit}[model]
+        .objects.get()
+        .pk
+    )
     assert staff.post(reverse(f"admin:ambassadors_{model}_delete", args=[pk])).status_code == 403
 
 

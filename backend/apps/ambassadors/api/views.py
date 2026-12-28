@@ -149,8 +149,7 @@ class MyRegistrationsView(ListAPIView):
     )
     def get(self, request: Request) -> Response:
         profile = services.require_profile(_user(request))
-        page = self.paginate_queryset(selectors.registrations_of(profile.pk))
-        assert page is not None  # noqa: S101 - pagination toujours active
+        page = self.paginate_queryset(selectors.registrations_of(profile.pk)) or []
         return self.get_paginated_response(serializers.serialize_registrations(page))
 
 

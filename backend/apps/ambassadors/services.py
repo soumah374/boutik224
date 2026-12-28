@@ -25,8 +25,8 @@ from . import selectors
 from .errors import (
     AdminRequiredError,
     AlreadyReferredError,
-    AmbassadorIneligibleError,
     AmbassadorInactiveError,
+    AmbassadorIneligibleError,
     CommissionUnpricedError,
     InvalidAmbassadorCodeError,
     NotAmbassadorError,
