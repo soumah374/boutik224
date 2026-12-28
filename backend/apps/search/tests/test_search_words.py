@@ -42,7 +42,7 @@ def test_a_query_of_accented_stopwords_finds_nothing(api_client, query):
 def test_the_word_limit_counts_meaningful_words_only(api_client):
     publish(title="robe mariée cherche")
 
-    assert ids(api_client, q="je la le de un une des au aux robe mariée pour ma fille") == []
+    assert ids(api_client, q="je la le de un une des robe mariée pour ma fille") == []
 
 
 @pytest.mark.parametrize(
