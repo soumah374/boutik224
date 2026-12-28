@@ -604,6 +604,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/loyalty-program/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Programme de fidélité d'une vitrine
+         * @description Public quand la vitrine est active ; le propriétaire voit le sien quel que soit l'état de sa vitrine.
+         */
+        get: operations["shops_loyalty_program_retrieve"];
+        put?: never;
+        /**
+         * Créer le programme de fidélité
+         * @description Propriétaire seul ; un seul programme actif par vitrine.
+         */
+        post: operations["shops_loyalty_program_create"];
+        /**
+         * Arrêter le programme actif
+         * @description Propriétaire seul. Plus aucune nouvelle carte ; les cartes existantes restent honorées.
+         */
+        delete: operations["shops_loyalty_program_stop"];
+        options?: never;
+        head?: never;
+        /**
+         * Modifier le programme actif
+         * @description Propriétaire seul. Champs partiels. Les cartes en cours gardent leurs conditions ; les nouvelles prennent les dernières. Le type ne change pas.
+         */
+        patch: operations["shops_loyalty_program_update"];
+        trace?: never;
+    };
     "/api/v1/shops/{shop_id}/photos/": {
         parameters: {
             query?: never;
@@ -1089,6 +1121,12 @@ export interface components {
          * @enum {string}
          */
         ListingStatusEnum: "draft" | "processing" | "published" | "boosted" | "suspended" | "sold" | "expired" | "archived";
+        /**
+         * @description * `stamps` - Tampons
+         *     * `points` - Points
+         * @enum {string}
+         */
+        LoyaltyProgramKindEnum: "stamps" | "points";
         Media: {
             /** Format: uuid */
             readonly id: string;
@@ -1280,6 +1318,11 @@ export interface components {
              */
             language?: components["schemas"]["LanguageEnum"];
         };
+        PatchedProgramUpdateRequest: {
+            goal?: number;
+            reward?: string;
+            points_per_visit?: number;
+        };
         /** @description Nouvelle légende (vide pour l'effacer). */
         PatchedRealizationUpdateRequest: {
             /** @description Texte brut, 200 caractères au plus ; les numéros de téléphone sont masqués. */
@@ -1363,6 +1406,23 @@ export interface components {
             readonly marketing_consent: boolean;
             /** Format: date-time */
             marketing_consent_at: string | null;
+        };
+        /** @description Représentation unique, publique et propriétaire : aucune donnée sur les cartes. */
+        Program: {
+            kind: components["schemas"]["LoyaltyProgramKindEnum"];
+            /** @description Tampons ou points à réunir. */
+            goal: number;
+            reward: string;
+            /** @description 1 pour des tampons. */
+            points_per_visit: number;
+        };
+        ProgramCreateRequest: {
+            kind: components["schemas"]["LoyaltyProgramKindEnum"];
+            /** @description 2 à 50 tampons, ou 2 à 100 000 points selon le type. */
+            goal: number;
+            reward: string;
+            /** @description Obligatoire pour des points, inférieur à l'objectif ; 1 pour des tampons. */
+            points_per_visit?: number | null;
         };
         /**
          * @description * `media_failed` - Photo refusée ou indisponible
@@ -3725,6 +3785,254 @@ export interface operations {
                 };
             };
             /** @description Vitrine inconnue ou non publique. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible ; `no_loyalty_program` : pas de programme actif. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProgramCreateRequest"];
+                "multipart/form-data": components["schemas"]["ProgramCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description `validation_error`, champs en cause dans `details`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `loyalty_program_exists` ou `shop_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedProgramUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedProgramUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedProgramUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description `validation_error`, champs en cause dans `details`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`. */
             404: {
                 headers: {
                     [name: string]: unknown;
