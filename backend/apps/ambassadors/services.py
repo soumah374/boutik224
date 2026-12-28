@@ -10,6 +10,7 @@ import redis
 from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts import services as account_services
@@ -53,6 +54,10 @@ MAX_CODE_ATTEMPTS = 5
 def ensure_admin(actor: User) -> None:
     if not (actor.is_active and (actor.is_superuser or actor.role == User.Role.ADMIN)):
         raise AdminRequiredError()
+
+
+def is_eligible(user: User) -> bool:
+    return account_services.can_become_ambassador(user)
 
 
 def _new_code() -> str:
@@ -252,3 +257,17 @@ def revoke_field_verification(actor: User, shop_id: int) -> None:
     if not (actor.is_superuser or _is_staff(actor)):
         raise AdminRequiredError("Réservé à l'équipe Boutik224.")
     shop_services.clear_field_verification(shop_id)
+
+
+# ------------------------------------------------------------------- suppression de compte
+@transaction.atomic
+def erase_account(user_id: int) -> None:
+    """RGPD. Professionnel : positions des visites de sa vitrine effacées. Ambassadeur : code
+    désactivé, positions de ses visites effacées. Inscriptions et commissions, sans donnée
+    personnelle, sont gardées. Rejouable."""
+    AmbassadorProfile.objects.filter(user_id=user_id).update(is_active=False)
+    visits = Q(visitor_id=user_id)
+    shop = shop_services.owner_shop(user_id)
+    if shop is not None:
+        visits |= Q(shop_id=shop.id)
+    FieldVisit.objects.filter(visits, location__isnull=False).update(location=None)
