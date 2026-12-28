@@ -407,6 +407,19 @@ def shop_ref(shop_id: int) -> ShopRef | None:
     return _ref(pk=shop_id)
 
 
+def lock_owner_shop(owner_id: int) -> tuple[ShopRef, bool] | None:
+    """Vitrine du propriétaire, ligne verrouillée jusqu'à la fin de la transaction de l'appelant
+    (une activation concurrente attend) ; le booléen dit si elle n'a jamais été active."""
+    shop = _locked_shops().filter(owner_id=owner_id).first()
+    if shop is None:
+        return None
+    never_active = shop.activated_at is None and shop.status in (
+        Shop.Status.REGISTERED,
+        Shop.Status.PHONE_VERIFIED,
+    )
+    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id), never_active
+
+
 def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
     """Résumés en deux requêtes, quel que soit le nombre de vitrines."""
     result = {}
