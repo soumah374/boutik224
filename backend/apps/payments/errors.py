@@ -35,3 +35,29 @@ class OrderAccountDeletedError(DomainError):
     code = "account_deleted"
     message = "Ce compte a été supprimé."
     status_code = 401
+
+
+class OrderNotFoundError(DomainError):
+    """Inconnue ou d'un autre compte : réponses indiscernables."""
+
+    code = "not_found"
+    message = "Non trouvé."
+    status_code = 404
+
+
+class OrderExpiredError(DomainError):
+    code = "order_expired"
+    message = "Le délai de paiement est dépassé. Créez une nouvelle commande."
+    status_code = 409
+
+
+class PaymentAmountMismatchError(DomainError):
+    code = "amount_mismatch"
+    message = "Le montant payé ne correspond pas à la commande."
+    status_code = 400
+
+
+class PaymentReferenceConflictError(DomainError):
+    code = "payment_reference_conflict"
+    message = "Cette référence opérateur ne correspond pas à la commande."
+    status_code = 409

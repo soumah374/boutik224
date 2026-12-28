@@ -173,3 +173,30 @@ class PaymentOrder(models.Model):
         self.status = target
         self.status_changed_at = now
         self.save(update_fields=fields)
+
+
+class PaymentAnomaly(models.Model):
+    """Confirmation refusée alors que de l'argent a pu être débité : à traiter au rapprochement
+    (BE-049), jamais à perdre."""
+
+    class Kind(models.TextChoices):
+        AMOUNT_MISMATCH = "amount_mismatch", "Montant différent"
+        SECOND_PAYMENT = "second_payment", "Second débit sur une commande payée"
+        REFERENCE_REUSED = "reference_reused", "Référence d'une autre commande"
+
+    order = models.ForeignKey(PaymentOrder, on_delete=models.PROTECT, related_name="anomalies")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    provider_reference = models.CharField(max_length=100)
+    amount = models.BigIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "kind", "provider_reference", "amount"],
+                name="uniq_payment_anomaly",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Anomalie {self.pk}"

@@ -362,6 +362,11 @@ EVENT_HANDLER_BACKOFF_MAX = env.float("EVENT_HANDLER_BACKOFF_MAX", default=300.0
 # nettement supérieur à EVENT_HANDLER_BACKOFF_MAX.
 EVENT_RETRYING_STALE_AFTER = env.float("EVENT_RETRYING_STALE_AFTER", default=3600.0)
 CELERY_BEAT_SCHEDULE = {
+    # Commandes non payées après 15 minutes (aussi vérifié à la lecture et à chaque transition).
+    "payments-expire-orders": {
+        "task": "apps.payments.tasks.expire_payment_orders",
+        "schedule": 60.0,
+    },
     "listings-resume-processing": {
         "task": "apps.listings.tasks.resume_processing_listings",
         "schedule": 600.0,
