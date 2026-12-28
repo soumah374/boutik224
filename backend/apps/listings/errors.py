@@ -121,6 +121,12 @@ class ListingMediaFailedError(DomainError):
     status_code = 422
 
 
+class ListingNotBoostableError(DomainError):
+    code = "listing_not_boostable"
+    message = "Seule une annonce publiée, dans une vitrine active, peut être boostée."
+    status_code = 409
+
+
 class ShopNotActiveError(DomainError):
     code = "shop_not_active"
     message = "Activez votre vitrine avant de publier."

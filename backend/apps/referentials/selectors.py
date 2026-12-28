@@ -72,3 +72,7 @@ def nearest_commune_id(lat: float, lng: float) -> int | None:
     rows = Commune.objects.filter(is_active=True, centroid__isnull=False)
     distance = Distance("centroid", Point(lng, lat, srid=4326))
     return rows.order_by(distance, "pk").values_list("pk", flat=True).first()
+
+
+def active_commune(code: str) -> Commune | None:
+    return Commune.objects.filter(code=code, is_active=True).first()
