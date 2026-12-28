@@ -489,7 +489,9 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
     if not (moderator.is_active and moderator.is_staff):
         raise ModerationForbiddenError()
     with transaction.atomic():
-        subject = Transaction.objects.select_for_update().get(dispute__pk=dispute_id)
+        subject = Transaction.objects.select_for_update().filter(dispute__pk=dispute_id).first()
+        if subject is None:
+            raise TransactionNotFoundError()
         dispute = Dispute.objects.select_for_update().get(pk=dispute_id)
         target = Dispute.Status.ACCEPTED if accepted else Dispute.Status.REJECTED
         dispute.transition_to(target, moderator_id=moderator.pk)
