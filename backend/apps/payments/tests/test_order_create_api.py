@@ -4,6 +4,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
+import redis
 from django.utils import timezone
 from freezegun import freeze_time
 
@@ -223,3 +224,13 @@ def test_replaying_a_stale_order_returns_it_expired(api_client, listing):
 
     assert (replay.status_code, replay.json()["id"]) == (200, created["id"])
     assert replay.json()["status"] == "expired"
+
+
+def test_an_unavailable_redis_does_not_block_creation(api_client, listing, monkeypatch, caplog):
+    def down(*args, **kwargs):
+        raise redis.RedisError()
+
+    monkeypatch.setattr(services, "hit", down)
+
+    assert post_order(api_client, boost_request(listing)).status_code == 201
+    assert "payment_order_quota_unavailable" in caplog.text

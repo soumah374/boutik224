@@ -215,8 +215,20 @@ def test_expiry_skips_an_order_locked_by_another_writer():
                 "SELECT id FROM payments_paymentorder WHERE id = %s FOR UPDATE", [order.pk]
             )
         with transaction.atomic():
+            with connection.cursor() as cursor:  # sans `skip_locked` : échouer, pas se figer
+                cursor.execute("SET LOCAL lock_timeout = '2s'")
             assert services.expire_due_orders() == 0
         other.rollback()
     finally:
         other.close()
     assert services.expire_due_orders() == 1
+
+
+def test_an_initiation_reference_of_another_order_is_refused():
+    first, second = PaymentOrderFactory(), PaymentOrderFactory()
+    services.mark_pending(first.pk, provider_reference="INIT1")
+
+    with pytest.raises(PaymentReferenceConflictError):
+        services.mark_pending(second.pk, provider_reference="INIT1")
+
+    assert _status(second) == "created"
