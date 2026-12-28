@@ -183,9 +183,7 @@ def test_a_notification_naming_another_order_is_refused(api_client, http):
         ({"currency": "USD"}, "currency_mismatch"),
     ],
 )
-def test_a_wrong_amount_or_currency_is_refused_and_recorded(
-    api_client, http, fields, code, caplog
-):
+def test_a_wrong_amount_or_currency_is_refused_and_recorded(api_client, http, fields, code, caplog):
     order = _order()
     labels = {"kind": code}
     before = REGISTRY.get_sample_value("boutik_payment_anomaly_total", labels) or 0
@@ -421,3 +419,18 @@ def test_two_simultaneous_notifications_pay_once(http, monkeypatch):
 
     assert together(deliver, deliver) == ["ok", "ok"]
     assert _events() == 1
+
+
+def test_a_success_announced_after_a_confirmed_failure_is_kept_for_reconciliation(
+    api_client, http
+):
+    order = _order()
+    services.mark_failed(order.pk)  # le `pay_token` est effacé
+
+    response = orange.deliver(api_client, order, orange.notification(txnid="TARDIVE"))
+
+    assert response.status_code == 503
+    anomaly = PaymentAnomaly.objects.get()
+    assert (anomaly.kind, anomaly.provider_reference) == ("unusable_confirmation", "TARDIVE")
+    assert not http.calls
+    _unchanged(order, "failed")
