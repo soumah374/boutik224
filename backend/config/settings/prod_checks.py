@@ -4,7 +4,10 @@ Fonctions pures, sans dépendance à Django hors `ImproperlyConfigured`, appelé
 Les messages d'erreur ne citent JAMAIS une valeur secrète, seulement le NOM du réglage.
 """
 
+import ipaddress
+import re
 from collections.abc import Mapping, Sequence
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -112,3 +115,37 @@ def validate_allowed_hosts(hosts: Sequence[str]) -> None:
         raise ImproperlyConfigured(
             "DJANGO_ALLOWED_HOSTS doit lister les noms d'hôte exacts (jamais « * »)."
         )
+
+
+MIN_WEBHOOK_SECRET_LENGTH = 16
+
+
+def validate_payment_provider(prefix: str, values: Mapping[str, str]) -> None:
+    """Opérateur de paiement : absent (tout vide) ou complet et sûr, jamais partiel. `values` est
+    indexé par le suffixe du réglage (BASE_URL, WEBHOOK_SECRET...)."""
+    if not any(values.values()):
+        return
+    missing = [f"{prefix}_{name}" for name, value in values.items() if not value]
+    if missing:
+        raise ImproperlyConfigured(
+            f"Configuration {prefix} incomplète, renseigner : {', '.join(missing)}."
+        )
+    if not values["BASE_URL"].startswith("https://"):
+        raise ImproperlyConfigured(f"{prefix}_BASE_URL doit commencer par https://.")
+    if "COUNTRY" in values and not re.fullmatch(r"[a-z]{2,10}", values["COUNTRY"]):
+        raise ImproperlyConfigured(f"{prefix}_COUNTRY doit être en lettres minuscules.")
+    _check_one(f"{prefix}_WEBHOOK_SECRET", values["WEBHOOK_SECRET"], MIN_WEBHOOK_SECRET_LENGTH)
+
+
+def validate_networks(name: str, networks: Sequence[str]) -> None:
+    for network in networks:
+        try:
+            ipaddress.ip_network(network.strip(), strict=False)
+        except ValueError:
+            raise ImproperlyConfigured(f"{name} contient une adresse illisible.") from None
+
+
+def validate_return_url(name: str, url: str) -> None:
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
+        raise ImproperlyConfigured(f"{name} doit être une URL https sans paramètres.")

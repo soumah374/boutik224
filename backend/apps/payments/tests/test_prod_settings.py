@@ -54,7 +54,7 @@ def test_prod_refuses_a_partial_configuration(monkeypatch, name):
         ("ORANGE_MONEY_BASE_URL", "http://api.operator.example"),
         ("ORANGE_MONEY_COUNTRY", "../x"),
         ("ORANGE_MONEY_WEBHOOK_SECRET", "court"),
-        ("ORANGE_MONEY_WEBHOOK_SECRET", "test-webhook-secret-0123456789abcdef"),
+        ("ORANGE_MONEY_WEBHOOK_SECRET", "test-only-webhook-secret-0123456789abcdef"),
         ("ORANGE_MONEY_ALLOWED_IPS", "pas-une-adresse"),
         ("PAYMENT_RETURN_URL", "http://boutik224.example/retour"),
     ],

@@ -7,7 +7,9 @@ from .base import (
     BLIND_INDEX_KEY,
     FIELD_ENCRYPTION_KEYS,
     JWT_SIGNING_KEY,
+    ORANGE_MONEY_ALLOWED_IPS,
     OTP_HASH_KEY,
+    PAYMENT_RETURN_URL,
     PUBLIC_BASE_URL,
     SECRET_KEY,
     SHOP_QR_SIGNING_KEY,
@@ -16,7 +18,10 @@ from .base import (
 )
 from .prod_checks import (
     validate_allowed_hosts,
+    validate_networks,
+    validate_payment_provider,
     validate_production_keys,
+    validate_return_url,
     validate_trusted_proxy_count,
 )
 
@@ -103,3 +108,21 @@ for _name in ("S3_ENDPOINT_URL", "S3_PUBLIC_ENDPOINT_URL"):
         raise ImproperlyConfigured(f"{_name} doit commencer par https://.")
 if not env("MEDIA_PUBLIC_BASE_URL").startswith("https://"):
     raise ImproperlyConfigured("MEDIA_PUBLIC_BASE_URL doit commencer par https://.")
+
+# Paiements (BE-046) : un opérateur est absent ou complètement configuré.
+validate_payment_provider(
+    "ORANGE_MONEY",
+    {
+        name: env(f"ORANGE_MONEY_{name}", default="").strip()
+        for name in (
+            "BASE_URL",
+            "COUNTRY",
+            "CLIENT_ID",
+            "CLIENT_SECRET",
+            "MERCHANT_KEY",
+            "WEBHOOK_SECRET",
+        )
+    },
+)
+validate_networks("ORANGE_MONEY_ALLOWED_IPS", ORANGE_MONEY_ALLOWED_IPS)
+validate_return_url("PAYMENT_RETURN_URL", str(PAYMENT_RETURN_URL))
