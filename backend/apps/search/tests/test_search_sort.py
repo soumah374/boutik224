@@ -55,9 +55,9 @@ def test_recent_sort_is_the_default_without_a_position(api_client):
 
 def test_rating_sort_puts_shops_without_reviews_last(api_client):
     unrated = publish()
+    trusted = publish(shop=shop(rating=(Decimal("4.50"), 30)))
     good = publish(shop=shop(rating=(Decimal("4.50"), 2)))
     best = publish(shop=shop(rating=(Decimal("4.90"), 1)))
-    trusted = publish(shop=shop(rating=(Decimal("4.50"), 30)))
 
     assert ids(api_client, sort="rating") == [best.pk, trusted.pk, good.pk, unrated.pk]
 

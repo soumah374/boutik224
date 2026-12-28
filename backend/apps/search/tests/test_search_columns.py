@@ -2,8 +2,10 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 
 import pytest
+from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
@@ -51,3 +53,13 @@ def test_columns_unknown_to_the_previous_version_have_a_database_default():
     assert len(rows) == 6
     for name, default, nullable, generated in rows:
         assert default is not None or nullable == "YES" or generated == "ALWAYS", name
+
+
+@pytest.mark.parametrize("app", ["listings 0006", "shops 0005"])
+def test_table_rewrites_do_not_queue_behind_a_long_query(app):
+    """La réécriture bloque lectures et écritures : mieux vaut échouer et rejouer qu'attendre
+    le verrou derrière une requête longue, toutes les suivantes en file."""
+    out = StringIO()
+    call_command("sqlmigrate", *app.split(), stdout=out)
+
+    assert "SET LOCAL lock_timeout" in out.getvalue()

@@ -36,6 +36,8 @@ def _of_trade(code: str) -> int:
         ("macon", "maconnerie"),
         ("coiffeuse", "coiffure"),
         ("coiffeur", "coiffure"),
+        ("mécano", "mecanique-auto"),
+        ("mecano", "mecanique-moto"),
     ],
 )
 def test_a_person_name_finds_the_shops_of_the_trade(api_client, referentials, query, code):

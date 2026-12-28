@@ -1,0 +1,92 @@
+"""BE-030, revue QA : mots vides accentués, découpage des mots, Unicode décomposé."""
+
+import unicodedata
+
+import pytest
+
+from apps.referentials.tests.factories import CategoryFactory, TradeFactory
+
+from .helpers import ids, publish, shop
+
+pytestmark = pytest.mark.django_db
+
+
+def nfd(text: str) -> str:
+    return unicodedata.normalize("NFD", text)
+
+
+@pytest.mark.parametrize(
+    ("title", "query"),
+    [
+        ("Coiffure domicile", "coiffure à domicile"),
+        ("Coiffure domicile", "coiffure a domicile"),
+        ("Sac pour main", "sac à main"),
+        ("Robe brodée", "la même robe"),
+        ("Robe brodée", "la meme robe"),
+        ("Robe brodée", "robe été étaient"),
+    ],
+)
+def test_stopwords_are_never_required_with_or_without_accent(api_client, title, query):
+    found = publish(title=title)
+
+    assert ids(api_client, q=query) == [found.pk]
+
+
+@pytest.mark.parametrize("query", ["à", "même", "a la meme"])
+def test_a_query_of_accented_stopwords_finds_nothing(api_client, query):
+    publish(title="A la même adresse")
+
+    assert ids(api_client, q=query) == []
+
+
+def test_the_word_limit_counts_meaningful_words_only(api_client):
+    publish(title="robe mariée cherche")
+
+    assert ids(api_client, q="je la le de un une des au aux robe mariée pour ma fille") == []
+
+
+@pytest.mark.parametrize(
+    ("title", "query"),
+    [
+        ("Sacs/chaussures", "sacs"),
+        ("Sacs/chaussures", "chaussures"),
+        ("Robe/pagne", "pagne"),
+        ("Neuf.Occasion", "occasion"),
+        ("iPhone-12", "iphone 12"),
+        ("iPhone 12", "iphone-12"),
+        ("Modèle2024", "modele2024"),
+        ("Modele2024", "modèle2024"),
+        ("Contact:vente@marche.gn", "vente"),
+        ("Tissu_bazin+wax", "wax"),
+        ("T-shirt coton", "t-shirt"),
+    ],
+)
+def test_every_visible_word_of_a_title_finds_it(api_client, title, query):
+    found = publish(title=title)
+    publish(title="Autre chose")
+
+    assert ids(api_client, q=query) == [found.pk]
+
+
+def test_words_are_split_the_same_way_in_shop_trade_and_category_names(api_client):
+    by_shop = publish(title="Offre", shop=shop(name="Indigo/Bazin"))
+    by_trade = publish(title="Offre", shop=shop(trades=[TradeFactory(name="Bazin.Teinture")]))
+    by_category = publish(title="Offre", category=CategoryFactory(name="Pagnes/Bazin"))
+
+    assert set(ids(api_client, q="bazin")) == {by_shop.pk, by_trade.pk, by_category.pk}
+
+
+@pytest.mark.parametrize(
+    ("title", "query"),
+    [
+        ("Électricien", nfd("Électricien")),
+        (nfd("Électricien"), "electricien"),
+        (nfd("Sacs brodés"), nfd("brodés")),
+    ],
+    ids=["requête", "titre", "les deux"],
+)
+def test_decomposed_unicode_is_the_same_word(api_client, title, query):
+    found = publish(title=title)
+    publish(title="Autre chose")
+
+    assert ids(api_client, q=query) == [found.pk]
