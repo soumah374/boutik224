@@ -46,7 +46,7 @@ class PushTokenView(APIView):
                 response={"$ref": ERROR_REF},
             ),
         },
-        examples=[OpenApiExample("Requête", value={"token": "jeton-fourni-par-firebase"})],
+        examples=[OpenApiExample("Requête", value={"token": "jeton-fourni-par-firebase"})],  # nosec B105
     )
     def put(self, request: Request) -> Response:
         serializer = PushTokenSerializer(data=request.data)
