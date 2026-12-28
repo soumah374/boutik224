@@ -108,11 +108,17 @@ def test_an_accented_word_is_searched_even_if_it_looks_like_a_stopword(api_clien
     assert set(ids(api_client, q=query)) == {flours["maïs"], flours["mais"]}
 
 
-def test_without_its_accent_an_ambiguous_word_never_blocks_another_word(api_client, flours):
-    """Trop plutôt que rien : « mais » à côté d'un autre mot n'est pas exigé."""
-    found = ids(api_client, q="farine de mais")
+def test_without_its_accent_an_ambiguous_word_is_still_searched(api_client, flours):
+    assert set(ids(api_client, q="farine de mais")) == {flours["maïs"], flours["mais"]}
 
-    assert set(found) == {flours["maïs"], flours["mais"], flours["blé"]}
+
+@pytest.mark.parametrize("query", ["sac en cuir mais pas cher", "cuir mais", "cuir son été"])
+def test_an_ambiguous_word_never_blocks_a_search_with_other_words(api_client, flours, query):
+    """Aucun résultat avec le mot ambigu : il était un mot vide, on cherche sans lui."""
+    bag = publish(title="Sac en cuir pas cher")
+
+    assert bag.pk in ids(api_client, q=query)
+    assert flours["blé"] not in ids(api_client, q=query)
 
 
 def test_an_ambiguous_word_alone_is_searched_and_never_matches_everything(api_client, flours):

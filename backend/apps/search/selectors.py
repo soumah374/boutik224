@@ -50,12 +50,15 @@ DISTANCE_STEP_M = 100
 MAX_WORDS = 8
 MISSING_KEY = 9_000_000_000_000_000_000  # valeur absente : en dernier (sous le maximum d'int8)
 _WORD = re.compile(r"[^\W_]+")
-# Mots vides que la liste française de PostgreSQL ne reconnaît qu'avec leurs accents (« à »,
-# « même », « été »), écrits sans : ils ne sont jamais exigés.
+# Les mots vides se décident sur le mot TEL QUE SAISI, avec ses accents : l'index les garde tous.
+# Mots vides saisis sans leurs accents (« a », « même »), que la liste française ne reconnaît pas.
 _UNACCENTED_STOPWORDS = frozenset(
-    ("a", "meme", "ete", "etee", "etees", "etes", "etant", "etante", "etants", "etantes")
+    ("a", "meme", "etee", "etees", "etant", "etante", "etants", "etantes")
     + ("etais", "etait", "etions", "etiez", "etaient")
 )
+# Mot vide ou mot de métier selon la façon de le lire : « mais » (maïs), « des » (dés), « son »,
+# « ne » (né), « été » (la saison). Cherché, mais jamais au point de vider une recherche.
+_AMBIGUOUS_WORDS = frozenset(("mais", "des", "son", "ne", "ete", "etes", "été", "étés"))
 
 
 @dataclass(frozen=True)
@@ -86,36 +89,26 @@ class Hit:
     is_boosted: bool
 
 
-def _without_accents(word: str) -> str:
-    decomposed = unicodedata.normalize("NFD", word)
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
-
-
 def _words(text: str) -> list[str]:
-    """Mots porteurs de sens : la ponctuation et la syntaxe tsquery disparaissent, puis les mots
-    vides (« de », « le »), qui sinon ne correspondraient à rien."""
+    """Mots cherchés : la ponctuation et la syntaxe tsquery disparaissent, puis les mots vides
+    (« de », « le »), sauf ceux qui peuvent aussi désigner quelque chose."""
     found = _WORD.findall(unicodedata.normalize("NFC", text).lower())
-    words = [w for w in dict.fromkeys(found) if _without_accents(w) not in _UNACCENTED_STOPWORDS]
+    words = [w for w in dict.fromkeys(found) if w not in _UNACCENTED_STOPWORDS]
     if not words:
         return []
-    # `french` reconnaît les mots vides accentués ; la configuration de recherche, ceux qui ne le
-    # deviennent que sans accent (« dés ») et ne sont donc pas indexés.
     sql = (
         "SELECT word FROM unnest(%s::text[]) WITH ORDINALITY AS t(word, n) "
-        "WHERE length(to_tsvector('french', word)) > 0 "
+        "WHERE (length(to_tsvector('french', word)) > 0 OR word = ANY(%s)) "
         "AND length(to_tsvector(%s::regconfig, word)) > 0 ORDER BY n LIMIT %s"
     )
     with connection.cursor() as cursor:
-        cursor.execute(sql, [words, SEARCH_CONFIG, MAX_WORDS])
+        cursor.execute(sql, [words, list(_AMBIGUOUS_WORDS), SEARCH_CONFIG, MAX_WORDS])
         return [row[0] for row in cursor.fetchall()]
 
 
-def _match_text(queryset: QuerySet, text: str) -> QuerySet:
+def _require(queryset: QuerySet, words: list[str]) -> QuerySet:
     """Chaque mot doit se trouver quelque part : titre ou description, nom ou métier de la
     vitrine, catégorie."""
-    words = _words(text)
-    if not words:
-        return queryset.none()
     for word in words:
         query = SearchQuery(word, config=SEARCH_CONFIG, search_type="plain")
         queryset = queryset.filter(
@@ -124,6 +117,19 @@ def _match_text(queryset: QuerySet, text: str) -> QuerySet:
             | Q(category_id__in=ref_selectors.matching_category_ids(query))
         )
     return queryset
+
+
+def _match_text(queryset: QuerySet, text: str) -> QuerySet:
+    """Un mot ambigu est exigé s'il mène à un résultat ; sinon, à côté d'autres mots, c'était un
+    mot vide (« sac en cuir mais pas cher »). Seul, il reste exigé : jamais toutes les annonces."""
+    words = _words(text)
+    if not words:
+        return queryset.none()
+    strict = _require(queryset, words)
+    sure = [word for word in words if word not in _AMBIGUOUS_WORDS]
+    if not sure or len(sure) == len(words) or strict.exists():
+        return strict
+    return _require(queryset, sure)
 
 
 def _distance(position: tuple[float, float]) -> Expression:

@@ -2,6 +2,9 @@ from django.contrib.postgres.operations import UnaccentExtension
 from django.db import migrations
 
 # `unaccent` avant la racinisation : « électricien » et « electricien » donnent le même lexème.
+# L'index garde TOUS les mots : sans son accent, « maïs », « dés », « né » ou « été » se confond
+# avec un mot vide et disparaîtrait. Les mots vides sont décidés à la requête, sur le mot tel que
+# saisi (voir `apps.search.selectors`).
 # `to_tsvector('french_unaccent'::regconfig, ...)` est IMMUTABLE, donc indexable.
 # Ponctuation ASCII (codes hexadécimaux, indépendants de la locale) remplacée par des espaces.
 CREATE = r"""
@@ -9,14 +12,18 @@ CREATE FUNCTION boutik_search_text(text) RETURNS text
     LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
     AS $$ SELECT regexp_replace(normalize($1, NFC),
                                 '[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]+', ' ', 'g') $$;
+CREATE TEXT SEARCH DICTIONARY boutik_french_stem (TEMPLATE = snowball, LANGUAGE = french);
 CREATE TEXT SEARCH CONFIGURATION french_unaccent (COPY = french);
 ALTER TEXT SEARCH CONFIGURATION french_unaccent
-    ALTER MAPPING FOR hword, hword_part, word WITH unaccent, french_stem;
+    ALTER MAPPING FOR asciiword, asciihword, hword_asciipart WITH boutik_french_stem;
+ALTER TEXT SEARCH CONFIGURATION french_unaccent
+    ALTER MAPPING FOR hword, hword_part, word WITH unaccent, boutik_french_stem;
 ALTER TEXT SEARCH CONFIGURATION french_unaccent
     ALTER MAPPING FOR numword, numhword, hword_numpart WITH unaccent, simple;
 """
 DROP = """
 DROP TEXT SEARCH CONFIGURATION french_unaccent;
+DROP TEXT SEARCH DICTIONARY boutik_french_stem;
 DROP FUNCTION boutik_search_text(text);
 """
 
