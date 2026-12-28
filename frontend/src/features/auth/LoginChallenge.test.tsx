@@ -242,7 +242,7 @@ describe('Réponse tardive de la demande de SMS', () => {
     await screen.findByLabelText(SMS_LABEL);
     release();
     // La nouvelle demande a retiré l'avertissement : on laisse la réponse ancienne arriver.
-    await delay(50);
+    await act(() => delay(50));
     await submit(user);
     await connected();
     expect(calls.bodies[0]!.challenge_id).toBe('recente');
@@ -288,6 +288,14 @@ describe('Rechargement de la page', () => {
     expect(calls.otp).toBe(1);
     expect(calls.bodies[0]!.challenge_id).toBe('demande-1');
     expect(tabStorage.getItem(ENTRY)).toBeNull();
+  });
+
+  it('n’affirme pas l’envoi à ce numéro, même en revenant du code de l’équipe', async () => {
+    const { user } = await reloaded();
+    await typePhone(user, OTHER);
+    await user.click(screen.getByRole('button', { name: TEAM }));
+    await user.click(await screen.findByRole('button', { name: SMS }));
+    expect(await screen.findByLabelText(SMS_LABEL)).not.toHaveAccessibleDescription(/a été envoyé/);
   });
 
   it('exige le numéro avant de saisir le code', async () => {
