@@ -43,9 +43,9 @@ def test_database_refuses_a_second_row_for_the_same_day():
     shop, client = make_shop(), make_client()
     row = {"shop_id": shop.pk, "client": client, "method": "qr", "day": timezone.now().date()}
     model().objects.create(**row)
-    with pytest.raises(IntegrityError, match="trust_one_per_client_shop_day"):
-        with transaction.atomic():
-            model().objects.create(**{**row, "method": "sms"})
+    refused = pytest.raises(IntegrityError, match="trust_one_per_client_shop_day")
+    with refused, transaction.atomic():
+        model().objects.create(**{**row, "method": "sms"})
 
 
 @pytest.mark.django_db

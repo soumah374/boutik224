@@ -3,23 +3,19 @@
 import json
 
 import pytest
-from django.utils import timezone
 
 from apps.accounts import services as account_services
 from apps.accounts.tests.factories import ProUserFactory
 from apps.shops.models import Shop
 
+from .factories import ConfirmedTransactionFactory
 from .helpers import URL, client_for, make_client, make_shop, model, shop_transactions_url
 
 pytestmark = pytest.mark.django_db
 
 
 def make_transaction(shop, client):
-    created = model().objects.create(
-        shop_id=shop.pk, client=client, method="qr", day=timezone.now().date()
-    )
-    created.transition_to("confirmed")
-    return created
+    return ConfirmedTransactionFactory(shop=shop, client=client)
 
 
 def ids(response) -> list[int]:
