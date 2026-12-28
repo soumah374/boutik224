@@ -36,7 +36,8 @@ def test_the_two_references_are_kept_apart():
     _paid(order, "INIT1")  # même débit, désigné par sa référence d'initiation
 
     order.refresh_from_db()
-    assert (order.initiation_reference, order.provider_reference) == ("INIT1", "TXN1")
+    assert order.provider_reference == "TXN1"
+    assert order.initiation_reference == ""  # secret effacé, son empreinte suffit
     assert not PaymentAnomaly.objects.exists()
 
 

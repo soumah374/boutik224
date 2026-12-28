@@ -68,7 +68,8 @@ def test_a_confirmation_that_precedes_the_initiation_answer_is_accepted():
 
     assert _status(order) == "paid"
     assert order.provider_reference == f"TX{order.pk}"
-    assert order.initiation_reference == "INIT1"
+    assert order.initiation_fingerprint  # la référence secrète n'est pas gardée
+    assert order.initiation_reference == ""
 
 
 @pytest.mark.parametrize("amount", [999, 1_001])

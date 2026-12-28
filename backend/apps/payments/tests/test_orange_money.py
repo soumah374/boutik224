@@ -12,7 +12,6 @@ from apps.payments.providers import (
     PaymentState,
     ProviderRejected,
     ProviderUncertain,
-    WebhookSignatureError,
     WebhookUnreadableError,
 )
 
@@ -72,6 +71,8 @@ def test_initiation_sends_server_values_and_returns_the_payment_page(adapter, ht
     result = adapter.initiate(REQUEST)
 
     assert (result.reference, result.payment_url) == ("PAYTOKEN1", orange.PAY_PAGE)
+    assert result.notification_token == orange.NOTIF_TOKEN
+    assert orange.NOTIF_TOKEN not in repr(result)
     token, payment = [call.request for call in http.calls]
     assert token.headers["Authorization"].startswith("Basic ")
     assert payment.headers["Authorization"] == "Bearer jeton-factice"
@@ -118,8 +119,10 @@ def test_a_clear_refusal_is_definitive(adapter, http, answer):
         {"status": 201, "body": "<html>"},
         {"status": 201, "json": ["liste"]},
         {"status": 201, "json": {"pay_token": "P1"}},
-        {"status": 201, "json": {"pay_token": "P 1", "payment_url": orange.PAY_PAGE}},
-        {"status": 201, "json": {"pay_token": "P1", "payment_url": "javascript:alert(1)"}},
+        {"status": 201, "json": orange.initiation("P 1")},
+        {"status": 201, "json": {**orange.initiation(), "payment_url": "javascript:alert(1)"}},
+        {"status": 201, "json": orange.initiation(notif_token=None)},
+        {"status": 201, "json": orange.initiation(notif_token="trop-court")},
     ],
 )
 def test_an_uncertain_answer_is_reported_as_such(adapter, http, answer):
@@ -170,6 +173,7 @@ def test_status_query(adapter, http, status, state):
         {"body": "?"},
         {"json": {}},
         {"json": {"status": "SUCCESS", "order_id": "X"}},
+        {"json": {"status": "SUCCESS", "txnid": "T1"}},  # sans notre référence : pas une preuve
     ],
 )
 def test_an_unusable_status_answer_is_uncertain(adapter, http, answer):
@@ -180,41 +184,34 @@ def test_an_unusable_status_answer_is_uncertain(adapter, http, answer):
         adapter.query_status(merchant_reference="BTK-7", amount=1_000, initiation_reference="P1")
 
 
-def test_status_can_only_be_queried_with_the_payment_token(adapter):
-    assert adapter.can_query("P1") is True
-    assert adapter.can_query("") is False
+def test_the_operator_names_the_reference_and_authenticates_by_token(adapter):
+    assert adapter.new_initiation_reference() == ""
+    assert adapter.uses_notification_token is True
 
 
-def _read(adapter, body, signed=None):
-    header = orange.signature(body) if signed is None else signed
-    return adapter.read_webhook(body, {"X-Orange-Signature": header})
+def _read(adapter, body):
+    return adapter.read_webhook(body, {})
 
 
-def test_a_signed_notification_is_read_without_any_phone_number(adapter):
-    body = json.dumps(
-        {
-            "order_id": "BTK-7",
-            "status": "SUCCESS",
-            "txnid": "T1",
-            "amount": "1000",
-            "currency": "GNF",
-            "msisdn": "+224622000000",
-        }
-    ).encode()
+def test_a_notification_is_read_without_any_phone_number(adapter):
+    body = orange.notification(
+        order_id="BTK-7", txnid="T1", amount="1000", currency="GNF", msisdn="+224622000000"
+    )
 
     report = _read(adapter, body)
 
     assert (report.merchant_reference, report.state) == ("BTK-7", PaymentState.PAID)
     assert (report.transaction_reference, report.amount, report.currency) == ("T1", 1_000, "GNF")
+    assert report.notification_token == orange.NOTIF_TOKEN
     assert "622000000" not in repr(report)
+    assert orange.NOTIF_TOKEN not in repr(report)
 
 
-@pytest.mark.parametrize("signed", ["", "0" * 64, "é", orange.signature(b"{}")])
-def test_a_wrong_signature_is_refused(adapter, signed):
-    body = b'{"order_id": "BTK-7", "status": "SUCCESS"}'
+def test_only_the_status_is_required_in_a_notification(adapter):
+    report = _read(adapter, b'{"status": "SUCCESS"}')
 
-    with pytest.raises(WebhookSignatureError):
-        _read(adapter, body, signed)
+    assert (report.notification_token, report.merchant_reference) == ("", "")
+    assert (report.amount, report.currency) == (None, "")
 
 
 @pytest.mark.parametrize(
@@ -224,9 +221,8 @@ def test_a_wrong_signature_is_refused(adapter, signed):
         b"<xml/>",
         b"[1]",
         b"\xff\xfe",
-        b'{"status": "SUCCESS"}',
-        b'{"order_id": 7, "status": "SUCCESS"}',
-        b'{"order_id": "BTK-7"}',
+        b'{"notif_token": "x"}',
+        b'{"status": 7}',
         b"[" * 10_000,
     ],
 )
@@ -235,11 +231,9 @@ def test_a_signed_but_unreadable_notification_is_refused(adapter, body):
         _read(adapter, body)
 
 
-@pytest.mark.parametrize("amount", [10.5, True, "1 000", None, [1]])
-def test_an_amount_that_is_not_an_integer_is_not_guessed(adapter, amount):
-    body = json.dumps({"order_id": "BTK-7", "status": "SUCCESS", "amount": amount}).encode()
-
-    assert _read(adapter, body).amount is None
+@pytest.mark.parametrize("amount", [10.5, True, "1 000", [1]])
+def test_an_unreadable_amount_is_reported_as_wrong_not_absent(adapter, amount):
+    assert _read(adapter, orange.notification(amount=amount)).amount == -1
 
 
 def test_the_sandbox_currency_is_translated(settings, http):
@@ -249,7 +243,7 @@ def test_the_sandbox_currency_is_translated(settings, http):
     orange.mock_initiation(http)
 
     adapter.initiate(REQUEST)
-    body = b'{"order_id": "BTK-7", "status": "SUCCESS", "currency": "OUV"}'
+    body = b'{"status": "SUCCESS", "currency": "OUV"}'
 
     assert json.loads(http.calls[1].request.body)["currency"] == "OUV"
     assert _read(adapter, body).currency == "GNF"

@@ -65,7 +65,7 @@ def test_payment_starts_with_server_values_only(api_client, order, http):
     assert (sent["amount"], sent["order_id"]) == (order.amount, f"BTK-{order.pk}")
     assert sent["return_url"] == f"https://boutik224.test/paiements/retour?order={order.pk}"
     assert sent["cancel_url"] == f"{sent['return_url']}&cancelled=1"
-    assert sent["notif_url"] == f"https://boutik224.test{orange.WEBHOOK_PATH}"
+    assert sent["notif_url"] == f"https://boutik224.test{orange.webhook_path(order)}"
     order.refresh_from_db()
     assert (order.initiation_reference, order.provider_reference) == ("PAYTOKEN1", "")
 
@@ -160,8 +160,7 @@ def test_two_simultaneous_requests_send_one_payment_outside_any_transaction(orde
 
     def answer(request):
         in_transaction.append(connection.in_atomic_block)
-        body = {"pay_token": "P1", "payment_url": orange.PAY_PAGE}
-        return 201, {}, json.dumps(body)
+        return 201, {}, json.dumps(orange.initiation("P1"))
 
     orange.mock_token(http)
     http.add_callback(responses.POST, orange.PAYMENT_URL, callback=answer)
