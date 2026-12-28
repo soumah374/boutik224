@@ -47,7 +47,9 @@ class OtpRequestView(APIView):
             "Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à "
             "l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un "
             "compte ou non (aucune énumération de comptes). Le code est valable `expires_in` "
-            "secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min "
+            "secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le "
+            "code ; chaque demande a son code, une nouvelle n'annule pas les précédentes "
+            "(la première connexion réussie les annule tous). Quotas : 3 demandes / 15 min "
             "par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête "
             "`Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan "
             "(quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa "
@@ -76,7 +78,13 @@ class OtpRequestView(APIView):
         examples=[
             OpenApiExample("Requête", value={"phone": "622 12 34 56"}, request_only=True),
             OpenApiExample(
-                "Code envoyé", value={"expires_in": 300}, response_only=True, status_codes=["202"]
+                "Code envoyé",
+                value={
+                    "expires_in": 300,
+                    "challenge_id": "3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc",
+                },
+                response_only=True,
+                status_codes=["202"],
             ),
             OpenApiExample(
                 "Numéro invalide",
@@ -103,9 +111,13 @@ class OtpRequestView(APIView):
     def post(self, request: Request) -> Response:
         serializer = serializers.OtpPhoneSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.request_otp(serializer.validated_data["phone"], get_client_ip(request))
+        challenge_id = services.request_otp(
+            serializer.validated_data["phone"], get_client_ip(request)
+        )
         return Response(
-            {"expires_in": int(settings.OTP_TTL_SECONDS)}, status=status.HTTP_202_ACCEPTED
+            {"expires_in": int(settings.OTP_TTL_SECONDS), "challenge_id": challenge_id},
+            status=status.HTTP_202_ACCEPTED,
+            headers={"Cache-Control": "no-store"},
         )
 
 
@@ -119,15 +131,19 @@ class OtpVerifyView(APIView):
         tags=["Authentification"],
         summary="Vérifier le code OTP et obtenir les jetons",
         description=(
-            "Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : "
-            "le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage "
-            "unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). "
-            "Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même "
-            "réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de "
+            "Vérifie un code à 6 chiffres. Connexion et inscription partagent ce point d'entrée : "
+            "le compte est créé au premier passage réussi (`is_new_user`). Code reçu par SMS : "
+            "envoyer le `challenge_id` de la demande ; seul le code de cette demande est essayé, "
+            "3 essais au plus, puis il est invalidé. Code donné par l'équipe : ne pas envoyer "
+            "`challenge_id` ; 3 essais par adresse IP, et le code est invalidé après 30 essais "
+            "faux au total. Un code est à usage unique. Code faux, expiré, invalidé, jamais "
+            "demandé, numéro inconnu, identifiant faux ou code de l'autre sorte : TOUJOURS la "
+            "même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de "
             "rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil "
-            "remplace l'ancien. Quotas, sur les seules tentatives qui n'aboutissent pas à une "
-            "connexion (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et "
-            "6 / 15 min par IP sur un même numéro (le code n'est alors pas lu)."
+            "remplace l'ancien. Quotas, sur les tentatives refusées (429 `rate_limited`, en-tête "
+            "`Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro, "
+            "comptés à part pour chaque sorte de code (le code n'est alors pas lu). Ni les "
+            "connexions réussies ni les 503 ne comptent."
         ),
         request=serializers.OtpVerifySerializer,
         parameters=[
@@ -153,6 +169,7 @@ class OtpVerifyView(APIView):
                 value={
                     "phone": "622 12 34 56",
                     "code": "048213",
+                    "challenge_id": "3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc",
                     "device_id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11",
                     "device_name": "Tecno Spark",
                 },
@@ -199,6 +216,7 @@ class OtpVerifyView(APIView):
             data["code"],
             data["device_id"],
             data.get("device_name", ""),
+            challenge_id=data.get("challenge_id"),
         )
         issued = result.tokens
         return Response(
