@@ -22,6 +22,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/shops/", include("apps.listings.api.shop_urls")),
     path("api/v1/media/", include("apps.listings.api.urls")),
     path("api/v1/listings/", include("apps.listings.api.listing_urls")),
+    path("api/v1/transactions/", include("apps.trust.api.urls")),
+    path("api/v1/shops/", include("apps.trust.api.shop_urls")),
 ]
 
 # Absentes en prod (404) : la surface d'API n'est pas publiée.

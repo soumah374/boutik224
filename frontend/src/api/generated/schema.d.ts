@@ -728,6 +728,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/transactions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transactions de ma vitrine
+         * @description Propriétaire seul. Aucune information sur les clients.
+         */
+        get: operations["shops_transactions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/mine/": {
         parameters: {
             query?: never;
@@ -739,6 +759,30 @@ export interface paths {
         get: operations["shops_mine"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mes transactions
+         * @description Transactions du client connecté, de la plus récente à la plus ancienne.
+         */
+        get: operations["transactions_list"];
+        put?: never;
+        /**
+         * Confirmer une prestation en scannant le QR
+         * @description Le client connecté envoie le jeton du QR (ou l'URL scannée, jamais suivie). La transaction est créée confirmée. Une seule par jour (heure de Conakry), par client et par boutique, même annulée. Quota par compte.
+         */
+        post: operations["transactions_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -799,6 +843,22 @@ export interface components {
             lat: number;
             /** Format: double */
             lng: number;
+        };
+        /** @description Forme d'une transaction côté client (contrat ; rendue par `client_representation`). */
+        ClientTransaction: {
+            id: number;
+            shop: components["schemas"]["TransactionShop"];
+            method: components["schemas"]["TransactionMethodEnum"];
+            status: components["schemas"]["TransactionStatusEnum"];
+            /**
+             * Format: date
+             * @description Jour de Conakry.
+             */
+            day: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            confirmed_at: string | null;
         };
         Commune: {
             code: string;
@@ -1007,6 +1067,19 @@ export interface components {
             /** @description Nom d'appareil facultatif, affiché à l'utilisateur (ex. « Tecno Spark »). */
             device_name?: string;
         };
+        PaginatedClientTransactionList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/transactions/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/transactions/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["ClientTransaction"][];
+        };
         PaginatedDeviceList: {
             /**
              * Format: uri
@@ -1045,6 +1118,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Realization"][];
+        };
+        PaginatedShopTransactionList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/transactions/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/transactions/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["ShopTransaction"][];
         };
         PatchedConsentsUpdateRequest: {
             /** @description `true` pour consentir, `false` pour retirer. */
@@ -1162,6 +1248,10 @@ export interface components {
             /** Format: date-time */
             rotated_at: string | null;
         };
+        QrScanRequest: {
+            /** @description Jeton du QR, ou URL complète scannée (`…/q/<jeton>/`). */
+            qr_token: string;
+        };
         Quartier: {
             code: string;
             name: string;
@@ -1238,6 +1328,17 @@ export interface components {
          * @enum {string}
          */
         ShopStatusEnum: "registered" | "phone_verified" | "active" | "suspended" | "closed";
+        ShopTransaction: {
+            readonly id: number;
+            readonly method: components["schemas"]["TransactionMethodEnum"];
+            readonly status: components["schemas"]["TransactionStatusEnum"];
+            /** Format: date */
+            readonly day: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+        };
         /** @description Création et PATCH. Seuls ces champs sont acceptés : tout autre (status, owner...) -> 400. */
         ShopWriteRequest: {
             /** @description Nom de la vitrine (100 car. max). */
@@ -1299,6 +1400,25 @@ export interface components {
             code: string;
             name: string;
         };
+        /**
+         * @description * `qr` - Scan du QR
+         *     * `sms` - Code SMS
+         * @enum {string}
+         */
+        TransactionMethodEnum: "qr" | "sms";
+        TransactionShop: {
+            id: number;
+            /** @description Vide si la vitrine a été supprimée. */
+            name: string;
+        };
+        /**
+         * @description * `pending` - En attente
+         *     * `confirmed` - Confirmée
+         *     * `expired` - Expirée
+         *     * `cancelled` - Annulée
+         * @enum {string}
+         */
+        TransactionStatusEnum: "pending" | "confirmed" | "expired" | "cancelled";
         UploadUrlRequestRequest: {
             /**
              * @description Type MIME exact : image/jpeg, image/png, image/webp.
@@ -3983,6 +4103,68 @@ export interface operations {
             };
         };
     };
+    shops_transactions_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20 par défaut, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedShopTransactionList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine inconnue ou non visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     shops_mine: {
         parameters: {
             query?: never;
@@ -4020,6 +4202,127 @@ export interface operations {
             };
             /** @description Aucune vitrine. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transactions_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20 par défaut, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClientTransactionList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transactions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrScanRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["QrScanRequest"];
+                "multipart/form-data": components["schemas"]["QrScanRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTransaction"];
+                };
+            };
+            /** @description `invalid_qr_token` (falsifié, révoqué, vitrine inactive) ou validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `own_shop` (sa propre boutique) ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `daily_transaction_exists` : déjà enregistrée aujourd'hui. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

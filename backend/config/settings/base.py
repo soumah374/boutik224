@@ -261,6 +261,11 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
     "LISTING_LIFECYCLE_MAX_SECONDS", env("LISTING_LIFECYCLE_MAX_SECONDS", default="600"), 10, 1500
 )
 
+# Transactions (BE-032) : tentatives de confirmation par compte et par fenêtre, refus compris
+# (ouvert si Redis tombe : l'unicité par jour reste garantie en base).
+TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
+TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
@@ -311,6 +316,11 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Noms fixés pour le client généré (le même choix sert à plusieurs composants).
+    "ENUM_NAME_OVERRIDES": {
+        "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
+        "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+    },
     "COMPONENT_SPLIT_REQUEST": True,
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
     # des routes de docs et des sondes racine (/health/, /metrics).
