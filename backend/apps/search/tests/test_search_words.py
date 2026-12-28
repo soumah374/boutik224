@@ -23,7 +23,7 @@ def nfd(text: str) -> str:
         ("Sac pour main", "sac à main"),
         ("Robe brodée", "la même robe"),
         ("Robe brodée", "la meme robe"),
-        ("Robe brodée", "robe été étaient"),
+        ("Robe brodée", "robe étaient"),
     ],
 )
 def test_stopwords_are_never_required_with_or_without_accent(api_client, title, query):
@@ -90,3 +90,51 @@ def test_decomposed_unicode_is_the_same_word(api_client, title, query):
     publish(title="Autre chose")
 
     assert ids(api_client, q=query) == [found.pk]
+
+
+# ------------------------------------- contre-revue : mots qui se confondent sans leurs accents
+@pytest.fixture
+def flours() -> dict[str, int]:
+    return {
+        "maïs": publish(title="Farine de maïs").pk,
+        "mais": publish(title="Farine de mais jaune").pk,  # saisi sans accent
+        "blé": publish(title="Farine de blé").pk,
+        "autre": publish(title="Sac en cuir").pk,
+    }
+
+
+@pytest.mark.parametrize("query", ["farine de maïs", "maïs"])
+def test_an_accented_word_is_searched_even_if_it_looks_like_a_stopword(api_client, flours, query):
+    assert set(ids(api_client, q=query)) == {flours["maïs"], flours["mais"]}
+
+
+def test_without_its_accent_an_ambiguous_word_never_blocks_another_word(api_client, flours):
+    """Trop plutôt que rien : « mais » à côté d'un autre mot n'est pas exigé."""
+    found = ids(api_client, q="farine de mais")
+
+    assert set(found) == {flours["maïs"], flours["mais"], flours["blé"]}
+
+
+def test_an_ambiguous_word_alone_is_searched_and_never_matches_everything(api_client, flours):
+    assert set(ids(api_client, q="mais")) == {flours["maïs"], flours["mais"]}
+    assert ids(api_client, q="de la mais") == ids(api_client, q="mais")
+
+
+@pytest.mark.parametrize(
+    ("title", "query"),
+    [("Dés à jouer", "dés"), ("Dés à jouer", "des"), ("Nouveau né", "né"), ("Farine de son", "son")],
+)
+def test_other_ambiguous_words_stay_searchable(api_client, title, query):
+    found = publish(title=title)
+    publish(title="Sac en cuir")
+
+    assert ids(api_client, q=query) == [found.pk]
+
+
+@pytest.mark.parametrize("query", ["robe d'été", "robe d’ete", "robe été", "été", "ete"])
+def test_summer_stays_searchable(api_client, query):
+    summer = publish(title="Robe d'été")
+    publish(title="Robe d'hiver")
+    publish(title="Sac en cuir")
+
+    assert ids(api_client, q=query) == [summer.pk]
