@@ -36,7 +36,7 @@ _cached: tuple[str, float] | None = None
 
 class Outcome(enum.Enum):
     SENT = "sent"
-    INVALID_TOKEN = "invalid_token"  # noqa: S105  # nosec B105 (jeton à supprimer)
+    INVALID_TOKEN = "invalid_token"  # noqa: S105  # nosec B105
     UNAVAILABLE = "unavailable"  # panne : à réessayer
     REJECTED = "rejected"  # refus définitif
 
