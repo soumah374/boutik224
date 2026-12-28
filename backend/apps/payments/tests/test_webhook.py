@@ -432,3 +432,17 @@ def test_a_success_announced_after_a_confirmed_failure_is_kept_for_reconciliatio
     assert (anomaly.kind, anomaly.provider_reference) == ("unusable_confirmation", "TARDIVE")
     assert not http.calls
     _unchanged(order, "failed")
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_a_duplicate_failure_gets_the_same_answer(api_client, http, expired):
+    order = _order()
+    if expired:
+        type(order).objects.filter(pk=order.pk).update(expires_at=timezone.now() - timedelta(1))
+    orange.mock_status(http, order, status="FAILED")
+    body = orange.notification(status="FAILED")
+
+    answers = [orange.deliver(api_client, order, body).status_code for _ in range(2)]
+
+    assert answers == [200, 200]
+    assert len(_queries(http)) == 1
