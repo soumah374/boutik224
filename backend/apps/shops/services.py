@@ -401,6 +401,8 @@ class ShopSummary:
     quartier: PlaceRef | None
     commune: PlaceRef | None
     trades: list[str]
+    status: str
+    field_verified: bool
 
 
 def _ref(**lookup: int) -> ShopRef | None:
@@ -466,6 +468,8 @@ def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
             commune=None
             if quartier is None
             else PlaceRef(quartier.commune.code, quartier.commune.name),
+            status=shop.status,
+            field_verified=shop.field_verified_at is not None,
             trades=[trade.code for trade in shop.trades.all()],
         )
     return result

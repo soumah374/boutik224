@@ -1,8 +1,14 @@
 from typing import cast
 
-from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
+from drf_spectacular.utils import (
+    OpenApiExample,
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+)
 from rest_framework import status
 from rest_framework.exceptions import NotFound
+from rest_framework.generics import ListAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -10,6 +16,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.core.api.schema_hooks import ERROR_REF
 from apps.core.client_ip import get_client_ip
+from apps.core.pagination import DefaultCursorPagination
 
 from .. import selectors, services
 from . import serializers
@@ -98,3 +105,67 @@ class VisitView(APIView):
             serializers.VisitSerializer(visit).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+_NOT_AMBASSADOR = "Compte sans profil d'ambassadeur (`not_ambassador`)."
+_LIST_RESPONSES = {401: _error("Non authentifié."), 403: _error(_NOT_AMBASSADOR)}
+_PAGE_PARAMETERS = [
+    OpenApiParameter("cursor", str, description="Curseur de page."),
+    OpenApiParameter("limit", int, description="Taille de page (20, 100 au plus)."),
+]
+
+
+class RegistrationPagination(DefaultCursorPagination):
+    schema_example_url = "http://api.example.org/api/v1/ambassadors/me/registrations/"
+
+
+class CommissionPagination(DefaultCursorPagination):
+    schema_example_url = "http://api.example.org/api/v1/ambassadors/me/commissions/"
+
+
+class MyProfileView(APIView):
+    @extend_schema(
+        operation_id="ambassadors_me",
+        tags=[TAG],
+        summary="Mon code d'ambassadeur",
+        responses={200: serializers.ProfileSerializer, **_LIST_RESPONSES},
+    )
+    def get(self, request: Request) -> Response:
+        profile = services.require_profile(_user(request))
+        return Response(serializers.ProfileSerializer(profile).data)
+
+
+class MyRegistrationsView(ListAPIView):
+    serializer_class = serializers.RegistrationSerializer
+    pagination_class = RegistrationPagination
+
+    @extend_schema(
+        operation_id="ambassadors_registrations_list",
+        tags=[TAG],
+        summary="Les vitrines que j'ai inscrites",
+        description="Les plus récentes d'abord, avec leur état et la commission éventuelle.",
+        parameters=_PAGE_PARAMETERS,
+        responses={200: serializers.RegistrationSerializer(many=True), **_LIST_RESPONSES},
+    )
+    def get(self, request: Request) -> Response:
+        profile = services.require_profile(_user(request))
+        page = self.paginate_queryset(selectors.registrations_of(profile.pk))
+        assert page is not None  # noqa: S101 - pagination toujours active
+        return self.get_paginated_response(serializers.serialize_registrations(page))
+
+
+class MyCommissionsView(ListAPIView):
+    serializer_class = serializers.CommissionSerializer
+    pagination_class = CommissionPagination
+
+    @extend_schema(
+        operation_id="ambassadors_commissions_list",
+        tags=[TAG],
+        summary="Mes commissions",
+        parameters=_PAGE_PARAMETERS,
+        responses={200: serializers.CommissionSerializer(many=True), **_LIST_RESPONSES},
+    )
+    def get(self, request: Request) -> Response:
+        profile = services.require_profile(_user(request))
+        page = self.paginate_queryset(selectors.commissions_of(profile.pk))
+        return self.get_paginated_response(serializers.CommissionSerializer(page, many=True).data)

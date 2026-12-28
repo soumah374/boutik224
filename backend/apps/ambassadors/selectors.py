@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .models import CODE_LENGTH, AmbassadorProfile, CommissionRate, Registration
+from django.db.models import QuerySet
+
+from .models import (
+    CODE_LENGTH,
+    AmbassadorProfile,
+    Commission,
+    CommissionRate,
+    Registration,
+)
 
 
 def usable_ambassador(code: str) -> AmbassadorProfile | None:
@@ -46,3 +54,11 @@ def profile_of(user_id: int) -> AmbassadorProfile | None:
 
 def registration_of(ambassador_id: int, registration_id: int) -> Registration | None:
     return Registration.objects.filter(ambassador_id=ambassador_id, pk=registration_id).first()
+
+
+def registrations_of(ambassador_id: int) -> QuerySet[Registration]:
+    return Registration.objects.filter(ambassador_id=ambassador_id).select_related("commission")
+
+
+def commissions_of(ambassador_id: int) -> QuerySet[Commission]:
+    return Commission.objects.filter(registration__ambassador_id=ambassador_id)
