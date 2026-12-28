@@ -1,5 +1,7 @@
 """apps.accounts.selectors : lectures."""
 
+from dataclasses import dataclass, field
+
 from django.db.models import QuerySet
 
 from .models import Device, User
@@ -28,3 +30,19 @@ def lock_live_session(user_id: int, device_pk: int) -> bool:
         pk=device_pk, user_id=user_id, revoked_at__isnull=True
     )
     return bool(account.values_list("pk")) and bool(device.values_list("pk"))
+
+
+@dataclass(frozen=True)
+class NotificationRecipient:
+    """Ce qu'il faut savoir d'un compte pour le notifier ; le numéro n'est jamais affiché."""
+
+    phone: str = field(repr=False)
+    marketing_consent: bool = False
+
+
+def notification_recipient(user_id: int) -> NotificationRecipient | None:
+    """État actuel du compte ; None s'il est inconnu, désactivé ou supprimé."""
+    user = User.objects.filter(pk=user_id, is_active=True, anonymized_at__isnull=True).first()
+    if user is None or not user.phone:
+        return None
+    return NotificationRecipient(phone=user.phone, marketing_consent=user.marketing_consent)

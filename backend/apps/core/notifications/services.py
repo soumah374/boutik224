@@ -9,8 +9,51 @@ from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts import selectors as account_selectors
 from apps.core.crypto import blind_index
+from apps.core.outbox import publish_event
 
-from .models import DeviceToken
+from . import templates
+from .models import DeviceToken, Notification, NotificationTransitionError
+
+__all__ = [
+    "NotificationTransitionError",
+    "erase_account",
+    "forget_device",
+    "notify",
+    "register_token",
+]
+
+REQUESTED_EVENT = "notification.requested"
+MAX_DEDUP_KEY_LENGTH = 150
+MAX_CONTEXT_TEXT_LENGTH = 100
+
+
+def notify(user_id: int, template: str, context: dict[str, int | str], dedup_key: str) -> bool:
+    """Demande une notification ; l'envoi se fait en arrière-plan.
+
+    Vrai si la demande est nouvelle. La clé (identifiants seulement) rend l'appel rejouable :
+    une seule notification par compte et par clé, garanti en base. Compte inconnu, désactivé
+    ou supprimé : rien n'est écrit. Consentement et canal sont décidés à l'envoi.
+    `ValueError` : modèle, paramètres ou clé erronés (erreur de l'appelant).
+    """
+    model = templates.TEMPLATES.get(template)
+    if model is None or set(context) != model.params:
+        raise ValueError(f"Modèle ou paramètres de notification inconnus : {template}")
+    for value in context.values():
+        if not isinstance(value, int | str) or len(str(value)) > MAX_CONTEXT_TEXT_LENGTH:
+            raise ValueError("Paramètre de notification invalide.")
+    if not 0 < len(dedup_key) <= MAX_DEDUP_KEY_LENGTH:
+        raise ValueError("Clé de déduplication vide ou trop longue.")
+    if account_selectors.notification_recipient(user_id) is None:
+        return False
+    with transaction.atomic():
+        row, created = Notification.objects.get_or_create(
+            user_id=user_id,
+            dedup_key=dedup_key,
+            defaults={"template": template, "category": model.category, "context": context},
+        )
+        if created:
+            publish_event(REQUESTED_EVENT, {"version": 1, "notification_id": row.pk})
+    return created
 
 
 @sensitive_variables("token")
@@ -49,5 +92,6 @@ def forget_device(device_pk: int) -> None:
 
 
 def erase_account(user_id: int) -> None:
-    """Suppression du compte : ses jetons disparaissent. Rejouable."""
+    """Suppression du compte : jetons et historique disparaissent. Rejouable."""
     DeviceToken.objects.filter(user_id=user_id).delete()
+    Notification.objects.filter(user_id=user_id).delete()

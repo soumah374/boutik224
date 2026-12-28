@@ -12,6 +12,7 @@ class CoreConfig(AppConfig):
 
     def ready(self) -> None:
         from . import celery_signals, crypto, sms
+        from .notifications import handlers, tasks  # noqa: F401  (consommateurs et tâches)
 
         crypto.check_configuration()
 

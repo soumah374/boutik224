@@ -271,6 +271,18 @@ PUSH_MAX_TOKENS_PER_USER = validate_int_range(
     "PUSH_MAX_TOKENS_PER_USER", env("PUSH_MAX_TOKENS_PER_USER", default="5"), 1, 20
 )
 
+# Envoi : essais au total (premier compris), attente avant le 2e en secondes (doublée ensuite),
+# durée de conservation de l'historique en jours.
+NOTIFICATION_MAX_ATTEMPTS = validate_int_range(
+    "NOTIFICATION_MAX_ATTEMPTS", env("NOTIFICATION_MAX_ATTEMPTS", default="5"), 1, 10
+)
+NOTIFICATION_RETRY_DELAY = validate_int_range(
+    "NOTIFICATION_RETRY_DELAY", env("NOTIFICATION_RETRY_DELAY", default="60"), 1, 3600
+)
+NOTIFICATION_RETENTION_DAYS = validate_int_range(
+    "NOTIFICATION_RETENTION_DAYS", env("NOTIFICATION_RETENTION_DAYS", default="90"), 1, 730
+)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
@@ -398,6 +410,15 @@ CELERY_BEAT_SCHEDULE = {
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",
         "schedule": 600.0,
+    },
+    # Notifications dont le message s'est perdu ou dont l'envoi a été interrompu.
+    "notifications-resume": {
+        "task": "apps.core.notifications.tasks.resume_notifications",
+        "schedule": 60.0,
+    },
+    "notifications-purge": {
+        "task": "apps.core.notifications.tasks.purge_notifications",
+        "schedule": crontab(hour=3, minute=30),
     },
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",

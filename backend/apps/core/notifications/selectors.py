@@ -10,3 +10,12 @@ def has_push_token(user_id: int) -> bool:
     return DeviceToken.objects.filter(
         user_id=user_id, device_pk__in=account_selectors.live_device_pks(user_id)
     ).exists()
+
+
+def usable_tokens(user_id: int) -> list[DeviceToken]:
+    """Jetons des appareils encore connectés."""
+    return list(
+        DeviceToken.objects.filter(
+            user_id=user_id, device_pk__in=account_selectors.live_device_pks(user_id)
+        ).order_by("-registered_at", "-id")
+    )

@@ -2,12 +2,13 @@ import uuid
 
 from django.db import models
 
-from .notifications.models import DeviceToken
+from .notifications.models import DeviceToken, Notification
 
 
 __all__ = [
     "DeviceToken",
     "FailedEvent",
+    "Notification",
     "OutboxEvent",
     "ProcessedEvent",
     "SmsLog",

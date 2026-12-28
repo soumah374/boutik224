@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.accounts import services as account_services
 from apps.accounts.tests.factories import UserFactory
 from apps.core.models import DeviceToken, Notification, OutboxEvent, SmsLog
-from apps.core.notifications import delivery, fcm, handlers, services, tasks, templates
+from apps.core.notifications import fcm, handlers, services, tasks, templates
 from apps.core.sms import SmsTemporaryError
 from apps.core.sms_providers import InMemorySmsSender
 
@@ -78,7 +78,7 @@ def notify(user, template="listing_expired", context=None, key="k1"):
 
 
 def deliver(row):
-    delivery.deliver(row.pk)
+    tasks.deliver_notification(row.pk)
     row.refresh_from_db()
     return row
 
