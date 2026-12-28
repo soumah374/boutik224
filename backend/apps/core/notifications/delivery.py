@@ -69,7 +69,13 @@ def deliver(notification_id: int) -> int | None:
 def _push(row: Notification, tokens: list[DeviceToken], title: str, body: str) -> set[fcm.Outcome]:
     outcomes = set()
     for device in tokens:
-        outcome = fcm.send(device.token, title=title, body=body, data={"template": row.template})
+        outcome = fcm.send(
+            device.token,
+            title=title,
+            body=body,
+            data={"template": row.template},
+            key=f"notification-{row.pk}",
+        )
         outcomes.add(outcome)
         if outcome is fcm.Outcome.INVALID_TOKEN:
             # Un jeton renouvelé entre-temps est une autre ligne : il n'est pas perdu.

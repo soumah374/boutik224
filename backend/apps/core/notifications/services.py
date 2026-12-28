@@ -91,6 +91,27 @@ def forget_device(device_pk: int) -> None:
     DeviceToken.objects.filter(device_pk=device_pk).delete()
 
 
+def rebuild_token_hashes(*, dry_run: bool) -> int:
+    """Après un changement de BLIND_INDEX_KEY ; renvoie le nombre d'empreintes à corriger.
+
+    Sans cela, un jeton réenregistré aurait deux lignes, donc deux comptes. Un doublon déjà
+    créé ne garde que l'enregistrement le plus récent.
+    """
+    changed = 0
+    for pk in list(DeviceToken.objects.order_by("registered_at", "pk").values_list("pk", flat=True)):
+        with transaction.atomic():
+            row = DeviceToken.objects.select_for_update().filter(pk=pk).first()
+            if row is None or row.token_hash == (token_hash := blind_index(row.token)):
+                continue
+            changed += 1
+            if dry_run:
+                continue
+            # Parcours du plus ancien au plus récent : la ligne courante remplace l'ancienne.
+            DeviceToken.objects.filter(token_hash=token_hash).delete()
+            DeviceToken.objects.filter(pk=pk).update(token_hash=token_hash)
+    return changed
+
+
 def erase_account(user_id: int) -> None:
     """Suppression du compte : jetons et historique disparaissent. Rejouable."""
     DeviceToken.objects.filter(user_id=user_id).delete()

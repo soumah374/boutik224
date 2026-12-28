@@ -30,6 +30,8 @@ SEND_URL = "https://fcm.googleapis.com/v1/projects/{project}/messages:send"
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 ASSERTION_LIFETIME = 3600
 EXPIRY_MARGIN = 60
+# Au-delà, une notification pas encore remise n'a plus d'intérêt.
+MESSAGE_TTL_SECONDS = 86400
 
 _cached: tuple[str, float] | None = None
 
@@ -111,9 +113,29 @@ def _access_token() -> str:
     return _cached[0]
 
 
+def _message(
+    token: str, title: str, body: str, data: Mapping[str, str], key: str
+) -> dict[str, Any]:
+    """`key` : deux envois de la même notification n'en affichent qu'une."""
+    ttl = MESSAGE_TTL_SECONDS
+    return {
+        "token": token,
+        "notification": {"title": title, "body": body},
+        "data": dict(data),
+        "android": {"ttl": f"{ttl}s", "notification": {"tag": key}},
+        "apns": {
+            "headers": {
+                "apns-collapse-id": key,
+                "apns-expiration": str(int(time.time()) + ttl),
+            }
+        },
+        "webpush": {"headers": {"TTL": str(ttl)}, "notification": {"tag": key}},
+    }
+
+
 @sensitive_variables()
-def send(token: str, *, title: str, body: str, data: Mapping[str, str]) -> Outcome:
-    message = {"token": token, "notification": {"title": title, "body": body}, "data": dict(data)}
+def send(token: str, *, title: str, body: str, data: Mapping[str, str], key: str) -> Outcome:
+    message = _message(token, title, body, data, key)
     try:
         response = _post(
             SEND_URL.format(project=settings.FCM_PROJECT_ID),
@@ -128,7 +150,10 @@ def send(token: str, *, title: str, body: str, data: Mapping[str, str]) -> Outco
         return Outcome.UNAVAILABLE
     outcome = _classify(response)
     if outcome is not Outcome.SENT:
-        logger.warning(
+        # Un refus qui ne vise pas le jeton trahit une configuration fautive : à surveiller.
+        level = logging.ERROR if outcome is Outcome.REJECTED else logging.WARNING
+        logger.log(
+            level,
             "fcm_send_failed",
             extra={"http_status": response.status_code, "outcome": outcome.value},
         )

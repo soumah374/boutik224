@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 
 from celery import shared_task
@@ -11,6 +12,8 @@ from django.utils import timezone
 
 from . import delivery
 from .models import Notification
+
+logger = logging.getLogger(__name__)
 
 SWEEP_BATCH_SIZE = 500
 PURGE_BATCH_SIZE = 1000
@@ -33,12 +36,16 @@ def _release_interrupted() -> list[int]:
     with transaction.atomic():
         rows = Notification.objects.select_for_update(skip_locked=True).filter(
             state=State.SENDING, next_attempt_at__lte=now
-        )[:SWEEP_BATCH_SIZE]
+        ).order_by("next_attempt_at", "pk")[:SWEEP_BATCH_SIZE]
         for row in rows:
             spent = row.attempts >= settings.NOTIFICATION_MAX_ATTEMPTS
             if row.channel == Notification.Channel.SMS or spent:
                 row.transition_to(State.FAILED)
                 row.reason, row.context, row.finished_at = "interrupted", {}, now
+                logger.warning(
+                    "notification_interrupted",
+                    extra={"notification_id": row.pk, "channel": row.channel},
+                )
             else:
                 row.transition_to(State.PENDING)
                 row.next_attempt_at = now
@@ -51,12 +58,17 @@ def _release_interrupted() -> list[int]:
 def resume_notifications() -> int:
     """Filet périodique (beat). Publier deux fois est sans effet : le bail tranche."""
     released = _release_interrupted()
-    lost = Notification.objects.filter(
-        state=Notification.State.PENDING, next_attempt_at__lte=timezone.now() - SWEEP_GRACE
-    ).values_list("pk", flat=True)[:SWEEP_BATCH_SIZE]
+    lost = (
+        Notification.objects.filter(
+            state=Notification.State.PENDING, next_attempt_at__lte=timezone.now() - SWEEP_GRACE
+        )
+        .order_by("next_attempt_at", "pk")
+        .values_list("pk", flat=True)[:SWEEP_BATCH_SIZE]
+    )
     pending = [*released, *lost]
     for pk in pending:
-        deliver_notification.delay(pk)
+        # Périmés avant la publication suivante : une file en retard ne s'en remplit pas.
+        deliver_notification.apply_async(args=[pk], expires=int(SWEEP_GRACE.total_seconds()))
     return len(pending)
 
 

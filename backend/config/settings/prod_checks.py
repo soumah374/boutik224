@@ -6,6 +6,7 @@ Les messages d'erreur ne citent JAMAIS une valeur secrète, seulement le NOM du 
 
 from collections.abc import Mapping, Sequence
 
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.core.exceptions import ImproperlyConfigured
 
@@ -131,6 +132,8 @@ def validate_fcm(project_id: str, client_email: str, private_key: str) -> None:
             "(ou retirer toutes les variables FCM_)."
         )
     try:
-        load_pem_private_key(private_key.replace("\\n", "\n").encode(), password=None)
+        key = load_pem_private_key(private_key.replace("\\n", "\n").encode(), password=None)
     except (ValueError, TypeError):
         raise ImproperlyConfigured("FCM_PRIVATE_KEY : clé privée PEM illisible.") from None
+    if not isinstance(key, RSAPrivateKey):
+        raise ImproperlyConfigured("FCM_PRIVATE_KEY : une clé RSA est attendue (RS256).")
