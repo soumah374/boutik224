@@ -22,7 +22,7 @@ from django.contrib.postgres.search import SearchVector, SearchVectorField
 from django.db import models
 from django.utils import timezone
 
-from apps.core.search_text import SEARCH_CONFIG
+from apps.core.search_text import SEARCH_CONFIG, SearchText
 
 from .errors import InvalidShopTransitionError, ShopIncompleteError
 from .qr import SHORT_CODE_LENGTH, unique_short_code
@@ -83,7 +83,7 @@ class Shop(models.Model):
     rating_average = models.DecimalField(max_digits=3, decimal_places=2, null=True, blank=True)
     rating_count = models.PositiveIntegerField(default=0, db_default=0)
     search_vector = models.GeneratedField(
-        expression=SearchVector("name", config=SEARCH_CONFIG),
+        expression=SearchVector(SearchText("name"), config=SEARCH_CONFIG),
         output_field=SearchVectorField(),
         db_persist=True,
     )

@@ -45,13 +45,13 @@
     "code": "mecanique-auto",
     "name": "Mécanique automobile",
     "position": 8,
-    "synonyms": ["mécanicien", "mécanicienne", "garagiste", "garage", "voiture"]
+    "synonyms": ["mécanicien", "mécanicienne", "mécano", "garagiste", "garage", "voiture"]
   },
   {
     "code": "mecanique-moto",
     "name": "Mécanique moto",
     "position": 9,
-    "synonyms": ["mécanicien", "mécanicienne", "motos"]
+    "synonyms": ["mécanicien", "mécanicienne", "mécano", "motos"]
   },
   {
     "code": "reparation-telephone",

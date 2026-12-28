@@ -72,7 +72,7 @@ class SearchQuerySerializer(serializers.Serializer):
         return code
 
     def validate_commune(self, code: str) -> int:
-        commune = ref_selectors.active_communes().filter(code=code).first()
+        commune = ref_selectors.active_commune(code)
         if commune is None:
             raise serializers.ValidationError("Commune inconnue ou inactive.")
         return commune.pk

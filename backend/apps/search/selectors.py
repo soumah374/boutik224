@@ -12,6 +12,7 @@ requêtes n'apprend rien de plus que cette distance.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -49,6 +50,11 @@ DISTANCE_STEP_M = 100
 MAX_WORDS = 8
 MISSING_KEY = 9_000_000_000_000_000_000  # valeur absente : en dernier (sous le maximum d'int8)
 _WORD = re.compile(r"[^\W_]+")
+# Mots vides que la liste française de PostgreSQL ne reconnaît qu'avec leurs accents (« à »,
+# « même », « été »), écrits sans : ils ne sont jamais exigés.
+_UNACCENTED_STOPWORDS = frozenset(
+    "a meme ete etee etees etes etant etante etants etantes etais etait etions etiez etaient".split()
+)
 
 
 @dataclass(frozen=True)
@@ -79,18 +85,27 @@ class Hit:
     is_boosted: bool
 
 
+def _without_accents(word: str) -> str:
+    decomposed = unicodedata.normalize("NFD", word)
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
 def _words(text: str) -> list[str]:
     """Mots porteurs de sens : la ponctuation et la syntaxe tsquery disparaissent, puis les mots
     vides (« de », « le »), qui sinon ne correspondraient à rien."""
-    words = list(dict.fromkeys(_WORD.findall(text.lower())))[:MAX_WORDS]
+    found = _WORD.findall(unicodedata.normalize("NFC", text).lower())
+    words = [w for w in dict.fromkeys(found) if _without_accents(w) not in _UNACCENTED_STOPWORDS]
     if not words:
         return []
+    # `french` reconnaît les mots vides accentués ; la configuration de recherche, ceux qui ne le
+    # deviennent que sans accent (« dés ») et ne sont donc pas indexés.
     sql = (
         "SELECT word FROM unnest(%s::text[]) WITH ORDINALITY AS t(word, n) "
-        "WHERE length(to_tsvector(%s::regconfig, word)) > 0 ORDER BY n"
+        "WHERE length(to_tsvector('french', word)) > 0 "
+        "AND length(to_tsvector(%s::regconfig, word)) > 0 ORDER BY n LIMIT %s"
     )
     with connection.cursor() as cursor:
-        cursor.execute(sql, [words, SEARCH_CONFIG])
+        cursor.execute(sql, [words, SEARCH_CONFIG, MAX_WORDS])
         return [row[0] for row in cursor.fetchall()]
 
 

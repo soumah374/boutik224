@@ -24,7 +24,7 @@ from django.db import models
 from django.db.models.functions import Now
 from django.utils import timezone
 
-from apps.core.search_text import SEARCH_CONFIG
+from apps.core.search_text import SEARCH_CONFIG, SearchText
 
 from .errors import InvalidListingTransitionError, InvalidMediaTransitionError
 
@@ -250,7 +250,7 @@ class Listing(models.Model):
         related_name="boosted_listings",
     )
     search_vector = models.GeneratedField(
-        expression=SearchVector("title", "description", config=SEARCH_CONFIG),
+        expression=SearchVector(SearchText("title"), SearchText("description"), config=SEARCH_CONFIG),
         output_field=SearchVectorField(),
         db_persist=True,
     )

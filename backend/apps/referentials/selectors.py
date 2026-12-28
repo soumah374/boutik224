@@ -3,7 +3,7 @@ from django.contrib.gis.geos import Point
 from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.db.models import Prefetch, Q, QuerySet
 
-from apps.core.search_text import SEARCH_CONFIG
+from apps.core.search_text import SEARCH_CONFIG, SearchText
 
 from .models import Category, Commune, Quartier, Trade
 
@@ -50,7 +50,8 @@ def category_subtree_ids(category: Category) -> list[int]:
 
 
 def _named(model: type[Category] | type[Trade], query: SearchQuery, *fields: str) -> QuerySet:
-    vector = SearchVector("name", *fields, config=SEARCH_CONFIG)
+    texts = [SearchText(field) for field in ("name", *fields)]
+    vector = SearchVector(*texts, config=SEARCH_CONFIG)
     return model.objects.annotate(name_vector=vector).filter(name_vector=query)
 
 
