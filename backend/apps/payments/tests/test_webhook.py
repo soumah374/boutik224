@@ -331,3 +331,21 @@ def test_two_simultaneous_notifications_pay_once(monkeypatch):
 
     assert together(deliver, deliver) == ["ok", "ok"]
     assert _events() == 1
+
+
+def test_a_failure_notified_during_initiation_closes_the_payment(api_client, http):
+    order = PaymentOrderFactory()
+    api_client.force_authenticate(order.buyer)
+
+    def answer(request):
+        orange.deliver(api_client, orange.notification(order, status="FAILED"))
+        return 201, {}, json.dumps({"pay_token": "P1", "payment_url": orange.PAY_PAGE})
+
+    orange.mock_token(http)
+    http.add_callback(responses.POST, orange.PAYMENT_URL, callback=answer)
+
+    response = api_client.post(f"{ORDERS_URL}{order.pk}/pay/")
+
+    assert (response.status_code, response.json()["code"]) == (409, "order_not_payable")
+    order.refresh_from_db()
+    assert (order.status, order.initiation_reference) == ("failed", "P1")
