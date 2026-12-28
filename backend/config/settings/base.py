@@ -306,6 +306,11 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": False,
 }
 
+# Commandes de paiement (BE-045) : délai pour payer et quota de création par compte.
+PAYMENT_ORDER_TTL_SECONDS = env.int("PAYMENT_ORDER_TTL_SECONDS", default=900)
+PAYMENT_ORDER_LIMIT = env.int("PAYMENT_ORDER_LIMIT", default=20)
+PAYMENT_ORDER_WINDOW_SECONDS = env.int("PAYMENT_ORDER_WINDOW_SECONDS", default=3600)
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Boutik224 API",
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",

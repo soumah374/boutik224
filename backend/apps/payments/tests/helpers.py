@@ -16,8 +16,8 @@ def published_listing():
     return listing_services.publish_listing(listing.shop.owner, listing.pk)
 
 
-def boost_request(listing, commune=None, **changes):
-    commune = commune or CommuneFactory()
+def boost_request(listing, zone=None, **changes):
+    commune = zone or CommuneFactory()
     body = {
         "product": "listing_boost",
         "listing_id": listing.pk,

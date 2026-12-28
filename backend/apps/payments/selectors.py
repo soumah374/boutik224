@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
-from django.db.models import F, Q
+from django.db.models import F, Q, QuerySet
 
-from .models import Tariff
+from .models import PaymentOrder, Tariff
+
+
+def orders_of(buyer_id: int) -> QuerySet[PaymentOrder]:
+    return PaymentOrder.objects.filter(buyer_id=buyer_id).select_related("commune")
+
+
+def order_by_key(buyer_id: int, idempotency_key: uuid.UUID) -> PaymentOrder | None:
+    return orders_of(buyer_id).filter(idempotency_key=idempotency_key).first()
 
 
 def tariff_in_force(
