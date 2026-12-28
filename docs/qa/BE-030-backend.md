@@ -1,5 +1,7 @@
 # Rapport QA BE-030 – backend
 
+> **Verdict en vigueur : APPROUVÉ** (contre-revue de b4ad9c6, en fin de document). La première revue ci-dessous, sur 1d5ce04, avait rejeté la tâche.
+
 **Date :** 2026-12-28
 **Commit examiné :** 1d5ce04 (`feat/BE-030-recherche-geographique`, base `main`)
 **VERDICT : REJETÉ**
@@ -108,3 +110,86 @@ Le chargement de mesure de la QA a rempli le disque en mémoire (1,5 Go) du Post
 - Test de non-régression commun : aucune chaîne de requête dans les logs, pour toutes les routes.
 - Vérifier les journaux d'accès du proxy en production (position dans l'URL).
 - Ménage des bases de test sur la base partagée des agents.
+
+---
+
+## Contre-revue
+
+**Date :** 2026-12-28
+**Commit examiné :** b4ad9c6 (corrections depuis 02bfadb, `main` 4c3d2c1 intégré)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 3
+
+### Contrôles
+| Vérification | Résultat |
+|--------------|----------|
+| TDD | rouges f0b69f9, 371e993, 1bda983 avant 75b0c8b et 6306043 (rouge non rejoué) |
+| Suite complète avec couverture, sur b4ad9c6 | 4 907 passés, 2 ignorés, aucun échec, couverture 99 % |
+| Lint, format, typage, bandit, migrations, schéma | OK (`checks.sh 030`) |
+| Intégration de `main` | les réglages n'ajoutent que ceux de BE-030 ; schéma à jour |
+| Mutations ciblées (8) | 6 tuées ; 2 survivent (message et trace non coupés par le filtre) car le formateur coupe une seconde fois : sans effet observable |
+
+### Suivi des points de la première revue
+| Point | Statut | Vérification |
+|-------|--------|--------------|
+| BLOQUANT, position et texte dans les logs | corrigé | gunicorn réel : 400, 404 (curseur, route), 405, 429, 500 (base absente, trace conservée), `DisallowedHost`, « Error handling request » (gthread et sync). Chemin, statut et trace lisibles, chaîne remplacée par `?[REDACTED]`, aucune ligne en double. Journal d'accès inchangé |
+| MAJEUR 1, mots vides accentués | corrigé | « tissu à madina », « sac à dos » ; voir MAJEUR 1 et MINEUR 1 ci-dessous pour les mots qui se confondent |
+| MAJEUR 2, découpage | corrigé | « – », « … », « «» », « \| », « ; », « 4/64Go », « 12V », « 12 pro », « A12/A13 » |
+| MAJEUR 3, NFD | corrigé | requête et titre |
+| MINEUR 1, limite de 8 mots | corrigé | test tué par mutation |
+| MINEUR 2, départage par avis | corrigé | lecture du test modifié |
+| MINEUR 3, verrou | corrigé | table tenue 15 s : échec après 5 s (`LockNotAvailable`), aucune colonne créée, relance réussie ; aller et retour sur 100 000 annonces, fonction supprimée au retour |
+| MINEUR 4, « mécano » | corrigé | test |
+
+Les deux tests existants modifiés ne sont pas affaiblis pour les chaînes de requête (elles disparaissent entièrement). Le décodage des numéros encodés reste couvert par les tests directs de `redact_text`, plus par un passage dans un logger.
+
+**« coiffeuse à domicile »** ne trouve pas une vitrine par son seul métier : **acceptable**. La règle « tous les mots » est documentée dans le contrat et le handoff ; « à domicile » relèverait d'un attribut ou d'un filtre propre, à décider côté produit.
+
+### [MAJEUR 1] « maïs » est introuvable
+- **Où :** `backend/apps/search/migrations/0001_french_unaccent.py` (configuration `french_unaccent`) et `apps/search/selectors.py` (`_words`).
+- **Observé :** `unaccent` transforme « maïs » en « mais », mot vide français : `to_tsvector('french_unaccent', 'maïs')` est vide. « Maïs » n'est trouvé ni par « maïs » ni par « mais » ; « farine de maïs » renvoie « Farine de blé ». Même effet sur « dés » (« Dés à jouer ») et « né ». Le défaut existait déjà sur 1d5ce04 : la première revue ne l'avait pas vu.
+- **Attendu :** les mots vides sont retirés d'après leur forme écrite, avant le retrait des accents.
+- **Reproduire :** publier « Maïs » (description vide), `GET /api/v1/search/?q=maïs` : aucun résultat.
+- **Piste (essayée en SQL sur l'indexation seule) :** un dictionnaire `simple` (`STOPWORDS = french`, `ACCEPT = false`) puis `unaccent` puis un `french_stem` sans mots vides : « maïs » et « dés » sont gardés, « à » et « même » retirés. `_words` est à adapter. **À faire avant la mise en production** : ensuite, les colonnes générées devront être recalculées.
+
+### [MAJEUR 2] Le tri par distance, tri par défaut avec une position, passe l'essentiel de son temps dans le JIT de PostgreSQL
+- **Où :** `backend/apps/search/selectors.py` (requête de `search`) ; `jit` actif par défaut.
+- **Observé :** même machine chargée (charge moyenne 35 à 49), mêmes 100 000 annonces et 5 000 vitrines, `GET /search/?lat=9.545&lng=-13.675`, 20 passes en alternant :
+
+| `jit` | Médiane | Maximum |
+|-------|---------|---------|
+| on | 1 003 puis 854 ms | 2 331 puis 1 673 ms |
+| off | 178 puis 118 ms | 333 puis 373 ms |
+
+  `EXPLAIN ANALYZE` avec JIT : 1,1 à 1,3 s cumulées de compilation entre les processus, pour 0,8 à 0,9 s d'exécution.
+- **Attendu :** moins d'une seconde avec une marge.
+- **Piste :** désactiver le JIT pour les connexions de l'API (`OPTIONS`, `-c jit=off`) ou pour la requête (`SET LOCAL jit = off`), et l'indiquer au déploiement.
+
+### [MINEUR 1] « été » (la saison) n'est plus cherchable
+« Robe d'été » et « Collection été » ne sont plus trouvés par « été » ni « ete », alors qu'ils l'étaient sur 1d5ce04 : la liste `_UNACCENTED_STOPWORDS` écarte le mot.
+
+### [MINEUR 2] La coupe de la chaîne de requête précède le masquage des numéros
+`apps/core/log_filters.py`, `redact_log_text` : `?phone=621 23 45 67` (espaces non encodés) devient `?[REDACTED] 23 45 67`, alors que `redact_text` seul masquait tout le numéro. Masquer d'abord, couper ensuite. La coupe emporte aussi la suite d'un texte sans espace (`{"url":"/x?a=1","code":500}` perd `code`).
+
+### [MINEUR 3] Une ligne de requête malformée laisse passer le texte
+`GET /api/v1/search/?q=mot SECRET lat=9.5 HTTP/1.1` : `gunicorn.error` écrit `Invalid HTTP Version: 'SECRET lat=9.5 HTTP/1.1'`. Seul un client qui n'encode pas ses espaces est concerné.
+
+### Performance
+Conteneur PostGIS temporaire sans `tmpfs`, supprimé ensuite ; `btk-db` non utilisé. 100 000 annonces, requête HTTP complète, 3 passes. La machine n'était pas au repos (charge non relevée pour ce tableau).
+
+| Cas | 5 000 vitrines | 30 000 vitrines |
+|-----|----------------|-----------------|
+| Distance seule | 525 à 1 001 ms | 477 à 618 ms |
+| 8 mots dans les noms de vitrines, avec ou sans distance | 89 à 151 ms | 493 à 597 ms |
+| Mot fréquent et distance | 146 à 167 ms | 351 à 488 ms |
+| Métier (« plombier ») | 21 à 26 ms | 53 à 57 ms |
+| Sans filtre | 34 à 263 ms | 41 à 230 ms |
+| Pire de tous les cas, pages 2 comprises | 1 001 ms | 618 ms |
+
+Critère « moins d'une seconde » tenu en conditions normales, avec une marge insuffisante pour la distance seule : sous forte charge, elle le dépasse (MAJEUR 2). Une première reprise à 20 passes, charge non relevée, a donné 1,2 à 4,5 s.
+
+### Tâches de suivi proposées
+- MAJEUR 1 et MINEUR 1 ensemble (configuration de recherche), avant la mise en production.
+- MAJEUR 2 : JIT désactivé, mesure à refaire sur une machine au repos.
+- MINEUR 2 et 3 : masquage des logs.
+
