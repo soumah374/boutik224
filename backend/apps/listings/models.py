@@ -250,7 +250,9 @@ class Listing(models.Model):
         related_name="boosted_listings",
     )
     search_vector = models.GeneratedField(
-        expression=SearchVector(SearchText("title"), SearchText("description"), config=SEARCH_CONFIG),
+        expression=SearchVector(
+            SearchText("title"), SearchText("description"), config=SEARCH_CONFIG
+        ),
         output_field=SearchVectorField(),
         db_persist=True,
     )

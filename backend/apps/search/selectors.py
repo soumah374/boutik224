@@ -53,7 +53,8 @@ _WORD = re.compile(r"[^\W_]+")
 # Mots vides que la liste française de PostgreSQL ne reconnaît qu'avec leurs accents (« à »,
 # « même », « été »), écrits sans : ils ne sont jamais exigés.
 _UNACCENTED_STOPWORDS = frozenset(
-    "a meme ete etee etees etes etant etante etants etantes etais etait etions etiez etaient".split()
+    ("a", "meme", "ete", "etee", "etees", "etes", "etant", "etante", "etants", "etantes")
+    + ("etais", "etait", "etions", "etiez", "etaient")
 )
 
 
