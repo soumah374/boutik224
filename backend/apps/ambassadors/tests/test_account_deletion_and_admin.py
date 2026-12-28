@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.accounts import services as account_services
 from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
-from apps.ambassadors import services
+from apps.ambassadors import events, services
 from apps.ambassadors.errors import InvalidAmbassadorCodeError
 from apps.ambassadors.models import (
     AmbassadorProfile,
@@ -16,7 +16,6 @@ from apps.ambassadors.models import (
     FieldVisit,
     Registration,
 )
-from apps.core.events import handlers_for
 from apps.core.models import OutboxEvent
 
 from .factories import activate, make_ambassador, make_shop, refer
@@ -39,9 +38,7 @@ def delete_account(user) -> None:
     account_services.anonymize_account(user)
     event = OutboxEvent.objects.filter(event_type="account.anonymized").latest("id")
     for _ in range(2):  # livraison au moins une fois
-        for handler in handlers_for(event.event_type):
-            if handler.__module__ == "apps.ambassadors.events":
-                handler(str(event.pk), event.payload)
+        events.on_account_anonymized(str(event.pk), event.payload)
 
 
 def assert_pieces_are_kept() -> None:

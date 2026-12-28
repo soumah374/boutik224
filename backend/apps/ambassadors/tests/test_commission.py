@@ -1,15 +1,17 @@
 """Commission sur les inscriptions actives (F-102)."""
 
+import subprocess
+import sys
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.ambassadors import services
+from apps.ambassadors import events, services
 from apps.ambassadors.errors import CommissionUnpricedError, InvalidCommissionTransitionError
 from apps.ambassadors.models import Commission, CommissionRate
-from apps.core.events import handlers_for
 from apps.core.models import OutboxEvent
 from apps.shops import services as shop_services
 
@@ -23,8 +25,7 @@ Status = Commission.Status
 def deliver() -> None:
     """Rejoue TOUS les événements de vitrine publiés (livraison au moins une fois)."""
     for event in OutboxEvent.objects.filter(event_type="shop.status_changed").order_by("id"):
-        for handler in handlers_for(event.event_type):
-            handler(str(event.pk), event.payload)
+        events.on_shop_status_changed(str(event.pk), event.payload)
 
 
 def rate(amount: int, days_ago: int = 1) -> CommissionRate:
@@ -137,6 +138,28 @@ def test_the_database_allows_one_commission_per_registration():
 
 def test_an_event_about_a_shop_never_activated_is_ignored():
     shop = referred()
-    for handler in handlers_for("shop.status_changed"):
-        handler("x", {"shop_id": shop.pk, "from": "phone_verified", "to": "active"})
+    events.on_shop_status_changed(
+        "x", {"shop_id": shop.pk, "from": "phone_verified", "to": "active"}
+    )
     assert not Commission.objects.exists()
+
+
+_PROBE = """
+import django
+django.setup()
+from apps.core.events import handlers_for
+print([f"{h.__module__}.{h.__name__}" for h in handlers_for("shop.status_changed")])
+"""
+
+
+def test_the_consumer_is_registered_at_startup():
+    # Processus neuf : d'autres tests vident le registre du processus de test.
+    done = subprocess.run(  # noqa: S603 - interpréteur courant, code constant
+        [sys.executable, "-c", _PROBE],
+        cwd=settings.BASE_DIR,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    assert "apps.ambassadors.events.on_shop_status_changed" in done.stdout
