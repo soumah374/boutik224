@@ -2982,6 +2982,312 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/loyalty-program/:
+    get:
+      operationId: shops_loyalty_program_retrieve
+      description: Public quand la vitrine est active ; le propriétaire voit le sien
+        quel que soit l'état de sa vitrine.
+      summary: Programme de fidélité d'une vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+              examples:
+                Tampons:
+                  value:
+                    kind: stamps
+                    goal: 10
+                    reward: Une coupe offerte
+                    points_per_visit: 1
+                Points:
+                  value:
+                    kind: points
+                    goal: 500
+                    reward: Une retouche
+                    points_per_visit: 50
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                NoLoyaltyProgram:
+                  value:
+                    code: no_loyalty_program
+                    message: Aucun programme de fidélité actif.
+                    details: {}
+                  summary: no_loyalty_program
+          description: '`not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`
+            : pas de programme actif.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: shops_loyalty_program_create
+      description: Propriétaire seul ; un seul programme actif par vitrine.
+      summary: Créer le programme de fidélité
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramCreateRequest'
+            examples:
+              Tampons:
+                value:
+                  kind: stamps
+                  goal: 10
+                  reward: Une coupe offerte
+                  points_per_visit: 1
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProgramCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProgramCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`validation_error`, champs en cause dans `details`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                LoyaltyProgramExists:
+                  value:
+                    code: loyalty_program_exists
+                    message: Un programme est déjà actif pour cette vitrine.
+                    details: {}
+                  summary: loyalty_program_exists
+          description: '`loyalty_program_exists` ou `shop_closed`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+    patch:
+      operationId: shops_loyalty_program_update
+      description: Propriétaire seul. Champs partiels. Les cartes en cours gardent
+        leurs conditions ; les nouvelles prennent les dernières. Le type ne change
+        pas.
+      summary: Modifier le programme actif
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProgramUpdateRequest'
+            examples:
+              NouvelObjectif:
+                value:
+                  goal: 8
+                summary: Nouvel objectif
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProgramUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProgramUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`validation_error`, champs en cause dans `details`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+    delete:
+      operationId: shops_loyalty_program_stop
+      description: Propriétaire seul. Plus aucune nouvelle carte ; les cartes existantes
+        restent honorées.
+      summary: Arrêter le programme actif
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /api/v1/shops/{shop_id}/photos/:
     post:
       operationId: shops_photos_create
@@ -4866,6 +5172,14 @@ components:
         * `sold` - Vendue
         * `expired` - Expirée
         * `archived` - Archivée
+    LoyaltyProgramKindEnum:
+      enum:
+      - stamps
+      - points
+      type: string
+      description: |-
+        * `stamps` - Tampons
+        * `points` - Points
     Media:
       type: object
       properties:
@@ -5241,6 +5555,16 @@ components:
             Code de langue (`fr`).
 
             * `fr` - Français
+    PatchedProgramUpdateRequest:
+      type: object
+      properties:
+        goal:
+          type: integer
+        reward:
+          type: string
+          maxLength: 200
+        points_per_visit:
+          type: integer
     PatchedRealizationUpdateRequest:
       type: object
       description: Nouvelle légende (vide pour l'effacer).
@@ -5484,6 +5808,46 @@ components:
       - marketing_consent_at
       - phone_masked
       - role
+    Program:
+      type: object
+      description: 'Représentation unique, publique et propriétaire : aucune donnée
+        sur les cartes.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/LoyaltyProgramKindEnum'
+        goal:
+          type: integer
+          description: Tampons ou points à réunir.
+        reward:
+          type: string
+        points_per_visit:
+          type: integer
+          description: 1 pour des tampons.
+      required:
+      - goal
+      - kind
+      - points_per_visit
+      - reward
+    ProgramCreateRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/LoyaltyProgramKindEnum'
+        goal:
+          type: integer
+          description: 2 à 50 tampons, ou 2 à 100 000 points selon le type.
+        reward:
+          type: string
+          maxLength: 200
+        points_per_visit:
+          type: integer
+          nullable: true
+          description: Obligatoire pour des points, inférieur à l'objectif ; 1 pour
+            des tampons.
+      required:
+      - goal
+      - kind
+      - reward
     PublicationErrorEnum:
       enum:
       - media_failed

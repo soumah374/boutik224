@@ -322,7 +322,6 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    # Noms fixés pour le client généré (le même choix sert à plusieurs composants).
     "COMPONENT_SPLIT_REQUEST": True,
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
     # des routes de docs et des sondes racine (/health/, /metrics).
@@ -333,6 +332,8 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
+        "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
     # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
     # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.
