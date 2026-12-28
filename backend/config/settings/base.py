@@ -320,6 +320,11 @@ SPECTACULAR_SETTINGS = {
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
     # des routes de docs et des sondes racine (/health/, /metrics).
     "SCHEMA_PATH_PREFIX": r"/api/v[0-9]+",
+    # Noms stables des listes de valeurs qui partagent un nom de champ avec d'autres modules.
+    "ENUM_NAME_OVERRIDES": {
+        "PaymentOrderStatusEnum": "apps.payments.models.PaymentOrder.Status",
+        "PaymentProductEnum": "apps.payments.models.Product",
+    },
     # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
     # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.
     "POSTPROCESSING_HOOKS": [

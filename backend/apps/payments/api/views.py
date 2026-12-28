@@ -9,10 +9,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.pagination import DefaultCursorPagination
 
-from .. import services
-from ..errors import InvalidOrderError
-from . import serializers
+from .. import selectors, services
+from ..errors import InvalidOrderError, OrderNotFoundError, ReceiptUnavailableError
+from ..models import PaymentOrder
+from . import schema, serializers
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
@@ -31,7 +33,34 @@ def _idempotency_key(request: Request) -> uuid.UUID:
         ) from None
 
 
+def _own_order(request: Request, order_id: int) -> PaymentOrder:
+    """Commande de l'acheteur, expirée à la lecture si son délai est passé."""
+    buyer_id = _user(request).pk
+    order = selectors.order_of(buyer_id, order_id)
+    if order is None:
+        raise OrderNotFoundError()
+    if order.is_due():
+        services.expire_due_orders(buyer_id=buyer_id, order_id=order.pk)
+        order.refresh_from_db(fields=["status", "status_changed_at"])
+    return order
+
+
+class OrderPagination(DefaultCursorPagination):
+    schema_example_url = "http://api.example.org/api/v1/payments/orders/"
+
+
 class OrderListView(APIView):
+    pagination_class = OrderPagination
+
+    @schema.mine
+    def get(self, request: Request) -> Response:
+        buyer_id = _user(request).pk
+        services.expire_due_orders(buyer_id=buyer_id)
+        paginator = OrderPagination()
+        page = paginator.paginate_queryset(selectors.orders_of(buyer_id), request, view=self)
+        return paginator.get_paginated_response(serializers.OrderSerializer(page, many=True).data)
+
+    @schema.create
     def post(self, request: Request) -> Response:
         key = _idempotency_key(request)
         body = serializers.OrderCreateSerializer(data=request.data)
@@ -43,3 +72,18 @@ class OrderListView(APIView):
             serializers.OrderSerializer(order).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class OrderDetailView(APIView):
+    @schema.retrieve
+    def get(self, request: Request, order_id: int) -> Response:
+        return Response(serializers.OrderSerializer(_own_order(request, order_id)).data)
+
+
+class OrderReceiptView(APIView):
+    @schema.receipt
+    def get(self, request: Request, order_id: int) -> Response:
+        order = _own_order(request, order_id)
+        if order.receipt_number is None:
+            raise ReceiptUnavailableError()
+        return Response(serializers.ReceiptSerializer(order).data)

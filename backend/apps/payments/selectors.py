@@ -14,6 +14,10 @@ def orders_of(buyer_id: int) -> QuerySet[PaymentOrder]:
     return PaymentOrder.objects.filter(buyer_id=buyer_id).select_related("commune")
 
 
+def order_of(buyer_id: int, order_id: int) -> PaymentOrder | None:
+    return orders_of(buyer_id).filter(pk=order_id).first()
+
+
 def order_by_key(buyer_id: int, idempotency_key: uuid.UUID) -> PaymentOrder | None:
     return orders_of(buyer_id).filter(idempotency_key=idempotency_key).first()
 

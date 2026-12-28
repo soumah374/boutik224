@@ -1939,6 +1939,374 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Trop de demandes (`rate_limited`).
+  /api/v1/payments/orders/:
+    get:
+      operationId: payments_orders_list
+      description: De la plus récente à la plus ancienne, pagination par curseur.
+      summary: Mes commandes
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20 par défaut, 100 au plus).
+      tags:
+      - Paiements
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrderList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: payments_orders_create
+      description: 'Le montant est fixé par le serveur d''après le tarif en vigueur
+        : tout champ non prévu (`amount` compris) est refusé. L''en-tête `Idempotency-Key`
+        (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande
+        (200). La commande expire 15 minutes après sa création. Le paiement chez l''opérateur
+        n''est pas encore disponible : la commande reste `created`.'
+      summary: Créer une commande de paiement
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: UUID généré par le client, un par intention de paiement.
+        required: true
+      tags:
+      - Paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreateRequest'
+            examples:
+              Requête:
+                value:
+                  product: listing_boost
+                  listing_id: 42
+                  duration_days: 7
+                  commune: kaloum
+                  operator: orange_money
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrderCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrderCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                Commande:
+                  value:
+                    id: 12
+                    product: listing_boost
+                    listing_id: 42
+                    duration_days: 7
+                    commune:
+                      code: kaloum
+                      name: Kaloum
+                    amount: 1000
+                    currency: GNF
+                    operator: orange_money
+                    status: created
+                    created_at: '2026-12-28T10:00:00Z'
+                    expires_at: '2026-12-28T10:15:00Z'
+                    paid_at: null
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                Commande:
+                  value:
+                    id: 12
+                    product: listing_boost
+                    listing_id: 42
+                    duration_days: 7
+                    commune:
+                      code: kaloum
+                      name: Kaloum
+                    amount: 1000
+                    currency: GNF
+                    operator: orange_money
+                    status: created
+                    created_at: '2026-12-28T10:00:00Z'
+                    expires_at: '2026-12-28T10:15:00Z'
+                    paid_at: null
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Saisie invalide ou en-tête absent (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé
+            pendant la requête.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce inconnue ou d'un autre compte (`not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Annonce non boostable (`listing_not_boostable`), aucun tarif
+            (`price_unavailable`), clé déjà utilisée pour une autre demande (`idempotency_conflict`).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota de commandes dépassé (`rate_limited`).
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/orders/{order_id}/:
+    get:
+      operationId: payments_orders_retrieve
+      summary: Détail d'une commande
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Paiements
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                Commande:
+                  value:
+                    id: 12
+                    product: listing_boost
+                    listing_id: 42
+                    duration_days: 7
+                    commune:
+                      code: kaloum
+                      name: Kaloum
+                    amount: 1000
+                    currency: GNF
+                    operator: orange_money
+                    status: created
+                    created_at: '2026-12-28T10:00:00Z'
+                    expires_at: '2026-12-28T10:15:00Z'
+                    paid_at: null
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande inconnue ou d'un autre compte (`not_found`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/orders/{order_id}/receipt/:
+    get:
+      operationId: payments_orders_receipt
+      description: Données du reçu ; il reste disponible après un remboursement (`status`).
+      summary: Reçu d'une commande payée
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Paiements
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+              examples:
+                Reçu:
+                  value:
+                    receipt_number: REC-2026-00000012
+                    order_id: 12
+                    product: listing_boost
+                    listing_id: 42
+                    duration_days: 7
+                    amount: 1000
+                    currency: GNF
+                    operator: orange_money
+                    provider_reference: TX-EXEMPLE
+                    status: paid
+                    paid_at: '2026-12-28T10:03:00Z'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande inconnue ou d'un autre compte (`not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande non payée (`receipt_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list
@@ -3675,6 +4043,16 @@ components:
       - code
       - name
       - quartiers
+    CommuneRef:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
     Consents:
       type: object
       properties:
@@ -4064,6 +4442,107 @@ components:
     NullEnum:
       enum:
       - null
+    OperatorEnum:
+      enum:
+      - orange_money
+      - mtn_momo
+      type: string
+      description: |-
+        * `orange_money` - Orange Money
+        * `mtn_momo` - MTN MoMo
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product:
+          allOf:
+          - $ref: '#/components/schemas/PaymentProductEnum'
+          readOnly: true
+        listing_id:
+          type: integer
+          nullable: true
+        duration_days:
+          type: integer
+          readOnly: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/CommuneRef'
+          nullable: true
+        amount:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        operator:
+          allOf:
+          - $ref: '#/components/schemas/OperatorEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentOrderStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - amount
+      - commune
+      - created_at
+      - currency
+      - duration_days
+      - expires_at
+      - id
+      - listing_id
+      - operator
+      - paid_at
+      - product
+      - status
+    OrderCreateProductEnum:
+      enum:
+      - listing_boost
+      type: string
+      description: '* `listing_boost` - listing_boost'
+    OrderCreateRequest:
+      type: object
+      properties:
+        product:
+          $ref: '#/components/schemas/OrderCreateProductEnum'
+        listing_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        duration_days:
+          type: integer
+          maximum: 365
+          minimum: 1
+        commune:
+          type: string
+          minLength: 1
+          description: Code de la commune (zone du boost).
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        operator:
+          $ref: '#/components/schemas/OperatorEnum'
+      required:
+      - commune
+      - duration_days
+      - listing_id
+      - operator
+      - product
     OtpExpiry:
       type: object
       properties:
@@ -4149,6 +4628,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Listing'
+    PaginatedOrderList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/payments/orders/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/payments/orders/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
     PaginatedRealizationList:
       type: object
       required:
@@ -4376,6 +4874,36 @@ components:
           description: Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit
             par le serveur.
           maxLength: 32
+    PaymentOrderStatusEnum:
+      enum:
+      - created
+      - pending
+      - paid
+      - failed
+      - expired
+      - service_activated
+      - completed
+      - refunded
+      type: string
+      description: |-
+        * `created` - Créée
+        * `pending` - En attente
+        * `paid` - Payée
+        * `failed` - Échouée
+        * `expired` - Expirée
+        * `service_activated` - Service activé
+        * `completed` - Terminée
+        * `refunded` - Remboursée
+    PaymentProductEnum:
+      enum:
+      - listing_boost
+      - subscription
+      - sms_credits
+      type: string
+      description: |-
+        * `listing_boost` - Boost d'annonce
+        * `subscription` - Abonnement
+        * `sms_credits` - Crédits SMS
     Photo:
       type: object
       properties:
@@ -4559,6 +5087,61 @@ components:
             $ref: '#/components/schemas/Realization'
       required:
       - results
+    Receipt:
+      type: object
+      description: 'Données du reçu : rien qui identifie la personne.'
+      properties:
+        receipt_number:
+          type: string
+          readOnly: true
+          nullable: true
+        order_id:
+          type: integer
+        product:
+          allOf:
+          - $ref: '#/components/schemas/PaymentProductEnum'
+          readOnly: true
+        listing_id:
+          type: integer
+          nullable: true
+        duration_days:
+          type: integer
+          readOnly: true
+        amount:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        operator:
+          allOf:
+          - $ref: '#/components/schemas/OperatorEnum'
+          readOnly: true
+        provider_reference:
+          type: string
+          readOnly: true
+          default: ''
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentOrderStatusEnum'
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - amount
+      - currency
+      - duration_days
+      - listing_id
+      - operator
+      - order_id
+      - paid_at
+      - product
+      - provider_reference
+      - receipt_number
+      - status
     RefreshRequestRequest:
       type: object
       properties:

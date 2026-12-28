@@ -61,3 +61,9 @@ class PaymentReferenceConflictError(DomainError):
     code = "payment_reference_conflict"
     message = "Cette référence opérateur ne correspond pas à la commande."
     status_code = 409
+
+
+class ReceiptUnavailableError(DomainError):
+    code = "receipt_unavailable"
+    message = "Le reçu n'existe qu'une fois la commande payée."
+    status_code = 409

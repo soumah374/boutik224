@@ -65,3 +65,40 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_currency(self, order: PaymentOrder) -> str:
         return "GNF"
+
+
+class ReceiptSerializer(serializers.ModelSerializer):
+    """Données du reçu : rien qui identifie la personne."""
+
+    order_id = serializers.IntegerField(source="pk")
+    listing_id = serializers.IntegerField(source="target_id", allow_null=True)
+    currency = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PaymentOrder
+        fields = [
+            "receipt_number",
+            "order_id",
+            "product",
+            "listing_id",
+            "duration_days",
+            "amount",
+            "currency",
+            "operator",
+            "provider_reference",
+            "status",
+            "paid_at",
+        ]
+        read_only_fields = [
+            "receipt_number",
+            "product",
+            "duration_days",
+            "amount",
+            "operator",
+            "provider_reference",
+            "status",
+            "paid_at",
+        ]
+
+    def get_currency(self, order: PaymentOrder) -> str:
+        return "GNF"
