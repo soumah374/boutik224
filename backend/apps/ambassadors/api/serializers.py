@@ -37,7 +37,7 @@ class VisitSerializer(serializers.Serializer):
     visited_at = serializers.DateTimeField()
 
 
-class ProfileSerializer(serializers.Serializer):
+class AmbassadorProfileSerializer(serializers.Serializer):
     code = serializers.CharField(help_text="Code à communiquer aux professionnels.")
     is_active = serializers.BooleanField()
 

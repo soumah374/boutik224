@@ -59,12 +59,20 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 MAX_PHOTOS = 10
+SAME_PLACE_DEGREES = 0.0001
 MAX_SHORT_CODE_ATTEMPTS = 5
 _UNSET: Any = object()  # distingue « non fourni » de « effacer » (None)
 
 
 def _point(lat_lng: tuple[float, float] | None) -> Point | None:
     return None if lat_lng is None else Point(lat_lng[1], lat_lng[0], srid=4326)
+
+
+def _moved(before: Point | None, after: Point | None) -> bool:
+    """Position réellement changée (environ 10 m) : la renvoyer arrondie ne compte pas."""
+    if before is None:
+        return False
+    return after is None or before.distance(after) > SAME_PLACE_DEGREES
 
 
 def _locked_shops() -> QuerySet[Shop]:
@@ -182,9 +190,7 @@ def update_shop(
         quartier is not _UNSET
         and locked.quartier_id is not None
         and (quartier is None or quartier.pk != locked.quartier_id)
-    ) or (
-        location is not _UNSET and locked.location is not None and _point(location) != locked.location
-    )
+) or (location is not _UNSET and _moved(locked.location, _point(location)))
     if moved:
         locked.field_verified_at = None
     fields = {

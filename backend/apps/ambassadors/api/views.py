@@ -128,11 +128,11 @@ class MyProfileView(APIView):
         operation_id="ambassadors_me",
         tags=[TAG],
         summary="Mon code d'ambassadeur",
-        responses={200: serializers.ProfileSerializer, **_LIST_RESPONSES},
+        responses={200: serializers.AmbassadorProfileSerializer, **_LIST_RESPONSES},
     )
     def get(self, request: Request) -> Response:
         profile = services.require_profile(_user(request))
-        return Response(serializers.ProfileSerializer(profile).data)
+        return Response(serializers.AmbassadorProfileSerializer(profile).data)
 
 
 class MyRegistrationsView(ListAPIView):
