@@ -53,7 +53,8 @@ class Command(BaseCommand):
             for child in row["children"]:
                 _upsert(Category, child["code"], **_base(child), parent=root)
         for row in _read("trades.json"):
-            _upsert(Trade, row["code"], **_base(row))
+            synonyms = ", ".join(row["synonyms"])
+            _upsert(Trade, row["code"], **_base(row), synonyms=synonyms)
         self.stdout.write(
             f"Référentiels chargés : {Commune.objects.count()} communes, "
             f"{Quartier.objects.count()} quartiers, {Category.objects.count()} catégories, "

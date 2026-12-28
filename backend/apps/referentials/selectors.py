@@ -49,8 +49,8 @@ def category_subtree_ids(category: Category) -> list[int]:
     return list(rows.values_list("pk", flat=True))
 
 
-def _named(model: type[Category] | type[Trade], query: SearchQuery) -> QuerySet:
-    vector = SearchVector("name", config=SEARCH_CONFIG)
+def _named(model: type[Category] | type[Trade], query: SearchQuery, *fields: str) -> QuerySet:
+    vector = SearchVector("name", *fields, config=SEARCH_CONFIG)
     return model.objects.annotate(name_vector=vector).filter(name_vector=query)
 
 
@@ -62,7 +62,9 @@ def matching_category_ids(query: SearchQuery) -> list[int]:
 
 
 def matching_trade_ids(query: SearchQuery) -> QuerySet:
-    return _named(Trade, query).values("pk")
+    """Métiers dont le nom ou un synonyme (« plombier ») répond à la recherche. Lu à chaque
+    recherche : un changement s'applique aussitôt."""
+    return _named(Trade, query, "synonyms").values("pk")
 
 
 def nearest_commune_id(lat: float, lng: float) -> int | None:

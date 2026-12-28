@@ -2,101 +2,121 @@
   {
     "code": "couture",
     "name": "Couture et stylisme",
-    "position": 1
+    "position": 1,
+    "synonyms": ["couturier", "couturière", "tailleur", "tailleuse", "styliste", "modéliste", "retoucheur", "retoucheuse"]
   },
   {
     "code": "coiffure",
     "name": "Coiffure",
-    "position": 2
+    "position": 2,
+    "synonyms": ["coiffeur", "coiffeuse", "barbier", "tresseur", "tresseuse", "tresses"]
   },
   {
     "code": "maconnerie",
     "name": "Maçonnerie",
-    "position": 3
+    "position": 3,
+    "synonyms": ["maçon", "maçonne"]
   },
   {
     "code": "menuiserie",
     "name": "Menuiserie",
-    "position": 4
+    "position": 4,
+    "synonyms": ["menuisier", "menuisière", "ébéniste"]
   },
   {
     "code": "soudure-ferronnerie",
     "name": "Soudure et ferronnerie",
-    "position": 5
+    "position": 5,
+    "synonyms": ["soudeur", "soudeuse", "ferronnier", "ferronnière", "forgeron"]
   },
   {
     "code": "plomberie",
     "name": "Plomberie",
-    "position": 6
+    "position": 6,
+    "synonyms": ["plombier", "plombière"]
   },
   {
     "code": "electricite-batiment",
     "name": "Électricité du bâtiment",
-    "position": 7
+    "position": 7,
+    "synonyms": ["électricien", "électricienne"]
   },
   {
     "code": "mecanique-auto",
     "name": "Mécanique automobile",
-    "position": 8
+    "position": 8,
+    "synonyms": ["mécanicien", "mécanicienne", "garagiste", "garage", "voiture"]
   },
   {
     "code": "mecanique-moto",
     "name": "Mécanique moto",
-    "position": 9
+    "position": 9,
+    "synonyms": ["mécanicien", "mécanicienne", "motos"]
   },
   {
     "code": "reparation-telephone",
     "name": "Réparation de téléphones",
-    "position": 10
+    "position": 10,
+    "synonyms": ["réparateur", "réparatrice", "dépanneur", "portable", "smartphone"]
   },
   {
     "code": "boulangerie-patisserie",
     "name": "Boulangerie et pâtisserie",
-    "position": 11
+    "position": 11,
+    "synonyms": ["boulanger", "boulangère", "pâtissier", "pâtissière"]
   },
   {
     "code": "restauration-traiteur",
     "name": "Restauration et traiteur",
-    "position": 12
+    "position": 12,
+    "synonyms": ["restaurateur", "restauratrice", "restaurant", "cuisinier", "cuisinière"]
   },
   {
     "code": "teinturerie-blanchisserie",
     "name": "Teinturerie et blanchisserie",
-    "position": 13
+    "position": 13,
+    "synonyms": ["teinturier", "teinturière", "blanchisseur", "blanchisseuse", "pressing", "lavandière"]
   },
   {
     "code": "photographie",
     "name": "Photographie",
-    "position": 14
+    "position": 14,
+    "synonyms": ["photographe"]
   },
   {
     "code": "cordonnerie",
     "name": "Cordonnerie",
-    "position": 15
+    "position": 15,
+    "synonyms": ["cordonnier", "cordonnière"]
   },
   {
     "code": "peinture-batiment",
     "name": "Peinture en bâtiment",
-    "position": 16
+    "position": 16,
+    "synonyms": ["peintre"]
   },
   {
     "code": "carrelage",
     "name": "Carrelage",
-    "position": 17
+    "position": 17,
+    "synonyms": ["carreleur", "carreleuse"]
   },
   {
     "code": "tapisserie-ameublement",
     "name": "Tapisserie et ameublement",
-    "position": 18
+    "position": 18,
+    "synonyms": ["tapissier", "tapissière"]
   },
   {
     "code": "bijouterie-orfevrerie",
     "name": "Bijouterie et orfèvrerie",
-    "position": 19
+    "position": 19,
+    "synonyms": ["bijoutier", "bijoutière", "orfèvre", "joaillier", "joaillière"]
   },
   {
     "code": "esthetique-maquillage",
     "name": "Esthétique et maquillage",
-    "position": 20
+    "position": 20,
+    "synonyms": ["esthéticien", "esthéticienne", "maquilleur", "maquilleuse"]
   }
 ]
