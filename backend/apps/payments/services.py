@@ -199,9 +199,12 @@ def pay_order(buyer_id: int, order_id: int) -> PaymentOrder:
     except providers.ProviderUncertain as exc:
         logger.error("payment_initiation_unknown order=%s reason=%s", order.pk, exc)
         raise PaymentInitiationUnknownError() from None
-    return mark_pending(
-        order.pk, initiation_reference=result.reference, payment_url=result.payment_url
-    )
+    try:
+        return mark_pending(
+            order.pk, initiation_reference=result.reference, payment_url=result.payment_url
+        )
+    except InvalidOrderTransitionError:  # échec notifié avant la réponse d'initiation
+        raise OrderNotPayableError() from None
 
 
 def _claim_initiation(
