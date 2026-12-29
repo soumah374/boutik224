@@ -20,6 +20,12 @@ const WAIT = /Nouveau SMS possible dans \d+ secondes/;
 const accepted = () =>
   HttpResponse.json({ expires_in: 300, challenge_id: 'demande' }, { status: 202 });
 
+const limited = (retryAfter?: string) =>
+  HttpResponse.json(apiError('rate_limited', 'x'), {
+    status: 429,
+    ...(retryAfter && { headers: { 'Retry-After': retryAfter } }),
+  });
+
 function otp(response: () => Response | Promise<Response> = accepted) {
   const calls = { otp: 0 };
   server.use(
@@ -167,19 +173,67 @@ describe('Délai de 45 secondes avant un nouveau SMS', () => {
     },
   );
 
-  it.each([
-    ['503', () => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 })],
-    ['429', () => HttpResponse.json(apiError('rate_limited', 'x'), { status: 429 })],
-  ])('n’enferme pas après un échec net (%s)', async (_label, response) => {
-    const calls = otp(response);
+  it('n’enferme pas après un numéro refusé (400) : seul le double toucher reste couvert', async () => {
+    const calls = otp(() =>
+      HttpResponse.json(apiError('validation_error', 'x', { phone: ['x'] }), { status: 400 }),
+    );
     const { user } = await open();
     await user.click(button(SEND));
     await screen.findByRole('alert');
-    // Seul le double toucher reste couvert.
     skipSeconds(3);
     expect(button(SEND)).toBeEnabled();
     await user.click(button(SEND));
     await waitFor(() => expect(calls.otp).toBe(2));
+  });
+
+  it('après un 429, reste fermé tout le délai imposé par le serveur, sans annonce contraire', async () => {
+    const calls = otp(() => limited('900'));
+    const { user } = await open();
+    await user.click(button(SEND));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Réessayez dans 15 minutes');
+    skipSeconds(60);
+    expect(button(SEND)).toBeDisabled();
+    expect(button(SEND)).toHaveAccessibleDescription(/Nouveau SMS possible dans 14 minutes/);
+    expect(screen.getByTestId('sms-announce')).not.toHaveTextContent('Vous pouvez demander');
+    skipSeconds(841);
+    expect(button(SEND)).toBeEnabled();
+    await user.click(button(SEND));
+    await waitFor(() => expect(calls.otp).toBe(2));
+  });
+
+  it('un 429 ne ferme pas l’envoi pour un autre numéro', async () => {
+    otp(() => limited('900'));
+    const { user } = await open();
+    await user.click(button(SEND));
+    await screen.findByRole('alert');
+    await retype(user, OTHER);
+    expect(button(SEND)).toBeEnabled();
+  });
+
+  it('borne à une heure un délai démesuré', async () => {
+    otp(() => limited('999999'));
+    const { user } = await open();
+    await user.click(button(SEND));
+    await screen.findByRole('alert');
+    skipSeconds(3590);
+    expect(button(SEND)).toBeDisabled();
+    skipSeconds(11);
+    expect(button(SEND)).toBeEnabled();
+  });
+
+  // 503 : le serveur a pu décompter le quota du numéro avant de tomber en panne.
+  it.each([
+    ['503', () => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 })],
+    ['429 sans délai', () => limited()],
+  ])('garde les 45 secondes après un %s', async (_label, response) => {
+    otp(response);
+    const { user } = await open();
+    await user.click(button(SEND));
+    await screen.findByRole('alert');
+    skipSeconds(3);
+    expect(button(SEND)).toBeDisabled();
+    skipSeconds(43);
+    expect(button(SEND)).toBeEnabled();
   });
 
   it('garde le délai quand le sort de la demande est inconnu (réseau coupé)', async () => {
