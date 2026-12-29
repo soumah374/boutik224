@@ -1,6 +1,6 @@
 # Rapport QA BE-030 – backend
 
-> **Verdict en vigueur : REJETÉ** (contre-revue finale de 980b3e5, en fin de document : 1 BLOQUANT · 2 MAJEUR · 3 MINEUR). Les revues précédentes portaient sur 1d5ce04 (rejet) et b4ad9c6 (approbation).
+> **Verdict en vigueur : APPROUVÉ** (revue des corrections de a86843c, en fin de document : 0 BLOQUANT · 0 MAJEUR · 3 MINEUR). Les revues précédentes portaient sur 1d5ce04 (rejet), b4ad9c6 (approbation) et 980b3e5 (rejet).
 
 **Date :** 2026-12-28
 **Commit examiné :** 1d5ce04 (`feat/BE-030-recherche-geographique`, base `main`)
@@ -278,3 +278,72 @@ Retirer `not sure or` à `selectors.py:130` ne fait échouer aucun des 186 tests
 
 ### Non vérifié
 Suite complète et couverture, lint, typage, bandit, audits de dépendances, schemathesis, tests et build du frontend, Playwright, mutmut, PgBouncer réel, démarrage avec les réglages de production, performance avec 30 000 vitrines.
+
+---
+
+## Revue des corrections du rejet
+
+**Date :** 2026-12-29
+**Commit examiné :** a86843c (rouge 89c5d37, correction 586862f)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
+
+### Contrôles
+| Vérification | Résultat |
+|--------------|----------|
+| TDD | rouge 89c5d37 rejoué : 19 échecs, 76 réussites, avant la correction |
+| Test modifié | « cuir son été » devient « cuir son » : « été » accentué est désormais exigé ; pas d'affaiblissement |
+| Mutations (6 : liste vide, contexte, mot seul, retrait de « de », accents, noms accentués) | 6 tuées |
+| Migrations | depuis l'état de `main` : aller, `search zero`, aller ; même chose sur 100 000 annonces (retour à l'aller en 8 s) ; `makemigrations --check` sans changement |
+| Index GIN | `Bitmap Index Scan on listing_search_idx` sur un terme rare, avec et sans second mot |
+| Fonction SQL | « de » consécutifs, début, fin, retours à la ligne, « Mode de Suède » corrects ; 300 000 caractères en moins de 160 ms |
+| Logs | gunicorn réel : nom gardé pour « Request Line is too large », aucune saisie recopiée |
+| Suite complète, lint, typage, schéma | non relancés (exécutés par le demandeur : 4 415 passés hors `accounts`) ; `openapi/schema.yml` inchangé par ce diff |
+
+### Suivi du rejet
+| Point | Statut | Vérification |
+|-------|--------|--------------|
+| BLOQUANT, « des » et « de » | corrigé | `dés` et `des` ne renvoient que « Dés à jouer » ; « chaussures des enfants » garde les deux annonces ; « robe des été » garde la saison ; noms de métiers et de catégories contenant « de » ou « des » trouvés |
+| MAJEUR 1, rayon | corrigé | l'annonce proche est renvoyée |
+| MAJEUR 2, « où », « là », « sûr », « dû », « çà » | corrigé | les cinq sont ignorés |
+| MINEUR 1, pages | corrigé | page 2 : les deux annonces restantes |
+| MINEUR 2, liste vide | corrigé | mutation tuée |
+| MINEUR 3, logs | corrigé pour le nom de l'erreur ; la coupe d'un JSON sans espace reste (acceptée, documentée) |
+
+### Limites du handoff §14 : coût pour l'utilisateur
+« farine mais » (toutes les farines), « maïs » qui trouve aussi la conjonction, « Des a jouer » introuvable par « dés » : des résultats en trop ou un cas rare, sans annonce légitime masquée pour les deux premiers. Acceptables jusqu'à BE-089.
+
+### Performance
+100 000 annonces, 5 000 vitrines, base `btk030-db1` (amd64 émulé), charge moyenne 4 à 5, 7 appels par cas, médiane / maximum en ms.
+
+| Cas | Page 1 | Page 2 |
+|-----|--------|--------|
+| Distance seule (le plus lent) | 413 / 553 | 761 / 909 |
+| Rayon 2 km | 449 / 469 | 470 / 504 |
+| « maïs » | 134 / 143 | 213 / 217 |
+| « où chaussures là » | 94 / 96 | 128 / 136 |
+| « farine de mais » | 64 / 68 | 71 / 89 |
+| « sac des fêtes », « robe d'ete », mot ignoré | 59 à 67 / 72 | 25 à 28 / 48 |
+
+Critère « moins d'une seconde » tenu ; 19 requêtes SQL au plus.
+
+### [MINEUR 1] « dés » et « né » : confusions restantes
+- **Où :** `apps/search/migrations/0001_french_unaccent.py`, expression `(^|\s)(de|des|ne)(?=\s|$)`.
+- **Observé :** `q=dés` trouve encore « Dès 5000 GNF » ; « Sac de riz » écrit avec des espaces insécables, « «de» » ou « de… » (non couverts par `\s` et la ponctuation ASCII). `q=dé` seul ne renvoie rien, même avec « Dé à coudre » (« dé à coudre » fonctionne). « NOUVEAU NE », sans accent, est retiré du texte et n'est pas trouvé par « né ».
+- **Attendu :** seuls les mots saisis sont trouvés. Du bruit ou un cas rare, sans effet sur les autres recherches.
+
+### [MINEUR 2] « farine de son » renvoie toutes les farines
+- **Où :** `apps/search/selectors.py`, `_words` : « son » derrière « de » n'est pas lu comme un nom.
+- **Observé :** « Farine de son » et « Farine de blé » sont renvoyées.
+- **Attendu :** « Farine de son » seule. Le bon résultat reste présent.
+
+### [MINEUR 3] Le tableau du handoff §14 ne décrit pas « ete » et « etes »
+Il les dit ignorés à côté d'autres mots ; ils sont exigés (`robe ete` donne `robe`, `ete`). Le comportement convient à l'utilisateur : corriger le tableau.
+
+### Remarques
+- « près », « chez », « cherche », « acheter » restent exigés (« plombier près de moi ») : antérieur à ces corrections, à traiter avec BE-089.
+- Une base de développement ayant appliqué l'ancienne `search/0001` doit faire `migrate search zero` puis `migrate`.
+
+### Non vérifié
+Suite complète et couverture, lint, typage, bandit, audits de dépendances, schemathesis, frontend et Playwright, mutmut, PgBouncer réel, démarrage avec les réglages de production, performance avec 30 000 vitrines.
+
