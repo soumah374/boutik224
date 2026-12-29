@@ -128,7 +128,12 @@ def test_an_ambiguous_word_alone_is_searched_and_never_matches_everything(api_cl
 
 @pytest.mark.parametrize(
     ("title", "query"),
-    [("Dés à jouer", "dés"), ("Dés à jouer", "des"), ("Nouveau né", "né"), ("Farine de son", "son")],
+    [
+        ("Dés à jouer", "dés"),
+        ("Dés à jouer", "des"),
+        ("Nouveau né", "né"),
+        ("Farine de son", "son"),
+    ],
 )
 def test_other_ambiguous_words_stay_searchable(api_client, title, query):
     found = publish(title=title)

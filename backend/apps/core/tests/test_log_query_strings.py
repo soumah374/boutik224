@@ -8,7 +8,7 @@ import logging
 
 import pytest
 from django.test import Client
-from gunicorn.http.errors import (
+from gunicorn.http.errors import (  # type: ignore[import-untyped]
     InvalidHeader,
     InvalidHeaderName,
     InvalidHTTPVersion,
