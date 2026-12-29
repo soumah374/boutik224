@@ -2,10 +2,15 @@
 
 from django.urls import path
 
-from .views import ShopTransactionListView
+from .views import ShopTransactionConfirmView, ShopTransactionListView
 
 urlpatterns = [
     path(
         "<int:shop_id>/transactions/", ShopTransactionListView.as_view(), name="shops-transactions"
+    ),
+    path(
+        "<int:shop_id>/transactions/<int:transaction_id>/confirm/",
+        ShopTransactionConfirmView.as_view(),
+        name="shops-transaction-confirm",
     ),
 ]

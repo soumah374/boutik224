@@ -268,6 +268,38 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
 # (ouvert si Redis tombe : l'unicité par jour reste garantie en base).
 TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
 TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
+# Code de passage par SMS (BE-033) : envois par vitrine, par numéro destinataire et au total, sur
+# la même fenêtre (refus compris ; fermé si Redis tombe).
+TRANSACTION_SMS_SHOP_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_SHOP_LIMIT", env("TRANSACTION_SMS_SHOP_LIMIT", default="50"), 0, 100_000
+)
+TRANSACTION_SMS_PHONE_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_PHONE_LIMIT", env("TRANSACTION_SMS_PHONE_LIMIT", default="3"), 0, 100
+)
+TRANSACTION_SMS_GLOBAL_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_GLOBAL_LIMIT",
+    env("TRANSACTION_SMS_GLOBAL_LIMIT", default="1000"),
+    0,
+    1_000_000,
+)
+# Une fenêtre nulle ferait expirer les compteurs aussitôt : plus aucun quota.
+TRANSACTION_SMS_WINDOW_SECONDS = validate_int_range(
+    "TRANSACTION_SMS_WINDOW_SECONDS",
+    env("TRANSACTION_SMS_WINDOW_SECONDS", default="86400"),
+    60,
+    604_800,
+)
+TRANSACTION_EXPIRY_BATCH_SIZE = validate_int_range(
+    "TRANSACTION_EXPIRY_BATCH_SIZE", env("TRANSACTION_EXPIRY_BATCH_SIZE", default="200"), 1, 1000
+)
+# Empreinte du numéro d'un client sans compte, gardée pour le rattacher s'il en crée un (au moins
+# le délai de contestation de 7 jours).
+TRANSACTION_PHONE_HASH_RETENTION_DAYS = validate_int_range(
+    "TRANSACTION_PHONE_HASH_RETENTION_DAYS",
+    env("TRANSACTION_PHONE_HASH_RETENTION_DAYS", default="30"),
+    7,
+    365,
+)
 
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
@@ -324,7 +356,6 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    # Noms fixés pour le client généré (le même choix sert à plusieurs composants).
     "COMPONENT_SPLIT_REQUEST": True,
     # Préfixe fixé : tags stables par ressource (/api/v1/health/ -> « health »), indépendants
     # des routes de docs et des sondes racine (/health/, /metrics).
@@ -335,6 +366,9 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
+        "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
+        "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
     # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
     # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.
@@ -392,6 +426,10 @@ CELERY_BEAT_SCHEDULE = {
     "listings-lifecycle": {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
+    },
+    "trust-expire-transactions": {
+        "task": "apps.trust.tasks.expire_transactions",
+        "schedule": 600.0,
     },
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",

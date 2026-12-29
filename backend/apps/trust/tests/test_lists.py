@@ -119,4 +119,11 @@ def test_deleted_account_keeps_the_history_without_personal_data():
         "confirmed_at",
         "expired_at",
         "cancelled_at",
+        # BE-033 : code en attente et empreinte temporaire, effacés (jamais le numéro).
+        "client_phone_hash",
+        "code_hash",
+        "code_attempts",
+        "expires_at",
     }
+    row = model().objects.get()
+    assert (row.client_phone_hash, row.code_hash, row.expires_at) == ("", "", None)

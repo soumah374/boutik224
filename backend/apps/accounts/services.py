@@ -36,7 +36,9 @@ from apps.core.redis_client import get_redis
 from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 from apps.listings import listing_services
+from apps.loyalty import services as loyalty_services
 from apps.shops import services as shop_services
+from apps.trust import services as trust_services
 
 from . import metrics, otp, tokens, verify_quota
 from .errors import (
@@ -359,6 +361,8 @@ def verify_otp(
             raise AccountDisabledError()
         if user.phone_verified_at is None:
             user.mark_phone_verified()
+        # Prestations confirmées par SMS avant la création du compte (BE-033).
+        trust_services.attach_client(user)
         device = _register_device(user, device_id, device_name)
         issued = tokens.issue_tokens(user, device)
         device.start_session(issued.refresh_jti)  # l'ancien refresh de l'appareil est révoqué
@@ -779,7 +783,7 @@ def anonymize_account(user: User) -> None:
     La ligne `User` est CONSERVÉE (même `id`) pour que les données comptables liées (transactions,
     paiements, écritures de fidélité, avis) gardent leur intégrité référentielle ; seules les
     données qui identifient la personne disparaissent. La vitrine est fermée et vidée, les
-    annonces effacées, dans la même transaction. Idempotent. Un événement
+    annonces et le programme de fidélité effacés, dans la même transaction. Idempotent. Un événement
     `account.anonymized` (identifiant seul) est publié dans l'outbox, dans la même transaction,
     pour que les autres modules effacent leurs propres données personnelles.
     """
@@ -811,7 +815,12 @@ def anonymize_account(user: User) -> None:
         # Annonces avant la vitrine : même ordre de verrous qu'une publication (annonce, puis
         # vitrine par sa clé étrangère).
         listing_services.erase_owner_listings(locked.pk)
+        # Programme avant la vitrine : une ouverture de carte tient le programme puis, au commit,
+        # la vitrine (clé étrangère) ; l'ordre inverse provoque un interblocage.
+        loyalty_services.erase_owner_program(locked.pk)
         shop_services.erase_owner_shop(locked.pk)
+        trust_services.erase_client_data(locked.pk, old_phone_hash)
+        loyalty_services.erase_client_cards(locked.pk, old_phone_hash)
         publish_event("account.anonymized", {"user_id": locked.pk})
     try:
         otp.discard_all(old_phone_hash)
