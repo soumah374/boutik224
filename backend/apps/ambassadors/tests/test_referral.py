@@ -1,12 +1,14 @@
 """Profil d'ambassadeur et rattachement d'une vitrine (F-03)."""
 
 import pytest
+import redis
 from django.db import IntegrityError, transaction
 
 from apps.accounts.models import User
 from apps.accounts.tests.factories import ProUserFactory, UserFactory
 from apps.ambassadors import services
 from apps.ambassadors.errors import (
+    AdminRequiredError,
     AlreadyReferredError,
     AmbassadorIneligibleError,
     InvalidAmbassadorCodeError,
@@ -160,3 +162,42 @@ def test_api_errors(api_client):
     response = api_client.post(URL, {"code": "ZZZZZZ"}, format="json")
     assert (response.status_code, response.json()["code"]) == (400, "invalid_ambassador_code")
     assert api_client.post(URL, {"code": "A", "shop": 1}, format="json").status_code == 400
+
+
+def test_valid_codes_do_not_use_up_the_quota_of_a_shared_address(settings):
+    settings.AMBASSADOR_CODE_LIMIT = 2
+    ambassador = make_ambassador()
+
+    for _ in range(4):
+        shop = make_shop()
+        assert refer(ambassador, shop)[1]
+        assert not refer(ambassador, shop)[1]
+
+    for _ in range(2):
+        with pytest.raises(InvalidAmbassadorCodeError):
+            services.attach_referral(make_shop().owner, "ZZZZZZ", client_ip="10.0.0.1")
+    with pytest.raises(RateLimitedError):
+        refer(ambassador, make_shop())
+
+
+def test_without_redis_a_valid_code_is_still_accepted(monkeypatch):
+    def down(*args, **kwargs):
+        raise redis.ConnectionError("down")
+
+    monkeypatch.setattr(services, "hit", down)
+
+    assert refer(make_ambassador(), make_shop())[1]
+
+
+@pytest.mark.parametrize("operation", ["price", "enable"])
+def test_only_an_administrator_prices_or_enables(operation):
+    moderator, ambassador = UserFactory(role=User.Role.MODERATOR), make_ambassador()
+
+    with pytest.raises(AdminRequiredError):
+        if operation == "price":
+            services.price_commission(moderator, 1)
+        else:
+            services.set_ambassador_active(moderator, ambassador.pk, False)
+
+    ambassador.refresh_from_db()
+    assert ambassador.is_active

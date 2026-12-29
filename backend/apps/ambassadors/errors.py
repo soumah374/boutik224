@@ -87,3 +87,11 @@ class VisitedShopClosedError(DomainError):
     code = "shop_closed"
     message = "La vitrine est fermée."
     status_code = 409
+
+
+class VisitedShopPlaceMissingError(DomainError):
+    """Le badge atteste d'un lieu : sans quartier, il n'y a rien à vérifier."""
+
+    code = "shop_place_required"
+    message = "La vitrine n'a pas encore de quartier."
+    status_code = 409

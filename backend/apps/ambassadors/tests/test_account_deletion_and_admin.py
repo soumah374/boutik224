@@ -1,6 +1,8 @@
 """Suppression de compte (données effacées, pièces gardées) et back-office Django."""
 
 import pytest
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 from django.utils import timezone
 
@@ -147,3 +149,66 @@ def test_a_rate_is_added_but_never_rewritten(staff):
     rate = CommissionRate.objects.get()
     change = reverse("admin:ambassadors_commissionrate_change", args=[rate.pk])
     assert staff.post(change, {**data, "amount": 9}).status_code == 403
+
+
+# -------------------------------------------------------------------- droits et trace (QA)
+@pytest.fixture
+def moderator(client):
+    user = UserFactory(role=User.Role.MODERATOR, is_staff=True, verified=True)
+    user.user_permissions.set(Permission.objects.filter(content_type__app_label="ambassadors"))
+    client.force_login(user)
+    return client
+
+
+@pytest.mark.parametrize("model", ["ambassadorprofile", "commissionrate"])
+def test_a_moderator_never_grants_a_profile_nor_sets_a_rate(moderator, model):
+    data = {
+        "user": UserFactory(verified=True).pk,
+        "amount": 9999,
+        "effective_from_0": "2020-01-01",
+        "effective_from_1": "00:00:00",
+    }
+
+    response = moderator.post(reverse(f"admin:ambassadors_{model}_add"), data)
+
+    assert response.status_code == 403
+    assert not AmbassadorProfile.objects.exists()
+    assert not CommissionRate.objects.exists()
+
+
+def test_a_moderator_settles_nothing(moderator):
+    ambassador, _ = signup()
+    commission = Commission.objects.get()
+    for name in ("mark_paid", "cancel", "set_amount"):
+        action(moderator, "commission", name, commission.pk)
+    action(moderator, "ambassadorprofile", "disable", ambassador.pk)
+
+    commission.refresh_from_db()
+    ambassador.refresh_from_db()
+    assert (commission.status, ambassador.is_active) == ("due", True)
+    assert not LogEntry.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("model", "name", "trace"),
+    [
+        ("commission", "mark_paid", "Marquer payée"),
+        ("commission", "cancel", "Annuler"),
+        ("commission", "set_amount", "Poser le montant"),
+        ("ambassadorprofile", "disable", "Désactiver le code"),
+        ("registration", "revoke_verification", "Retirer"),
+    ],
+)
+def test_each_action_keeps_its_author(staff, model, name, trace):
+    ambassador, shop = signup()
+    pk = {
+        "commission": Commission.objects.get().pk,
+        "ambassadorprofile": ambassador.pk,
+        "registration": Registration.objects.get(shop=shop).pk,
+    }[model]
+
+    action(staff, model, name, pk)
+
+    entry = LogEntry.objects.get()
+    assert (entry.object_id, entry.user.is_superuser) == (str(pk), True)
+    assert trace in entry.change_message
