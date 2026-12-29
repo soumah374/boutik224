@@ -476,3 +476,14 @@ def test_a_duplicate_failure_gets_the_same_answer(api_client, http, expired):
 
     assert answers == [200, 200]
     assert len(_queries(http)) == 1
+
+
+def test_an_unknown_status_on_a_failed_order_is_acknowledged_without_any_query(api_client, http):
+    order = _order()
+    services.mark_failed(order.pk)
+
+    response = orange.deliver(api_client, order, orange.notification("SUCCESSFULL"))
+
+    assert response.status_code == 200
+    assert not http.calls
+    _unchanged(order, "failed")
