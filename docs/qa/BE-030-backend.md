@@ -1,6 +1,6 @@
 # Rapport QA BE-030 – backend
 
-> **Verdict en vigueur : APPROUVÉ** (contre-revue de b4ad9c6, en fin de document). La première revue ci-dessous, sur 1d5ce04, avait rejeté la tâche.
+> **Verdict en vigueur : REJETÉ** (contre-revue finale de 980b3e5, en fin de document : 1 BLOQUANT · 2 MAJEUR · 3 MINEUR). Les revues précédentes portaient sur 1d5ce04 (rejet) et b4ad9c6 (approbation).
 
 **Date :** 2026-12-28
 **Commit examiné :** 1d5ce04 (`feat/BE-030-recherche-geographique`, base `main`)
@@ -193,3 +193,88 @@ Critère « moins d'une seconde » tenu en conditions normales, avec une marge i
 - MAJEUR 2 : JIT désactivé, mesure à refaire sur une machine au repos.
 - MINEUR 2 et 3 : masquage des logs.
 
+---
+
+## Contre-revue finale
+
+**Date :** 2026-12-29
+**Commit examiné :** 980b3e5 (corrections depuis b4ad9c6, `main` 9ba2f4b intégré)
+**VERDICT : REJETÉ**
+BLOQUANT : 1 · MAJEUR : 2 · MINEUR : 3
+
+### Contrôles
+| Vérification | Résultat |
+|--------------|----------|
+| TDD, rouges rejoués | f9089e6 : 12 échecs ; 833443e : 4 échecs ; 47152a2 : 8 échecs ; raisons attendues, avant 4dfecee, 18b729f et 5a3182f |
+| Tests modifiés | « été » retiré d'un cas de mots vides (changement voulu) ; 036d0f5 ne touche que la forme. Pas d'affaiblissement |
+| Suite complète, lint, typage, bandit, migrations, schéma | non relancés (exécutés par le demandeur : 5 147 passés, 2 ignorés) |
+| Intégration de `main` | `git show --remerge-diff e218451` vide ; diff 9ba2f4b..HEAD limité à BE-030 ; client TypeScript régénéré à l'identique |
+| Migrations | base à l'état de `main`, puis branche : aller, `migrate search zero`, aller ; aucune erreur ; colonnes générées, dictionnaire et fonction présents |
+| JIT | `SHOW jit` = `off` sur une connexion réelle ; `options` de l'URL conservées et prioritaires |
+| Logs | gunicorn 27 réel, 8 requêtes dont 7 malformées : aucune saisie recopiée ; numéro à espaces masqué en entier ; temps linéaire (32 000 caractères : moins de 20 ms) |
+| Mutations (6) | 5 tuées ; 1 survit (voir MINEUR 2) |
+
+### Suivi des points de la contre-revue précédente
+| Point | Statut |
+|-------|--------|
+| MAJEUR 1, « maïs » | corrigé pour « maïs » ; la correction crée le BLOQUANT ci-dessous |
+| MAJEUR 2, JIT | corrigé |
+| MINEUR 1, « été » | corrigé (sauf repli, voir BLOQUANT) |
+| MINEUR 2, numéro à espaces | corrigé ; la coupe d'un JSON sans espace perd toujours la suite (MINEUR 3) |
+| MINEUR 3, requête malformée | corrigé |
+
+### Performance
+100 000 annonces, 5 000 vitrines, base `btk030-db1` (amd64 émulé), charge moyenne 4 à 5, 7 appels par cas, médiane / maximum en ms.
+
+| Cas | Page 1 | Page 2 | Requêtes SQL |
+|-----|--------|--------|--------------|
+| Distance seule | 405 / 563 | 777 / 880 | 6 |
+| Rayon 2 km | 456 / 481 | 461 / 477 | 6 |
+| Sans filtre | 77 / 476 | 86 / 96 | 5 |
+| « dés » seul, avec position | 290 / 332 | 550 / 588 | 9 |
+| Mot ambigu sans repli | 44 / 88 | 48 / 91 | 14 |
+| Mot ambigu avec repli | 68 / 98 | 32 / 36 | 18 |
+| 8 mots, dont 4 ambigus, repli | 60 / 60 | 61 / 99 | 30 |
+
+Critère « moins d'une seconde » tenu. Requêtes SQL bornées.
+
+### [BLOQUANT] « des » et « dés » sont confondus avec « de » : résultats faux
+- **Où :** `backend/apps/search/migrations/0001_french_unaccent.py:15` (dictionnaire `boutik_french_stem` sans mots vides) et `backend/apps/search/selectors.py:122` (`_match_text`).
+- **Cause :** la racinisation Snowball transforme « des » en « de » (`ts_lexize` : `des -> {de}`), et « dés » aussi après `unaccent`. L'index gardant désormais tous les mots, exiger « des » revient à exiger « de ».
+- **Observé :**
+  1. `q=dés` ou `q=des` renvoie toute annonce contenant « de » : « Dés à jouer », mais aussi « Sac de riz » et une annonce décrite « paire de sport ».
+  2. `q=chaussures des enfants` trouve « Chaussures enfants » quand elle est seule. Dès qu'on publie « Chaussures pour enfants de 5 ans », **la première disparaît** des résultats. Sur b4ad9c6, les deux étaient trouvées.
+  3. Quand le mode strict échoue, le repli retire tous les mots ambigus d'un coup : `q=robe des été` renvoie « Robe d'été » et « Robe d'hiver » (le filtre de saison est perdu à cause de l'article).
+- **Attendu :** « des » entre deux mots n'écarte aucune annonce ; « dés » seul ne renvoie pas les annonces qui contiennent seulement « de ».
+- **Reproduire :** publier « Chaussures enfants » (description vide) puis « Chaussures pour enfants de 5 ans » ; `GET /api/v1/search/?q=chaussures des enfants` ne renvoie que la seconde.
+- **Pourquoi les tests passent :** le bruit employé (« Sac en cuir ») ne contient pas « de ».
+- **Piste (non essayée) :** ignorer « des » et « ne » dès qu'un autre mot est présent ; empêcher la réduction de « des » en « de » (dictionnaire placé avant la racinisation) pour « dés » seul ; retirer les mots ambigus un par un. `search/0001` n'étant pas fusionnée, elle peut encore être modifiée.
+- Le handoff (§12) annonce seulement que « « des » seul trouve aussi les textes contenant l'article « des » » : c'est inexact.
+
+### [MAJEUR 1] Le repli des mots ambigus ignore le rayon
+- **Où :** `backend/apps/search/selectors.py:130` (`strict.exists()`), le rayon n'étant appliqué qu'ensuite (`search`, ligne 213).
+- **Observé :** « Sac en cuir » à 100 m et « Sac en cuir des ateliers » à 220 km : `q=sac des cuir&radius_km=5` renvoie une liste vide. La correspondance stricte, hors rayon, empêche le repli, puis le rayon l'élimine.
+- **Attendu :** « Sac en cuir » est renvoyé. Le choix strict ou repli doit porter sur les mêmes filtres que la réponse.
+
+### [MAJEUR 2] Régression : « où », « là », « sûr », « dû » deviennent obligatoires
+- **Où :** `backend/apps/search/selectors.py:101` (le test `to_tsvector('french', word)` sur le mot accentué).
+- **Observé :** « où », « là », « sûr », « dû », « çà » sont absents de la liste française de PostgreSQL. `q=chaussures là`, `q=où chaussures` et `q=chaussures sûr` ne trouvent plus « Chaussures femme » ; sur b4ad9c6, les trois la trouvaient.
+- **Attendu :** ces mots restent ignorés (les ajouter à la liste des mots écartés).
+
+### [MINEUR 1] Le mode strict ou repli peut changer entre deux pages
+- **Où :** `selectors.py:130` ; le curseur ne garde pas le mode.
+- **Observé :** quatre annonces « Sac en cuir n », `q=sac cuir mais&limit=2` ; publier « Sac cuir mais » avant de demander la page 2 : elle ne contient que la nouvelle, les deux annonces restantes sont perdues.
+- **Attendu :** le mode de la première page est conservé dans le curseur.
+
+### [MINEUR 2] « Jamais toutes les annonces » n'est pas protégé par un test
+Retirer `not sure or` à `selectors.py:130` ne fait échouer aucun des 186 tests rejoués. Ajouter le cas d'un mot ambigu seul sans aucun résultat (`q=son` sur un catalogue sans ce mot : liste vide attendue).
+
+### [MINEUR 3] Informations de diagnostic perdues dans les logs
+`apps/core/log_filters.py` : un message gunicorn sans « : » après l'adresse (ligne de requête trop longue, par exemple) devient entièrement `[REDACTED]`, nom de l'erreur compris. `{"url":"/x?a=1","code":500}` perd toujours `code`.
+
+### Remarques
+- Une base de développement ayant appliqué l'ancienne `search/0001` doit faire `migrate search zero` puis `migrate` : Django ne la rejouera pas.
+- Le besoin d'accepter `options` côté PgBouncer n'est écrit que dans le handoff, pas dans `.env.example`.
+
+### Non vérifié
+Suite complète et couverture, lint, typage, bandit, audits de dépendances, schemathesis, tests et build du frontend, Playwright, mutmut, PgBouncer réel, démarrage avec les réglages de production, performance avec 30 000 vitrines.
