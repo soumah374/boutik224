@@ -9,6 +9,8 @@ import re
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlsplit
 
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.core.exceptions import ImproperlyConfigured
 
 MIN_SECRET_KEY_LENGTH = 50  # recommandation de Django (check --deploy, security.W009)
@@ -156,3 +158,26 @@ def validate_return_url(name: str, url: str) -> None:
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
         raise ImproperlyConfigured(f"{name} doit être une URL https sans paramètres.")
+
+
+def validate_fcm(project_id: str, client_email: str, private_key: str) -> None:
+    """Push : configuration complète ou absente ; une clé privée lisible."""
+    values = {
+        "FCM_PROJECT_ID": project_id,
+        "FCM_CLIENT_EMAIL": client_email,
+        "FCM_PRIVATE_KEY": private_key,
+    }
+    missing = [name for name, value in values.items() if not value.strip()]
+    if len(missing) == len(values):
+        return
+    if missing:
+        raise ImproperlyConfigured(
+            f"Configuration push partielle : renseigner {', '.join(missing)} "
+            "(ou retirer toutes les variables FCM_)."
+        )
+    try:
+        key = load_pem_private_key(private_key.replace("\\n", "\n").encode(), password=None)
+    except (ValueError, TypeError):
+        raise ImproperlyConfigured("FCM_PRIVATE_KEY : clé privée PEM illisible.") from None
+    if not isinstance(key, RSAPrivateKey):
+        raise ImproperlyConfigured("FCM_PRIVATE_KEY : une clé RSA est attendue (RS256).")

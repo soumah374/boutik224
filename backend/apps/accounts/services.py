@@ -29,6 +29,7 @@ from apps.core.client_ip import ip_bucket
 from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_free_text
+from apps.core.notifications import services as notification_services
 from apps.core.otp_dev_log import log_otp_code
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
@@ -701,7 +702,7 @@ def refresh_session(raw_refresh: str) -> tokens.IssuedTokens:
         current = hmac.compare_digest(jti, device.refresh_jti)
         replayed = not current and device.accepts_replay(jti, at=now, grace=grace)
         if not current and not replayed:
-            device.revoke()
+            _revoke_device(device)
         elif not device.user.is_active:
             raise InvalidTokenError()
         elif current:
@@ -755,7 +756,13 @@ def _revoke(queryset: QuerySet[Device]) -> None:
         device = queryset.select_for_update().first()
         if device is None:
             raise DeviceNotFoundError()
-        device.revoke()
+        _revoke_device(device)
+
+
+def _revoke_device(device: Device) -> None:
+    """Révocation et retrait du jeton push, dans la transaction de l'appelant."""
+    device.revoke()
+    notification_services.forget_device(device.pk)
 
 
 # ------------------------------------------------- profil, consentement, suppression (BE-015)
@@ -814,6 +821,7 @@ def anonymize_account(user: User) -> None:
         # relais d'événements ; si elle ne peut pas être vidée, le compte n'est pas supprimé.
         # Annonces avant la vitrine : même ordre de verrous qu'une publication (annonce, puis
         # vitrine par sa clé étrangère).
+        notification_services.erase_account(locked.pk)
         listing_services.erase_owner_listings(locked.pk)
         # Programme avant la vitrine : une ouverture de carte tient le programme puis, au commit,
         # la vitrine (clé étrangère) ; l'ordre inverse provoque un interblocage.

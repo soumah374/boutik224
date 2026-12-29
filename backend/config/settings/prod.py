@@ -5,6 +5,9 @@ from apps.shops.qr import validate_public_base_url
 from .base import *  # noqa: F403
 from .base import (
     BLIND_INDEX_KEY,
+    FCM_CLIENT_EMAIL,
+    FCM_PRIVATE_KEY,
+    FCM_PROJECT_ID,
     FIELD_ENCRYPTION_KEYS,
     JWT_SIGNING_KEY,
     ORANGE_MONEY_ALLOWED_IPS,
@@ -21,6 +24,7 @@ from .base import (
 )
 from .prod_checks import (
     validate_allowed_hosts,
+    validate_fcm,
     validate_networks,
     validate_payment_provider,
     validate_production_keys,
@@ -45,6 +49,9 @@ validate_production_keys(
     },
     FIELD_ENCRYPTION_KEYS,
 )
+
+# Push (BE-061) : facultatif, mais jamais à moitié configuré.
+validate_fcm(FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY)
 
 # Reverse-proxies de confiance : choix EXPLICITE en production (sans valeur par défaut). Avec 0
 # derrière un ingress, tous les clients partagent l'adresse du proxy, donc les mêmes quotas par IP ;

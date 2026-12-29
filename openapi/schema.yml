@@ -1697,6 +1697,127 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/push-token/:
+    put:
+      operationId: me_push_token_register
+      description: 'Rattache le jeton FCM à l''appareil de la session courante et
+        remplace le précédent. À appeler après chaque connexion et à chaque changement
+        de jeton (idempotent). Un jeton déjà enregistré par un autre compte lui est
+        retiré. Le nombre d''appareils notifiés par compte est borné : les plus anciens
+        sont oubliés. La déconnexion et la suppression du compte retirent le jeton.'
+      summary: Enregistrer le jeton push de l'appareil connecté
+      tags:
+      - Notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTokenRequest'
+            examples:
+              Requête:
+                value:
+                  token: jeton-fourni-par-firebase
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PushTokenRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PushTokenRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Jeton enregistré.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Jeton vide ou mal formé (`validation_error`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: me_push_token_delete
+      description: Retire le jeton de l'appareil de la session courante. Idempotent.
+      summary: Ne plus notifier l'appareil connecté
+      tags:
+      - Notifications
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Jeton retiré.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/media/{media_id}/:
     get:
       operationId: media_detail
@@ -6548,6 +6669,16 @@ components:
         * `media_timeout` - Traitement des photos trop long
         * `shop_not_active` - Vitrine non active à la fin du traitement
         * `not_professional` - Compte non professionnel à la fin du traitement
+    PushTokenRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: Jeton FCM de l'application ou du navigateur.
+          maxLength: 4096
+      required:
+      - token
     QrLinks:
       type: object
       properties:

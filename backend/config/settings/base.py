@@ -307,6 +307,30 @@ TRANSACTION_PHONE_HASH_RETENTION_DAYS = validate_int_range(
     365,
 )
 
+# Notifications (BE-061) : jetons push conservés par compte (les plus anciens sont retirés).
+PUSH_MAX_TOKENS_PER_USER = validate_int_range(
+    "PUSH_MAX_TOKENS_PER_USER", env("PUSH_MAX_TOKENS_PER_USER", default="5"), 1, 20
+)
+
+# Firebase Cloud Messaging (compte de service). Les trois valeurs ensemble ou aucune : sans elles
+# le push est désactivé. La clé privée PEM tient sur une ligne, avec des « \n » littéraux.
+FCM_PROJECT_ID = env("FCM_PROJECT_ID", default="")
+FCM_CLIENT_EMAIL = env("FCM_CLIENT_EMAIL", default="")
+FCM_PRIVATE_KEY = env("FCM_PRIVATE_KEY", default="")
+FCM_CONNECT_TIMEOUT = env.float("FCM_CONNECT_TIMEOUT", default=2.0)
+FCM_READ_TIMEOUT = env.float("FCM_READ_TIMEOUT", default=4.0)
+# Envoi : essais au total (premier compris), attente avant le 2e en secondes (doublée ensuite),
+# durée de conservation de l'historique en jours.
+NOTIFICATION_MAX_ATTEMPTS = validate_int_range(
+    "NOTIFICATION_MAX_ATTEMPTS", env("NOTIFICATION_MAX_ATTEMPTS", default="5"), 1, 10
+)
+NOTIFICATION_RETRY_DELAY = validate_int_range(
+    "NOTIFICATION_RETRY_DELAY", env("NOTIFICATION_RETRY_DELAY", default="60"), 1, 3600
+)
+NOTIFICATION_RETENTION_DAYS = validate_int_range(
+    "NOTIFICATION_RETENTION_DAYS", env("NOTIFICATION_RETENTION_DAYS", default="90"), 1, 730
+)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
@@ -432,12 +456,19 @@ CELERY_TASK_DEFAULT_QUEUE = "default"
 OUTBOX_PUBLISHER = env("OUTBOX_PUBLISHER", default="apps.core.publishers.CeleryEventPublisher")
 OUTBOX_EVENTS_QUEUE = env("OUTBOX_EVENTS_QUEUE", default="events")
 OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
-# Files déclarées côté broker : `default` (tâches courantes) et `events` (dispatch des événements).
-# Le worker doit les consommer toutes les deux (`-Q default,events`, voir compose.yaml).
+# Files déclarées côté broker : `default` (tâches courantes), `events` (dispatch des événements) et
+# `notifications` (envois push). Chacune doit être consommée par un worker (voir compose.yaml) ;
+# `notifications` a le SIEN : une panne FCM n'occupe aucun processus qui envoie les SMS d'OTP.
 # Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
+NOTIFICATIONS_QUEUE = "notifications"
 CELERY_TASK_QUEUES = tuple(
-    Queue(name, Exchange(name), routing_key=name) for name in ("default", OUTBOX_EVENTS_QUEUE)
+    Queue(name, Exchange(name), routing_key=name)
+    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE)
 )
+# Seul l'envoi (appels réseau lents) est isolé ; reprise et purge restent sur `default`.
+CELERY_TASK_ROUTES = {
+    "apps.core.notifications.tasks.deliver_notification": {"queue": NOTIFICATIONS_QUEUE},
+}
 # Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
 # `base * 2^(essai-1)` plafonnée à `max` (secondes).
 EVENT_HANDLER_MAX_ATTEMPTS = env.int("EVENT_HANDLER_MAX_ATTEMPTS", default=5)
@@ -469,6 +500,15 @@ CELERY_BEAT_SCHEDULE = {
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",
         "schedule": 600.0,
+    },
+    # Notifications dont le message s'est perdu ou dont l'envoi a été interrompu.
+    "notifications-resume": {
+        "task": "apps.core.notifications.tasks.resume_notifications",
+        "schedule": 60.0,
+    },
+    "notifications-purge": {
+        "task": "apps.core.notifications.tasks.purge_notifications",
+        "schedule": crontab(hour=3, minute=30),
     },
     "outbox-relay": {
         "task": "apps.core.tasks.relay_outbox",
