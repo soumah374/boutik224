@@ -1,16 +1,18 @@
 """BE-061 : enregistrement et retrait du jeton FCM de l'appareil connecté."""
 
 import logging
+import threading
 from datetime import timedelta
 from io import StringIO
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.utils import timezone
 
 from apps.accounts import services as account_services
 from apps.accounts.models import Device
+from apps.core.crypto import blind_index
 from apps.core.models import DeviceToken
 from apps.core.notifications import selectors, services
 
@@ -222,3 +224,82 @@ def test_a_simulated_rebuild_leaves_the_token_fingerprints(settings):
     call_command("rebuild_phone_hashes", "--dry-run", stdout=StringIO())
 
     assert DeviceToken.objects.get().token_hash == before
+
+
+NEW_KEY = "another-test-blind-index-key-0123456789"
+
+
+def _registered_on_both_sides_of_a_key_change(settings):
+    """Même téléphone enregistré par deux comptes, la clé d'empreinte changeant entre les deux."""
+    (old, old_device, _), (new, new_device, _) = session(), session()
+    services.register_token(old.pk, old_device.pk, fcm_token())
+    settings.BLIND_INDEX_KEY = NEW_KEY
+    services.register_token(new.pk, new_device.pk, fcm_token())
+    return old, new
+
+
+def test_a_duplicate_made_before_the_rebuild_keeps_the_latest_owner(settings):
+    _, new = _registered_on_both_sides_of_a_key_change(settings)
+
+    call_command("rebuild_phone_hashes", stdout=StringIO())
+
+    assert [t.user_id for t in DeviceToken.objects.all()] == [new.pk]
+
+
+def test_the_row_to_rebuild_wins_when_it_is_the_latest(settings):
+    """Retour arrière de la clé sur une partie des serveurs : l'ancienne empreinte est récente."""
+    old, _ = _registered_on_both_sides_of_a_key_change(settings)
+    DeviceToken.objects.filter(user_id=old.pk).update(
+        registered_at=timezone.now() + timedelta(minutes=1)
+    )
+
+    call_command("rebuild_phone_hashes", stdout=StringIO())
+
+    row = DeviceToken.objects.get()
+    assert (row.user_id, row.token_hash) == (old.pk, blind_index(fcm_token()))
+
+
+def test_an_unreadable_token_does_not_stop_the_rebuild(settings):
+    (_, broken, _), (user, device, _) = session(), session()
+    services.register_token(broken.user_id, broken.pk, fcm_token("z"))
+    services.register_token(user.pk, device.pk, fcm_token())
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE core_devicetoken SET token = 'illisible' WHERE device_pk = %s", [broken.pk]
+        )
+    settings.BLIND_INDEX_KEY = NEW_KEY
+    out = StringIO()
+
+    with pytest.raises(CommandError, match="1 jeton"):
+        call_command("rebuild_phone_hashes", stdout=out)
+
+    assert "core.DeviceToken.token_hash - recalculées : 1 ; illisibles : 1" in out.getvalue()
+    assert DeviceToken.objects.filter(token_hash=blind_index(fcm_token())).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_registration_during_the_rebuild_keeps_the_token(settings, monkeypatch):
+    (old, old_device, _), (new, new_device, _) = session(), session()
+    services.register_token(old.pk, old_device.pk, fcm_token())
+    settings.BLIND_INDEX_KEY = NEW_KEY
+    real, started = services._twin_of, []
+
+    def register():
+        try:
+            services.register_token(new.pk, new_device.pk, fcm_token())
+        finally:
+            connection.close()
+
+    def twin_then_registration(row, token_hash):
+        found = real(row, token_hash)
+        if not started:
+            started.append(threading.Thread(target=register))
+            started[0].start()
+            started[0].join(timeout=10)
+        return found
+
+    monkeypatch.setattr(services, "_twin_of", twin_then_registration)
+
+    services.rebuild_token_hashes(dry_run=False)
+
+    assert [t.user_id for t in DeviceToken.objects.all()] == [new.pk]
