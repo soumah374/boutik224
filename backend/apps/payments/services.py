@@ -452,7 +452,7 @@ def _process_notification(
     _check_announced_payment(order, report)
     if order.status in _PAID_STATES:
         _signal_on_paid_order(provider, order, report)
-    elif report.state in (providers.PaymentState.PAID, providers.PaymentState.FAILED):
+    elif report.state != providers.PaymentState.PENDING:  # statut inconnu : l'opérateur tranche
         _keep_unverifiable_success(provider, order, report)
         _verify_signal(order, report.state, source_ip)
 
@@ -512,7 +512,7 @@ def _signal_on_paid_order(
 def _verify_signal(order: PaymentOrder, announced: str, source_ip: str) -> None:
     """Interroge l'opérateur ; non concluant : rien ne change et la notification est refusée."""
     closed = order.status in (_Status.FAILED, _Status.EXPIRED)
-    if announced == providers.PaymentState.FAILED and closed and not order.initiation_reference:
+    if announced != providers.PaymentState.PAID and closed and not order.initiation_reference:
         return  # échec déjà acté, jeton effacé : un doublon réussit de même
     if not order.initiation_reference:
         raise PaymentUnconfirmedError()

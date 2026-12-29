@@ -63,6 +63,16 @@ def _integer(value: Any) -> int | None:
     return value if type(value) is int else None
 
 
+def _is_page(value: Any) -> bool:
+    if not isinstance(value, str) or len(value) > _MAX_URL:
+        return False
+    try:
+        parts = urlsplit(value)
+    except ValueError:  # adresse mal formée
+        return False
+    return parts.scheme == "https" and bool(parts.hostname)
+
+
 def _text(data: Mapping[str, Any], name: str) -> str:
     value = data.get(name)
     return value if isinstance(value, str) else ""
@@ -142,8 +152,7 @@ class OrangeMoneyProvider:
             and isinstance(notification, str)
             and _NOTIF_TOKEN.fullmatch(notification)
             and isinstance(page, str)
-            and len(page) <= _MAX_URL
-            and urlsplit(page).scheme == "https"
+            and _is_page(page)
         ):
             raise ProviderUncertain("invalid_response")
         return InitiationResult(reference=token, payment_url=page, notification_token=notification)

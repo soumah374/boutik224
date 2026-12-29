@@ -365,7 +365,13 @@ ORANGE_MONEY_CLIENT_ID = env("ORANGE_MONEY_CLIENT_ID", default="")
 ORANGE_MONEY_CLIENT_SECRET = env("ORANGE_MONEY_CLIENT_SECRET", default="")
 ORANGE_MONEY_MERCHANT_KEY = env("ORANGE_MONEY_MERCHANT_KEY", default="")
 ORANGE_MONEY_CURRENCY = env("ORANGE_MONEY_CURRENCY", default="GNF")
-ORANGE_MONEY_ALLOWED_IPS: list[str] = env.list("ORANGE_MONEY_ALLOWED_IPS", default=[])
+# Bac à sable de l'opérateur : refusé en production sans cet accord explicite (préproduction).
+ORANGE_MONEY_SANDBOX = env.bool("ORANGE_MONEY_SANDBOX", default=False)
+ORANGE_MONEY_ALLOWED_IPS: list[str] = [
+    network.strip()
+    for network in env.list("ORANGE_MONEY_ALLOWED_IPS", default=[])
+    if network.strip()
+]
 # Bornés : une notification enchaîne deux appels dans la requête (délai gunicorn : 30 s).
 ORANGE_MONEY_CONNECT_TIMEOUT = validate_int_range(
     "ORANGE_MONEY_CONNECT_TIMEOUT", env("ORANGE_MONEY_CONNECT_TIMEOUT", default="3"), 1, 5

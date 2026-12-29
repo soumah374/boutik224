@@ -8,6 +8,9 @@ from .base import (
     FIELD_ENCRYPTION_KEYS,
     JWT_SIGNING_KEY,
     ORANGE_MONEY_ALLOWED_IPS,
+    ORANGE_MONEY_COUNTRY,
+    ORANGE_MONEY_CURRENCY,
+    ORANGE_MONEY_SANDBOX,
     OTP_HASH_KEY,
     PAYMENT_RETURN_URL,
     PUBLIC_BASE_URL,
@@ -21,6 +24,7 @@ from .prod_checks import (
     validate_networks,
     validate_payment_provider,
     validate_production_keys,
+    validate_real_money,
     validate_return_url,
     validate_trusted_proxy_count,
 )
@@ -122,6 +126,12 @@ validate_payment_provider(
             "MERCHANT_KEY",
         )
     },
+)
+validate_real_money(
+    "ORANGE_MONEY",
+    country=ORANGE_MONEY_COUNTRY.strip(),
+    currency=ORANGE_MONEY_CURRENCY.strip() or "GNF",
+    sandbox=ORANGE_MONEY_SANDBOX,
 )
 validate_networks("ORANGE_MONEY_ALLOWED_IPS", ORANGE_MONEY_ALLOWED_IPS)
 validate_return_url("PAYMENT_RETURN_URL", str(PAYMENT_RETURN_URL))

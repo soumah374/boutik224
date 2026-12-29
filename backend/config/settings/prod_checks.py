@@ -133,10 +133,21 @@ def validate_payment_provider(prefix: str, values: Mapping[str, str]) -> None:
         raise ImproperlyConfigured(f"{prefix}_COUNTRY doit être en lettres minuscules.")
 
 
+def validate_real_money(prefix: str, *, country: str, currency: str, sandbox: bool) -> None:
+    """Des identifiants de test valideraient de vraies commandes sans argent reçu."""
+    if sandbox:
+        return
+    for name, is_test in (("COUNTRY", country == "dev"), ("CURRENCY", currency != "GNF")):
+        if is_test:
+            raise ImproperlyConfigured(
+                f"{prefix}_{name} désigne le bac à sable : refusé sans {prefix}_SANDBOX=true."
+            )
+
+
 def validate_networks(name: str, networks: Sequence[str]) -> None:
     for network in networks:
         try:
-            ipaddress.ip_network(network.strip(), strict=False)
+            ipaddress.ip_network(network, strict=False)
         except ValueError:
             raise ImproperlyConfigured(f"{name} contient une adresse illisible.") from None
 
