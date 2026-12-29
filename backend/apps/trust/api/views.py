@@ -1,4 +1,4 @@
-"""Transactions (BE-032). Vues minces : la logique est dans `services.py`."""
+"""Transactions (BE-032, BE-033). Vues minces : la logique est dans `services.py`."""
 
 from typing import cast
 
@@ -68,3 +68,34 @@ class ShopTransactionListView(APIView):
         )
         items = serializers.ShopTransactionSerializer(page, many=True).data
         return paginator.get_paginated_response(items)
+
+    @schema.initiate
+    def post(self, request: Request, shop_id: int) -> Response:
+        body = serializers.SmsInitiateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        created = services.initiate_by_sms(_user(request), shop_id, body.validated_data["phone"])
+        return Response(
+            serializers.PendingTransactionSerializer(created).data, status=status.HTTP_201_CREATED
+        )
+
+
+class ShopTransactionConfirmView(APIView):
+    @schema.confirm
+    def post(self, request: Request, shop_id: int, transaction_id: int) -> Response:
+        body = serializers.SmsCodeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        confirmed = services.confirm_by_code(
+            _user(request), shop_id, transaction_id, body.validated_data["code"]
+        )
+        return Response(serializers.ShopTransactionSerializer(confirmed).data)
+
+
+class TransactionDisputeView(APIView):
+    @schema.dispute
+    def post(self, request: Request, transaction_id: int) -> Response:
+        body = serializers.DisputeRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        dispute = services.open_dispute(
+            _user(request), transaction_id, body.validated_data["reason"]
+        )
+        return Response(serializers.DisputeSerializer(dispute).data, status=status.HTTP_201_CREATED)

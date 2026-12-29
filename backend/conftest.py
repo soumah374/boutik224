@@ -92,3 +92,15 @@ def _production_s3_env(monkeypatch):
     monkeypatch.setenv("S3_ACCESS_KEY_ID", "AKIAEXAMPLEPROD")
     monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "prod-secret-not-a-real-secret")
     monkeypatch.setenv("MEDIA_PUBLIC_BASE_URL", "https://media.boutik224.example")
+
+
+@pytest.fixture(autouse=True)
+def _restore_event_handlers():
+    """Des tests vident le registre des consommateurs d'événements (`clear_handlers`) : sans
+    restauration, les tests suivants livrent des événements que plus personne ne consomme."""
+    from apps.core import events
+
+    saved = {name: list(handlers) for name, handlers in events._handlers.items()}
+    yield
+    events.clear_handlers()
+    events._handlers.update(saved)

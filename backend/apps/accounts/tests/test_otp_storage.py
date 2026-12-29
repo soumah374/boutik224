@@ -5,19 +5,27 @@ import re
 import pytest
 from django.conf import settings as django_settings
 
-from apps.core.crypto import blind_index
 from apps.core.redis_client import get_redis
 
-from .otp_helpers import OTHER_PHONE, PHONE, all_redis_content, code_in, expected_hash, request_otp
+from .otp_helpers import (
+    OTHER_PHONE,
+    PHONE,
+    all_redis_content,
+    code_in,
+    expected_hash,
+    request_otp,
+    sms_key,
+    sms_keys,
+)
 
 # Tout envoi de SMS écrit un SmsLog (BE-014) : accès base requis pour tout le module.
 pytestmark = pytest.mark.django_db
 
-KEY_PATTERN = re.compile(r"^otp:code:[0-9a-f]{64}$")
+KEY_PATTERN = re.compile(r"^otp:code:[0-9a-f]{64}:[0-9a-f]{64}$")
 
 
 def _stored(phone=PHONE):
-    return get_redis().hgetall(f"otp:code:{blind_index(phone)}")
+    return get_redis().hgetall(sms_key(phone))
 
 
 def test_stored_value_is_hmac_of_sent_code_not_the_code(api_client, sms_outbox):
@@ -56,14 +64,14 @@ def test_structure_has_attempt_counter_for_verification(api_client):
 
 def test_ttl_is_about_five_minutes(api_client):
     request_otp(api_client)
-    ttl = get_redis().ttl(f"otp:code:{blind_index(PHONE)}")
+    ttl = get_redis().ttl(sms_key())
     assert 295 <= ttl <= 300
 
 
 def test_ttl_follows_setting(api_client, settings):
     settings.OTP_TTL_SECONDS = 120
     request_otp(api_client)
-    assert 115 <= get_redis().ttl(f"otp:code:{blind_index(PHONE)}") <= 120
+    assert 115 <= get_redis().ttl(sms_key()) <= 120
 
 
 def test_redis_key_derives_from_fingerprint_without_plain_phone(api_client):
@@ -74,19 +82,20 @@ def test_redis_key_derives_from_fingerprint_without_plain_phone(api_client):
         assert "622123456" not in key
         assert "622 12 34 56" not in key
     assert any(KEY_PATTERN.match(key) for key in keys)
-    assert f"otp:code:{blind_index(PHONE)}" in keys
+    assert sms_key() in keys
 
 
-def test_new_request_replaces_previous_code_and_resets_attempts(api_client, sms_outbox):
-    request_otp(api_client)
-    first = _stored()
-    get_redis().hset(f"otp:code:{blind_index(PHONE)}", "attempts", 2)  # simule BE-012
-    request_otp(api_client)
-    second = _stored()
-    assert first["hash"] != second["hash"]
-    assert second["attempts"] == "0"
+def test_new_request_keeps_the_previous_code_and_its_attempts(api_client, sms_outbox):
+    """BE-012-b : chaque demande a son entrée ; en redemander un n'en remplace aucune."""
+    first_id = request_otp(api_client).json()["challenge_id"]
+    get_redis().hset(sms_key(PHONE, first_id), "attempts", 2)
+    second_id = request_otp(api_client).json()["challenge_id"]
+    first = get_redis().hgetall(sms_key(PHONE, first_id))
+    second = get_redis().hgetall(sms_key(PHONE, second_id))
+    assert (first["attempts"], second["attempts"]) == ("2", "0")
+    assert first["hash"] == expected_hash(PHONE, code_in(sms_outbox[0].message))
     assert second["hash"] == expected_hash(PHONE, code_in(sms_outbox[1].message))
-    assert len(get_redis().keys("otp:code:*")) == 1
+    assert len(sms_keys()) == 2
 
 
 def test_quota_keys_do_not_contain_phone_or_ip_in_clear(api_client):

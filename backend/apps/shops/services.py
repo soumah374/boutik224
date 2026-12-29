@@ -13,6 +13,7 @@ from typing import Any
 import redis
 from django.conf import settings
 from django.contrib.gis.geos import Point
+from django.contrib.postgres.search import SearchQuery
 from django.db import IntegrityError, transaction
 from django.db.models import F, QuerySet
 from django.utils import timezone
@@ -392,6 +393,13 @@ class ShopSummary:
     quartier: PlaceRef | None
     commune: PlaceRef | None
     trades: list[str]
+    rating_average: float | None
+    rating_count: int
+
+
+def matching_shop_ids(query: SearchQuery) -> list[int]:
+    """Vitrines actives dont le nom ou un métier répond à la recherche plein texte."""
+    return selectors.matching_shop_ids(query)
 
 
 def _ref(**lookup: int) -> ShopRef | None:
@@ -420,6 +428,8 @@ def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
             if quartier is None
             else PlaceRef(quartier.commune.code, quartier.commune.name),
             trades=[trade.code for trade in shop.trades.all()],
+            rating_average=None if shop.rating_average is None else float(shop.rating_average),
+            rating_count=shop.rating_count,
         )
     return result
 

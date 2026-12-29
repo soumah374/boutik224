@@ -1,4 +1,9 @@
+from django.contrib.gis.db.models.functions import Distance
+from django.contrib.gis.geos import Point
+from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.db.models import Prefetch, Q, QuerySet
+
+from apps.core.search_text import SEARCH_CONFIG, SearchText
 
 from .models import Category, Commune, Quartier, Trade
 
@@ -35,6 +40,39 @@ def active_category(code: str) -> Category | None:
     """Catégorie choisissable : active, et sa racine aussi (comme la liste publique)."""
     reachable = Q(parent__isnull=True) | Q(parent__is_active=True)
     return Category.objects.filter(reachable, code=code, is_active=True).first()
+
+
+# ------------------------------------------------------------- recherche (BE-030)
+def category_subtree_ids(category: Category) -> list[int]:
+    """La catégorie et, pour une racine, ses sous-catégories."""
+    rows = Category.objects.filter(Q(pk=category.pk) | Q(parent_id=category.pk))
+    return list(rows.values_list("pk", flat=True))
+
+
+def _named(model: type[Category] | type[Trade], query: SearchQuery, *fields: str) -> QuerySet:
+    texts = [SearchText(field) for field in ("name", *fields)]
+    vector = SearchVector(*texts, config=SEARCH_CONFIG)
+    return model.objects.annotate(name_vector=vector).filter(name_vector=query)
+
+
+def matching_category_ids(query: SearchQuery) -> list[int]:
+    """Catégories dont le nom répond à la recherche, et les sous-catégories des racines."""
+    matched = _named(Category, query).values("pk")
+    rows = Category.objects.filter(Q(pk__in=matched) | Q(parent_id__in=matched))
+    return list(rows.values_list("pk", flat=True))
+
+
+def matching_trade_ids(query: SearchQuery) -> QuerySet:
+    """Métiers dont le nom ou un synonyme (« plombier ») répond à la recherche. Lu à chaque
+    recherche : un changement s'applique aussitôt."""
+    return _named(Trade, query, "synonyms").values("pk")
+
+
+def nearest_commune_id(lat: float, lng: float) -> int | None:
+    """Commune active dont le centre est le plus proche (zone des annonces boostées)."""
+    rows = Commune.objects.filter(is_active=True, centroid__isnull=False)
+    distance = Distance("centroid", Point(lng, lat, srid=4326))
+    return rows.order_by(distance, "pk").values_list("pk", flat=True).first()
 
 
 def active_commune(code: str) -> Commune | None:

@@ -22,7 +22,18 @@ _SHOP_EXAMPLE = {
     "created_at": "2026-12-28T10:00:00Z",
     "confirmed_at": "2026-12-28T10:00:00Z",
 }
-_CLIENT_EXAMPLE = {**_SHOP_EXAMPLE, "shop": {"id": 7, "name": "Atelier Mariama"}}
+_CLIENT_EXAMPLE = {
+    **_SHOP_EXAMPLE,
+    "shop": {"id": 7, "name": "Atelier Mariama"},
+    "dispute_status": None,
+}
+_PENDING_EXAMPLE = {
+    **_SHOP_EXAMPLE,
+    "method": "sms",
+    "status": "pending",
+    "confirmed_at": None,
+    "expires_at": "2026-12-29T10:00:00Z",
+}
 _SCANNED_URL = "https://boutik224.example/q/7.1.Zm9vYmFyYmF6cXV4MTIzNA/"
 _PAGE_PARAMETERS = [
     OpenApiParameter("cursor", str, description="Curseur de page."),
@@ -96,4 +107,90 @@ shop_transactions = extend_schema(
         404: _error("Vitrine inconnue ou non visible."),
     },
     examples=[OpenApiExample("Transaction", value=_SHOP_EXAMPLE, response_only=True)],
+)
+
+initiate = extend_schema(
+    tags=[TAG],
+    summary="Envoyer un code de passage au client",
+    description=(
+        "Propriétaire d'une vitrine active. Crée une transaction en attente (24 h) et envoie le "
+        "code par SMS en arrière-plan. La réponse est la même que le numéro ait un compte ou "
+        "non, et ne le reprend pas. Ressaisir le même numéro renvoie un nouveau code sur la "
+        "même transaction. Quotas par vitrine, par numéro et au total, par jour."
+    ),
+    operation_id="shops_transactions_create",
+    request=serializers.SmsInitiateSerializer,
+    responses={
+        201: serializers.PendingTransactionSerializer,
+        400: _error("`invalid_phone` ou `validation_error`."),
+        403: _error("`not_owner`, `shop_not_active` ou `own_shop` (son propre numéro)."),
+        404: _error("Vitrine inconnue ou non visible."),
+        409: _error("`daily_transaction_exists`."),
+        429: _error("`rate_limited` (en-tête `Retry-After`)."),
+        503: _error("`sms_unavailable` : aucun SMS parti."),
+    },
+    examples=[
+        OpenApiExample("Saisie", value={"phone": "622 00 00 00"}, request_only=True),
+        OpenApiExample(
+            "En attente", value=_PENDING_EXAMPLE, response_only=True, status_codes=["201"]
+        ),
+    ],
+)
+
+confirm = extend_schema(
+    tags=[TAG],
+    summary="Saisir le code dicté par le client",
+    description="Propriétaire d'une vitrine active. Trois essais par code, usage unique.",
+    operation_id="shops_transactions_confirm",
+    request=serializers.SmsCodeSerializer,
+    responses={
+        200: serializers.ShopTransactionSerializer,
+        400: _error("`invalid_code` (`details.attempts_left`) ou `validation_error`."),
+        403: _error("`not_owner` ou `shop_not_active`."),
+        404: _error("Vitrine ou transaction inconnue."),
+        409: _error(
+            "`transaction_expired`, `invalid_transition` (déjà traitée) ou "
+            "`daily_transaction_exists` (ce client a déjà sa prestation du jour ici)."
+        ),
+    },
+    examples=[
+        OpenApiExample("Code", value={"code": "012345"}, request_only=True),
+        OpenApiExample(
+            "Code faux",
+            value={
+                "code": "invalid_code",
+                "message": "Ce code n'est pas valide.",
+                "details": {"attempts_left": 2},
+            },
+            response_only=True,
+            status_codes=["400"],
+        ),
+    ],
+)
+
+dispute = extend_schema(
+    tags=[TAG],
+    summary="Contester une prestation",
+    description=(
+        "Le client de la transaction, dans les 7 jours après la confirmation, une seule fois. "
+        "La transaction reste confirmée jusqu'à la décision de la modération."
+    ),
+    operation_id="transactions_dispute",
+    request=serializers.DisputeRequestSerializer,
+    responses={
+        201: serializers.DisputeSerializer,
+        400: _error("`validation_error`."),
+        403: _error("`account_unavailable`."),
+        404: _error("Transaction inconnue ou d'un autre client."),
+        409: _error("`dispute_exists`, `not_disputable` ou `dispute_window_closed`."),
+    },
+    examples=[
+        OpenApiExample("Motif", value={"reason": "Je ne suis pas passé."}, request_only=True),
+        OpenApiExample(
+            "Ouverte",
+            value={"transaction_id": 31, "status": "open", "created_at": "2026-12-28T10:00:00Z"},
+            response_only=True,
+            status_codes=["201"],
+        ),
+    ],
 )

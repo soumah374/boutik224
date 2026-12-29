@@ -8,7 +8,13 @@ import pytest
 import redis
 
 from apps.accounts import services, tasks
-from apps.accounts.tests.otp_helpers import PHONE, code_in, request_otp, stored_entry
+from apps.accounts.tests.otp_helpers import (
+    PHONE,
+    code_in,
+    request_otp,
+    sms_key,
+    stored_entry,
+)
 from apps.core.crypto import blind_index, encrypt
 from apps.core.redis_client import get_redis
 from apps.core.sms import SmsDeliveryError, SmsPermanentError
@@ -17,6 +23,7 @@ from apps.core.sms_providers import InMemorySmsSender
 pytestmark = pytest.mark.django_db
 
 PHONE_DIGITS = "622123456"
+REQUEST = "demande-de-test"
 DELIVERY = "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11"
 
 
@@ -65,7 +72,7 @@ def test_request_returns_202_without_calling_the_provider(api_client, queue, mon
     calls = failing_provider(monkeypatch)
     response = request_otp(api_client)
     assert response.status_code == 202
-    assert response.json() == {"expires_in": 300}
+    assert response.json() == {"expires_in": 300, "challenge_id": mock.ANY}
     assert calls == []  # aucun appel fournisseur dans la requête
     assert len(queue.calls) == 1
 
@@ -144,7 +151,8 @@ def test_broker_down_and_redis_discard_failing_still_503(api_client, monkeypatch
         tasks.send_otp_sms, "apply_async", mock.Mock(side_effect=ConnectionError("x"))
     )
     monkeypatch.setattr(
-        "apps.accounts.services.otp.discard_code", mock.Mock(side_effect=redis.ConnectionError("x"))
+        "apps.accounts.services.otp.discard_sms_code",
+        mock.Mock(side_effect=redis.ConnectionError("x")),
     )
     assert request_otp(api_client).status_code == 503
 
@@ -229,39 +237,19 @@ def test_final_failure_is_logged_and_counted_without_secret(
 
 def test_final_failure_does_not_discard_a_newer_code(api_client, queue, monkeypatch, settings):
     settings.OTP_SMS_MAX_ATTEMPTS = 1
-    request_otp(api_client)
+    first_id = request_otp(api_client).json()["challenge_id"]
     first = queue.calls[0]
-    newer: dict = {}
+    newer: list[str] = []
 
-    class ReplacedDuringSend:
+    class RequestedDuringSend:
         def send(self, to, message, *, purpose):
-            request_otp(api_client)  # nouvelle demande pendant l'envoi : remplace le code
-            newer.update(stored_entry())
+            newer.append(request_otp(api_client).json()["challenge_id"])  # pendant l'envoi
             raise SmsDeliveryError("indisponible")
 
-    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: ReplacedDuringSend())
-    deliver(first)  # l'ancien message échoue : le nouveau code ne doit pas être touché
-    assert newer
-    assert stored_entry() == newer
-
-
-def test_discard_if_current_retries_on_conflict_then_gives_up():
-    from apps.accounts import otp
-
-    _store("123456")
-    phone_hash = blind_index(PHONE)
-    pipe = mock.MagicMock()
-    pipe.__enter__.return_value = pipe
-    pipe.hget.return_value = otp.code_hash(phone_hash, "123456")
-    pipe.execute.side_effect = redis.WatchError()
-    client = mock.Mock()
-    client.pipeline.return_value = pipe
-    with (
-        mock.patch("apps.accounts.otp.get_redis", return_value=client),
-        pytest.raises(redis.WatchError),
-    ):
-        otp.discard_if_current(phone_hash, "123456")
-    assert pipe.execute.call_count == otp.MAX_WATCH_RETRIES
+    monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: RequestedDuringSend())
+    deliver(first)  # l'ancien message échoue : le code de l'autre demande reste
+    assert stored_entry(challenge_id=first_id) == {}
+    assert stored_entry(challenge_id=newer[0])
 
 
 def test_abandoned_redelivery_is_reported_and_counted(monkeypatch):
@@ -282,23 +270,29 @@ def test_abandoned_redelivery_is_reported_and_counted(monkeypatch):
 
 
 def _token(phone: str, code: str) -> str:
-    return encrypt(json.dumps({"p": phone, "c": code}))
+    return encrypt(json.dumps({"p": phone, "c": code, "r": REQUEST}))
 
 
 def _store(code: str, phone: str = PHONE) -> None:
     from apps.accounts import otp
 
-    otp.store_code(blind_index(phone), code)
+    otp.store_sms_code(blind_index(phone), REQUEST, code)
 
 
-def test_message_for_a_replaced_code_is_not_sent(api_client, queue, sms_outbox):
+def test_message_is_sent_even_after_another_request(api_client, queue, sms_outbox):
+    """BE-012-b : une nouvelle demande (peut-être d'un tiers) n'annule pas le code précédent."""
     request_otp(api_client)
-    old = queue.calls[0]
     request_otp(api_client)
-    deliver(old)
-    assert sms_outbox == []  # l'ancien code n'est plus valable : inutile (et trompeur) de l'envoyer
+    deliver(queue.calls[0])
     deliver(queue.calls[1])
-    assert len(sms_outbox) == 1
+    assert len(sms_outbox) == 2
+
+
+def test_message_for_a_used_or_destroyed_code_is_not_sent(api_client, queue, sms_outbox):
+    request_otp(api_client)
+    get_redis().delete(sms_key())
+    deliver(queue.calls[0])
+    assert sms_outbox == []
 
 
 def test_message_for_an_expired_code_is_not_sent(api_client, queue, sms_outbox):
@@ -371,7 +365,7 @@ def test_worker_logs_hold_no_code_or_phone(api_client, queue, caplog, sms_outbox
 def test_task_redis_failure_is_retried_not_lost(api_client, queue, sms_outbox, monkeypatch):
     request_otp(api_client)
     broken = mock.Mock(side_effect=redis.ConnectionError("down"))
-    monkeypatch.setattr("apps.accounts.services.otp.is_current_code", broken)
+    monkeypatch.setattr("apps.accounts.services.otp.is_pending", broken)
     deliver(queue.calls[0])
     assert sms_outbox == []
     assert broken.call_count == 3  # essais bornés (OTP_SMS_MAX_ATTEMPTS)

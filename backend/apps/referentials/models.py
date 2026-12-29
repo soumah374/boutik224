@@ -54,3 +54,9 @@ class Category(ReferenceModel):
 
 class Trade(ReferenceModel):
     """Métier (savoir-faire) d'un artisan ou commerçant."""
+
+    # Noms de personnes de métier et appellations courantes, pour la recherche ; non publiés.
+    # `db_default` : la version précédente, encore en service pendant un déploiement, insère sans.
+    synonyms = models.TextField(
+        blank=True, default="", db_default="", help_text="Séparés par des virgules."
+    )

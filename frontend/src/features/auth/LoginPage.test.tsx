@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
-import { API, apiError, server } from '../../test/server';
+import { skipSeconds } from '../../test/clocks';
+import { API, apiError, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 async function askCode(phone = '622 12 34 56') {
@@ -12,6 +13,8 @@ async function askCode(phone = '622 12 34 56') {
   await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
   return user;
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('Connexion par code SMS : étape numéro', () => {
   it('affiche un formulaire accessible, sans violation axe', async () => {
@@ -32,7 +35,7 @@ describe('Connexion par code SMS : étape numéro', () => {
     server.use(
       http.post(`${API}/api/v1/auth/otp/`, () => {
         calls++;
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
     renderApp('/connexion');
@@ -49,7 +52,7 @@ describe('Connexion par code SMS : étape numéro', () => {
     server.use(
       http.post(`${API}/api/v1/auth/otp/`, async ({ request }) => {
         body = await request.json();
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
     renderApp('/connexion');
@@ -105,7 +108,7 @@ describe('Connexion par code SMS : étape numéro', () => {
       http.post(`${API}/api/v1/auth/otp/`, async () => {
         calls++;
         await delay(150);
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
     renderApp('/connexion');
@@ -175,7 +178,7 @@ describe('Connexion par code SMS : étape code', () => {
     const { user, input } = await toCodeStep();
     await user.type(input, '000000');
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Code incorrect ou expiré');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Code refusé');
   });
 
   it('signale un compte désactivé (403)', async () => {
@@ -197,10 +200,11 @@ describe('Connexion par code SMS : étape code', () => {
     server.use(
       http.post(`${API}/api/v1/auth/otp/`, () => {
         otpCalls++;
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
     const { user } = await toCodeStep();
+    skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
     await waitFor(() => expect(otpCalls).toBe(2));
     await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));

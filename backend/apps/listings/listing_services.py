@@ -6,11 +6,13 @@ import logging
 import unicodedata
 import uuid
 from collections.abc import Sequence
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -383,3 +385,52 @@ def erase_owner_listings(user_id: int) -> None:
     listing_ids = selectors.lock_listings_of_owner(user_id)
     if listing_ids:
         _erase(listing_ids, Actor.SYSTEM)
+
+
+# --------------------------------------------------- lectures pour les autres modules (BE-030)
+KIND_CHOICES = Listing.Kind.choices
+
+
+@dataclass(frozen=True)
+class ListingCard:
+    """Ce qu'un autre module affiche d'une annonce publique."""
+
+    id: int
+    shop_id: int
+    kind: str
+    title: str
+    price: int | None
+    category: tuple[str, str] | None  # code, nom
+    published_at: datetime | None
+    images: dict[str, media_services.PublicImage]  # première photo prête, vide sinon
+
+
+def public_listings() -> QuerySet[Listing]:
+    """Annonces visibles de tous, à filtrer et trier par l'appelant."""
+    return selectors.public_listings()
+
+
+def public_cards(listing_ids: Sequence[int]) -> dict[int, ListingCard]:
+    """Cartes des annonces encore publiques parmi `listing_ids`, en trois requêtes."""
+    rows = list(
+        selectors.public_listings()
+        .filter(pk__in=listing_ids)
+        .select_related("category")
+        .prefetch_related("photos")
+        .defer("search_vector")
+    )
+    media_ids = [photo.media_id for row in rows for photo in row.photos.all()]
+    images = media_services.public_images(media_ids)
+    return {
+        row.pk: ListingCard(
+            id=row.pk,
+            shop_id=row.shop_id,
+            kind=row.kind,
+            title=row.title,
+            price=row.price,
+            category=None if row.category is None else (row.category.code, row.category.name),
+            published_at=row.published_at,
+            images=next((images[p.media_id] for p in row.photos.all() if p.media_id in images), {}),
+        )
+        for row in rows
+    }
