@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
-import { API, server } from '../../test/server';
+import { API, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 const PHONE = 'Numéro de téléphone';
@@ -43,14 +43,14 @@ describe('Connexion : présentation de la maquette', () => {
     server.use(
       http.post(`${API}/api/v1/auth/otp/`, async ({ request }) => {
         body = await request.json();
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
     const user = userEvent.setup();
     const { container } = renderApp('/connexion');
     const input = await screen.findByLabelText(PHONE);
     expect(screen.getByText('+224')).toBeInTheDocument();
-    expect(input).toHaveAccessibleDescription(/Indicatif \+224.*annule un code déjà reçu/);
+    expect(input).toHaveAccessibleDescription(/Indicatif \+224/);
     expect(primaries(container)).toHaveLength(1);
     await user.click(input);
     await user.paste('+224 622 12 34 56');

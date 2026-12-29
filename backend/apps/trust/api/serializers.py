@@ -6,7 +6,8 @@ from rest_framework import serializers
 
 from apps.shops import services as shop_services
 
-from ..models import Transaction
+from .. import services
+from ..models import Dispute, Transaction
 
 # Large marge sur une URL scannée (hôte + /q/ + jeton d'une soixantaine de caractères).
 MAX_SCANNED_LENGTH = 500
@@ -26,6 +27,43 @@ class ShopTransactionSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class SmsInitiateSerializer(serializers.Serializer):
+    phone = serializers.CharField(
+        max_length=40, help_text="Numéro mobile guinéen du client (jamais renvoyé)."
+    )
+
+
+class SmsCodeSerializer(serializers.Serializer):
+    code = serializers.RegexField(r"^[0-9]{6}\Z", help_text="Code dicté par le client.")
+
+
+class PendingTransactionSerializer(ShopTransactionSerializer):
+    class Meta(ShopTransactionSerializer.Meta):
+        fields = [*ShopTransactionSerializer.Meta.fields, "expires_at"]
+        read_only_fields = fields
+
+
+class DisputeRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        max_length=services.REASON_MAX_LENGTH, help_text="Motif, lu par la modération seule."
+    )
+
+    def validate_reason(self, value: str) -> str:
+        cleaned = services.clean_reason(value)
+        if not cleaned:
+            raise serializers.ValidationError("Ce champ ne peut être vide.")
+        return cleaned
+
+
+class DisputeSerializer(serializers.ModelSerializer):
+    transaction_id = serializers.IntegerField()
+
+    class Meta:
+        model = Dispute
+        fields = ["transaction_id", "status", "created_at"]
+        read_only_fields = fields
+
+
 class TransactionShopSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField(help_text="Vide si la vitrine a été supprimée.")
@@ -38,9 +76,14 @@ class ClientTransactionSerializer(serializers.Serializer):
     shop = TransactionShopSerializer()
     method = serializers.ChoiceField(choices=Transaction.Method.choices)
     status = serializers.ChoiceField(choices=Transaction.Status.choices)
-    day = serializers.DateField(help_text="Jour de Conakry.")
+    day = serializers.DateField(
+        help_text="Jour de Conakry de la confirmation (de la demande tant qu'elle est en attente)."
+    )
     created_at = serializers.DateTimeField()
     confirmed_at = serializers.DateTimeField(allow_null=True)
+    dispute_status = serializers.ChoiceField(
+        choices=Dispute.Status.choices, allow_null=True, help_text="Nul : non contestée."
+    )
 
 
 def client_representation(items: list[Transaction]) -> list[dict[str, Any]]:
@@ -50,6 +93,7 @@ def client_representation(items: list[Transaction]) -> list[dict[str, Any]]:
         {
             **ShopTransactionSerializer(item).data,
             "shop": {"id": item.shop_id, "name": shops[item.shop_id].name},
+            "dispute_status": getattr(getattr(item, "dispute", None), "status", None),
         }
         for item in items
     ]

@@ -11,7 +11,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('ambassadors', '0002_commission'),
-        ('shops', '0005_shop_field_verified_at'),
+        ('shops', '0006_shop_field_verified_at'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

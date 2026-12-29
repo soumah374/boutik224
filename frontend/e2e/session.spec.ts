@@ -31,7 +31,7 @@ async function mockApi(page: Page) {
     const refuse = (code: string) =>
       route.fulfill({ status: 401, json: { code, message: 'x', details: {} } });
     if (path.endsWith('/auth/otp/'))
-      return route.fulfill({ status: 202, json: { expires_in: 300 } });
+      return route.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } });
     if (path.endsWith('/auth/verify/')) return route.fulfill({ json: pair(state.next) });
     if (path.endsWith('/auth/refresh/')) {
       const { refresh } = request.postDataJSON() as { refresh: string };

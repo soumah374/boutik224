@@ -45,7 +45,7 @@ def failing(error):
 )
 def test_a_failed_generation_releases_its_reservation(monkeypatch, error, raised):
     with monkeypatch.context() as patch:
-        patch.setattr(otp, "store_code", failing(error))
+        patch.setattr(otp, "store_team_code", failing(error))
         with pytest.raises(raised):
             issue(make_issuer())
 
@@ -141,7 +141,7 @@ def test_a_failed_publication_only_discards_its_own_code(api_client, monkeypatch
     phone_hash = blind_index(PHONE)
 
     def admin_generates_then_publication_fails(*args):
-        otp.store_code(phone_hash, "424242", admin_issued=True)
+        otp.store_team_code(phone_hash, "424242")
         raise RuntimeError("broker")
 
     monkeypatch.setattr(services, "_enqueue_otp_sms", admin_generates_then_publication_fails)

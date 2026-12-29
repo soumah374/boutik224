@@ -4,6 +4,100 @@
  */
 
 export interface paths {
+    "/api/v1/ambassadors/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mon code d'ambassadeur */
+        get: operations["ambassadors_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/me/commissions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mes commissions */
+        get: operations["ambassadors_commissions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/me/registrations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les vitrines que j'ai inscrites
+         * @description Les plus récentes d'abord, avec leur état et la commission éventuelle.
+         */
+        get: operations["ambassadors_registrations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/me/registrations/{registration_id}/visits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enregistrer une visite sur place
+         * @description Ambassadeur actif, sur ses propres inscriptions. Pose le badge public « vérifié terrain » de la vitrine (`field_verified`). Une visite par jour ; la rejouer répond 200. La position n'est jamais publiée.
+         */
+        post: operations["ambassadors_visit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/referral/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saisir le code de mon ambassadeur
+         * @description Réservé au professionnel, pour SA vitrine, avant sa première activation. En le saisissant, il accepte que l'ambassadeur voie le nom, les métiers, le quartier et l'état de sa vitrine (jamais son numéro). Une seule fois par vitrine ; rejouer le même code répond 200.
+         */
+        post: operations["ambassadors_referral_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/devices/": {
         parameters: {
             query?: never;
@@ -75,7 +169,7 @@ export interface paths {
         put?: never;
         /**
          * Demander un code OTP par SMS
-         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
+         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande a son code, une nouvelle n'annule pas les précédentes (la première connexion réussie les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
          */
         post: operations["auth_otp_request"];
         delete?: never;
@@ -115,7 +209,7 @@ export interface paths {
         put?: never;
         /**
          * Vérifier le code OTP et obtenir les jetons
-         * @description Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les seules tentatives qui n'aboutissent pas à une connexion (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro (le code n'est alors pas lu).
+         * @description Vérifie un code à 6 chiffres. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Code reçu par SMS : envoyer le `challenge_id` de la demande ; seul le code de cette demande est essayé, 3 essais au plus, puis il est invalidé. Code donné par l'équipe : ne pas envoyer `challenge_id` ; 3 essais par adresse IP, et le code est invalidé après 30 essais faux au total. Un code est à usage unique. Code faux, expiré, invalidé, jamais demandé, numéro inconnu, identifiant faux ou code de l'autre sorte : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les tentatives refusées (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro, comptés à part pour chaque sorte de code (le code n'est alors pas lu). Ni les connexions réussies ni les 503 ne comptent.
          */
         post: operations["auth_otp_verify"];
         delete?: never;
@@ -520,6 +614,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rechercher des annonces
+         * @description Public. Seules les annonces publiées ou boostées d'une vitrine active. La position d'une vitrine est la sienne ou, à défaut, le centre de son quartier. `sort` : `distance` (position obligatoire), `rating` (note puis nombre d'avis), `recent`, `price_asc`, `price_desc` (« sur devis » en dernier). Les valeurs absentes sont toujours en dernier. Les annonces boostées viennent en tête quand la recherche porte sur leur zone : la commune filtrée, sinon la plus proche de la position. Envoyer `lat` et `lng` arrondis à 3 décimales suffit. Pagination : suivre `next` (20 par défaut, `limit` jusqu'à 100) ; un curseur vaut 24 h et pour le même tri.
+         */
+        get: operations["search_listings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/": {
         parameters: {
             query?: never;
@@ -602,6 +716,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/loyalty-program/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Programme de fidélité d'une vitrine
+         * @description Public quand la vitrine est active ; le propriétaire voit le sien quel que soit l'état de sa vitrine.
+         */
+        get: operations["shops_loyalty_program_retrieve"];
+        put?: never;
+        /**
+         * Créer le programme de fidélité
+         * @description Propriétaire seul ; un seul programme actif par vitrine.
+         */
+        post: operations["shops_loyalty_program_create"];
+        /**
+         * Arrêter le programme actif
+         * @description Propriétaire seul. Plus aucune nouvelle carte ; les cartes existantes restent honorées.
+         */
+        delete: operations["shops_loyalty_program_stop"];
+        options?: never;
+        head?: never;
+        /**
+         * Modifier le programme actif
+         * @description Propriétaire seul. Champs partiels. Les cartes en cours gardent leurs conditions ; les nouvelles prennent les dernières. Le type ne change pas.
+         */
+        patch: operations["shops_loyalty_program_update"];
         trace?: never;
     };
     "/api/v1/shops/{shop_id}/photos/": {
@@ -802,7 +948,31 @@ export interface paths {
          */
         get: operations["shops_transactions_list"];
         put?: never;
-        post?: never;
+        /**
+         * Envoyer un code de passage au client
+         * @description Propriétaire d'une vitrine active. Crée une transaction en attente (24 h) et envoie le code par SMS en arrière-plan. La réponse est la même que le numéro ait un compte ou non, et ne le reprend pas. Ressaisir le même numéro renvoie un nouveau code sur la même transaction. Quotas par vitrine, par numéro et au total, par jour.
+         */
+        post: operations["shops_transactions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/transactions/{transaction_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saisir le code dicté par le client
+         * @description Propriétaire d'une vitrine active. Trois essais par code, usage unique.
+         */
+        post: operations["shops_transactions_confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -844,6 +1014,26 @@ export interface paths {
          * @description Le client connecté envoie le jeton du QR (ou l'URL scannée, jamais suivie). La transaction est créée confirmée. Une seule par jour (heure de Conakry), par client et par boutique, même annulée. Quota par compte.
          */
         post: operations["transactions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/{transaction_id}/dispute/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Contester une prestation
+         * @description Le client de la transaction, dans les 7 jours après la confirmation, une seule fois. La transaction reste confirmée jusqu'à la décision de la modération.
+         */
+        post: operations["transactions_dispute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -894,6 +1084,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AmbassadorProfile: {
+            /** @description Code à communiquer aux professionnels. */
+            code: string;
+            is_active: boolean;
+        };
         Category: {
             code: string;
             name: string;
@@ -913,14 +1108,40 @@ export interface components {
             status: components["schemas"]["TransactionStatusEnum"];
             /**
              * Format: date
-             * @description Jour de Conakry.
+             * @description Jour de Conakry de la confirmation (de la demande tant qu'elle est en attente).
              */
             day: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             confirmed_at: string | null;
+            /**
+             * @description Nul : non contestée.
+             *
+             *     * `open` - Ouverte
+             *     * `accepted` - Acceptée
+             *     * `rejected` - Rejetée
+             */
+            dispute_status: (components["schemas"]["DisputeStatusEnum"] | components["schemas"]["NullEnum"]) | null;
         };
+        Commission: {
+            id: number;
+            registration_id: number;
+            status: components["schemas"]["CommissionStatusEnum"];
+            /** @description GNF ; nul : montant en attente de barème. */
+            amount: number | null;
+            /** Format: date-time */
+            earned_at: string;
+            /** Format: date-time */
+            paid_at: string | null;
+        };
+        /**
+         * @description * `due` - Due
+         *     * `paid` - Payée
+         *     * `cancelled` - Annulée
+         * @enum {string}
+         */
+        CommissionStatusEnum: "due" | "paid" | "cancelled";
         Commune: {
             code: string;
             name: string;
@@ -973,6 +1194,23 @@ export interface components {
             /** @description Vrai pour l'appareil qui fait la requête. */
             readonly is_current: boolean;
         };
+        Dispute: {
+            transaction_id: number;
+            readonly status: components["schemas"]["DisputeStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        DisputeRequestRequest: {
+            /** @description Motif, lu par la modération seule. */
+            reason: string;
+        };
+        /**
+         * @description * `open` - Ouverte
+         *     * `accepted` - Acceptée
+         *     * `rejected` - Rejetée
+         * @enum {string}
+         */
+        DisputeStatusEnum: "open" | "accepted" | "rejected";
         Health: {
             status: components["schemas"]["HealthStatusEnum"];
             checks: {
@@ -1089,6 +1327,12 @@ export interface components {
          * @enum {string}
          */
         ListingStatusEnum: "draft" | "processing" | "published" | "boosted" | "suspended" | "sold" | "expired" | "archived";
+        /**
+         * @description * `stamps` - Tampons
+         *     * `points` - Points
+         * @enum {string}
+         */
+        LoyaltyProgramKindEnum: "stamps" | "points";
         Media: {
             /** Format: uuid */
             readonly id: string;
@@ -1151,6 +1395,8 @@ export interface components {
         OtpExpiry: {
             /** @description Validité du code, en secondes. */
             expires_in: number;
+            /** @description Identifiant opaque de cette demande, à renvoyer à `/auth/verify/` avec le code reçu par SMS. Sans lui ce code est inutilisable. Jamais dans une URL ni un journal. */
+            challenge_id: string;
         };
         OtpPhoneRequest: {
             /** @description Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`, `+224622123456`). Normalisé au format E.164. */
@@ -1159,8 +1405,10 @@ export interface components {
         OtpVerifyRequest: {
             /** @description Numéro auquel le code a été envoyé (tout format accepté). */
             phone: string;
-            /** @description Code à 6 chiffres reçu par SMS. */
+            /** @description Code à 6 chiffres reçu par SMS ou donné par l'équipe. */
             code: string;
+            /** @description `challenge_id` reçu de `/auth/otp/` : obligatoire pour un code reçu par SMS. Ne pas l'envoyer (ni `null`, ni vide) pour un code donné par l'équipe. */
+            challenge_id?: string;
             /**
              * Format: uuid
              * @description Identifiant d'installation de l'appareil : UUID v4 généré une fois par l'application (ex. `crypto.randomUUID()`) et conservé localement.
@@ -1181,6 +1429,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["ClientTransaction"][];
+        };
+        PaginatedCommissionList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/commissions/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/commissions/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Commission"][];
         };
         PaginatedDeviceList: {
             /**
@@ -1234,6 +1495,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Realization"][];
         };
+        PaginatedRegistrationList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/registrations/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/registrations/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Registration"][];
+        };
         PaginatedShopTransactionList: {
             /**
              * Format: uri
@@ -1279,6 +1553,11 @@ export interface components {
              *     * `fr` - Français
              */
             language?: components["schemas"]["LanguageEnum"];
+        };
+        PatchedProgramUpdateRequest: {
+            goal?: number;
+            reward?: string;
+            points_per_visit?: number;
         };
         /** @description Nouvelle légende (vide pour l'effacer). */
         PatchedRealizationUpdateRequest: {
@@ -1334,6 +1613,19 @@ export interface components {
          * @enum {string}
          */
         PaymentProductEnum: "listing_boost" | "subscription" | "sms_credits";
+        PendingTransaction: {
+            readonly id: number;
+            readonly method: components["schemas"]["TransactionMethodEnum"];
+            readonly status: components["schemas"]["TransactionStatusEnum"];
+            /** Format: date */
+            readonly day: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+            /** Format: date-time */
+            readonly expires_at: string | null;
+        };
         Photo: {
             readonly id: number;
             key: string;
@@ -1363,6 +1655,23 @@ export interface components {
             readonly marketing_consent: boolean;
             /** Format: date-time */
             marketing_consent_at: string | null;
+        };
+        /** @description Représentation unique, publique et propriétaire : aucune donnée sur les cartes. */
+        Program: {
+            kind: components["schemas"]["LoyaltyProgramKindEnum"];
+            /** @description Tampons ou points à réunir. */
+            goal: number;
+            reward: string;
+            /** @description 1 pour des tampons. */
+            points_per_visit: number;
+        };
+        ProgramCreateRequest: {
+            kind: components["schemas"]["LoyaltyProgramKindEnum"];
+            /** @description 2 à 50 tampons, ou 2 à 100 000 points selon le type. */
+            goal: number;
+            reward: string;
+            /** @description Obligatoire pour des points, inférieur à l'objectif ; 1 pour des tampons. */
+            points_per_visit?: number | null;
         };
         /**
          * @description * `media_failed` - Photo refusée ou indisponible
@@ -1435,6 +1744,26 @@ export interface components {
             /** Format: date-time */
             readonly paid_at: string | null;
         };
+        Referral: {
+            code: string;
+            /** Format: date-time */
+            attached_at: string;
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        ReferralWriteRequest: {
+            /** @description Code de l'ambassadeur (6 caractères ; casse et tirets ignorés). */
+            code: string;
+        };
+        /** @description Vitrine inscrite : ni contact, ni propriétaire, ni position. */
+        ReferredShop: {
+            id: number;
+            name: string;
+            /** @description `registered`, `phone_verified`, `active`, `suspended`, `closed`. */
+            status: string;
+            trades: string[];
+            quartier: components["schemas"]["_Place"] | null;
+            commune: components["schemas"]["_Place"] | null;
+        };
         RefreshRequestRequest: {
             /** @description Jeton de rafraîchissement reçu à la connexion ou au dernier tour. */
             refresh: string;
@@ -1448,6 +1777,56 @@ export interface components {
             access_expires_in: number;
             /** @description Durée du rafraîchissement (secondes). */
             refresh_expires_in: number;
+        };
+        Registration: {
+            id: number;
+            /** Format: date-time */
+            attached_at: string;
+            readonly shop: components["schemas"]["ReferredShop"];
+            readonly field_verified: boolean;
+            readonly commission: components["schemas"]["Commission"] | null;
+        };
+        SearchPage: {
+            /**
+             * Format: uri
+             * @description Page suivante, ou `null`.
+             */
+            next: string | null;
+            results: components["schemas"]["SearchResult"][];
+        };
+        SearchRef: {
+            code: string;
+            name: string;
+        };
+        SearchResult: {
+            id: number;
+            kind: components["schemas"]["KindEnum"];
+            title: string;
+            /** @description GNF ; `null` = sur devis. */
+            price: number | null;
+            category: components["schemas"]["SearchRef"] | null;
+            shop: components["schemas"]["SearchShop"];
+            /** @description Première photo prête ; vide sans photo. */
+            readonly images: components["schemas"]["_Images"];
+            /** Format: date-time */
+            published_at: string | null;
+            /** @description Arrondie à 100 m ; `null` sans position. */
+            distance_m: number | null;
+            /** @description Mise en tête par un boost dans cette zone. */
+            is_boosted: boolean;
+        };
+        SearchShop: {
+            id: number;
+            name: string;
+            quartier: components["schemas"]["SearchRef"] | null;
+            commune: components["schemas"]["SearchRef"] | null;
+            trades: string[];
+            /**
+             * Format: double
+             * @description `null` sans avis.
+             */
+            rating_average: number | null;
+            rating_count: number;
         };
         /** @description Lecture compacte ; aucune donnée sur le propriétaire. */
         Shop: {
@@ -1468,6 +1847,8 @@ export interface components {
             phone?: string;
             readonly whatsapp_url: string | null;
             photos: components["schemas"]["Photo"][];
+            /** @description Vitrine vérifiée sur place par Boutik224 ou son ambassadeur. */
+            readonly field_verified: boolean;
         };
         /**
          * @description * `registered` - Inscrite
@@ -1518,6 +1899,14 @@ export interface components {
             phone?: string | null;
             /** @description Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur. */
             whatsapp?: string | null;
+        };
+        SmsCodeRequest: {
+            /** @description Code dicté par le client. */
+            code: string;
+        };
+        SmsInitiateRequest: {
+            /** @description Numéro mobile guinéen du client (jamais renvoyé). */
+            phone: string;
         };
         SubCategory: {
             code: string;
@@ -1589,6 +1978,27 @@ export interface components {
             expires_in: number;
             max_bytes: number;
         };
+        Visit: {
+            /** Format: date-time */
+            visited_at: string;
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        VisitWriteRequest: {
+            /** @description Position `{"lat", "lng"}` de la visite (facultative, jamais publiée). */
+            location?: {
+                lat: number;
+                lng: number;
+            } | null;
+        };
+        _Images: {
+            200?: components["schemas"]["Thumbnail"];
+            600?: components["schemas"]["Thumbnail"];
+            1200?: components["schemas"]["Thumbnail"];
+        };
+        _Place: {
+            code: string;
+            name: string;
+        };
         _Ref: {
             code: string;
             name: string;
@@ -1619,6 +2029,321 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ambassadors_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmbassadorProfile"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte sans profil d'ambassadeur (`not_ambassador`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_commissions_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCommissionList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte sans profil d'ambassadeur (`not_ambassador`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_registrations_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegistrationList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte sans profil d'ambassadeur (`not_ambassador`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_visit_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VisitWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VisitWriteRequest"];
+                "multipart/form-data": components["schemas"]["VisitWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visit"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visit"];
+                };
+            };
+            /** @description Position invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_ambassador` ou `ambassador_inactive`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Inscription inconnue ou d'un autre ambassadeur. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine fermée (`shop_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_referral_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReferralWriteRequest"];
+                "multipart/form-data": components["schemas"]["ReferralWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            /** @description Code inconnu ou désactivé (`invalid_ambassador_code`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte non professionnel (`not_professional`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sans vitrine (`shop_required`), déjà rattachée (`already_referred`), déjà activée ou fermée (`referral_too_late`), ou son propre code (`self_referral`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop d'essais (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     auth_devices_list: {
         parameters: {
             query?: {
@@ -3417,6 +4142,84 @@ export interface operations {
             };
         };
     };
+    search_listings: {
+        parameters: {
+            query?: {
+                /** @description Code ; une racine inclut ses sous-catégories. */
+                category?: string;
+                /** @description Code de commune. */
+                commune?: string;
+                /** @description Valeur opaque reprise de `next`. */
+                cursor?: string;
+                /**
+                 * @description * `product` - Produit
+                 *     * `service` - Service
+                 */
+                kind?: "product" | "service";
+                lat?: number;
+                /** @description Taille de page : 20, au plus 100. */
+                limit?: number;
+                lng?: number;
+                /** @description Mots cherchés (8 au plus), sans égard aux accents, à la casse ni au pluriel, dans le titre, la description, le nom et les métiers de la vitrine et la catégorie. Tous les mots doivent être trouvés. */
+                q?: string;
+                /** @description Rayon autour de la position (`lat` et `lng` obligatoires). */
+                radius_km?: number;
+                /**
+                 * @description Défaut : `distance` avec une position, sinon `recent`.
+                 *
+                 *     * `distance` - distance
+                 *     * `rating` - rating
+                 *     * `recent` - recent
+                 *     * `price_asc` - price_asc
+                 *     * `price_desc` - price_desc
+                 */
+                sort?: "distance" | "rating" | "recent" | "price_asc" | "price_desc";
+                /** @description Code de métier. */
+                trade?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            /** @description Paramètre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Curseur invalide ou périmé (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     shops_create: {
         parameters: {
             query?: never;
@@ -3725,6 +4528,254 @@ export interface operations {
                 };
             };
             /** @description Vitrine inconnue ou non publique. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible ; `no_loyalty_program` : pas de programme actif. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProgramCreateRequest"];
+                "multipart/form-data": components["schemas"]["ProgramCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description `validation_error`, champs en cause dans `details`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `loyalty_program_exists` ou `shop_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_loyalty_program_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedProgramUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedProgramUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedProgramUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description `validation_error`, champs en cause dans `details`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4579,6 +5630,178 @@ export interface operations {
             };
         };
     };
+    shops_transactions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsInitiateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SmsInitiateRequest"];
+                "multipart/form-data": components["schemas"]["SmsInitiateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingTransaction"];
+                };
+            };
+            /** @description `invalid_phone` ou `validation_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner`, `shop_not_active` ou `own_shop` (son propre numéro). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine inconnue ou non visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `daily_transaction_exists`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `rate_limited` (en-tête `Retry-After`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `sms_unavailable` : aucun SMS parti. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_transactions_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsCodeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SmsCodeRequest"];
+                "multipart/form-data": components["schemas"]["SmsCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopTransaction"];
+                };
+            };
+            /** @description `invalid_code` (`details.attempts_left`) ou `validation_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `shop_not_active`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine ou transaction inconnue. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `transaction_expired`, `invalid_transition` (déjà traitée) ou `daily_transaction_exists` (ce client a déjà sa prestation du jour ici). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     shops_mine: {
         parameters: {
             query?: never;
@@ -4736,6 +5959,87 @@ export interface operations {
                 };
             };
             /** @description `daily_transaction_exists` : déjà enregistrée aujourd'hui. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transactions_dispute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DisputeRequestRequest"];
+                "multipart/form-data": components["schemas"]["DisputeRequestRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dispute"];
+                };
+            };
+            /** @description `validation_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transaction inconnue ou d'un autre client. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `dispute_exists`, `not_disputable` ou `dispute_window_closed`. */
             409: {
                 headers: {
                     [name: string]: unknown;

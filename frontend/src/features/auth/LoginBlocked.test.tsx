@@ -3,15 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
-import { API, apiError, exampleTokens, server } from '../../test/server';
+import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 const PHONE = '622 12 34 56';
 const OTHER = '655 00 00 01';
-const HAVE_CODE = 'J’ai déjà un code';
+const HAVE_CODE = 'J’ai un code de l’équipe';
 const TEAM_CODE = 'L’équipe m’a donné un nouveau code';
 const SUBMIT = 'Se connecter';
-const RESEND = /Renvoyer le code|Recevoir un nouveau code par SMS/;
+const RESEND = /Renvoyer le code|Recevoir un code par SMS/;
 
 const tooMany = (headers: Record<string, string> = { 'Retry-After': '900' }) =>
   HttpResponse.json(apiError('rate_limited', 'Trop de demandes.'), { status: 429, headers });
@@ -27,7 +27,7 @@ function verifyReplies(...replies: (() => Response)[]) {
     ),
     http.post(`${API}/api/v1/auth/otp/`, () => {
       calls.otp++;
-      return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+      return HttpResponse.json(exampleOtp, { status: 202 });
     }),
   );
   return calls;
@@ -40,7 +40,7 @@ async function toCodeStep(user: User, path: 'sms' | 'direct' = 'direct', phone =
   await user.click(
     screen.getByRole('button', { name: path === 'sms' ? 'Recevoir le code' : HAVE_CODE }),
   );
-  return screen.findByLabelText(path === 'sms' ? 'Code reçu par SMS' : 'Code à 6 chiffres');
+  return screen.findByLabelText(path === 'sms' ? 'Code reçu par SMS' : 'Code donné par l’équipe');
 }
 
 async function submitCode(user: User, input: HTMLElement) {
@@ -53,6 +53,8 @@ async function blocked(path: 'sms' | 'direct' = 'direct') {
   const view = renderApp('/connexion');
   const user = userEvent.setup();
   const input = await toCodeStep(user, path);
+  // Le délai entre deux SMS n'est pas l'objet de ces tests.
+  if (path === 'sms') comeBackAfter(46);
   await submitCode(user, input);
   await screen.findByRole('alert');
   return { ...view, user, input };
@@ -94,25 +96,28 @@ function clocks() {
 }
 
 describe.each(['sms', 'direct'] as const)('429 à la vérification (parcours %s)', (path) => {
-  it('affiche le délai, désactive vérification et renvoi, sans inviter à redemander', async () => {
+  it('affiche le délai et désactive la vérification', async () => {
     const calls = verifyReplies(() => tooMany());
     const { user, input, container } = await blocked(path);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Trop d’essais. Réessayez dans 15 minutes. Un nouveau code par SMS ne lève pas ce blocage.',
+      'Trop d’essais. Réessayez dans 15 minutes.',
     );
     expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
     expect(verifyButton()).toBeDisabled();
-    expect(resendButton()).toBeDisabled();
     expect(verifyButton()).toHaveAccessibleDescription(/Réessayez dans 15 minutes/);
     expect(await axe(container)).toHaveNoViolations();
 
-    const sent = calls.otp;
-    await user.click(resendButton());
     await user.type(input, '{Enter}');
-    expect(calls.otp).toBe(sent);
     expect(calls.verify).toBe(1);
-    expect(screen.queryByText('Un nouveau code a été envoyé.')).not.toBeInTheDocument();
+    // Seul le blocage des codes reçus par SMS rend un nouveau SMS inutile.
+    if (path === 'sms') {
+      expect(resendButton()).toBeDisabled();
+      expect(visibleWait()).toHaveTextContent('Un nouveau code par SMS ne lève pas ce blocage.');
+    } else {
+      expect(resendButton()).toBeEnabled();
+      expect(visibleWait()).not.toHaveTextContent('SMS');
+    }
   });
 });
 
@@ -161,7 +166,7 @@ describe('Délai de blocage', () => {
     'Retry-After %s : message générique, attente d’une minute',
     async (_label, headers) => {
       verifyReplies(() => tooMany(headers));
-      await blocked();
+      await blocked('sms');
       const generic = 'Trop d’essais. Patientez quelques minutes, puis réessayez.';
       expect(screen.getByRole('alert')).toHaveTextContent(generic);
       expect(visibleWait()).toHaveTextContent(generic);
@@ -182,7 +187,7 @@ describe('Blocage et numéro', () => {
     expect(screen.getByRole('button', { name: 'Recevoir le code' })).toBeEnabled();
     expect(screen.queryByTestId('verify-wait')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: HAVE_CODE }));
-    const input = await screen.findByLabelText('Code à 6 chiffres');
+    const input = await screen.findByLabelText('Code donné par l’équipe');
     expect(verifyButton()).toBeEnabled();
     await submitCode(user, input);
     expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
@@ -192,21 +197,22 @@ describe('Blocage et numéro', () => {
     'revenir au numéro bloqué (« %s ») ne débloque rien',
     async (same) => {
       const calls = verifyReplies(() => tooMany());
-      const { user } = await blocked();
+      const { user } = await blocked('sms');
       await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));
       await user.type(await screen.findByLabelText('Numéro de téléphone'), same);
 
-      const send = screen.getByRole('button', { name: 'Recevoir le code' });
+      const send = screen.getByRole('button', { name: /^Recevoir (un nouveau|le) code$/ });
       expect(send).toBeDisabled();
       expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
       expect(send).toHaveAccessibleDescription(/Réessayez dans 15 minutes/);
       await user.type(screen.getByLabelText('Numéro de téléphone'), '{Enter}');
-      expect(calls.otp).toBe(0);
+      // La seule demande est celle d’avant le blocage.
+      expect(calls.otp).toBe(1);
 
       await user.click(screen.getByRole('button', { name: HAVE_CODE }));
-      await screen.findByLabelText('Code à 6 chiffres');
-      expect(verifyButton()).toBeDisabled();
-      expect(resendButton()).toBeDisabled();
+      await screen.findByLabelText('Code donné par l’équipe');
+      // Le code de l’équipe a son propre compteur : il reste ouvert.
+      expect(verifyButton()).toBeEnabled();
     },
   );
 
@@ -223,7 +229,7 @@ describe('Blocage et numéro', () => {
 });
 
 describe('Code donné par l’équipe pendant le blocage', () => {
-  it('permet de le saisir sans attendre, sans rouvrir le renvoi par SMS', async () => {
+  it('permet de le saisir sans attendre', async () => {
     const calls = verifyReplies(() => tooMany(), connected);
     const { user, input } = await blocked();
 
@@ -232,7 +238,6 @@ describe('Code donné par l’équipe pendant le blocage', () => {
     expect(input).toHaveValue('');
     expect(input).toHaveFocus();
     expect(verifyButton()).toBeEnabled();
-    expect(resendButton()).toBeDisabled();
     await submitCode(user, input);
     expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
     expect(calls.verify).toBe(2);
@@ -257,7 +262,7 @@ describe('Code donné par l’équipe pendant le blocage', () => {
     const { user, input } = await blocked();
     await user.click(screen.getByRole('button', { name: TEAM_CODE }));
     await submitCode(user, input);
-    expect(await screen.findByText(/Code incorrect ou expiré/)).toBeInTheDocument();
+    expect(await screen.findByText(/Code refusé/)).toBeInTheDocument();
     expect(verifyButton()).toBeEnabled();
     expect(resendButton()).toBeEnabled();
     expect(screen.queryByTestId('verify-wait')).not.toBeInTheDocument();
@@ -273,7 +278,6 @@ describe('Code donné par l’équipe pendant le blocage', () => {
     await submitCode(user, input);
     expect(await screen.findByText(/momentanément impossible/)).toBeInTheDocument();
     expect(verifyButton()).toBeEnabled();
-    expect(resendButton()).toBeDisabled();
   });
 });
 
@@ -284,15 +288,13 @@ describe('Les autres réponses ne bloquent rien', () => {
     const user = userEvent.setup();
     await toCodeStep(user);
     await user.click(resendButton());
-    await user.click(screen.getByRole('checkbox', { name: /annuler mon code/ }));
-    await user.click(screen.getByRole('button', { name: 'Envoyer le nouveau code' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Trop de tentatives.');
     expect(verifyButton()).toBeEnabled();
     expect(screen.queryByTestId('verify-wait')).not.toBeInTheDocument();
   });
 
   it.each([
-    ['401', () => HttpResponse.json(apiError('invalid_otp', 'x'), { status: 401 }), /incorrect/],
+    ['401', () => HttpResponse.json(apiError('invalid_otp', 'x'), { status: 401 }), /refusé/],
     ['503', () => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 }), /Gardez/],
     ['hors ligne', () => HttpResponse.error(), /Pas de connexion/],
   ])('%s : vérification et renvoi restent actifs', async (_label, reply, message) => {
@@ -306,17 +308,14 @@ describe('Les autres réponses ne bloquent rien', () => {
 });
 
 describe('Corrections QA : saisie après le code de l’équipe', () => {
-  it.each(['sms', 'direct'] as const)(
-    'Entrée sur le champ vide reste en français (%s)',
-    async (path) => {
-      verifyReplies(() => tooMany());
-      const { user, input } = await blocked(path);
-      await user.click(screen.getByRole('button', { name: TEAM_CODE }));
-      await user.type(input, '{Enter}');
-      expect(await screen.findByText('Le code compte 6 chiffres.')).toBeInTheDocument();
-      expect(screen.queryByText(/Invalid input/)).not.toBeInTheDocument();
-    },
-  );
+  it('Entrée sur le champ vide reste en français', async () => {
+    verifyReplies(() => tooMany());
+    const { user, input } = await blocked();
+    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    await user.type(input, '{Enter}');
+    expect(await screen.findByText('Le code compte 6 chiffres.')).toBeInTheDocument();
+    expect(screen.queryByText(/Invalid input/)).not.toBeInTheDocument();
+  });
 
   it('un second 429 dit que le code de l’équipe n’a pas été lu', async () => {
     const calls = verifyReplies(() => tooMany());
@@ -391,26 +390,6 @@ describe('Corrections QA : focus et lecture d’écran', () => {
     await waitFor(() => expect(input).toHaveFocus());
   });
 
-  it('« Garder mon code » pendant un blocage rend le focus au champ', async () => {
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    server.use(
-      http.post(`${API}/api/v1/auth/verify/`, async () => {
-        await gate;
-        return tooMany();
-      }),
-    );
-    renderApp('/connexion');
-    const user = userEvent.setup();
-    const input = await toCodeStep(user);
-    await user.click(resendButton());
-    await submitCode(user, input);
-    release();
-    await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Garder mon code' }));
-    expect(input).toHaveFocus();
-  });
-
   it('l’annonce se vide ensuite : le message n’est pas lu deux fois', async () => {
     verifyReplies(() => tooMany());
     await blocked();
@@ -422,13 +401,12 @@ describe('Corrections QA : focus et lecture d’écran', () => {
 
   it('à l’étape du numéro, ne demande pas de saisir un code et annonce quoi toucher', async () => {
     verifyReplies(() => tooMany());
-    const { user } = await blocked();
-    await user.click(screen.getByRole('button', { name: TEAM_CODE }));
+    const { user } = await blocked('sms');
     await user.click(screen.getByRole('button', { name: 'Changer de numéro' }));
     await user.type(await screen.findByLabelText('Numéro de téléphone'), PHONE);
     expect(visibleWait()).not.toHaveTextContent('Saisissez le code');
     expect(visibleWait()).toHaveTextContent('Réessayez dans 15 minutes.');
-    expect(screen.getByRole('alert')).toHaveTextContent('touchez « J’ai déjà un code »');
+    expect(screen.getByRole('alert')).toHaveTextContent('touchez « J’ai un code de l’équipe »');
   });
 });
 

@@ -586,13 +586,15 @@ paths:
       description: 'Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à
         la connexion comme à l''inscription : la réponse est STRICTEMENT identique
         que le numéro corresponde à un compte ou non (aucune énumération de comptes).
-        Le code est valable `expires_in` secondes ; une nouvelle demande remplace
-        le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure
-        par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande
-        est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse
-        ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas
-        garantis : en cas d''échec, le code est supprimé et l''utilisateur peut redemander
-        (dans la limite des quotas).'
+        Le code est valable `expires_in` secondes. La réponse porte un `challenge_id`
+        propre à la demande, à renvoyer avec le code ; chaque demande a son code,
+        une nouvelle n''annule pas les précédentes (la première connexion réussie
+        les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes /
+        heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la
+        demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la
+        réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont
+        pas garantis : en cas d''échec, le code est supprimé et l''utilisateur peut
+        redemander (dans la limite des quotas).'
       summary: Demander un code OTP par SMS
       tags:
       - Authentification
@@ -624,6 +626,7 @@ paths:
                 CodeEnvoyé:
                   value:
                     expires_in: 300
+                    challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
                   summary: Code envoyé
           description: ''
         '400':
@@ -753,16 +756,20 @@ paths:
   /api/v1/auth/verify/:
     post:
       operationId: auth_otp_verify
-      description: 'Vérifie le code reçu par SMS. Connexion et inscription partagent
+      description: 'Vérifie un code à 6 chiffres. Connexion et inscription partagent
         ce point d''entrée : le compte est créé au premier passage réussi (`is_new_user`).
-        Le code est à usage unique et n''autorise que 3 essais ; au 3e échec il est
-        invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé
-        ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre
-        d''essais restants). Le jeton de rafraîchissement est lié à `device_id` :
-        une reconnexion sur le même appareil remplace l''ancien. Quotas, sur les seules
-        tentatives qui n''aboutissent pas à une connexion (429 `rate_limited`, en-tête
-        `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro
-        (le code n''est alors pas lu).'
+        Code reçu par SMS : envoyer le `challenge_id` de la demande ; seul le code
+        de cette demande est essayé, 3 essais au plus, puis il est invalidé. Code
+        donné par l''équipe : ne pas envoyer `challenge_id` ; 3 essais par adresse
+        IP, et le code est invalidé après 30 essais faux au total. Un code est à usage
+        unique. Code faux, expiré, invalidé, jamais demandé, numéro inconnu, identifiant
+        faux ou code de l''autre sorte : TOUJOURS la même réponse 401 `invalid_otp`
+        (sans nombre d''essais restants). Le jeton de rafraîchissement est lié à `device_id`
+        : une reconnexion sur le même appareil remplace l''ancien. Quotas, sur les
+        tentatives refusées (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15
+        min par IP, et 6 / 15 min par IP sur un même numéro, comptés à part pour chaque
+        sorte de code (le code n''est alors pas lu). Ni les connexions réussies ni
+        les 503 ne comptent.'
       summary: Vérifier le code OTP et obtenir les jetons
       tags:
       - Authentification
@@ -776,6 +783,7 @@ paths:
                 value:
                   phone: 622 12 34 56
                   code: 048213
+                  challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
                   device_id: 0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11
                   device_name: Tecno Spark
           application/x-www-form-urlencoded:
@@ -2780,6 +2788,169 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/search/:
+    get:
+      operationId: search_listings
+      description: 'Public. Seules les annonces publiées ou boostées d''une vitrine
+        active. La position d''une vitrine est la sienne ou, à défaut, le centre de
+        son quartier. `sort` : `distance` (position obligatoire), `rating` (note puis
+        nombre d''avis), `recent`, `price_asc`, `price_desc` (« sur devis » en dernier).
+        Les valeurs absentes sont toujours en dernier. Les annonces boostées viennent
+        en tête quand la recherche porte sur leur zone : la commune filtrée, sinon
+        la plus proche de la position. Envoyer `lat` et `lng` arrondis à 3 décimales
+        suffit. Pagination : suivre `next` (20 par défaut, `limit` jusqu''à 100) ;
+        un curseur vaut 24 h et pour le même tri.'
+      summary: Rechercher des annonces
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code ; une racine inclut ses sous-catégories.
+      - in: query
+        name: commune
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de commune.
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Valeur opaque reprise de `next`.
+      - in: query
+        name: kind
+        schema:
+          enum:
+          - product
+          - service
+          type: string
+          minLength: 1
+        description: |-
+          * `product` - Produit
+          * `service` - Service
+      - in: query
+        name: lat
+        schema:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 'Taille de page : 20, au plus 100.'
+      - in: query
+        name: lng
+        schema:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+        description: Mots cherchés (8 au plus), sans égard aux accents, à la casse
+          ni au pluriel, dans le titre, la description, le nom et les métiers de la
+          vitrine et la catégorie. Tous les mots doivent être trouvés.
+      - in: query
+        name: radius_km
+        schema:
+          type: number
+          format: double
+          maximum: 100.0
+          minimum: 0.1
+        description: Rayon autour de la position (`lat` et `lng` obligatoires).
+      - in: query
+        name: sort
+        schema:
+          enum:
+          - distance
+          - rating
+          - recent
+          - price_asc
+          - price_desc
+          type: string
+          minLength: 1
+        description: |-
+          Défaut : `distance` avec une position, sinon `recent`.
+
+          * `distance` - distance
+          * `rating` - rating
+          * `recent` - recent
+          * `price_asc` - price_asc
+          * `price_desc` - price_desc
+      - in: query
+        name: trade
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de métier.
+      tags:
+      - Recherche
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPage'
+              examples:
+                Page:
+                  value:
+                    next: null
+                    results:
+                    - id: 42
+                      kind: service
+                      title: Électricien à domicile
+                      price: null
+                      category: null
+                      shop:
+                        id: 7
+                        name: Atelier Sékou
+                        quartier:
+                          code: kaloum-almamya
+                          name: Almamya
+                        commune:
+                          code: kaloum
+                          name: Kaloum
+                        trades:
+                        - electricite-batiment
+                        rating_average: 4.5
+                        rating_count: 12
+                      images: {}
+                      published_at: '2026-12-20T10:15:00Z'
+                      distance_m: 600
+                      is_boosted: false
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Paramètre invalide (`validation_error`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Curseur invalide ou périmé (`not_found`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/:
     post:
       operationId: shops_create
@@ -3180,6 +3351,312 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/loyalty-program/:
+    get:
+      operationId: shops_loyalty_program_retrieve
+      description: Public quand la vitrine est active ; le propriétaire voit le sien
+        quel que soit l'état de sa vitrine.
+      summary: Programme de fidélité d'une vitrine
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+              examples:
+                Tampons:
+                  value:
+                    kind: stamps
+                    goal: 10
+                    reward: Une coupe offerte
+                    points_per_visit: 1
+                Points:
+                  value:
+                    kind: points
+                    goal: 500
+                    reward: Une retouche
+                    points_per_visit: 50
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                NoLoyaltyProgram:
+                  value:
+                    code: no_loyalty_program
+                    message: Aucun programme de fidélité actif.
+                    details: {}
+                  summary: no_loyalty_program
+          description: '`not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`
+            : pas de programme actif.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: shops_loyalty_program_create
+      description: Propriétaire seul ; un seul programme actif par vitrine.
+      summary: Créer le programme de fidélité
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramCreateRequest'
+            examples:
+              Tampons:
+                value:
+                  kind: stamps
+                  goal: 10
+                  reward: Une coupe offerte
+                  points_per_visit: 1
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProgramCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProgramCreateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`validation_error`, champs en cause dans `details`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                LoyaltyProgramExists:
+                  value:
+                    code: loyalty_program_exists
+                    message: Un programme est déjà actif pour cette vitrine.
+                    details: {}
+                  summary: loyalty_program_exists
+          description: '`loyalty_program_exists` ou `shop_closed`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+    patch:
+      operationId: shops_loyalty_program_update
+      description: Propriétaire seul. Champs partiels. Les cartes en cours gardent
+        leurs conditions ; les nouvelles prennent les dernières. Le type ne change
+        pas.
+      summary: Modifier le programme actif
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProgramUpdateRequest'
+            examples:
+              NouvelObjectif:
+                value:
+                  goal: 8
+                summary: Nouvel objectif
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProgramUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProgramUpdateRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`validation_error`, champs en cause dans `details`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+    delete:
+      operationId: shops_loyalty_program_stop
+      description: Propriétaire seul. Plus aucune nouvelle carte ; les cartes existantes
+        restent honorées.
+      summary: Arrêter le programme actif
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible ; `no_loyalty_program`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /api/v1/shops/{shop_id}/photos/:
     post:
       operationId: shops_photos_create
@@ -4253,6 +4730,225 @@ paths:
                     code: invalid_token
                     message: Session invalide ou expirée. Reconnectez-vous.
                     details: {}
+    post:
+      operationId: shops_transactions_create
+      description: Propriétaire d'une vitrine active. Crée une transaction en attente
+        (24 h) et envoie le code par SMS en arrière-plan. La réponse est la même que
+        le numéro ait un compte ou non, et ne le reprend pas. Ressaisir le même numéro
+        renvoie un nouveau code sur la même transaction. Quotas par vitrine, par numéro
+        et au total, par jour.
+      summary: Envoyer un code de passage au client
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SmsInitiateRequest'
+            examples:
+              Saisie:
+                value:
+                  phone: 622 00 00 00
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SmsInitiateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SmsInitiateRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingTransaction'
+              examples:
+                EnAttente:
+                  value:
+                    id: 31
+                    method: sms
+                    status: pending
+                    day: '2026-12-28'
+                    created_at: '2026-12-28T10:00:00Z'
+                    confirmed_at: null
+                    expires_at: '2026-12-29T10:00:00Z'
+                  summary: En attente
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`invalid_phone` ou `validation_error`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner`, `shop_not_active` ou `own_shop` (son propre numéro).'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue ou non visible.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`daily_transaction_exists`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`rate_limited` (en-tête `Retry-After`).'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`sms_unavailable` : aucun SMS parti.'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+  /api/v1/shops/{shop_id}/transactions/{transaction_id}/confirm/:
+    post:
+      operationId: shops_transactions_confirm
+      description: Propriétaire d'une vitrine active. Trois essais par code, usage
+        unique.
+      summary: Saisir le code dicté par le client
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: transaction_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SmsCodeRequest'
+            examples:
+              Code:
+                value:
+                  code: '012345'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SmsCodeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SmsCodeRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopTransaction'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                CodeFaux:
+                  value:
+                    code: invalid_code
+                    message: Ce code n'est pas valide.
+                    details:
+                      attempts_left: 2
+                  summary: Code faux
+          description: '`invalid_code` (`details.attempts_left`) ou `validation_error`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `shop_not_active`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine ou transaction inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`transaction_expired`, `invalid_transition` (déjà traitée)
+            ou `daily_transaction_exists` (ce client a déjà sa prestation du jour
+            ici).'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /api/v1/shops/mine/:
     get:
       operationId: shops_mine
@@ -4351,6 +5047,7 @@ paths:
                       shop:
                         id: 7
                         name: Atelier Mariama
+                      dispute_status: null
           description: ''
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
@@ -4432,6 +5129,7 @@ paths:
                     shop:
                       id: 7
                       name: Atelier Mariama
+                    dispute_status: null
           description: ''
         '400':
           content:
@@ -4473,6 +5171,105 @@ paths:
                     details: {}
                   summary: daily_transaction_exists
           description: '`daily_transaction_exists` : déjà enregistrée aujourd''hui.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+  /api/v1/transactions/{transaction_id}/dispute/:
+    post:
+      operationId: transactions_dispute
+      description: Le client de la transaction, dans les 7 jours après la confirmation,
+        une seule fois. La transaction reste confirmée jusqu'à la décision de la modération.
+      summary: Contester une prestation
+      parameters:
+      - in: path
+        name: transaction_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisputeRequestRequest'
+            examples:
+              Motif:
+                value:
+                  reason: Je ne suis pas passé.
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DisputeRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DisputeRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+              examples:
+                Ouverte:
+                  value:
+                    transaction_id: 31
+                    status: open
+                    created_at: '2026-12-28T10:00:00Z'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`validation_error`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Transaction inconnue ou d'un autre client.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`dispute_exists`, `not_disputable` ou `dispute_window_closed`.'
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -4684,7 +5481,8 @@ components:
         day:
           type: string
           format: date
-          description: Jour de Conakry.
+          description: Jour de Conakry de la confirmation (de la demande tant qu'elle
+            est en attente).
         created_at:
           type: string
           format: date-time
@@ -4692,10 +5490,22 @@ components:
           type: string
           format: date-time
           nullable: true
+        dispute_status:
+          nullable: true
+          description: |-
+            Nul : non contestée.
+
+            * `open` - Ouverte
+            * `accepted` - Acceptée
+            * `rejected` - Rejetée
+          oneOf:
+          - $ref: '#/components/schemas/DisputeStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - confirmed_at
       - created_at
       - day
+      - dispute_status
       - id
       - method
       - shop
@@ -4837,6 +5647,43 @@ components:
       - last_seen_at
       - name
       - revoked
+    Dispute:
+      type: object
+      properties:
+        transaction_id:
+          type: integer
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DisputeStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - status
+      - transaction_id
+    DisputeRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motif, lu par la modération seule.
+          maxLength: 500
+      required:
+      - reason
+    DisputeStatusEnum:
+      enum:
+      - open
+      - accepted
+      - rejected
+      type: string
+      description: |-
+        * `open` - Ouverte
+        * `accepted` - Acceptée
+        * `rejected` - Rejetée
     Health:
       type: object
       properties:
@@ -5112,6 +5959,14 @@ components:
         * `sold` - Vendue
         * `expired` - Expirée
         * `archived` - Archivée
+    LoyaltyProgramKindEnum:
+      enum:
+      - stamps
+      - points
+      type: string
+      description: |-
+        * `stamps` - Tampons
+        * `points` - Points
     Media:
       type: object
       properties:
@@ -5268,7 +6123,13 @@ components:
         expires_in:
           type: integer
           description: Validité du code, en secondes.
+        challenge_id:
+          type: string
+          description: Identifiant opaque de cette demande, à renvoyer à `/auth/verify/`
+            avec le code reçu par SMS. Sans lui ce code est inutilisable. Jamais dans
+            une URL ni un journal.
       required:
+      - challenge_id
       - expires_in
     OtpPhoneRequest:
       type: object
@@ -5292,9 +6153,17 @@ components:
         code:
           type: string
           minLength: 1
-          description: Code à 6 chiffres reçu par SMS.
+          description: Code à 6 chiffres reçu par SMS ou donné par l'équipe.
           pattern: ^[0-9]{6}$
           maxLength: 6
+        challenge_id:
+          type: string
+          minLength: 1
+          description: '`challenge_id` reçu de `/auth/otp/` : obligatoire pour un
+            code reçu par SMS. Ne pas l''envoyer (ni `null`, ni vide) pour un code
+            donné par l''équipe.'
+          pattern: ^[A-Za-z0-9_-]+$
+          maxLength: 64
         device_id:
           type: string
           format: uuid
@@ -5525,6 +6394,16 @@ components:
             Code de langue (`fr`).
 
             * `fr` - Français
+    PatchedProgramUpdateRequest:
+      type: object
+      properties:
+        goal:
+          type: integer
+        reward:
+          type: string
+          maxLength: 200
+        points_per_visit:
+          type: integer
     PatchedRealizationUpdateRequest:
       type: object
       description: Nouvelle légende (vide pour l'effacer).
@@ -5699,6 +6578,46 @@ components:
         * `listing_boost` - Boost d'annonce
         * `subscription` - Abonnement
         * `sms_credits` - Crédits SMS
+    PendingTransaction:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        method:
+          allOf:
+          - $ref: '#/components/schemas/TransactionMethodEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TransactionStatusEnum'
+          readOnly: true
+        day:
+          type: string
+          format: date
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        confirmed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - confirmed_at
+      - created_at
+      - day
+      - expires_at
+      - id
+      - method
+      - status
     Photo:
       type: object
       properties:
@@ -5768,6 +6687,46 @@ components:
       - marketing_consent_at
       - phone_masked
       - role
+    Program:
+      type: object
+      description: 'Représentation unique, publique et propriétaire : aucune donnée
+        sur les cartes.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/LoyaltyProgramKindEnum'
+        goal:
+          type: integer
+          description: Tampons ou points à réunir.
+        reward:
+          type: string
+        points_per_visit:
+          type: integer
+          description: 1 pour des tampons.
+      required:
+      - goal
+      - kind
+      - points_per_visit
+      - reward
+    ProgramCreateRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/LoyaltyProgramKindEnum'
+        goal:
+          type: integer
+          description: 2 à 50 tampons, ou 2 à 100 000 points selon le type.
+        reward:
+          type: string
+          maxLength: 200
+        points_per_visit:
+          type: integer
+          nullable: true
+          description: Obligatoire pour des points, inférieur à l'objectif ; 1 pour
+            des tampons.
+      required:
+      - goal
+      - kind
+      - reward
     PublicationErrorEnum:
       enum:
       - media_failed
@@ -6057,6 +7016,111 @@ components:
       - field_verified
       - id
       - shop
+    SearchPage:
+      type: object
+      properties:
+        next:
+          type: string
+          format: uri
+          nullable: true
+          description: Page suivante, ou `null`.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+      required:
+      - next
+      - results
+    SearchRef:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    SearchResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        title:
+          type: string
+        price:
+          type: integer
+          nullable: true
+          description: GNF ; `null` = sur devis.
+        category:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        shop:
+          $ref: '#/components/schemas/SearchShop'
+        images:
+          allOf:
+          - $ref: '#/components/schemas/_Images'
+          readOnly: true
+          description: Première photo prête ; vide sans photo.
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        distance_m:
+          type: integer
+          nullable: true
+          description: Arrondie à 100 m ; `null` sans position.
+        is_boosted:
+          type: boolean
+          description: Mise en tête par un boost dans cette zone.
+      required:
+      - category
+      - distance_m
+      - id
+      - images
+      - is_boosted
+      - kind
+      - price
+      - published_at
+      - shop
+      - title
+    SearchShop:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        quartier:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        trades:
+          type: array
+          items:
+            type: string
+        rating_average:
+          type: number
+          format: double
+          nullable: true
+          description: '`null` sans avis.'
+        rating_count:
+          type: integer
+      required:
+      - commune
+      - id
+      - name
+      - quartier
+      - rating_average
+      - rating_count
+      - trades
     Shop:
       type: object
       description: Lecture compacte ; aucune donnée sur le propriétaire.
@@ -6315,6 +7379,26 @@ components:
           maxLength: 32
       required:
       - name
+    SmsCodeRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: Code dicté par le client.
+          pattern: ^[0-9]{6}$
+      required:
+      - code
+    SmsInitiateRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 1
+          description: Numéro mobile guinéen du client (jamais renvoyé).
+          maxLength: 40
+      required:
+      - phone
     SubCategory:
       type: object
       properties:
@@ -6490,6 +7574,15 @@ components:
           nullable: true
           description: Position `{"lat", "lng"}` de la visite (facultative, jamais
             publiée).
+    _Images:
+      type: object
+      properties:
+        '200':
+          $ref: '#/components/schemas/Thumbnail'
+        '600':
+          $ref: '#/components/schemas/Thumbnail'
+        '1200':
+          $ref: '#/components/schemas/Thumbnail'
     _Place:
       type: object
       properties:

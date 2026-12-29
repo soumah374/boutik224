@@ -9,7 +9,7 @@ import pytest
 import responses
 from django.forms.models import model_to_dict
 
-from apps.accounts.tests.otp_helpers import PHONE, code_in, request_otp
+from apps.accounts.tests.otp_helpers import code_in, request_otp, stored_entry
 from apps.core.models import SmsLog
 from apps.core.redis_client import get_redis
 from apps.core.tests.sms_helpers import AGG_KEY, AGG_SEND, OP_KEY, OP_SEND, op_ok
@@ -45,9 +45,7 @@ def test_primary_error_makes_the_otp_go_through_the_secondary(api_client, caplog
     assert [c.request.url for c in responses.calls] == [AGG_SEND, OP_SEND]
     text = sent_text(responses.calls[1])
     code = code_in(text)
-    assert get_redis().hget(
-        f"otp:code:{__import__('apps.core.crypto', fromlist=['x']).blind_index(PHONE)}", "hash"
-    )
+    assert stored_entry()["hash"]
 
     log = SmsLog.objects.get()
     assert (log.purpose, log.provider, log.status) == ("otp", "operator", "queued")
@@ -66,7 +64,7 @@ def test_all_providers_failing_is_202_and_leaks_nothing(api_client, caplog):
     responses.post(OP_SEND, status=502)
     response = request_otp(api_client)
     assert response.status_code == 202
-    assert response.json() == {"expires_in": 300}
+    assert set(response.json()) == {"expires_in", "challenge_id"}
     rendered = response.content.decode().lower()
     for leak in ("aggregator", "operator", "agg.example", "502", "500", "boom"):
         assert leak not in rendered

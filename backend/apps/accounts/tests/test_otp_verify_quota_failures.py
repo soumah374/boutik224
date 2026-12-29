@@ -26,9 +26,11 @@ from .otp_helpers import (
     PHONE,
     PHONE_VARIANTS,
     all_redis_content,
+    challenge_of,
     issue_code,
     request_otp,
     stored_entry,
+    team_entry,
     verify_otp,
     wrong_code,
 )
@@ -170,6 +172,7 @@ def test_number_quota_resets_after_its_window(api_client, sms_outbox, settings):
 
 def test_requesting_a_code_by_sms_does_not_lift_the_block(api_client, sms_outbox, settings):
     settings.VERIFY_NUMBER_IP_LIMIT = 1
+    issue_code(api_client, sms_outbox, ip=ATTACKER_IP)
     burn(api_client, 1)
     code = issue_code(api_client, sms_outbox, ip=ATTACKER_IP)
     assert verify_otp(api_client, code, ip=ATTACKER_IP).status_code == 429
@@ -183,7 +186,7 @@ def test_number_quota_is_the_same_for_a_number_without_any_code(api_client, sett
 
 def test_number_quota_is_reported_without_personal_data(api_client, settings, caplog):
     def reached() -> float:
-        labels = {"scope": "verify_number_ip"}
+        labels = {"scope": "verify_team_ip"}  # aucune demande de SMS
         return REGISTRY.get_sample_value("boutik_quota_reached_total", labels) or 0.0
 
     caplog.set_level(logging.DEBUG)
@@ -201,24 +204,23 @@ def test_number_quota_is_reported_without_personal_data(api_client, settings, ca
 # ------------------------------------------------------------- code généré depuis l'admin
 
 
-def test_admin_code_works_for_a_person_blocked_by_their_own_mistakes(
-    api_client, sms_outbox, settings
-):
+def test_admin_code_works_for_a_person_blocked_by_their_own_mistakes(api_client, settings):
     settings.VERIFY_NUMBER_IP_LIMIT = 3
-    issue_code(api_client, sms_outbox)
     assert burn(api_client, 4, ip=VICTIM_IP) == [401, 401, 401, 429]
     issued = services.issue_admin_otp(make_issuer(), PHONE, REASON)
     assert verify_otp(api_client, issued.code, ip=VICTIM_IP).status_code == 200
 
 
-def test_admin_code_keeps_its_three_attempts_and_the_block_applies_again(api_client, settings):
+def test_admin_code_keeps_its_three_attempts_per_ip_and_the_block_applies_again(
+    api_client, settings
+):
     settings.VERIFY_NUMBER_IP_LIMIT = 3
     burn(api_client, 3)
     issued = services.issue_admin_otp(make_issuer(), PHONE, REASON)
     wrong = wrong_code(issued.code)
     assert burn(api_client, 4, code=wrong) == [401, 401, 401, 429]
-    assert stored_entry() == {}
-    assert verify_otp(api_client, issued.code, ip=VICTIM_IP).status_code == 401
+    assert team_entry()["attempts"] == "3"  # une IP seule ne le détruit pas (BE-012-b)
+    assert verify_otp(api_client, issued.code, ip=VICTIM_IP).status_code == 200
 
 
 def test_admin_code_does_not_reset_the_global_ip_quota(api_client, settings):
@@ -247,18 +249,25 @@ def _simultaneously(workers, call):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("setting, limit", [("VERIFY_IP_LIMIT", 5), ("VERIFY_NUMBER_IP_LIMIT", 4)])
+@pytest.mark.parametrize(
+    "setting, limit, attempts_left",
+    [("VERIFY_IP_LIMIT", 5, None), ("VERIFY_NUMBER_IP_LIMIT", 2, "2")],
+)
 def test_simultaneous_wrong_guesses_never_exceed_the_quota(
-    api_client, sms_outbox, settings, setting, limit
+    api_client, sms_outbox, settings, setting, limit, attempts_left
 ):
     setattr(settings, setting, limit)
     code = issue_code(api_client, sms_outbox)
+    challenge_id = challenge_of(api_client)
     wrong = wrong_code(code)
     responses = _simultaneously(
-        24, lambda client, _: verify_otp(client, wrong, ip=ATTACKER_IP).status_code
+        24,
+        lambda client, _: (
+            verify_otp(client, wrong, ip=ATTACKER_IP, challenge_id=challenge_id).status_code
+        ),
     )
     assert sorted(responses) == [401] * limit + [429] * (24 - limit)
-    assert stored_entry() == {}
+    assert stored_entry().get("attempts") == attempts_left  # None : code détruit au 3e essai
 
 
 @pytest.mark.django_db(transaction=True)
@@ -267,10 +276,13 @@ def test_simultaneous_logins_leave_the_failure_counters_at_zero(api_client, sms_
     codes = {}
     for index in range(6):
         phone = f"+22462200003{index}"
-        codes[index] = (phone, issue_code(api_client, sms_outbox, phone=phone))
+        code = issue_code(api_client, sms_outbox, phone=phone)
+        codes[index] = (phone, code, challenge_of(api_client, phone))
     responses = _simultaneously(
         6,
-        lambda client, i: verify_otp(client, codes[i][1], phone=codes[i][0], ip=VICTIM_IP),
+        lambda client, i: verify_otp(
+            client, codes[i][1], phone=codes[i][0], ip=VICTIM_IP, challenge_id=codes[i][2]
+        ),
     )
     assert [r.status_code for r in responses] == [200] * 6
     client = get_redis()

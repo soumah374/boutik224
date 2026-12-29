@@ -15,7 +15,7 @@ from apps.core.redis_client import get_redis
 
 from .admin_otp_helpers import REASON, grant, make_issuer
 from .factories import UserFactory
-from .otp_helpers import PHONE, request_otp, stored_entry, verify_otp
+from .otp_helpers import PHONE, request_otp, team_entry, verify_otp
 from .test_admin_otp_admin import (
     _SHOWN_CODE,
     form_data,
@@ -45,7 +45,7 @@ def test_a_get_with_every_valid_field_generates_nothing(staff):
 
     assert response.status_code == 200
     assert not _SHOWN_CODE.search(response.content.decode())
-    assert stored_entry() == {} and not AdminOtpIssue.objects.exists()
+    assert team_entry() == {} and not AdminOtpIssue.objects.exists()
 
 
 # ------------------------------------------------------------ m1 : deux membres à la fois
@@ -107,7 +107,7 @@ def test_the_form_disables_its_button_after_the_first_submit(staff):
 def test_a_form_resent_after_the_claim_window_generates_nothing(staff):
     data = form_data(staff)
     first = shown_code(staff.post(generate_url(), data))
-    entry = stored_entry()
+    entry = team_entry()
     later = timezone.now() + timedelta(seconds=services.ADMIN_FORM_CLAIM_SECONDS + 5)
     for key in get_redis().keys("otp:admin:*"):
         get_redis().delete(key)  # les clés Redis ont expiré
@@ -118,7 +118,7 @@ def test_a_form_resent_after_the_claim_window_generates_nothing(staff):
 
     body = response.content.decode()
     assert "a expiré" in body and first not in body and not _SHOWN_CODE.search(body)
-    assert stored_entry() == entry
+    assert team_entry() == entry
     assert AdminOtpIssue.objects.count() == 1
 
 
