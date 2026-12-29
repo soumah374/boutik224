@@ -1,5 +1,7 @@
 # Rapport QA BE-012-b – front (avec revue de sécurité)
 
+**VERDICT FINAL (2026-12-29, sur dcae886) : APPROUVÉ** : 0 BLOQUANT, 0 MAJEUR, 4 MINEUR (voir « Contre-revue finale » en fin de fichier ; les sections précédentes sont l'historique).
+
 **Date :** 2026-12-28
 **Commit examiné :** 1619d4e (branche `fix/BE-012-b-code-lie-a-la-demande`, partie frontend après 33b9998)
 **VERDICT : REJETÉ**
@@ -150,3 +152,86 @@ Le cas suivant (réponse en 900 ms) a échoué en dépassant les 120 s accordée
 6. Les neuf mineurs un par un, mutations sur la garde, rejeu des commits rouges (60f6c5e, 43d432b, c2d86bc), vérification des tests existants ajustés.
 
 Scénarios préparés pour les points 1 à 5 : `/private/tmp/claude-501/s/545497040244/scratchpad/qa-front-012/copy/frontend/qa_scratch/re.spec.ts` (dossier temporaire conservé pour la reprise, à supprimer ensuite).
+
+## Contre-revue finale (dcae886)
+
+**Date :** 2026-12-29 · **VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 4
+
+### Vérifié par exécution (copies hors du worktree, Node 21, Chromium, API simulée)
+| Vérification | Résultat |
+|---|---|
+| Vitest `src/features/auth` sur HEAD | 10 fichiers, 175 verts |
+| Rejeu des commits rouges | 60f6c5e : 12 échecs Vitest et 8 Playwright (4 verts) ; 43d432b : 12 ; c2d86bc : 1 ; 03dccd0 : 4. Conforme au handoff |
+| Touchers réels : 320x568, 360x640, 360x740, 393x727, 412x800 ; réponses en 5, 900 et 4000 ms ; 4 boutons d'envoi ; 2 et 3 touchers de 0 à 2300 ms | 360 cas : exactement un SMS par geste |
+| Double toucher, délai écoulé, sur les boutons qui n'envoient rien (5 tailles) | 105 cas : aucun SMS |
+| Scénarios de parcours (changement d'écran et de numéro, réponse tardive, deux onglets, horloge, stockage trafiqué, 429, 503, 500, 502, 403, 400, réseau coupé, sans réponse) | résultats ci-dessous |
+| Rendu : 360 px, 180 px, police 32 px ; clair et sombre ; 7 écrans (42 cas) | aucun débordement, mot coupé ni cible sous 48 px. Signalements axe `target-size` à 180 px dus à la barre ou à l'en-tête collés : ils disparaissent barre non collée et champ centré |
+| Mutations (27, sur `features/auth` et `services.ts`) | 20 tuées, 7 survivantes (MINEUR 3) |
+| Bundle initial (`vite build`) | JS 114,5 Ko et CSS 3,5 Ko gzip, soit 118 Ko (< 200 Ko) |
+| Fusion de `main` (bac76df) | côté frontend, seul `schema.d.ts` change, à l'identique de `main` ; rien d'abîmé |
+
+Exécuté par l'agent appelant sur ce HEAD et **non relancé ici** : `tsc`, ESLint, Prettier (code 0), client OpenAPI identique au schéma, Vitest complet (75 fichiers, 1442 verts, 99,24 % des lignes), Playwright (258 verts).
+
+**Seulement lu :** format du 429 côté serveur (`retry_after` au moins 1, en-tête `Retry-After`) ; diff des tests existants.
+**Non vérifié :** vraie API, téléphone réel, lecteur d'écran réel (annonces jugées d'après les zones `aria-live`), Lighthouse et `npm audit` (outils absents ; `package.json` inchangé).
+
+### État des points de la première revue (scénarios d'origine reproduits)
+| Point | État | Constat |
+|---|---|---|
+| BLOQUANT 1, double toucher | **Corrigé** | Voir les 465 cas tactiles ci-dessus, dont « nouveau code » après rechargement puis « Renvoyer le code » |
+| MAJEUR 1, second SMS en route | **Corrigé** | Renvoi lent puis écran de l'équipe, ou « Changer de numéro », ou première demande en route : bouton fermé, même numéro sous un autre format compris ; autre numéro ouvert |
+| MAJEUR 2, ancien SMS | **Corrigé** | « Nouveau SMS demandé à HH:MM. Attendez-le… » avant le champ ; au refus, « Essayez une fois son code » ; un seul appel de vérification, avec l'identifiant du dernier envoi |
+| MAJEUR 3, réponse perdue | **Corrigé** | Réseau coupé, délai dépassé, 500, 502, 503 : la phrase est affichée au premier envoi et au renvoi |
+| Mineur 1 | Corrigé | Texte du blocage sur l'écran de l'équipe, relié au bouton (voir nouveau MINEUR 1) |
+| Mineur 2 | Corrigé | « Si vous avez demandé un SMS pour le … » |
+| Mineur 3 | Corrigé | Même numéro : « Saisir le code du SMS » proposé, aucun nouvel envoi |
+| Mineur 4 | Corrigé | Focus sur le champ du code après un renvoi au clavier |
+| Mineur 5 | Corrigé | « Le code du dernier SMS reste utilisable. » |
+| Mineur 6 | Corrigé | « Ce code a expiré » ; aucune invitation sur l'écran d'un autre numéro |
+| Mineur 7 | Corrigé | Connexion dans un second onglet : le premier passe au profil, son `sessionStorage` est vide |
+| Mineur 8 | Corrigé | Les trois mutants sont tués |
+| Mineur 9 | Corrigé en partie | Parcours tactile commité rouge ; attente fixe remplacée. Voir MINEUR 4 |
+
+### §7 du handoff (429 et 503) : corrigé
+| Réponse (premier envoi et renvoi) | Bouton rouvert |
+|---|---|
+| 429, `Retry-After: 900` ou `details.retry_after` | après 15 min |
+| 429 sans délai, à 0 ou sous forme de date | après 45 s |
+| 429 à 1 s | après 1 s (le serveur reste juge) |
+| 429 démesuré | après 1 h |
+| 503, 500, 502, 403, réseau coupé | après 45 s |
+| 400 | après 2 s |
+
+Le 429 vaut aussi depuis l'écran de l'équipe et après « Changer de numéro » ; un autre numéro reste ouvert. Après un rechargement passé 45 s, le bouton est rouvert (limite déclarée au handoff, sans coût : un 429 répété ne prolonge pas la fenêtre).
+
+### Délai de 45 s, deux onglets, stockage
+- Fermé à 43 s, ouvert à 46 s ; horloge reculée de 2 h : ne s'allonge pas ; avancée : finit plus tôt (voulu) ; après rechargement, restauré sans garder le numéro, ignoré si l'heure est à venir ou illisible.
+- `sessionStorage` : identifiant, échéance et heure d'envoi seulement. Aucun `console` ni écriture `localStorage` ajoutés par le diff.
+- Deux onglets ne partagent pas le délai : un second SMS peut être demandé depuis un autre onglet. Limite du `sessionStorage`, geste volontaire, quota tenu par le serveur ; non compté.
+- Tests existants ajustés : changements justifiés par le nouveau comportement ; aucun `skip` ni `only`. Le test « échec net (503, 429) » a été remplacé par des tests plus stricts.
+
+### Problèmes restants
+
+#### [MINEUR] 1. Deux délais contradictoires quand les codes SMS sont bloqués
+- **Où :** `frontend/src/features/auth/CodeStep.tsx` (`requestButton`) et `SmsWaitNotice.tsx`.
+- **Observé :** sur l'écran de l'équipe, « Trop d’essais avec les codes SMS. Nouveau SMS possible dans 15 minutes. » puis « Nouveau SMS possible dans 45 secondes. ». À 46 s, « Vous pouvez demander un nouveau SMS. » est annoncé alors que le bouton reste désactivé.
+- **Attendu :** pendant un blocage des SMS, ni compte à rebours de 45 s ni annonce de réouverture.
+- **Reproduire :** demander un SMS, répondre 429 à `/auth/verify/`, saisir un code avant 45 s, toucher « J’ai un code de l’équipe », avancer l'horloge de 46 s.
+
+#### [MINEUR] 2. Après un 429 sur l'envoi, le lecteur d'écran garde « 45 secondes »
+- **Où :** `frontend/src/features/auth/SmsWaitNotice.tsx:17-22` (annonce figée au départ de la demande).
+- **Observé :** l'écran affiche « Nouveau SMS possible dans 15 minutes. », la zone `sms-announce` dit toujours « … dans 45 secondes. ». À la fin du délai, l'erreur « Réessayez dans 15 minutes. » reste affichée.
+- **Attendu :** une nouvelle annonce quand le serveur impose un délai plus long ; erreur retirée à l'échéance.
+- **Reproduire :** `/auth/otp/` répond 429 avec `Retry-After: 900`, toucher « Recevoir le code ».
+
+#### [MINEUR] 3. Protections sans test (mutants survivants)
+- `authApi.ts` : retirer la clause « hors ligne » (l'envoi serait classé incertain : 45 s et phrase « Si un SMS arrive ») ne casse aucun test.
+- `smsGuard.ts` : retirer `restored = undefined` de `clear()` (délai restauré non levé à la connexion) non plus.
+- `authApi.ts` : retirer `smsChallenges.keepOnly(phone)` de `send` non plus.
+- Trois autres survivants sont redondants avec une autre protection (`busy` ou `waitMs` seul dans `take`, `sent.busy` dans `persist`), et le quatrième (`settle` après `clear`) n'a pas d'effet visible dans les parcours testés.
+
+#### [MINEUR] 4. Discipline : une correction avant son test
+854ea4b (mineur 7) précède son test (déclaré au handoff). Le test protège bien : les mutants `services.ts` sont tués. Non bloquant.
+
+### Suivi proposé
+MINEUR 1 à 3 à regrouper dans une petite tâche `FE` ; essai sur téléphone réel avec TalkBack et Lighthouse avant l'ouverture au public. Le dossier temporaire de la revue précédente (`/private/tmp/claude-501/s/545497040244/scratchpad/qa-front-012`) peut être supprimé.
