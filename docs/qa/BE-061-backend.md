@@ -1,8 +1,12 @@
 # Rapport QA BE-061 – backend
 
+**VERDICT EN VIGUEUR : REJETÉ** (contre-revue du 2026-12-29 sur de6a56e, en fin de rapport)
+BLOQUANT : 1 · MAJEUR : 0 · MINEUR : 5
+
+## Première revue (remplacée par la contre-revue)
 **Date :** 2026-12-28
 **Commit examiné :** c37c733 (base 4c3d2c1)
-**VERDICT : APPROUVÉ**
+**Verdict d'alors :** APPROUVÉ
 BLOQUANT : 0 · MAJEUR : 4 · MINEUR : 7
 
 ## 1. Discipline TDD
@@ -94,3 +98,69 @@ Après un changement de `BLIND_INDEX_KEY`, un même jeton peut appartenir à deu
 - BE-061-b : jetons des sessions expirées (M3), file dédiée (M4), `ttl` FCM.
 - Avant d'activer un SMS sur un modèle : plafond et alerte (m4).
 - Essai réel de l'adaptateur FCM en préproduction (jamais essayé contre Google).
+
+---
+
+# Contre-revue (2026-12-29, commit de6a56e)
+
+**VERDICT : REJETÉ** · BLOQUANT : 1 · MAJEUR : 0 · MINEUR : 5
+
+Les 4 majeurs sont corrigés. La correction de m5 introduit un défaut : après une rotation de clé, un jeton en doublon revient à l'ancien compte.
+
+## A. Problème bloquant
+
+### [BLOQUANT] B1 – `rebuild_token_hashes` garde l'ancien propriétaire et supprime le dernier enregistrement
+- **Où :** `backend/apps/core/notifications/services.py:101-113`
+- **Scénario :** le compte A enregistre un jeton ; `BLIND_INDEX_KEY` change ; le compte B enregistre le même téléphone avant le passage de la commande (la session de A n'est pas révoquée) ; on lance `rebuild_phone_hashes`.
+- **Observé :** la seule ligne restante est celle de A. Celle de B, plus récente, est supprimée : `has_push_token(B)` est faux et les notifications de A arrivent sur le téléphone de B. La simulation annonce seulement « à recalculer : 1 », sans signaler de doublon.
+- **Attendu :** le dernier enregistrement garde le jeton (docstring de la fonction, et règle de `register_token`).
+- **Cause :** le parcours va du plus ancien au plus récent. Pour la ligne de A, `filter(token_hash=<nouvelle empreinte>).delete()` supprime la ligne qui a déjà la nouvelle empreinte, donc celle créée après la rotation, la plus récente. Le commentaire de la ligne 111 dit l'inverse de ce que fait le code.
+- **Pourquoi les tests ne le voient pas :** `test_changing_the_blind_index_key_keeps_one_owner_per_token` n'enregistre B qu'après la commande. Supprimer la ligne 112 laisse les 157 tests verts.
+- **Reproduire :**
+```python
+services.register_token(a.pk, device_a.pk, fcm_token())
+settings.BLIND_INDEX_KEY = "another-test-blind-index-key-0123456789"
+services.register_token(b.pk, device_b.pk, fcm_token())
+call_command("rebuild_phone_hashes")
+assert [r.user_id for r in DeviceToken.objects.all()] == [b.pk]  # obtenu : [a.pk]
+```
+- **Portée :** rotation de clé seulement, et contenu limité aux textes des modèles (compteurs). B reprend son jeton à son prochain enregistrement, si le client en refait un (aucun client mobile n'existe pour le vérifier). Sans la commande, les deux lignes coexistaient et B gardait ses push : la correction les lui retire.
+- **Piste :** quand une ligne porte déjà la nouvelle empreinte, comparer `registered_at` et supprimer la plus ancienne des deux ; ajouter le test ci-dessus.
+
+## B. Points de la première revue
+
+| Point | Statut | Vérification |
+|-------|--------|--------------|
+| M1 consentement relu avant le SMS | corrigé | mutation d'origine tuée |
+| M2 SMS jamais renvoyé | corrigé | mutation d'origine tuée (2 tests) |
+| M3 session expirée | corrigé | mutation tuée ; 29 j reçoit, 31 j ne reçoit pas ; après 31 j, un vrai `refresh_session` rétablit le push |
+| M4 file partagée avec l'OTP | corrigé | essai réel avec RabbitMQ 3.13.7 (détail en C) ; mutations de routage et de compose tuées |
+| m1 push en double ou tardif | corrigé | TTL et clé de regroupement dans le message, mutations tuées ; effet réel chez FCM non essayé |
+| m2 garanties sans test | corrigé | verrou de session, consommateur `account.anonymized`, renouvellement d'accès, bail (état et essai) : toutes tuées. Le filtre par empreinte est retiré (voir C) |
+| m3 clé non RSA | corrigé | mutation tuée |
+| m4 erreur de configuration | partiel, accepté | journalisée en ERROR (mutation tuée) ; plafond et alerte SMS reportés, aucun modèle n'autorise le SMS |
+| m5 rotation de la clé | **non corrigé** | voir B1 |
+| m6 reprise | corrigé | ordre, `expires`, journal d'abandon : mutations tuées |
+
+Mutations : 21, 20 tuées, 1 survivante (suppression du doublon, B1).
+
+## C. Vérifications demandées
+
+- **`filter(pk=device.pk)` (delivery.py:82) :** correct. Un jeton différent donne une nouvelle ligne (nouvel identifiant) ; essayé avec un renouvellement depuis une autre connexion pendant le push : le nouveau jeton est conservé. Avec `rebuild_token_hashes` pendant le push, le jeton refusé est bien supprimé. Le même jeton repris par un autre compte pendant l'appel serait supprimé, ce qui est sans conséquence puisque FCM le déclare invalide.
+- **Sessions expirées :** `last_seen_at` avance à la connexion, à la rotation et au rejeu dans le délai de grâce ; le jeton de rafraîchissement expire à `date d'émission + durée`, jamais après `last_seen_at + durée`. Une session valide ne perd donc pas de push (hors réduction de `JWT_REFRESH_LIFETIME_SECONDS` avec des jetons déjà émis). Le rejeu ne prolonge le filtre que du délai de grâce (60 s au plus). `usable_tokens` : une requête.
+- **File dédiée, sur un vrai broker :** sans consommateur, les envois restent dans `notifications` (3 messages après 75 s, rien sur `default` ni `events`), la notification reste `pending` avec 0 essai ; au démarrage du worker, elle est traitée une fois. `acks_late` et `reject_on_worker_lost` sont actifs globalement (lus, non éprouvés par un arrêt brutal).
+- **Publications périmées :** aucune perte définitive. La ligne reste en base et le balayage la republie ; `expires` ne consomme aucun essai.
+- **Confidentialité :** aucun jeton, numéro ni texte dans les journaux ni les événements relus ; arguments des tâches masqués dans les journaux du worker ; effacement à la suppression du compte testé.
+- **Migrations :** `core/0006` et `0007` suivent `0005` ; aller, retour à `0005`, aller réussis ; `makemigrations --check` sans changement.
+- **TDD :** rejoué. 8d3362f est rouge (5 échecs) avant 1b11b72 ; 11164d1 est rouge avant d79ea43 (dont expiration des publications, journal d'abandon, rotation de clé, RSA, niveau ERROR). 077b795 ne contient que des tests sur un comportement déjà présent.
+- **Couverture :** `apps.core.notifications` à 98 % avec les seuls tests des notifications et de la rotation.
+
+## D. Mineurs restants
+- **n1** : les jetons des sessions expirées sont ignorés mais jamais supprimés (ligne encore là après 400 jours).
+- **n2** : sans consommateur, la file grossit à chaque balayage, car RabbitMQ ne jette un message périmé qu'en tête de file ; le commentaire de `tasks.py:72` promet davantage. Aucune alerte, et une notification en attente n'a pas d'âge maximal avant envoi.
+- **n3** (à la lecture) : dans `rebuild_token_hashes`, un jeton indéchiffrable, ou un enregistrement concurrent entre les lignes 112 et 113, fait échouer la commande (relançable dans le second cas).
+- **n4** : le handoff ne montre pas l'échec initial des nouveaux tests ; d849328 a un message « wip: » hors convention.
+- **m4** (reporté) : plafond et alerte avant d'autoriser un SMS.
+
+## E. Non vérifié
+Appel réel à FCM (format des champs `android`, `apns`, `webpush`) ; pile `compose.yaml` complète et `beat` (balayage appelé à la main) ; arrêt brutal d'un worker ; couverture globale, à mesurer par la CI ; suite complète, lint, mypy, bandit et schéma, non relancés (résultats du demandeur) ; configuration de production de la file (hors dépôt).

@@ -98,7 +98,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-060 | Tableau de bord du professionnel | À faire | — | — | — |
-| BE-061 | Notifications push et repli SMS | En cours | APPROUVÉ (0 BLOQUANT · 4 MAJEUR · 7 MINEUR) | 2026-12-28 | branche `feat/BE-061-notifications` : majeurs à corriger avant fusion |
+| BE-061 | Notifications push et repli SMS | Rejeté QA | REJETÉ (contre-revue : 1 BLOQUANT · 0 MAJEUR · 5 MINEUR) | 2026-12-29 | branche `feat/BE-061-notifications` : rotation de `BLIND_INDEX_KEY`, un jeton en doublon revient à l'ancien compte (`docs/qa/BE-061-backend.md`, B1) |
 | BE-062 | API back-office : référentiels | À faire | — | — | — |
 | BE-063 | Modération | À faire | — | — | — |
 | BE-064 | Ambassadeurs et inscription assistée | En cours | — | — | branche `feat/BE-064-ambassadeurs` |
