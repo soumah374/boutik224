@@ -520,6 +520,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rechercher des annonces
+         * @description Public. Seules les annonces publiées ou boostées d'une vitrine active. La position d'une vitrine est la sienne ou, à défaut, le centre de son quartier. `sort` : `distance` (position obligatoire), `rating` (note puis nombre d'avis), `recent`, `price_asc`, `price_desc` (« sur devis » en dernier). Les valeurs absentes sont toujours en dernier. Les annonces boostées viennent en tête quand la recherche porte sur leur zone : la commune filtrée, sinon la plus proche de la position. Envoyer `lat` et `lng` arrondis à 3 décimales suffit. Pagination : suivre `next` (20 par défaut, `limit` jusqu'à 100) ; un curseur vaut 24 h et pour le même tri.
+         */
+        get: operations["search_listings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/": {
         parameters: {
             query?: never;
@@ -1595,6 +1615,48 @@ export interface components {
             /** @description Durée du rafraîchissement (secondes). */
             refresh_expires_in: number;
         };
+        SearchPage: {
+            /**
+             * Format: uri
+             * @description Page suivante, ou `null`.
+             */
+            next: string | null;
+            results: components["schemas"]["SearchResult"][];
+        };
+        SearchRef: {
+            code: string;
+            name: string;
+        };
+        SearchResult: {
+            id: number;
+            kind: components["schemas"]["KindEnum"];
+            title: string;
+            /** @description GNF ; `null` = sur devis. */
+            price: number | null;
+            category: components["schemas"]["SearchRef"] | null;
+            shop: components["schemas"]["SearchShop"];
+            /** @description Première photo prête ; vide sans photo. */
+            readonly images: components["schemas"]["_Images"];
+            /** Format: date-time */
+            published_at: string | null;
+            /** @description Arrondie à 100 m ; `null` sans position. */
+            distance_m: number | null;
+            /** @description Mise en tête par un boost dans cette zone. */
+            is_boosted: boolean;
+        };
+        SearchShop: {
+            id: number;
+            name: string;
+            quartier: components["schemas"]["SearchRef"] | null;
+            commune: components["schemas"]["SearchRef"] | null;
+            trades: string[];
+            /**
+             * Format: double
+             * @description `null` sans avis.
+             */
+            rating_average: number | null;
+            rating_count: number;
+        };
         /** @description Lecture compacte ; aucune donnée sur le propriétaire. */
         Shop: {
             readonly id: number;
@@ -1742,6 +1804,11 @@ export interface components {
             /** @description Validité de l'URL, en secondes. */
             expires_in: number;
             max_bytes: number;
+        };
+        _Images: {
+            200?: components["schemas"]["Thumbnail"];
+            600?: components["schemas"]["Thumbnail"];
+            1200?: components["schemas"]["Thumbnail"];
         };
         _Ref: {
             code: string;
@@ -3559,6 +3626,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    search_listings: {
+        parameters: {
+            query?: {
+                /** @description Code ; une racine inclut ses sous-catégories. */
+                category?: string;
+                /** @description Code de commune. */
+                commune?: string;
+                /** @description Valeur opaque reprise de `next`. */
+                cursor?: string;
+                /**
+                 * @description * `product` - Produit
+                 *     * `service` - Service
+                 */
+                kind?: "product" | "service";
+                lat?: number;
+                /** @description Taille de page : 20, au plus 100. */
+                limit?: number;
+                lng?: number;
+                /** @description Mots cherchés (8 au plus), sans égard aux accents, à la casse ni au pluriel, dans le titre, la description, le nom et les métiers de la vitrine et la catégorie. Tous les mots doivent être trouvés. */
+                q?: string;
+                /** @description Rayon autour de la position (`lat` et `lng` obligatoires). */
+                radius_km?: number;
+                /**
+                 * @description Défaut : `distance` avec une position, sinon `recent`.
+                 *
+                 *     * `distance` - distance
+                 *     * `rating` - rating
+                 *     * `recent` - recent
+                 *     * `price_asc` - price_asc
+                 *     * `price_desc` - price_desc
+                 */
+                sort?: "distance" | "rating" | "recent" | "price_asc" | "price_desc";
+                /** @description Code de métier. */
+                trade?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            /** @description Paramètre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Curseur invalide ou périmé (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
             429: {
