@@ -8,6 +8,7 @@ import environ
 from celery.schedules import crontab
 from kombu import Exchange, Queue
 
+from .database import connection_options
 from .prod_checks import validate_int_range, validate_trusted_proxy_count
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -72,6 +73,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+    "django.contrib.postgres",
     "django_prometheus",
     "rest_framework",
     "drf_spectacular",
@@ -109,11 +111,15 @@ TEMPLATES = [
     },
 ]
 
+_DATABASE = env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis")
 DATABASES = {
     "default": {
-        **env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis"),
+        **_DATABASE,
         "ATOMIC_REQUESTS": False,
-        "OPTIONS": {"connect_timeout": env.int("DATABASE_CONNECT_TIMEOUT", default=5)},
+        "OPTIONS": connection_options(
+            _DATABASE.get("OPTIONS", {}),
+            connect_timeout=env.int("DATABASE_CONNECT_TIMEOUT", default=5),
+        ),
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -156,6 +162,9 @@ OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
 ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
+# Essais faux, toutes sources confondues, avant de détruire un code de l'équipe (BE-012-b) ;
+# chaque IP n'en a que OTP_MAX_ATTEMPTS.
+ADMIN_OTP_CODE_MAX_ATTEMPTS = env.int("ADMIN_OTP_CODE_MAX_ATTEMPTS", default=30)
 # Conservation des traces de ces générations, en mois civils (1 à 120) ; purge quotidienne.
 ADMIN_OTP_TRACE_RETENTION_MONTHS = env.int("ADMIN_OTP_TRACE_RETENTION_MONTHS", default=12)
 
@@ -265,6 +274,38 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
 # (ouvert si Redis tombe : l'unicité par jour reste garantie en base).
 TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
 TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
+# Code de passage par SMS (BE-033) : envois par vitrine, par numéro destinataire et au total, sur
+# la même fenêtre (refus compris ; fermé si Redis tombe).
+TRANSACTION_SMS_SHOP_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_SHOP_LIMIT", env("TRANSACTION_SMS_SHOP_LIMIT", default="50"), 0, 100_000
+)
+TRANSACTION_SMS_PHONE_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_PHONE_LIMIT", env("TRANSACTION_SMS_PHONE_LIMIT", default="3"), 0, 100
+)
+TRANSACTION_SMS_GLOBAL_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_GLOBAL_LIMIT",
+    env("TRANSACTION_SMS_GLOBAL_LIMIT", default="1000"),
+    0,
+    1_000_000,
+)
+# Une fenêtre nulle ferait expirer les compteurs aussitôt : plus aucun quota.
+TRANSACTION_SMS_WINDOW_SECONDS = validate_int_range(
+    "TRANSACTION_SMS_WINDOW_SECONDS",
+    env("TRANSACTION_SMS_WINDOW_SECONDS", default="86400"),
+    60,
+    604_800,
+)
+TRANSACTION_EXPIRY_BATCH_SIZE = validate_int_range(
+    "TRANSACTION_EXPIRY_BATCH_SIZE", env("TRANSACTION_EXPIRY_BATCH_SIZE", default="200"), 1, 1000
+)
+# Empreinte du numéro d'un client sans compte, gardée pour le rattacher s'il en crée un (au moins
+# le délai de contestation de 7 jours).
+TRANSACTION_PHONE_HASH_RETENTION_DAYS = validate_int_range(
+    "TRANSACTION_PHONE_HASH_RETENTION_DAYS",
+    env("TRANSACTION_PHONE_HASH_RETENTION_DAYS", default="30"),
+    7,
+    365,
+)
 
 # Notifications (BE-061) : jetons push conservés par compte (les plus anciens sont retirés).
 PUSH_MAX_TOKENS_PER_USER = validate_int_range(
@@ -355,6 +396,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
@@ -421,6 +463,10 @@ CELERY_BEAT_SCHEDULE = {
     "listings-lifecycle": {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
+    },
+    "trust-expire-transactions": {
+        "task": "apps.trust.tasks.expire_transactions",
+        "schedule": 600.0,
     },
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",
@@ -489,6 +535,10 @@ LOGGING = {
         "boutik224.otp_dev": {"handlers": ["otp_dev_file"], "level": "INFO", "propagate": False},
         # Remplace le handler texte de runserver, qui logue les URL (et leurs paramètres) en clair.
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # Le handler de développement de Django n'est pas masqué : la racine s'en charge.
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        # « Error handling request <url> » : gunicorn a son propre handler, à remplacer.
+        "gunicorn.error": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
     "root": {"handlers": ["console"], "level": LOG_LEVEL},
 }

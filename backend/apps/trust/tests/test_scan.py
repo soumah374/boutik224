@@ -66,6 +66,7 @@ def test_valid_scan_creates_a_confirmed_transaction(form):
         "day": "2026-12-28",
         "created_at": "2026-12-28T10:00:00Z",
         "confirmed_at": "2026-12-28T10:00:00Z",
+        "dispute_status": None,
     }
 
 

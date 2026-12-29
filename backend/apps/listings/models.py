@@ -18,9 +18,13 @@ from collections.abc import Sequence
 from typing import ClassVar
 
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector, SearchVectorField
 from django.db import models
 from django.db.models.functions import Now
 from django.utils import timezone
+
+from apps.core.search_text import SEARCH_CONFIG, SearchText
 
 from .errors import InvalidListingTransitionError, InvalidMediaTransitionError
 
@@ -236,9 +240,26 @@ class Listing(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
+    # Mise en avant payante (BE-048) : en tête des recherches de cette commune jusqu'à la date.
+    boosted_until = models.DateTimeField(null=True, blank=True)
+    boost_commune = models.ForeignKey(
+        "referentials.Commune",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="boosted_listings",
+    )
+    search_vector = models.GeneratedField(
+        expression=SearchVector(
+            SearchText("title"), SearchText("description"), config=SEARCH_CONFIG
+        ),
+        output_field=SearchVectorField(),
+        db_persist=True,
+    )
 
     class Meta:
         indexes = [
+            GinIndex(fields=["search_vector"], name="listing_search_idx"),
             models.Index(fields=["shop", "-id"], name="listing_shop_recent_idx"),
             models.Index(
                 fields=["status_changed_at"],
@@ -269,6 +290,11 @@ class Listing(models.Model):
             models.CheckConstraint(
                 condition=models.Q(stock__isnull=True) | models.Q(kind="product"),
                 name="listing_stock_is_for_products",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(boosted_until__isnull=True, boost_commune__isnull=True)
+                | models.Q(boosted_until__isnull=False, boost_commune__isnull=False),
+                name="listing_boost_date_and_zone",
             ),
         ]
 

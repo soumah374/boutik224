@@ -42,14 +42,14 @@ async function mockApi(page: Page) {
 }
 
 async function enterCode(page: Page) {
-  await page.getByRole('button', { name: 'J’ai déjà un code' }).click();
-  await expect(page.getByLabel('Code à 6 chiffres')).toBeFocused();
-  await page.getByLabel('Code à 6 chiffres').fill('048213');
+  await page.getByRole('button', { name: 'J’ai un code de l’équipe' }).click();
+  await expect(page.getByLabel('Code donné par l’équipe')).toBeFocused();
+  await page.getByLabel('Code donné par l’équipe').fill('048213');
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page.getByRole('heading', { name: 'Mariama Diallo' })).toBeVisible();
 }
 
-test('SMS en échec (503), « J’ai déjà un code », puis connexion', async ({ page }) => {
+test('SMS en échec (503), « J’ai un code de l’équipe », puis connexion', async ({ page }) => {
   const calls = await mockApi(page);
   const logs: string[] = [];
   page.on('console', (message) => logs.push(message.text()));
@@ -57,19 +57,21 @@ test('SMS en échec (503), « J’ai déjà un code », puis connexion', async (
   await page.getByLabel('Numéro de téléphone').fill(PHONE);
   await page.getByRole('button', { name: 'Recevoir le code' }).click();
   await expect(page.getByRole('alert')).toContainText('momentanément impossible');
-  await expect(page.getByRole('button', { name: 'J’ai déjà un code' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'J’ai un code de l’équipe' })).toBeInViewport();
 
   await enterCode(page);
 
-  // La seule demande de SMS est celle qui a échoué, avant « J’ai déjà un code ».
+  // La seule demande de SMS est celle qui a échoué, avant « J’ai un code de l’équipe ».
   expect(calls.otp).toBe(1);
   expect(calls.verify).toEqual([expect.objectContaining({ phone: PHONE, code: '048213' })]);
+  // Le code de l’équipe part sans identifiant de demande.
+  expect(calls.verify[0]).not.toHaveProperty('challenge_id');
   const exposed = decodeURIComponent([...calls.urls, page.url(), ...logs].join(' '));
   expect(exposed).not.toContain('048213');
   expect(exposed.replace(/\s/g, '')).not.toContain(PHONE.replace(/\s/g, ''));
 });
 
-test('« J’ai déjà un code » directement : aucun appel à /auth/otp/', async ({ page }) => {
+test('« J’ai un code de l’équipe » directement : aucun appel à /auth/otp/', async ({ page }) => {
   const calls = await mockApi(page);
   await page.goto('/connexion');
   await page.getByLabel('Numéro de téléphone').fill(PHONE);

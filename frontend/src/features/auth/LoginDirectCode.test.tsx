@@ -4,17 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
-import { API, apiError, exampleTokens, server } from '../../test/server';
+import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 const PHONE = '622 12 34 56';
-const HAVE_CODE = 'J’ai déjà un code';
-const RESEND = 'Recevoir un nouveau code par SMS';
+const HAVE_CODE = 'J’ai un code de l’équipe';
+const RESEND = 'Recevoir un code par SMS';
 
 /** Compte les appels aux deux endpoints et garde les corps envoyés à /auth/verify/. */
-function spyApi(
-  otp: () => Response = () => HttpResponse.json({ expires_in: 300 }, { status: 202 }),
-) {
+function spyApi(otp: () => Response = () => HttpResponse.json(exampleOtp, { status: 202 })) {
   const calls = { otp: 0, verify: [] as Record<string, string>[] };
   server.use(
     http.post(`${API}/api/v1/auth/otp/`, () => {
@@ -34,19 +32,13 @@ async function toDirectCodeStep() {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText('Numéro de téléphone'), PHONE);
   await user.click(screen.getByRole('button', { name: HAVE_CODE }));
-  const input = await screen.findByLabelText('Code à 6 chiffres');
+  const input = await screen.findByLabelText('Code donné par l’équipe');
   return { ...view, user, input };
-}
-
-async function confirmResend(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: RESEND }));
-  await user.click(screen.getByRole('checkbox', { name: /annuler mon code/ }));
-  await user.click(screen.getByRole('button', { name: 'Envoyer le nouveau code' }));
 }
 
 afterEach(() => onlineManager.setOnline(true));
 
-describe('J’ai déjà un code : étape numéro', () => {
+describe('Code de l’équipe : étape numéro', () => {
   it('propose l’action dès l’arrivée, sans violation axe', async () => {
     const { container } = renderApp('/connexion');
     expect(await screen.findByRole('button', { name: HAVE_CODE })).toBeEnabled();
@@ -64,7 +56,7 @@ describe('J’ai déjà un code : étape numéro', () => {
     const input = screen.getByLabelText('Numéro de téléphone');
     expect(input).toHaveFocus();
     expect(input).toHaveAccessibleDescription(/Saisissez votre numéro de téléphone\./);
-    expect(screen.queryByLabelText('Code à 6 chiffres')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Code donné par l’équipe')).not.toBeInTheDocument();
     expect(calls.otp).toBe(0);
   });
 
@@ -72,9 +64,7 @@ describe('J’ai déjà un code : étape numéro', () => {
     const calls = spyApi();
     const { input, container } = await toDirectCodeStep();
     expect(input).toHaveFocus();
-    expect(input).toHaveAccessibleDescription(
-      new RegExp(`Saisissez le code reçu pour le \\+224 ${PHONE}`),
-    );
+    expect(input).toHaveAccessibleDescription(new RegExp(`vous a donné pour le \\+224 ${PHONE}`));
     expect(screen.queryByText(/a été envoyé/)).not.toBeInTheDocument();
     expect(calls.otp).toBe(0);
     expect(await axe(container)).toHaveNoViolations();
@@ -89,7 +79,7 @@ describe('J’ai déjà un code : étape numéro', () => {
     await user.tab();
     expect(screen.getByRole('button', { name: HAVE_CODE })).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(await screen.findByLabelText('Code à 6 chiffres')).toHaveFocus();
+    expect(await screen.findByLabelText('Code donné par l’équipe')).toHaveFocus();
     await user.keyboard('048213{Enter}');
     expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
     expect(calls.otp).toBe(0);
@@ -121,7 +111,7 @@ describe('J’ai déjà un code : étape numéro', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
       expect(screen.getByText(/Si l’équipe Boutik224 vous a donné un code/)).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: HAVE_CODE }));
-      await user.type(await screen.findByLabelText('Code à 6 chiffres'), '048213');
+      await user.type(await screen.findByLabelText('Code donné par l’équipe'), '048213');
       await user.click(screen.getByRole('button', { name: 'Se connecter' }));
       expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
       expect(calls.otp).toBe(1);
@@ -138,42 +128,31 @@ describe('J’ai déjà un code : étape numéro', () => {
     await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Pas de connexion');
     await user.click(screen.getByRole('button', { name: HAVE_CODE }));
-    await screen.findByLabelText('Code à 6 chiffres');
+    await screen.findByLabelText('Code donné par l’équipe');
     onlineManager.setOnline(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls.otp).toBe(1);
   });
 });
 
-describe('J’ai déjà un code : étape code', () => {
-  it('prévient que demander un nouveau code annule celui déjà reçu', async () => {
-    spyApi();
-    await toDirectCodeStep();
-    expect(screen.getByRole('button', { name: RESEND })).toHaveAccessibleDescription(
-      /annule le code que vous avez déjà reçu/,
-    );
-  });
-
-  it('confirme l’envoi quand la personne demande un nouveau code', async () => {
+describe('Code de l’équipe : étape code', () => {
+  it('envoie un SMS d’un seul toucher et passe à sa saisie', async () => {
     const calls = spyApi();
     const { user } = await toDirectCodeStep();
-    await confirmResend(user);
-    expect(await screen.findByText('Un nouveau code a été envoyé.')).toHaveAttribute(
-      'role',
-      'status',
-    );
+    await user.click(screen.getByRole('button', { name: RESEND }));
+    expect(await screen.findByLabelText('Code reçu par SMS')).toHaveFocus();
     expect(calls.otp).toBe(1);
   });
 
-  it('annonce l’échec d’un nouveau code', async () => {
+  it('annonce l’échec d’une demande de SMS et garde la saisie', async () => {
     spyApi(() => HttpResponse.json(apiError('otp_unavailable', 'Indisponible.'), { status: 503 }));
     const { user } = await toDirectCodeStep();
-    await confirmResend(user);
+    await user.click(screen.getByRole('button', { name: RESEND }));
     expect(await screen.findByRole('alert')).toHaveTextContent('momentanément impossible');
-    expect(screen.queryByText('Un nouveau code a été envoyé.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Code donné par l’équipe')).toBeInTheDocument();
   });
 
-  it('affiche le même message qu’aujourd’hui pour un code faux ou expiré', async () => {
+  it('affiche un message clair pour un code faux ou expiré', async () => {
     server.use(
       http.post(`${API}/api/v1/auth/verify/`, () =>
         HttpResponse.json(apiError('invalid_otp', 'Code invalide ou expiré.'), { status: 401 }),
@@ -182,8 +161,8 @@ describe('J’ai déjà un code : étape code', () => {
     const { user, input } = await toDirectCodeStep();
     await user.type(input, '000000');
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Code incorrect ou expiré');
-    expect(input).toHaveAccessibleDescription(/Code incorrect ou expiré/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Code refusé');
+    expect(input).toHaveAccessibleDescription(/Code refusé/);
   });
 
   it('montre le message du serveur si le numéro, jamais contrôlé, est invalide (400)', async () => {

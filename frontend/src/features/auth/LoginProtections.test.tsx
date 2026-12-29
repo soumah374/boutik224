@@ -3,7 +3,8 @@ import { onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import '../../i18n';
-import { API, apiError, exampleTokens, server } from '../../test/server';
+import { skipSeconds } from '../../test/clocks';
+import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 const PHONE = '622 12 34 56';
@@ -18,6 +19,8 @@ async function toSmsCodeStep() {
 }
 
 afterEach(() => onlineManager.setOnline(true));
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('Protections de l’écran de connexion', () => {
   it('vérification hors ligne : erreur immédiate, aucun envoi différé', async () => {
@@ -48,8 +51,9 @@ describe('Protections de l’écran de connexion', () => {
     await user.type(input, '000000');
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
     await screen.findByRole('alert');
+    skipSeconds(46);
     await user.click(screen.getByRole('button', { name: 'Renvoyer le code' }));
-    await screen.findByText('Un nouveau code a été envoyé.');
+    await screen.findByText(/Attendez-le, puis saisissez son code/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -76,14 +80,15 @@ describe('Protections de l’écran de connexion', () => {
       http.post(`${API}/api/v1/auth/otp/`, async () => {
         calls++;
         await delay(200);
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json(exampleOtp, { status: 202 });
       }),
     );
+    skipSeconds(46);
     const button = screen.getByRole('button', { name: 'Renvoyer le code' });
     await user.click(button);
     expect(button).toBeDisabled();
     await user.click(button);
-    await screen.findByText('Un nouveau code a été envoyé.');
+    await screen.findByText(/Attendez-le, puis saisissez son code/);
     expect(calls).toBe(1);
   });
 
@@ -106,10 +111,8 @@ describe('Protections de l’écran de connexion', () => {
     expect(calls).toBe(1);
   });
 
-  it('avertit aussi sur le parcours SMS qu’un nouveau code annule le précédent', async () => {
+  it('ne prétend plus qu’un renvoi annule le code déjà reçu', async () => {
     await toSmsCodeStep();
-    expect(screen.getByRole('button', { name: 'Renvoyer le code' })).toHaveAccessibleDescription(
-      /annule le code que vous avez déjà reçu/,
-    );
+    expect(screen.queryByText(/annule/)).not.toBeInTheDocument();
   });
 });

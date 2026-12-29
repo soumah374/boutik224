@@ -2,7 +2,10 @@
 
 from collections.abc import Sequence
 
+from django.contrib.postgres.search import SearchQuery
 from django.db.models import Exists, OuterRef, Q, QuerySet
+
+from apps.referentials import selectors as ref_selectors
 
 from .models import Shop, ShopPhoto, ShopRealization
 
@@ -31,6 +34,15 @@ def summary_shops(shop_ids: Sequence[int]) -> QuerySet[Shop]:
         .select_related("quartier__commune")
         .prefetch_related("trades")
     )
+
+
+def matching_shop_ids(query: SearchQuery) -> list[int]:
+    """Vitrines actives dont le nom ou un métier répond à la recherche (deux branches réunies :
+    celle du nom garde son index)."""
+    active = Shop.objects.filter(status=Shop.Status.ACTIVE).values_list("pk", flat=True)
+    by_name = active.filter(search_vector=query)
+    by_trade = active.filter(trades__in=ref_selectors.matching_trade_ids(query))
+    return list(by_name.union(by_trade))
 
 
 def realizations_of(shop_id: int) -> QuerySet[ShopRealization]:

@@ -1,16 +1,12 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http, HttpResponse } from 'msw';
-import { axe } from 'vitest-axe';
+import { http, HttpResponse } from 'msw';
 import '../../i18n';
-import { API, apiError, exampleTokens, server } from '../../test/server';
+import { API, apiError, exampleTokens, server, exampleOtp } from '../../test/server';
 import { renderApp } from '../../test/render';
 
 const PHONE = '622 12 34 56';
-const HAVE_CODE = 'J’ai déjà un code';
-const RESEND = 'Recevoir un nouveau code par SMS';
-const CONFIRM = 'Envoyer le nouveau code';
-const WARNING = 'Demander un SMS annule un code déjà reçu.';
+const HAVE_CODE = 'J’ai un code de l’équipe';
 
 function countOtp(response: () => Response = accepted) {
   const calls = { otp: 0 };
@@ -24,7 +20,7 @@ function countOtp(response: () => Response = accepted) {
 }
 
 function accepted() {
-  return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+  return HttpResponse.json(exampleOtp, { status: 202 });
 }
 
 /** Demande de SMS qui reste en attente jusqu'à `release()`. */
@@ -50,7 +46,7 @@ async function start(phone = PHONE) {
 async function directStep() {
   const view = await start();
   await view.user.click(screen.getByRole('button', { name: HAVE_CODE }));
-  const input = await screen.findByLabelText('Code à 6 chiffres');
+  const input = await screen.findByLabelText('Code donné par l’équipe');
   return { ...view, input };
 }
 
@@ -60,52 +56,17 @@ async function leaveWhilePending(response: () => Response) {
   const view = await start();
   await view.user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
   await view.user.click(screen.getByRole('button', { name: HAVE_CODE }));
-  await screen.findByLabelText('Code à 6 chiffres');
+  await screen.findByLabelText('Code donné par l’équipe');
   return { ...view, release };
 }
 
-describe('Accès direct : confirmation avant tout renvoi', () => {
-  it('n’envoie rien au toucher, même répété', async () => {
-    const calls = countOtp();
-    const { user } = await directStep();
-    await user.tripleClick(screen.getByRole('button', { name: RESEND }));
-    await delay(30);
-    expect(calls.otp).toBe(0);
-  });
-
-  it('exige de cocher avant d’envoyer', async () => {
-    const calls = countOtp();
-    const { user, container } = await directStep();
-    await user.click(screen.getByRole('button', { name: RESEND }));
-    const confirm = screen.getByRole('button', { name: CONFIRM });
-    expect(confirm).toBeDisabled();
-    expect(screen.getByRole('group', { name: /Annuler le code déjà reçu/ })).toHaveFocus();
-    expect(await axe(container)).toHaveNoViolations();
-    await user.click(screen.getByRole('checkbox', { name: /annuler mon code/ }));
-    await user.click(confirm);
-    expect(await screen.findByText('Un nouveau code a été envoyé.')).toBeInTheDocument();
-    expect(calls.otp).toBe(1);
-    expect(screen.getByLabelText('Code à 6 chiffres')).toHaveFocus();
-  });
-
-  it('permet de garder son code', async () => {
-    const calls = countOtp();
-    const { user } = await directStep();
-    await user.click(screen.getByRole('button', { name: RESEND }));
-    await user.click(screen.getByRole('button', { name: 'Garder mon code' }));
-    expect(screen.queryByRole('button', { name: CONFIRM })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: RESEND })).toHaveFocus();
-    expect(calls.otp).toBe(0);
-  });
-});
-
 describe('Réponse tardive de la demande de SMS', () => {
-  it('signale la demande en cours, puis que le code a pu être remplacé (202)', async () => {
+  it('signale la demande en cours, puis que le SMS a été demandé (202)', async () => {
     const { release } = await leaveWhilePending(accepted);
     expect(screen.getByText(/est encore en cours/)).toHaveTextContent(PHONE);
     release();
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      `La demande de SMS pour le +224 ${PHONE} a été acceptée. Le code reçu avant a pu être remplacé.`,
+      `Le SMS pour le +224 ${PHONE} a été demandé.`,
     );
     expect(screen.queryByText(/est encore en cours/)).not.toBeInTheDocument();
   });
@@ -113,23 +74,21 @@ describe('Réponse tardive de la demande de SMS', () => {
   it.each([
     ['503', () => HttpResponse.json(apiError('otp_unavailable', 'x'), { status: 503 })],
     ['réseau', () => HttpResponse.error()],
-  ])('après un échec %s, n’affirme ni envoi ni code intact', async (_label, response) => {
+  ])('après un échec %s, dit qu’un SMS reçu ne servira pas', async (_label, response) => {
     const { release } = await leaveWhilePending(response);
     release();
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'n’a pas abouti. Elle a pu quand même annuler le code reçu avant.',
+      'n’a pas abouti. Si un SMS arrive, son code ne marchera pas',
     );
-    expect(screen.queryByText(/a été acceptée/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/a été demandé/)).not.toBeInTheDocument();
   });
 
-  it('après un refus (429), dit que le code n’est pas remplacé', async () => {
+  it('après un refus (429), le dit sans alarmer', async () => {
     const { release } = await leaveWhilePending(() =>
       HttpResponse.json(apiError('rate_limited', 'x'), { status: 429 }),
     );
     release();
-    expect(await screen.findByText(/a été refusée/)).toHaveTextContent(
-      'Elle n’a pas remplacé votre code.',
-    );
+    expect(await screen.findByText(/a été refusée/)).toHaveAttribute('role', 'status');
   });
 
   it('garde l’avertissement, avec l’ancien numéro, après un changement de numéro', async () => {
@@ -169,22 +128,12 @@ describe('Messages et contrôles de la saisie', () => {
     expect(alert).not.toHaveTextContent('envoi');
   });
 
-  it('prévient avant tout envoi, au champ du numéro comme au bouton', async () => {
-    renderApp('/connexion');
-    expect(await screen.findByLabelText('Numéro de téléphone')).toHaveAccessibleDescription(
-      `Indicatif +224 ${WARNING}`,
-    );
-    expect(screen.getByRole('button', { name: 'Recevoir le code' })).toHaveAccessibleDescription(
-      WARNING,
-    );
-  });
-
   it.each(['abc', '12', '622 12 34'])('refuse « %s » dès l’étape du numéro', async (phone) => {
     const calls = countOtp();
     const { user } = await start(phone);
     await user.click(screen.getByRole('button', { name: HAVE_CODE }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Numéro invalide');
-    expect(screen.queryByLabelText('Code à 6 chiffres')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Code donné par l’équipe')).not.toBeInTheDocument();
     expect(calls.otp).toBe(0);
   });
 
@@ -193,7 +142,7 @@ describe('Messages et contrôles de la saisie', () => {
     async (phone) => {
       const { user } = await start(phone);
       await user.click(screen.getByRole('button', { name: HAVE_CODE }));
-      expect(await screen.findByLabelText('Code à 6 chiffres')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Code donné par l’équipe')).toBeInTheDocument();
     },
   );
 

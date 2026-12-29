@@ -48,7 +48,7 @@ def test_sms_validity_follows_setting(api_client, sms_outbox, settings):
 
 def test_response_is_compact_and_has_no_code(api_client, sms_outbox):
     response = request_otp(api_client)
-    assert response.json() == {"expires_in": 300}
+    assert response.json() == {"expires_in": 300, "challenge_id": mock.ANY}
     assert code_in(sms_outbox[0].message) not in response.content.decode()
 
 
@@ -262,7 +262,9 @@ def test_response_is_identical_whether_account_exists_or_not(api_client, sms_out
         unknown = request_otp(api_client, OTHER_PHONE, ip="10.8.8.2")
 
     assert known.status_code == unknown.status_code == 202
-    assert known.content == unknown.content
+    known_body, unknown_body = known.json(), unknown.json()
+    assert known_body.pop("challenge_id") != unknown_body.pop("challenge_id")  # aléatoire
+    assert known_body == unknown_body
     ignored = {"X-Request-ID"}
     assert {k: v for k, v in known.headers.items() if k not in ignored} == {
         k: v for k, v in unknown.headers.items() if k not in ignored
@@ -297,7 +299,7 @@ def test_sms_provider_failure_is_202_and_discards_code_after_the_retries(api_cli
     monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
     response = request_otp(api_client)
     assert response.status_code == 202
-    assert response.json() == {"expires_in": 300}
+    assert response.json() == {"expires_in": 300, "challenge_id": mock.ANY}
     from apps.core.redis_client import get_redis
 
     assert list(get_redis().keys("otp:code:*")) == []
@@ -342,9 +344,9 @@ def test_failure_to_discard_code_after_sms_failure_does_not_break_the_response(
         def send(self, to, message, *, purpose):
             raise SmsDeliveryError("x")
 
-    def broken_discard(phone_hash, code=None):
+    def broken_discard(phone_hash, challenge_id):
         raise redis.ConnectionError("down")
 
     monkeypatch.setattr("apps.core.sms_service.get_sms_provider", lambda: Failing())
-    monkeypatch.setattr("apps.accounts.services.otp.discard_if_current", broken_discard)
+    monkeypatch.setattr("apps.accounts.services.otp.discard_sms_code", broken_discard)
     assert request_otp(api_client).status_code == 202

@@ -47,6 +47,15 @@ def is_public(listing: Listing) -> bool:
     )
 
 
+def public_listings() -> QuerySet[Listing]:
+    """Toutes les annonces publiques : la règle de `is_public`, exprimée en requête."""
+    return Listing.objects.filter(
+        deleted_at__isnull=True,
+        status__in=PUBLIC_STATES,
+        shop__status=shop_services.STATE_ACTIVE,
+    )
+
+
 def public_state_listings(shop_id: int) -> QuerySet[Listing]:
     """Annonces publiées ou boostées d'une vitrine (l'appelant contrôle l'accès à la vitrine)."""
     return listings().filter(shop_id=shop_id, status__in=PUBLIC_STATES)
