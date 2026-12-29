@@ -183,9 +183,10 @@ paths:
   /api/v1/ambassadors/me/registrations/{registration_id}/visits/:
     post:
       operationId: ambassadors_visit_create
-      description: Ambassadeur actif, sur ses propres inscriptions. Pose le badge
-        public « vérifié terrain » de la vitrine (`field_verified`). Une visite par
-        jour ; la rejouer répond 200. La position n'est jamais publiée.
+      description: 'Ambassadeur actif, sur ses propres inscriptions. Pose le badge
+        public « vérifié terrain » de la vitrine (`field_verified`), sauf si l''équipe
+        l''a retiré : elle seule peut alors le rendre. Une visite par jour ; la rejouer
+        répond 200 et ne change rien. La position n''est jamais publiée.'
       summary: Enregistrer une visite sur place
       parameters:
       - in: path
@@ -267,7 +268,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine fermée (`shop_closed`).
+          description: Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`).
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.

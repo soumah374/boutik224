@@ -47,6 +47,8 @@ class Registration(models.Model):
         "shops.Shop", on_delete=models.PROTECT, related_name="ambassador_registration"
     )
     attached_at = models.DateTimeField(default=timezone.now)
+    # Badge retiré par l'équipe : l'ambassadeur ne peut plus le poser, seule l'équipe le peut.
+    badge_revoked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["ambassador", "-id"], name="registration_amb_idx")]

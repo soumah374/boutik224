@@ -10,6 +10,7 @@ from typing import Any, cast
 
 from django import forms
 from django.contrib import admin, messages
+from django.db import transaction
 from django.db.models import Model, QuerySet
 from django.http import HttpRequest
 
@@ -29,11 +30,15 @@ def _run(
     request: HttpRequest,
     queryset: QuerySet[Any],
     operation: Callable[[User, Any], object],
+    trace: str,
 ) -> None:
+    """Exécute l'action ligne par ligne ; l'historique de l'admin garde son auteur."""
     done, refused = 0, set()
     for item in queryset:
         try:
-            operation(_actor(request), item)
+            with transaction.atomic():
+                operation(_actor(request), item)
+                modeladmin.log_change(request, item, trace)
             done += 1
         except DomainError as error:
             refused.add(error.message)
@@ -88,6 +93,9 @@ class AmbassadorProfileAdmin(admin.ModelAdmin):
     ) -> list[str]:
         return [] if obj is None else ["user", "code", "is_active", "created_at"]
 
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return super().has_add_permission(request) and services.is_admin(_actor(request))
+
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
 
@@ -100,11 +108,23 @@ class AmbassadorProfileAdmin(admin.ModelAdmin):
 
     @admin.action(description="Activer le code", permissions=["change"])
     def enable(self, request: HttpRequest, queryset: QuerySet[AmbassadorProfile]) -> None:
-        _run(self, request, queryset, lambda a, p: services.set_ambassador_active(a, p.pk, True))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, p: services.set_ambassador_active(a, p.pk, True),
+            "Activer le code",
+        )
 
     @admin.action(description="Désactiver le code", permissions=["change"])
     def disable(self, request: HttpRequest, queryset: QuerySet[AmbassadorProfile]) -> None:
-        _run(self, request, queryset, lambda a, p: services.set_ambassador_active(a, p.pk, False))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, p: services.set_ambassador_active(a, p.pk, False),
+            "Désactiver le code",
+        )
 
 
 @admin.register(Registration)
@@ -115,11 +135,23 @@ class RegistrationAdmin(_ReadOnlyAdmin):
 
     @admin.action(description="Enregistrer une visite (vérifié terrain)", permissions=["change"])
     def verify(self, request: HttpRequest, queryset: QuerySet[Registration]) -> None:
-        _run(self, request, queryset, lambda a, r: services.record_field_visit(a, r.shop_id))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, r: services.record_field_visit(a, r.shop_id),
+            "Enregistrer une visite (vérifié terrain)",
+        )
 
     @admin.action(description="Retirer « vérifié terrain »", permissions=["change"])
     def revoke_verification(self, request: HttpRequest, queryset: QuerySet[Registration]) -> None:
-        _run(self, request, queryset, lambda a, r: services.revoke_field_verification(a, r.shop_id))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, r: services.revoke_field_verification(a, r.shop_id),
+            "Retirer « vérifié terrain »",
+        )
 
 
 @admin.register(FieldVisit)
@@ -135,15 +167,33 @@ class CommissionAdmin(_ReadOnlyAdmin):
 
     @admin.action(description="Marquer payée (versement hors plateforme)", permissions=["change"])
     def mark_paid(self, request: HttpRequest, queryset: QuerySet[Commission]) -> None:
-        _run(self, request, queryset, lambda a, c: services.mark_commission_paid(a, c.pk))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, c: services.mark_commission_paid(a, c.pk),
+            "Marquer payée (versement hors plateforme)",
+        )
 
     @admin.action(description="Annuler", permissions=["change"])
     def cancel(self, request: HttpRequest, queryset: QuerySet[Commission]) -> None:
-        _run(self, request, queryset, lambda a, c: services.cancel_commission(a, c.pk))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, c: services.cancel_commission(a, c.pk),
+            "Annuler",
+        )
 
     @admin.action(description="Poser le montant d'après le barème", permissions=["change"])
     def set_amount(self, request: HttpRequest, queryset: QuerySet[Commission]) -> None:
-        _run(self, request, queryset, lambda a, c: services.price_commission(a, c.pk))
+        _run(
+            self,
+            request,
+            queryset,
+            lambda a, c: services.price_commission(a, c.pk),
+            "Poser le montant d'après le barème",
+        )
 
 
 @admin.register(CommissionRate)
@@ -152,6 +202,9 @@ class CommissionRateAdmin(admin.ModelAdmin):
 
     list_display = ("amount", "effective_from", "created_at")
     fields = ("amount", "effective_from")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return super().has_add_permission(request) and services.is_admin(_actor(request))
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False

@@ -31,6 +31,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('attached_at', models.DateTimeField(default=django.utils.timezone.now)),
+                ('badge_revoked_at', models.DateTimeField(blank=True, null=True)),
                 ('ambassador', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='registrations', to='ambassadors.ambassadorprofile')),
                 ('shop', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='ambassador_registration', to='shops.shop')),
             ],

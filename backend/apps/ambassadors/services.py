@@ -18,7 +18,7 @@ from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
-from apps.core.rate_limit import hit
+from apps.core.rate_limit import hit, refund
 from apps.shops import services as shop_services
 
 from . import selectors
@@ -36,6 +36,7 @@ from .errors import (
     ShopRequiredError,
     VisitedShopClosedError,
     VisitedShopNotFoundError,
+    VisitedShopPlaceMissingError,
 )
 from .models import (
     CODE_ALPHABET,
@@ -51,8 +52,12 @@ logger = logging.getLogger(__name__)
 MAX_CODE_ATTEMPTS = 5
 
 
+def is_admin(actor: User) -> bool:
+    return actor.is_active and (actor.is_superuser or actor.role == User.Role.ADMIN)
+
+
 def ensure_admin(actor: User) -> None:
-    if not (actor.is_active and (actor.is_superuser or actor.role == User.Role.ADMIN)):
+    if not is_admin(actor):
         raise AdminRequiredError()
 
 
@@ -98,13 +103,25 @@ def set_ambassador_active(actor: User, profile_id: int, active: bool) -> Ambassa
     return profile
 
 
-def _enforce_code_quota(user: User, client_ip: str) -> None:
-    """Essais de codes limités par compte et par IP. Ouvert si Redis est indisponible."""
-    keys = (
+def _code_quota_keys(user: User, client_ip: str) -> tuple[str, str]:
+    return (
         f"ambassadors:code:quota:user:{user.pk}",
         f"ambassadors:code:quota:ip:{blind_index(ip_bucket(client_ip))}",
     )
-    for key in keys:
+
+
+def _refund_code_quota(user: User, client_ip: str) -> None:
+    """Une saisie juste ne compte pas : plusieurs vitrines s'inscrivent souvent par la même IP."""
+    try:
+        for key in _code_quota_keys(user, client_ip):
+            refund(key, window_seconds=int(settings.AMBASSADOR_CODE_WINDOW_SECONDS))
+    except redis.RedisError:
+        logger.error("ambassador_code_quota_refund_failed")
+
+
+def _enforce_code_quota(user: User, client_ip: str) -> None:
+    """Essais de codes limités par compte et par IP. Ouvert si Redis est indisponible."""
+    for key in _code_quota_keys(user, client_ip):
         try:
             result = hit(
                 key,
@@ -126,6 +143,12 @@ def attach_referral(owner: User, raw_code: str, *, client_ip: str) -> tuple[Regi
     if owner.role != User.Role.PRO:
         raise NotProfessionalError()
     _enforce_code_quota(owner, client_ip)
+    attached = _attach(owner, raw_code)
+    _refund_code_quota(owner, client_ip)
+    return attached
+
+
+def _attach(owner: User, raw_code: str) -> tuple[Registration, bool]:
     with transaction.atomic():
         # Verrou de la vitrine : une activation concurrente attend la fin du rattachement.
         locked = shop_services.lock_owner_shop(owner.pk)
@@ -218,14 +241,17 @@ def require_profile(user: User) -> AmbassadorProfile:
     return profile
 
 
-def _ensure_can_verify(actor: User, shop_id: int) -> None:
-    """Le staff, ou l'ambassadeur actif sur ses propres inscriptions."""
-    if actor.is_superuser or _is_staff(actor):
+def _is_team(actor: User) -> bool:
+    return actor.is_superuser or _is_staff(actor)
+
+
+def _ensure_can_verify(actor: User, registration: Registration | None) -> None:
+    """L'équipe, ou l'ambassadeur actif sur ses propres inscriptions."""
+    if _is_team(actor):
         return
     profile = require_profile(actor)
     if not profile.is_active:
         raise AmbassadorInactiveError()
-    registration = selectors.registration_of_shop(shop_id)
     if registration is None or registration.ambassador_id != profile.pk:
         raise VisitedShopNotFoundError()
 
@@ -234,13 +260,21 @@ def _ensure_can_verify(actor: User, shop_id: int) -> None:
 def record_field_visit(
     actor: User, shop_id: int, *, location: tuple[float, float] | None = None
 ) -> tuple[FieldVisit, bool]:
-    """Enregistre la visite et pose le badge ; une visite par personne, vitrine et jour."""
-    _ensure_can_verify(actor, shop_id)
-    now = timezone.now()
-    # Verrouille la vitrine : visites concurrentes et fermeture sont sérialisées.
-    if not shop_services.mark_field_verified(shop_id, now):
+    """Enregistre la visite (une par personne, vitrine et jour) et pose le badge.
+
+    Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
+    un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
+    """
+    # Vitrine puis inscription, comme le retrait du badge : les deux se suivent, sans interblocage.
+    refusal = shop_services.visit_refusal(shop_id)
+    registration = selectors.locked_registration_of_shop(shop_id)
+    _ensure_can_verify(actor, registration)
+    if refusal == "closed":
         raise VisitedShopClosedError()
-    return FieldVisit.objects.get_or_create(
+    if refusal == "no_place":
+        raise VisitedShopPlaceMissingError()
+    now = timezone.now()
+    visit, created = FieldVisit.objects.get_or_create(
         shop_id=shop_id,
         visitor=actor,
         visited_on=now.date(),
@@ -249,14 +283,24 @@ def record_field_visit(
             "location": None if location is None else Point(location[1], location[0], srid=4326),
         },
     )
+    if _is_team(actor):
+        if registration is not None and registration.badge_revoked_at is not None:
+            registration.badge_revoked_at = None
+            registration.save(update_fields=["badge_revoked_at"])
+        shop_services.mark_field_verified(shop_id, now, visited=location)
+    elif created and registration is not None and registration.badge_revoked_at is None:
+        shop_services.mark_field_verified(shop_id, now, visited=location)
+    return visit, created
 
 
 @transaction.atomic
 def revoke_field_verification(actor: User, shop_id: int) -> None:
-    """Retire le badge (visite de complaisance) ; les visites restent tracées."""
-    if not (actor.is_superuser or _is_staff(actor)):
+    """Retire le badge (visite de complaisance) ; les visites restent tracées. L'ambassadeur ne
+    pourra pas le remettre : il faudra une visite de l'équipe."""
+    if not _is_team(actor):
         raise AdminRequiredError("Réservé à l'équipe Boutik224.")
     shop_services.clear_field_verification(shop_id)
+    Registration.objects.filter(shop_id=shop_id).update(badge_revoked_at=timezone.now())
 
 
 # ------------------------------------------------------------------- suppression de compte

@@ -77,8 +77,9 @@ class VisitView(APIView):
         summary="Enregistrer une visite sur place",
         description=(
             "Ambassadeur actif, sur ses propres inscriptions. Pose le badge public « vérifié "
-            "terrain » de la vitrine (`field_verified`). Une visite par jour ; la rejouer "
-            "répond 200. La position n'est jamais publiée."
+            "terrain » de la vitrine (`field_verified`), sauf si l'équipe l'a retiré : elle seule "
+            "peut alors le rendre. Une visite par jour ; la rejouer répond 200 et ne change "
+            "rien. La position n'est jamais publiée."
         ),
         request=serializers.VisitWriteSerializer,
         responses={
@@ -88,7 +89,7 @@ class VisitView(APIView):
             401: _error("Non authentifié."),
             403: _error("`not_ambassador` ou `ambassador_inactive`."),
             404: _error("Inscription inconnue ou d'un autre ambassadeur."),
-            409: _error("Vitrine fermée (`shop_closed`)."),
+            409: _error("Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`)."),
         },
     )
     def post(self, request: Request, registration_id: int) -> Response:
