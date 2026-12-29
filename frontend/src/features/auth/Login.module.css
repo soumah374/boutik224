@@ -78,17 +78,6 @@
 .muted {
   color: var(--text-muted);
 }
-.confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-field);
-}
-.confirm label {
-  margin: 0;
-}
 @media (min-width: 768px) {
   .page {
     padding-block: 2.5rem;
@@ -117,8 +106,7 @@
 }
 /* Police très agrandie : moins de marges et de pictogrammes, pour ne pas couper les mots. */
 @container (max-width: 14rem) {
-  .content,
-  .confirm {
+  .content {
     padding: 10px;
   }
   .title {

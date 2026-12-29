@@ -162,6 +162,9 @@ OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
 ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
+# Essais faux, toutes sources confondues, avant de détruire un code de l'équipe (BE-012-b) ;
+# chaque IP n'en a que OTP_MAX_ATTEMPTS.
+ADMIN_OTP_CODE_MAX_ATTEMPTS = env.int("ADMIN_OTP_CODE_MAX_ATTEMPTS", default=30)
 # Conservation des traces de ces générations, en mois civils (1 à 120) ; purge quotidienne.
 ADMIN_OTP_TRACE_RETENTION_MONTHS = env.int("ADMIN_OTP_TRACE_RETENTION_MONTHS", default=12)
 
@@ -271,6 +274,38 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
 # (ouvert si Redis tombe : l'unicité par jour reste garantie en base).
 TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)
 TRANSACTION_CREATE_WINDOW_SECONDS = env.int("TRANSACTION_CREATE_WINDOW_SECONDS", default=3600)
+# Code de passage par SMS (BE-033) : envois par vitrine, par numéro destinataire et au total, sur
+# la même fenêtre (refus compris ; fermé si Redis tombe).
+TRANSACTION_SMS_SHOP_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_SHOP_LIMIT", env("TRANSACTION_SMS_SHOP_LIMIT", default="50"), 0, 100_000
+)
+TRANSACTION_SMS_PHONE_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_PHONE_LIMIT", env("TRANSACTION_SMS_PHONE_LIMIT", default="3"), 0, 100
+)
+TRANSACTION_SMS_GLOBAL_LIMIT = validate_int_range(
+    "TRANSACTION_SMS_GLOBAL_LIMIT",
+    env("TRANSACTION_SMS_GLOBAL_LIMIT", default="1000"),
+    0,
+    1_000_000,
+)
+# Une fenêtre nulle ferait expirer les compteurs aussitôt : plus aucun quota.
+TRANSACTION_SMS_WINDOW_SECONDS = validate_int_range(
+    "TRANSACTION_SMS_WINDOW_SECONDS",
+    env("TRANSACTION_SMS_WINDOW_SECONDS", default="86400"),
+    60,
+    604_800,
+)
+TRANSACTION_EXPIRY_BATCH_SIZE = validate_int_range(
+    "TRANSACTION_EXPIRY_BATCH_SIZE", env("TRANSACTION_EXPIRY_BATCH_SIZE", default="200"), 1, 1000
+)
+# Empreinte du numéro d'un client sans compte, gardée pour le rattacher s'il en crée un (au moins
+# le délai de contestation de 7 jours).
+TRANSACTION_PHONE_HASH_RETENTION_DAYS = validate_int_range(
+    "TRANSACTION_PHONE_HASH_RETENTION_DAYS",
+    env("TRANSACTION_PHONE_HASH_RETENTION_DAYS", default="30"),
+    7,
+    365,
+)
 
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
@@ -337,6 +372,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
@@ -396,6 +432,10 @@ CELERY_BEAT_SCHEDULE = {
     "listings-lifecycle": {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
+    },
+    "trust-expire-transactions": {
+        "task": "apps.trust.tasks.expire_transactions",
+        "schedule": 600.0,
     },
     "events-release-stale-retries": {
         "task": "apps.core.tasks.release_stale_retries",

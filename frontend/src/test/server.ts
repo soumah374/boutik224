@@ -52,10 +52,13 @@ export const exampleTokens = {
   is_new_user: true,
 };
 
+export const exampleOtp = {
+  expires_in: 300,
+  challenge_id: '3q2-7wEjRZ0bT6mJ4kQvXc8yLpA1sDfGhUiOeWnBtMrY',
+};
+
 export const defaultHandlers = [
-  http.post(`${API}/api/v1/auth/otp/`, () =>
-    HttpResponse.json({ expires_in: 300 }, { status: 202 }),
-  ),
+  http.post(`${API}/api/v1/auth/otp/`, () => HttpResponse.json(exampleOtp, { status: 202 })),
   http.post(`${API}/api/v1/auth/verify/`, () => HttpResponse.json(exampleTokens)),
   http.get(`${API}/api/v1/me/`, () => HttpResponse.json(exampleProfile)),
   http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.json(exampleConsents)),

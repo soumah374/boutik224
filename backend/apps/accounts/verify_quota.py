@@ -1,10 +1,11 @@
 """Clés Redis des quotas de POST /auth/verify/ (BE-012-a). Seuls les échecs restent comptés.
 
-Deux compteurs, réservés avant la vérification et remboursés après un succès :
+Trois compteurs, réservés avant la vérification et remboursés après un succès :
   otp:verify:quota:ip:<ip>                  échecs d'une IP, tous numéros confondus
-  otp:verify:fail:<phone_hash>:<ip>         échecs d'une IP sur un numéro : une même source ne peut
-                                            pas détruire sans fin les codes d'un tiers
-`otp:verify:fails:<phone_hash>` liste les clés du second type, pour que le personnel puisse les
+  otp:verify:fail:<phone_hash>:<ip>         échecs d'une IP sur un numéro, codes reçus par SMS
+  otp:verify:team:<phone_hash>:<ip>         échecs d'une IP sur un numéro, code donné par l'équipe :
+                                            les deux parcours ne se bloquent pas l'un l'autre
+`otp:verify:fails:<phone_hash>` liste les clés par numéro, pour que le personnel puisse les
 effacer en générant un code. Numéro et IP n'apparaissent que sous forme d'empreinte HMAC.
 """
 
@@ -22,6 +23,10 @@ def ip_key(client_ip: str) -> str:
 
 def number_ip_key(phone_hash: str, client_ip: str) -> str:
     return f"otp:verify:fail:{phone_hash}:{blind_index(ip_bucket(client_ip))}"
+
+
+def team_ip_key(phone_hash: str, client_ip: str) -> str:
+    return f"otp:verify:team:{phone_hash}:{blind_index(ip_bucket(client_ip))}"
 
 
 def _index_key(phone_hash: str) -> str:

@@ -99,7 +99,7 @@ def test_a_login_with_a_code_relayed_by_the_staff_moves_the_date(api_client, sms
     _login(api_client, sms_outbox)
     with at(0):
         code = services.issue_admin_otp(make_issuer(), PHONE, REASON).code
-        assert verify_otp(api_client, code).status_code == 200
+        assert verify_otp(api_client, code, challenge_id=None).status_code == 200
     assert _device().last_login_at == T0
 
 

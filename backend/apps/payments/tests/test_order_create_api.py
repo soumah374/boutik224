@@ -26,10 +26,13 @@ def listing(api_client):
     return priced_listing_and_client(api_client, amount=1_500)
 
 
-def test_creates_an_order_with_the_server_tariff(api_client, listing):
+def test_creates_an_order_with_the_server_tariff(api_client):
     commune = CommuneFactory()
 
+    # Tarif et annonce créés à l'heure figée : à l'heure réelle, le tarif finirait par prendre
+    # effet après la commande.
     with freeze_time("2026-12-28 10:00:00"):
+        listing = priced_listing_and_client(api_client, amount=1_500)
         response = post_order(api_client, boost_request(listing, commune))
 
     assert response.status_code == 201

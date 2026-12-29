@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Demander un code OTP par SMS
-         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
+         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande a son code, une nouvelle n'annule pas les précédentes (la première connexion réussie les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
          */
         post: operations["auth_otp_request"];
         delete?: never;
@@ -115,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Vérifier le code OTP et obtenir les jetons
-         * @description Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les seules tentatives qui n'aboutissent pas à une connexion (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro (le code n'est alors pas lu).
+         * @description Vérifie un code à 6 chiffres. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Code reçu par SMS : envoyer le `challenge_id` de la demande ; seul le code de cette demande est essayé, 3 essais au plus, puis il est invalidé. Code donné par l'équipe : ne pas envoyer `challenge_id` ; 3 essais par adresse IP, et le code est invalidé après 30 essais faux au total. Un code est à usage unique. Code faux, expiré, invalidé, jamais demandé, numéro inconnu, identifiant faux ou code de l'autre sorte : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les tentatives refusées (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro, comptés à part pour chaque sorte de code (le code n'est alors pas lu). Ni les connexions réussies ni les 503 ne comptent.
          */
         post: operations["auth_otp_verify"];
         delete?: never;
@@ -834,7 +834,31 @@ export interface paths {
          */
         get: operations["shops_transactions_list"];
         put?: never;
-        post?: never;
+        /**
+         * Envoyer un code de passage au client
+         * @description Propriétaire d'une vitrine active. Crée une transaction en attente (24 h) et envoie le code par SMS en arrière-plan. La réponse est la même que le numéro ait un compte ou non, et ne le reprend pas. Ressaisir le même numéro renvoie un nouveau code sur la même transaction. Quotas par vitrine, par numéro et au total, par jour.
+         */
+        post: operations["shops_transactions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/transactions/{transaction_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saisir le code dicté par le client
+         * @description Propriétaire d'une vitrine active. Trois essais par code, usage unique.
+         */
+        post: operations["shops_transactions_confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -876,6 +900,26 @@ export interface paths {
          * @description Le client connecté envoie le jeton du QR (ou l'URL scannée, jamais suivie). La transaction est créée confirmée. Une seule par jour (heure de Conakry), par client et par boutique, même annulée. Quota par compte.
          */
         post: operations["transactions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/{transaction_id}/dispute/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Contester une prestation
+         * @description Le client de la transaction, dans les 7 jours après la confirmation, une seule fois. La transaction reste confirmée jusqu'à la décision de la modération.
+         */
+        post: operations["transactions_dispute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -945,13 +989,21 @@ export interface components {
             status: components["schemas"]["TransactionStatusEnum"];
             /**
              * Format: date
-             * @description Jour de Conakry.
+             * @description Jour de Conakry de la confirmation (de la demande tant qu'elle est en attente).
              */
             day: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             confirmed_at: string | null;
+            /**
+             * @description Nul : non contestée.
+             *
+             *     * `open` - Ouverte
+             *     * `accepted` - Acceptée
+             *     * `rejected` - Rejetée
+             */
+            dispute_status: (components["schemas"]["DisputeStatusEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         Commune: {
             code: string;
@@ -1005,6 +1057,23 @@ export interface components {
             /** @description Vrai pour l'appareil qui fait la requête. */
             readonly is_current: boolean;
         };
+        Dispute: {
+            transaction_id: number;
+            readonly status: components["schemas"]["DisputeStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        DisputeRequestRequest: {
+            /** @description Motif, lu par la modération seule. */
+            reason: string;
+        };
+        /**
+         * @description * `open` - Ouverte
+         *     * `accepted` - Acceptée
+         *     * `rejected` - Rejetée
+         * @enum {string}
+         */
+        DisputeStatusEnum: "open" | "accepted" | "rejected";
         Health: {
             status: components["schemas"]["HealthStatusEnum"];
             checks: {
@@ -1189,6 +1258,8 @@ export interface components {
         OtpExpiry: {
             /** @description Validité du code, en secondes. */
             expires_in: number;
+            /** @description Identifiant opaque de cette demande, à renvoyer à `/auth/verify/` avec le code reçu par SMS. Sans lui ce code est inutilisable. Jamais dans une URL ni un journal. */
+            challenge_id: string;
         };
         OtpPhoneRequest: {
             /** @description Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`, `+224622123456`). Normalisé au format E.164. */
@@ -1197,8 +1268,10 @@ export interface components {
         OtpVerifyRequest: {
             /** @description Numéro auquel le code a été envoyé (tout format accepté). */
             phone: string;
-            /** @description Code à 6 chiffres reçu par SMS. */
+            /** @description Code à 6 chiffres reçu par SMS ou donné par l'équipe. */
             code: string;
+            /** @description `challenge_id` reçu de `/auth/otp/` : obligatoire pour un code reçu par SMS. Ne pas l'envoyer (ni `null`, ni vide) pour un code donné par l'équipe. */
+            challenge_id?: string;
             /**
              * Format: uuid
              * @description Identifiant d'installation de l'appareil : UUID v4 généré une fois par l'application (ex. `crypto.randomUUID()`) et conservé localement.
@@ -1377,6 +1450,19 @@ export interface components {
          * @enum {string}
          */
         PaymentProductEnum: "listing_boost" | "subscription" | "sms_credits";
+        PendingTransaction: {
+            readonly id: number;
+            readonly method: components["schemas"]["TransactionMethodEnum"];
+            readonly status: components["schemas"]["TransactionStatusEnum"];
+            /** Format: date */
+            readonly day: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+            /** Format: date-time */
+            readonly expires_at: string | null;
+        };
         Photo: {
             readonly id: number;
             key: string;
@@ -1578,6 +1664,14 @@ export interface components {
             phone?: string | null;
             /** @description Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur. */
             whatsapp?: string | null;
+        };
+        SmsCodeRequest: {
+            /** @description Code dicté par le client. */
+            code: string;
+        };
+        SmsInitiateRequest: {
+            /** @description Numéro mobile guinéen du client (jamais renvoyé). */
+            phone: string;
         };
         SubCategory: {
             code: string;
@@ -4887,6 +4981,178 @@ export interface operations {
             };
         };
     };
+    shops_transactions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsInitiateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SmsInitiateRequest"];
+                "multipart/form-data": components["schemas"]["SmsInitiateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingTransaction"];
+                };
+            };
+            /** @description `invalid_phone` ou `validation_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner`, `shop_not_active` ou `own_shop` (son propre numéro). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine inconnue ou non visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `daily_transaction_exists`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `rate_limited` (en-tête `Retry-After`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `sms_unavailable` : aucun SMS parti. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_transactions_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsCodeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SmsCodeRequest"];
+                "multipart/form-data": components["schemas"]["SmsCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopTransaction"];
+                };
+            };
+            /** @description `invalid_code` (`details.attempts_left`) ou `validation_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `shop_not_active`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine ou transaction inconnue. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `transaction_expired`, `invalid_transition` (déjà traitée) ou `daily_transaction_exists` (ce client a déjà sa prestation du jour ici). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     shops_mine: {
         parameters: {
             query?: never;
@@ -5044,6 +5310,87 @@ export interface operations {
                 };
             };
             /** @description `daily_transaction_exists` : déjà enregistrée aujourd'hui. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transactions_dispute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DisputeRequestRequest"];
+                "multipart/form-data": components["schemas"]["DisputeRequestRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dispute"];
+                };
+            };
+            /** @description `validation_error`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Transaction inconnue ou d'un autre client. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `dispute_exists`, `not_disputable` ou `dispute_window_closed`. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -26,6 +26,8 @@ from .otp_helpers import (
     expected_hash,
     request_otp,
     stored_entry,
+    team_entry,
+    team_key,
     verify_otp,
     wrong_code,
 )
@@ -43,16 +45,16 @@ def issue(actor, phone=PHONE, reason=REASON):
 
 
 # ---------------------------------------------------------------------------- nominal
-def test_issues_a_code_stored_like_an_sms_code(issuer, sms_outbox):
+def test_issues_a_code_hashed_like_an_sms_code(issuer, sms_outbox):
     issued = issue(issuer, "622 12 34 56")
 
     assert len(issued.code) == 6 and issued.code.isdigit()
     assert issued.phone == PHONE
     assert issued.ttl_seconds == 300
-    entry = stored_entry()
+    entry = team_entry()
     assert entry["hash"] == expected_hash(PHONE, issued.code)
     assert entry["attempts"] == "0"
-    assert 0 < get_redis().ttl(f"otp:code:{blind_index(PHONE)}") <= 300
+    assert 0 < get_redis().ttl(team_key()) <= 300
     assert sms_outbox == []
 
 
@@ -106,7 +108,7 @@ def test_refuses_staff_accounts(issuer, factory_kwargs):
     with pytest.raises(AdminOtpRefusedError):
         issue(issuer)
 
-    assert stored_entry() == {}
+    assert team_entry() == {}
     assert AdminOtpIssue.objects.get().outcome == AdminOtpIssue.Outcome.REFUSED_STAFF
 
 
@@ -198,7 +200,7 @@ def test_service_requires_the_dedicated_permission(actor_factory):
     with pytest.raises(PermissionDenied):
         issue(actor_factory())
 
-    assert stored_entry() == {}
+    assert team_entry() == {}
     assert not AdminOtpIssue.objects.exists()
 
 
@@ -222,7 +224,7 @@ def test_reason_is_required(issuer, reason):
     with pytest.raises(ValueError):
         issue(issuer, reason=reason)
 
-    assert stored_entry() == {}
+    assert team_entry() == {}
 
 
 # ----------------------------------------------------------------------------- trace
@@ -269,7 +271,7 @@ def test_trace_survives_account_anonymization(issuer):
 
     trace = AdminOtpIssue.objects.get()
     assert (trace.account_id, trace.recipient_hash) == (user.pk, blind_index(PHONE))
-    assert stored_entry() == {}  # le code en attente est purgé avec le compte
+    assert team_entry() == {}  # le code en attente est purgé avec le compte
 
 
 def test_code_appears_neither_in_logs_nor_in_redis(issuer, caplog):
@@ -337,7 +339,7 @@ def test_redis_down_fails_closed_and_is_traced(issuer, monkeypatch):
     def broken(*args, **kwargs):
         raise redis.ConnectionError("down")
 
-    monkeypatch.setattr(otp, "store_code", broken)
+    monkeypatch.setattr(otp, "store_team_code", broken)
 
     with pytest.raises(OtpUnavailableError):
         issue(issuer)
@@ -354,7 +356,7 @@ def test_quota_backend_down_fails_closed(issuer, monkeypatch):
     with pytest.raises(OtpUnavailableError):
         issue(issuer)
 
-    assert stored_entry() == {}
+    assert team_entry() == {}
 
 
 @pytest.mark.parametrize(

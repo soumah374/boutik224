@@ -24,7 +24,7 @@ DELIVERY = "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11"
 
 
 def _token() -> str:
-    return encrypt(json.dumps({"p": PHONE, "c": "123456"}))
+    return encrypt(json.dumps({"p": PHONE, "c": "123456", "r": "demande-de-test"}))
 
 
 @pytest.fixture
@@ -40,7 +40,9 @@ def test_token_older_than_the_otp_ttl_is_not_delivered(settings, sms_outbox):
     with freeze_time("2026-03-01 10:00:00") as clock:
         token = _token()
         clock.tick(301)
-        otp.store_code(blind_index(PHONE), "123456")  # le code est valide : seul le jeton est vieux
+        otp.store_sms_code(
+            blind_index(PHONE), "demande-de-test", "123456"
+        )  # le code est valide : seul le jeton est vieux
         outcome = services.deliver_otp_sms(DELIVERY, token)
     assert outcome is services.OtpSmsOutcome.STALE
     assert sms_outbox == []
@@ -50,7 +52,7 @@ def test_token_within_the_otp_ttl_is_delivered(settings, sms_outbox):
     settings.OTP_TTL_SECONDS = 300
     with freeze_time("2026-03-01 10:00:00") as clock:
         token = _token()
-        otp.store_code(blind_index(PHONE), "123456")
+        otp.store_sms_code(blind_index(PHONE), "demande-de-test", "123456")
         clock.tick(299)
         outcome = services.deliver_otp_sms(DELIVERY, token)
     assert outcome is services.OtpSmsOutcome.SENT
@@ -62,7 +64,7 @@ def test_ttl_follows_the_setting(settings, sms_outbox):
     with freeze_time("2026-03-01 10:00:00") as clock:
         token = _token()
         clock.tick(61)
-        otp.store_code(blind_index(PHONE), "123456")
+        otp.store_sms_code(blind_index(PHONE), "demande-de-test", "123456")
         assert services.deliver_otp_sms(DELIVERY, token) is services.OtpSmsOutcome.STALE
 
 
@@ -72,7 +74,7 @@ def test_expired_token_through_the_task_is_a_quiet_stale_not_an_error(settings, 
     with freeze_time("2026-03-01 10:00:00") as clock:
         token = _token()
         clock.tick(400)
-        otp.store_code(blind_index(PHONE), "123456")
+        otp.store_sms_code(blind_index(PHONE), "demande-de-test", "123456")
         result = tasks.send_otp_sms.apply(args=[DELIVERY, token])
     assert result.successful()
     assert result.result == "stale"
