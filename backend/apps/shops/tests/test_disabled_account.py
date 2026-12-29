@@ -14,6 +14,7 @@ from apps.listings.models import Listing
 from apps.listings.tests.factories import ListingFactory
 from apps.listings.tests.helpers import client_for
 from apps.loyalty.tests.factories import ProgramVersionFactory
+from apps.shops import qr
 from apps.shops import services as shop_services
 from apps.shops.errors import InvalidQrTokenError
 from apps.shops.models import Shop
@@ -53,12 +54,12 @@ def reads(shop, listing) -> dict[str, bool]:
         assert response.status_code == 200, response.json()
         return bool(response.json()["results"])
 
-    token = shop_services.get_qr_links(shop.owner, shop).token
+    token = qr.make_token(shop.pk, shop.qr_version)
     try:
         shop_services.verify_qr_token(token)
-        qr = True
+        scanned = True
     except InvalidQrTokenError:
-        qr = False
+        scanned = False
     return {
         "shop": found(base),
         "listings": found(f"{base}listings/"),
@@ -69,7 +70,7 @@ def reads(shop, listing) -> dict[str, bool]:
         "search_shop": results({"q": "kaloum"}),
         "search_near": results({"lat": 9.5, "lng": -13.7, "radius_km": 5}),
         "short_link": shop_services.resolve_short_code(shop.short_code) is not None,
-        "qr": qr,
+        "qr": scanned,
     }
 
 
@@ -89,12 +90,15 @@ def test_disabling_the_account_hides_everything_and_enabling_it_shows_it_again(s
 def test_a_third_party_learns_nothing_about_a_hidden_shop(shop, listing):
     set_active(shop, False)
     client = client_for(ProUserFactory())
+    program = {"kind": "stamps", "goal": 10, "reward": "Une coupe offerte"}
 
     codes = {
         client.patch(f"/api/v1/shops/{shop.pk}/", {"name": "X"}, format="json").status_code,
         client.patch(f"/api/v1/listings/{listing.pk}/", {"price": 1}, format="json").status_code,
         client.get(f"/api/v1/shops/{shop.pk}/transactions/").status_code,
-        client.post(f"/api/v1/shops/{shop.pk}/loyalty-program/", {}, format="json").status_code,
+        client.post(
+            f"/api/v1/shops/{shop.pk}/loyalty-program/", program, format="json"
+        ).status_code,
     }
 
     assert codes == {404}
@@ -109,7 +113,7 @@ def test_a_hidden_listing_cannot_be_boosted(shop, listing):
     assert refused.value.code == "listing_not_boostable"
 
 
-def test_the_expiry_delay_is_frozen_while_the_account_is_disabled(shop, listing, settings):
+def test_the_expiry_delay_is_frozen_while_disabled(shop, listing, settings):
     Listing.objects.filter(pk=listing.pk).update(
         refreshed_at=timezone.now() - timedelta(days=settings.LISTING_EXPIRY_DAYS + 1)
     )
@@ -124,7 +128,7 @@ def test_the_expiry_delay_is_frozen_while_the_account_is_disabled(shop, listing,
     assert listing.status == "expired"
 
 
-def test_public_reads_do_not_add_one_query_per_listing(shop, listing, django_assert_max_num_queries):
+def test_reads_do_not_add_one_query_per_listing(shop, listing, django_assert_max_num_queries):
     client = client_for(None)
     url = f"/api/v1/shops/{shop.pk}/listings/"
     for index in range(5):

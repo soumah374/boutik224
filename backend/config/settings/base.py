@@ -250,6 +250,8 @@ MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=360
 
 # Annonces (BE-024) : au-delà, une publication qui attend toujours ses photos revient en
 # brouillon ; la reprise (beat) passe toutes les 10 minutes.
+LISTING_MAX_PER_SHOP = env.int("LISTING_MAX_PER_SHOP", default=100)  # non supprimées
+LISTING_PUBLISH_DAILY_LIMIT = env.int("LISTING_PUBLISH_DAILY_LIMIT", default=20)  # par vitrine
 LISTING_PROCESSING_TIMEOUT_HOURS = env.int("LISTING_PROCESSING_TIMEOUT_HOURS", default=24)
 
 # Expiration puis archivage (BE-025). Une annonce publiée expire sans mise à jour du

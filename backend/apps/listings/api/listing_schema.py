@@ -102,8 +102,9 @@ create = extend_schema(
         403: _error("Compte non professionnel (`not_professional`)."),
         404: _error(_MEDIA_ERRORS),
         409: _error(
-            "Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`) ou photo pas encore "
-            "confirmée (`media_not_ready`)."
+            "Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`), plafond d'annonces "
+            "atteint (`listing_limit`, 100 non supprimées) ou photo pas encore confirmée "
+            "(`media_not_ready`)."
         ),
         422: _error("Image refusée au traitement (`media_failed`)."),
     },
@@ -180,9 +181,9 @@ update = extend_schema(
     summary="Modifier mon annonce (partiel)",
     description=(
         "Champs absents inchangés ; `kind` et l'état ne se modifient pas. `photos` remplace la "
-        "liste dans l'ordre donné (`[]` les retire). Sur une annonce `published`, `boosted` ou "
-        "`suspended`, les changements sont immédiats et les photos doivent être `ready`. En "
-        "`processing`, la publication est réévaluée."
+        "liste dans l'ordre donné (`[]` les retire). Sur une annonce `published` ou "
+        "`boosted`, les changements sont immédiats et les photos doivent être `ready`. En "
+        "`processing`, la publication est réévaluée. Une annonce `suspended` ne se modifie pas."
     ),
     request=serializers.ListingUpdateSerializer,
     responses={
@@ -191,7 +192,10 @@ update = extend_schema(
         **_OWNER_ERRORS,
         403: _error("Pas le propriétaire (`not_owner`) ou compte non pro (`not_professional`)."),
         404: _error(f"Annonce introuvable (`not_found`). {_MEDIA_ERRORS}"),
-        409: _error("Annonce archivée (`invalid_transition`) ou photo pas prête."),
+        409: _error(
+            "Annonce archivée (`invalid_transition`), suspendue (`listing_suspended`) ou photo "
+            "pas prête."
+        ),
         422: _error("Image refusée au traitement (`media_failed`)."),
     },
     examples=[OpenApiExample("Requête", value={"price": 120000}, request_only=True), _example()],
@@ -209,14 +213,21 @@ delete = extend_schema(
 )
 
 
-def _action(operation_id: str, summary: str, description: str, conflict: str) -> Any:
+def _action(
+    operation_id: str, summary: str, description: str, conflict: str, **responses: Any
+) -> Any:
     return extend_schema(
         operation_id=operation_id,
         tags=[TAG],
         summary=summary,
         description=f"{description} Redemander dans l'état atteint est sans effet (200).",
         request=None,
-        responses={200: serializers.ListingSerializer, **_OWNER_ERRORS, 409: _error(conflict)},
+        responses={
+            200: serializers.ListingSerializer,
+            **_OWNER_ERRORS,
+            409: _error(conflict),
+            **responses,
+        },
         examples=[
             _error_example(
                 "Transition interdite",
@@ -234,8 +245,9 @@ publish = _action(
     "Publier ou remettre en vente",
     "Depuis `draft`, `sold` ou `expired`. Réponse `published` si les photos sont prêtes (ou "
     "absentes), sinon `processing` : relire l'annonce jusqu'à `published`, ou `draft` avec "
-    "`publication_error`. Exige une vitrine `active`.",
+    "`publication_error`. Exige une vitrine `active`. 20 publications par vitrine et par jour.",
     "Transition interdite (`invalid_transition`) ou vitrine non active (`shop_not_active`).",
+    **{"429": _error("Trop de publications aujourd'hui (`rate_limited`, en-tête `Retry-After`).")},
 )
 cancel_publication = _action(
     "listings_cancel_publication",
@@ -252,6 +264,7 @@ sold = _action(
 archive = _action(
     "listings_archive",
     "Archiver mon annonce",
-    "Depuis tout état. Définitif : une annonce archivée ne se modifie ni ne se republie.",
-    "Transition interdite (`invalid_transition`).",
+    "Depuis tout état sauf `suspended`. Définitif : une annonce archivée ne se modifie ni ne se "
+    "republie.",
+    "Annonce suspendue (`listing_suspended`).",
 )

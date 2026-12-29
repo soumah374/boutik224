@@ -648,8 +648,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`)
-            ou photo pas encore confirmée (`media_not_ready`).
+          description: Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`),
+            plafond d'annonces atteint (`listing_limit`, 100 non supprimées) ou photo
+            pas encore confirmée (`media_not_ready`).
         '422':
           content:
             application/json:
@@ -751,8 +752,9 @@ paths:
       operationId: listings_partial_update
       description: Champs absents inchangés ; `kind` et l'état ne se modifient pas.
         `photos` remplace la liste dans l'ordre donné (`[]` les retire). Sur une annonce
-        `published`, `boosted` ou `suspended`, les changements sont immédiats et les
-        photos doivent être `ready`. En `processing`, la publication est réévaluée.
+        `published` ou `boosted`, les changements sont immédiats et les photos doivent
+        être `ready`. En `processing`, la publication est réévaluée. Une annonce `suspended`
+        ne se modifie pas.
       summary: Modifier mon annonce (partiel)
       parameters:
       - in: path
@@ -880,7 +882,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Annonce archivée (`invalid_transition`) ou photo pas prête.
+          description: Annonce archivée (`invalid_transition`), suspendue (`listing_suspended`)
+            ou photo pas prête.
         '422':
           content:
             application/json:
@@ -959,8 +962,9 @@ paths:
   /api/v1/listings/{listing_id}/archive/:
     post:
       operationId: listings_archive
-      description: 'Depuis tout état. Définitif : une annonce archivée ne se modifie
-        ni ne se republie. Redemander dans l''état atteint est sans effet (200).'
+      description: 'Depuis tout état sauf `suspended`. Définitif : une annonce archivée
+        ne se modifie ni ne se republie. Redemander dans l''état atteint est sans
+        effet (200).'
       summary: Archiver mon annonce
       parameters:
       - in: path
@@ -1029,7 +1033,7 @@ paths:
                       from: suspended
                       to: sold
                   summary: Transition interdite
-          description: Transition interdite (`invalid_transition`).
+          description: Annonce suspendue (`listing_suspended`).
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -1124,7 +1128,8 @@ paths:
       description: 'Depuis `draft`, `sold` ou `expired`. Réponse `published` si les
         photos sont prêtes (ou absentes), sinon `processing` : relire l''annonce jusqu''à
         `published`, ou `draft` avec `publication_error`. Exige une vitrine `active`.
-        Redemander dans l''état atteint est sans effet (200).'
+        20 publications par vitrine et par jour. Redemander dans l''état atteint est
+        sans effet (200).'
       summary: Publier ou remettre en vente
       parameters:
       - in: path
@@ -1196,12 +1201,11 @@ paths:
           description: Transition interdite (`invalid_transition`) ou vitrine non
             active (`shop_not_active`).
         '429':
-          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
-            de secondes de `Retry-After`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de publications aujourd'hui (`rate_limited`, en-tête `Retry-After`).
   /api/v1/listings/{listing_id}/sold/:
     post:
       operationId: listings_sold

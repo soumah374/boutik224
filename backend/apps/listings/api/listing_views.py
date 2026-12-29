@@ -80,7 +80,7 @@ class ShopListingsView(APIView):
         if shop is None:
             raise Http404
         is_owner = request.user.is_authenticated and shop.owner_id == request.user.pk
-        if shop.status != shop_services.STATE_ACTIVE and not is_owner:
+        if not shop.is_public and not is_owner:
             raise Http404
         return _page(self, request, selectors.public_state_listings(shop_id))
 

@@ -1,5 +1,6 @@
 """BE-024-a : plafonds d'annonces et de publications, annonce suspendue figée."""
 
+import re
 import threading
 
 import pytest
@@ -189,4 +190,5 @@ def test_listings_are_always_locked_in_the_same_order(shop):
 
     locks = [q["sql"] for q in queries if "FOR UPDATE" in q["sql"]]
     assert len(locks) == 2
-    assert all('ORDER BY "listings_listing"."id" ASC' in sql for sql in locks)
+    # « 1 » : la seule colonne lue est l'identifiant.
+    assert all(re.search(r'ORDER BY (1|"listings_listing"\."id") ASC', sql) for sql in locks)

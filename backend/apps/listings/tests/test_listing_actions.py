@@ -56,7 +56,7 @@ ACTIONS = {
     "sold": ({"published", "boosted"}, "sold"),
     "cancel-publication": ({"processing"}, "draft"),
     "archive": (
-        {"draft", "processing", "published", "boosted", "suspended", "sold", "expired"},
+        {"draft", "processing", "published", "boosted", "sold", "expired"},
         "archived",
     ),
 }
@@ -74,7 +74,9 @@ def test_each_action_from_each_state(client, listing_id, action, state):
         assert (response.status_code, response.json()["status"]) == (200, target)
         assert status_of(listing_id) == target
     else:
-        assert (response.status_code, response.json()["code"]) == (409, "invalid_transition")
+        frozen = (action, state) == ("archive", "suspended")  # BE-024-a
+        code = "listing_suspended" if frozen else "invalid_transition"
+        assert (response.status_code, response.json()["code"]) == (409, code)
         assert status_of(listing_id) == state
 
 

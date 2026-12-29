@@ -12,7 +12,13 @@ from .models import Shop, ShopPhoto, ShopRealization
 
 def shops_with_relations() -> QuerySet[Shop]:
     """Vitrines avec leurs relations d'affichage (pas de N+1)."""
-    return Shop.objects.select_related("quartier__commune").prefetch_related("trades", "photos")
+    rows = Shop.objects.select_related("quartier__commune", "owner")
+    return rows.prefetch_related("trades", "photos")
+
+
+def public_shops() -> QuerySet[Shop]:
+    """La règle de `Shop.is_public`, exprimée en requête."""
+    return Shop.objects.filter(status=Shop.Status.ACTIVE, owner__is_active=True)
 
 
 def get_shop(shop_id: int) -> Shop | None:
@@ -25,7 +31,7 @@ def get_shop_of(owner_id: int) -> Shop | None:
 
 def get_shop_row(shop_id: int) -> Shop | None:
     """La vitrine seule, sans relations (galerie)."""
-    return Shop.objects.filter(pk=shop_id).first()
+    return Shop.objects.select_related("owner").filter(pk=shop_id).first()
 
 
 def summary_shops(shop_ids: Sequence[int]) -> QuerySet[Shop]:
@@ -37,9 +43,9 @@ def summary_shops(shop_ids: Sequence[int]) -> QuerySet[Shop]:
 
 
 def matching_shop_ids(query: SearchQuery) -> list[int]:
-    """Vitrines actives dont le nom ou un métier répond à la recherche (deux branches réunies :
+    """Vitrines publiques dont le nom ou un métier répond à la recherche (deux branches réunies :
     celle du nom garde son index)."""
-    active = Shop.objects.filter(status=Shop.Status.ACTIVE).values_list("pk", flat=True)
+    active = public_shops().values_list("pk", flat=True)
     by_name = active.filter(search_vector=query)
     by_trade = active.filter(trades__in=ref_selectors.matching_trade_ids(query))
     return list(by_name.union(by_trade))

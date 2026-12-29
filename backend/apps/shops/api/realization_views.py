@@ -112,7 +112,7 @@ class ShopRealizationListView(APIView):
     def get(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
         is_owner = request.user.is_authenticated and shop.owner_id == request.user.pk
-        if shop.status != Shop.Status.ACTIVE and not is_owner:
+        if not shop.is_public and not is_owner:
             raise Http404
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(selectors.realizations_of(shop.pk), request, view=self)

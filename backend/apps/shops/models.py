@@ -109,6 +109,12 @@ class Shop(models.Model):
     def __str__(self) -> str:
         return f"Vitrine {self.pk}"
 
+    @property
+    def is_public(self) -> bool:
+        """Visible de tous : active, et compte du propriétaire non désactivé (BE-024-a).
+        `owner` doit être chargé pour ne pas ajouter de requête."""
+        return self.status == self.Status.ACTIVE and self.owner.is_active
+
     def missing_for_activation(self) -> list[str]:
         """Éléments requis pour être active : nom, métier, quartier, au moins une photo."""
         missing = []

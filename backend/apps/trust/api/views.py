@@ -59,7 +59,7 @@ class ShopTransactionListView(APIView):
             raise Http404
         if shop.owner_id != _user(request).pk:
             # Un tiers n'apprend rien d'une vitrine non publique.
-            if shop.status != shop_services.STATE_ACTIVE:
+            if not shop.is_public:
                 raise Http404
             raise NotShopOwnerError()
         paginator = ShopTransactionPagination()
