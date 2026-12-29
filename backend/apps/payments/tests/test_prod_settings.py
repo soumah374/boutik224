@@ -17,6 +17,7 @@ ORANGE = {
 }
 OPTIONAL = [
     "ORANGE_MONEY_CURRENCY",
+    "ORANGE_MONEY_SANDBOX",
     "ORANGE_MONEY_ALLOWED_IPS",
     "ORANGE_MONEY_CONNECT_TIMEOUT",
     "ORANGE_MONEY_READ_TIMEOUT",
@@ -57,6 +58,10 @@ def test_prod_refuses_a_partial_configuration(monkeypatch, name):
         ("ORANGE_MONEY_COUNTRY", "../x"),
         ("ORANGE_MONEY_ALLOWED_IPS", "pas-une-adresse"),
         ("PAYMENT_RETURN_URL", "http://boutik224.example/retour"),
+        ("PAYMENT_RETURN_URL", "https://boutik224.example/retour?a=1"),
+        ("PAYMENT_RETURN_URL", "https://boutik224.example/retour#a"),
+        ("ORANGE_MONEY_COUNTRY", "dev"),
+        ("ORANGE_MONEY_CURRENCY", "OUV"),
     ],
 )
 def test_prod_refuses_an_unsafe_value_without_quoting_it(monkeypatch, name, value):
@@ -64,6 +69,22 @@ def test_prod_refuses_an_unsafe_value_without_quoting_it(monkeypatch, name, valu
         import_prod(monkeypatch, **{**ORANGE, name: value})
 
     assert value not in str(caught.value)
+
+
+def test_a_network_list_written_with_spaces_is_cleaned(monkeypatch):
+    networks = "203.0.113.0/24, 198.51.100.0/24 ,"
+
+    prod = import_prod(monkeypatch, **ORANGE, ORANGE_MONEY_ALLOWED_IPS=networks)
+
+    assert prod.ORANGE_MONEY_ALLOWED_IPS == ["203.0.113.0/24", "198.51.100.0/24"]
+
+
+def test_the_sandbox_needs_an_explicit_setting(monkeypatch):
+    sandbox = {**ORANGE, "ORANGE_MONEY_COUNTRY": "dev", "ORANGE_MONEY_CURRENCY": "OUV"}
+
+    prod = import_prod(monkeypatch, **sandbox, ORANGE_MONEY_SANDBOX="true")
+
+    assert prod.ORANGE_MONEY_COUNTRY == "dev"
 
 
 def test_no_webhook_secret_is_asked_anymore():

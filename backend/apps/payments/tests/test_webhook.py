@@ -166,6 +166,20 @@ def test_the_token_of_another_order_or_an_unknown_order_are_refused_alike(api_cl
     assert not http.calls
 
 
+@pytest.mark.parametrize("token", [None, ""])
+def test_an_order_never_started_accepts_no_notification(api_client, http, token):
+    order = PaymentOrderFactory()
+
+    response = orange.deliver(
+        api_client, order, orange.notification(token=token, amount=order.amount + 1)
+    )
+
+    assert (response.status_code, response.json()["code"]) == (401, "invalid_notification_token")
+    assert not http.calls
+    assert not PaymentAnomaly.objects.exists()
+    _unchanged(order, "created")
+
+
 def test_a_notification_naming_another_order_is_refused(api_client, http):
     order = _order()
 
@@ -285,6 +299,22 @@ def test_a_late_non_success_has_no_effect_on_a_paid_order(api_client, http, stat
 
     assert response.status_code == 200
     assert not http.calls
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "final"),
+    [("SUCCESS", 200, "paid"), ("FAILED", 200, "failed"), ("PENDING", 503, "pending")],
+)
+def test_an_unknown_announced_status_is_settled_by_the_operator(
+    api_client, http, answer, code, final
+):
+    order = _order()
+    orange.mock_status(http, order, status=answer)
+
+    response = orange.deliver(api_client, order, orange.notification("SUCCESSFULL"))
+
+    order.refresh_from_db()
+    assert (response.status_code, order.status) == (code, final)
 
 
 def test_a_pending_signal_asks_nothing(api_client, http):

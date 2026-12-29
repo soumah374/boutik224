@@ -14,6 +14,7 @@ from apps.payments.providers import (
     ProviderUncertain,
     WebhookUnreadableError,
 )
+from apps.payments.providers.base import post
 
 from . import orange
 
@@ -121,6 +122,8 @@ def test_a_clear_refusal_is_definitive(adapter, http, answer):
         {"status": 201, "json": {"pay_token": "P1"}},
         {"status": 201, "json": orange.initiation("P 1")},
         {"status": 201, "json": {**orange.initiation(), "payment_url": "javascript:alert(1)"}},
+        {"status": 201, "json": {**orange.initiation(), "payment_url": "https://[bad"}},
+        {"status": 201, "json": {**orange.initiation(), "payment_url": "https:foo"}},
         {"status": 201, "json": orange.initiation(notif_token=None)},
         {"status": 201, "json": orange.initiation(notif_token="trop-court")},
     ],
@@ -247,3 +250,32 @@ def test_the_sandbox_currency_is_translated(settings, http):
 
     assert json.loads(http.calls[1].request.body)["currency"] == "OUV"
     assert _read(adapter, body).currency == "GNF"
+
+
+def test_a_redirection_is_never_followed(adapter, http):
+    target = "https://ailleurs.example.test/paiement"
+    orange.mock_initiation(http, status=302, headers={"Location": target})
+    for method in (responses.GET, responses.POST):
+        http.add(method, target, json=orange.initiation())
+
+    with pytest.raises(ProviderUncertain):
+        adapter.initiate(REQUEST)
+
+    assert all(call.request.url != target for call in http.calls)
+
+
+def test_a_call_ignores_the_environment_proxy_and_is_never_retried(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.test:3128")
+    seen = []
+
+    def send(self, request, **kwargs):
+        seen.append((dict(kwargs["proxies"]), self.max_retries.total))
+        answer = requests.Response()
+        answer.status_code, answer._content, answer.url = 200, b"{}", request.url
+        return answer
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+
+    post("https://orange.example.test/x", timeout=(1, 1))
+
+    assert seen == [({}, 0)]

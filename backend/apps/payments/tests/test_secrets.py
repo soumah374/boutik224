@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.accounts.key_rotation import encrypted_columns
 from apps.payments import services
-from apps.payments.errors import PaymentReferenceConflictError
+from apps.payments.errors import OrderExpiredError, PaymentReferenceConflictError
 
 from . import orange
 from .factories import PaymentOrderFactory
@@ -26,6 +26,14 @@ def _started():
     )
     order.refresh_from_db()
     return order
+
+
+def _expire(order):
+    """Par la vraie tâche : la commande est réellement `expired`, pas seulement en retard."""
+    type(order).objects.filter(pk=order.pk).update(expires_at=timezone.now())
+    services.expire_due_orders()
+    order.refresh_from_db()
+    assert order.status == "expired"
 
 
 def _raw(order):
@@ -98,12 +106,26 @@ def test_an_expired_order_keeps_its_token_until_the_operator_settles_it():
 def test_an_expired_order_refused_by_the_operator_forgets_its_token(settings):
     orange.configure(settings)
     order = _started()
-    type(order).objects.filter(pk=order.pk).update(expires_at=timezone.now())
+    _expire(order)
     with responses.RequestsMock() as http:
         orange.mock_status(http, order, status="FAILED")
         services.refresh_order_status(order.pk)
 
+    order.refresh_from_db()
+    assert order.status == "expired"
     assert _raw(order)[:2] == (None, None)
+
+
+def test_a_reference_arriving_after_expiry_is_still_recorded():
+    order = PaymentOrderFactory()
+    services.mark_pending(order.pk)
+    _expire(order)
+
+    with pytest.raises(OrderExpiredError):
+        services.mark_pending(order.pk, initiation_reference=orange.PAY_TOKEN)
+
+    order.refresh_from_db()
+    assert (order.status, order.initiation_reference) == ("expired", orange.PAY_TOKEN)
 
 
 @pytest.mark.parametrize(
