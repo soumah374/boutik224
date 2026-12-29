@@ -1,14 +1,12 @@
 # Rapport QA BE-046 – backend
 
-**Date :** 2026-12-28
-**Commit examiné :** 58a1b8c (branche feat/BE-046-orange-money, base main par `git merge-base`)
-**REVUE INCOMPLÈTE, sans verdict** (arrêt demandé par le coordinateur : limite d'usage atteinte)
-Défauts relevés à ce stade : BLOQUANT : 0 · MAJEUR : 3 · MINEUR : 6
+**Date :** 2026-12-29
+**Commit examiné :** 3bd445c (branche feat/BE-046-orange-money, `main` intégré, BE-030 comprise)
+**Verdict en vigueur : APPROUVÉ** (contre-revue en fin de rapport)
+Défauts restants : BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 4 (m4, m6, n1, n2)
 
-**Ce qui reste à faire**
-1. Vérifier la suite complète en un seul processus, dans l'ordre de la CI, sans puis avec la fixture
-   de 8c19b5a. Le passage sans la fixture a été lancé puis arrêté avant tout résultat.
-2. Rendre le verdict. Aucun autre contrôle prévu n'est resté en attente.
+Les sections 1 à 5 décrivent la première revue (58a1b8c, 2026-12-28), qui s'était arrêtée avant le
+verdict. Ses deux points en attente sont traités dans la contre-revue.
 
 Règle appliquée (coordinateur) : le webhook est un signal, seule l'interrogation de l'opérateur fait
 passer une commande à `paid`. « Signature fausse » se lit « authentification fausse ». Le protocole
@@ -162,3 +160,103 @@ commande.
 - BE-046-a : M1, M2, M3, m2, m3 (petits correctifs et tests, avant toute configuration réelle).
 - Avec BE-049 (préalable à la production) : m1, m4.
 - Avant la production : m5, confirmation du protocole. Frontend : m6.
+
+## 6. Contre-revue (3bd445c, 2026-12-29)
+
+### TDD et rouge
+`032617d` (tests seuls) précède `bd4ed04` (aucun test modifié). Rouge rejoué sur une copie de
+`032617d` : `9 failed, 334 passed`, comme au handoff. Vert sur HEAD : `apps/payments` 343 passés.
+
+### Suites des points relevés
+| Point | Vérification | État |
+|-------|--------------|------|
+| M1 adresses avec espaces | scénario d'origine : les deux réseaux acceptés (503, opérateur en attente), tiers 403 ; mutation `strip` détectée | soldé |
+| M2 commande sans empreinte | mutation `or not stored` : 2 échecs | soldé |
+| M3 commandes expirées | les deux mutations (effacement, référence tardive) détectées | soldé |
+| m1 statut inconnu | interrogation déclenchée ; retour à l'ancien filtre : 3 échecs | soldé, voir n1 et n2 |
+| m2 `payment_url` | `https://[bad`, `https:foo`, `https://:443/x` : 502, commande `pending` ; 2 mutations détectées | soldé |
+| m3 sorties et URL de retour | redirection, proxy, nouvelles tentatives, paramètres, fragment : 5 mutations détectées | soldé |
+| m5 bac à sable | voir ci-dessous ; 3 mutations détectées | soldé |
+| m4 refus sans quota | non traité | ouvert, non bloquant |
+| m6 double clic | frontend | ouvert |
+
+Mutations : 22 rejouées une à une sur `apps/payments`, 21 détectées, 1 survivante (n2).
+
+### m1 : nouveau comportement, essayé
+| Commande | Signal au statut inconnu | Résultat |
+|----------|--------------------------|----------|
+| échouée, jeton effacé | jeton valide | 200, aucun appel |
+| payée | autre `txnid` compris | 200, aucun appel, aucune anomalie |
+| expirée | opérateur SUCCESS | payée, un seul événement ; doublon sans appel |
+| expirée | opérateur FAILED | 200, jeton effacé ; doublon sans appel |
+| expirée | opérateur PENDING ou inconnu | 200, un appel par signal (sous quota) |
+| en attente | opérateur PENDING, 8 signaux | 5 appels puis 429 |
+| en attente | jeton, montant ou devise faux | 401 ou 400, aucun appel ; anomalie pour montant et devise |
+
+Pas de boucle de notre côté : nous ne renvoyons rien, et les appels sortants sont bornés par le quota.
+La réémission par l'opérateur après un 503 reste inconnue (protocole non vérifié).
+
+### m5 : contournements
+Refusés : `dev`, ` dev `, `DEV`, `Dev`, `OUV`, ` ouv `, `gnf` ; `SANDBOX` à `false`, vide, `0`, `no`.
+Acceptés : devise vide, blanche ou ` GNF `. La valeur validée et la valeur utilisée concordent
+(mêmes `strip()` et défaut GNF). Limite : la détection repose sur `dev` et « autre que GNF », valeurs
+non confirmées ; des identifiants de test avec `gn` et GNF ne sont pas détectables.
+Une liste d'adresses faite seulement de virgules et d'espaces vaut désormais « toutes » (avant :
+démarrage refusé).
+
+### m4 : acceptable avant fusion
+Opérateur désactivé par défaut : 300 requêtes anonymes donnent 300 réponses 503, **0 requête SQL**,
+600 lignes de log `ERROR`. Opérateur configuré, jeton faux : 300 réponses 401, 300 requêtes SQL,
+300 `ERROR`, aucun appel sortant. Aucune somme ni donnée en jeu : non bloquant pour la fusion.
+**Préalable à la production** (avec BE-049) : quota sur les refus ou limite à la périphérie, et niveau
+`WARNING`. La présence d'une limite au proxy n'a pas été vérifiée.
+
+### Règle centrale, sur le code intégré
+- `mark_paid` n'a que deux appelants : `refresh_order_status` après une réponse « payé » portant notre
+  `order_id`, et `_signal_on_paid_order`, réservé aux commandes déjà payées.
+- Mutations détectées : paiement sans interrogation (29 échecs), second appel d'initiation (4), second
+  événement (4), `order_id` non contrôlé (3), quotas par commande et par adresse (1 chacun).
+- Essai avec un numéro dans la notification et dans la réponse de statut : numéro, `notif_token`,
+  `pay_token`, secrets client et marchand, jeton d'accès absents des logs capturés (niveau DEBUG,
+  appels HTTP simulés) et des réponses de `/pay/`, du webhook et de la commande. Événement :
+  `{version, order_id}` seulement. Deux `/pay/` de suite : un appel.
+
+### Intégration avec BE-030
+- `apps/core` puis `listings/tests/test_listing_publication.py` dans un même processus : 2590 passés,
+  2 ignorés. Les 9 échecs ont disparu.
+- `payments.order_paid` n'a pas de consommateur : le boost (`boosted_until`, lu par la recherche)
+  attend BE-048. Une commande payée n'active encore rien.
+- Migrations : `payments` aller, retour à zéro, aller, puis retour à 0002 et aller ;
+  `makemigrations --check` sans changement. BE-030 n'ajoute aucune migration `payments`.
+- Schéma régénéré identique à `openapi/schema.yml` ; client TypeScript régénéré identique.
+  Schéma : ajouts seulement par rapport à `main`, hors une phrase de description.
+- Suite complète **en un seul processus**, commande de la CI (`pytest --cov
+  --cov-fail-under=90`) : 5374 passés, 2 ignorés ; couverture totale 98,60 %,
+  `payments/services.py` 98 %, `orange_money.py` 97 %.
+
+### Problèmes restants
+- **[MINEUR] n1** – `services.py`, `_process_notification` et `_enforce_webhook_quota`. Des statuts
+  intermédiaires inconnus, jeton valide, consomment le quota de la commande (5 par 60 s) : un
+  `SUCCESS` arrivant ensuite dans la fenêtre reçoit 429 et la commande reste `pending`. Reproduire :
+  opérateur `PENDING`, 5 notifications `WHAT`, puis `SUCCESS`. Attendu : statuts réels confirmés sur
+  le compte de test et ajoutés à `STATES` ; BE-049 reprend la commande.
+- **[MINEUR] n2** – `services.py`, `_verify_signal` : remplacer `announced != PAID` par
+  `announced == FAILED` laisse les 343 tests verts. Aucun test d'un statut inconnu sur une commande
+  échouée au jeton effacé (attendu : 200, aucun appel ; le code est correct).
+- **[MINEUR] m4** – voir plus haut.
+- **[MINEUR] m6** – double clic : 502 `payment_initiation_unknown` pendant le premier appel ; le
+  frontend doit bloquer le bouton et relire la commande.
+
+Observation : dans `.env.example`, les deux délais sont commentés sur une même ligne ; la décommenter
+telle quelle refuse le démarrage.
+
+### Non vérifié
+- Le protocole Orange Money (aucune documentation contractuelle ni compte de test) : l'adaptateur ne
+  doit pas être configuré en production avant confirmation (handoff, section 6).
+- schemathesis, `pip-audit` (aucune dépendance modifiée), `mutmut`, essais HTTP sur une API lancée.
+- ruff, mypy, bandit : exécutés par le coordinateur sur HEAD, non relancés.
+
+### Tâches de suivi
+- BE-046-a : n1 (avec la confirmation du protocole), n2.
+- Avec BE-049, préalables à la production : m4.
+- Frontend : m6.
