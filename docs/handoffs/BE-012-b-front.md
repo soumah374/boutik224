@@ -91,6 +91,22 @@ Non vérifié : essai contre la vraie API, téléphone réel, lecteur d'écran r
 
 **Choix à valider (nouveaux).**
 - Le délai restauré après un rechargement vaut pour tout numéro (le numéro n'est pas gardé), 45 s au plus.
-- Après un échec net (400, 429, 503, appareil hors ligne), le bouton reste fermé 2 s, contre le double toucher. Un 429 ou un 503 peut donc être retenté presque aussitôt.
+- Après un échec net (400, 429, 503, appareil hors ligne), le bouton reste fermé 2 s. **Remplacé par le §7 pour 429 et 503.**
 - Mineur 3 : « Changer de numéro » seul n'efface plus l'identifiant, ce qui nuance la consigne « effacé au changement de numéro ».
 - Pendant les 45 s, une personne dont le SMS n'arrive pas ne peut qu'attendre ou utiliser un code de l'équipe.
+
+## 7. Défaut signalé par la contre-revue interrompue (choix 2)
+Confirmé et corrigé, après intégration de `main` (BE-033, BE-040, BE-045). Avant : 2 s après un 429, l'écran annonçait « Vous pouvez demander un nouveau SMS » à côté de « Réessayez dans 15 minutes ».
+
+| Réponse à la demande de SMS | Bouton fermé pour ce numéro |
+|---|---|
+| 429 avec `Retry-After` | le délai imposé, une heure au plus |
+| 429 sans délai | 45 s depuis le départ |
+| 503 | 45 s : le serveur a pu décompter le quota du numéro avant la panne |
+| 400, appareil hors ligne | 2 s, contre le double toucher (inchangé) |
+
+**Tests :** `LoginSmsGuard.test.tsx`, « Délai de 45 secondes avant un nouveau SMS ». Rouge : 4 échecs, 171 réussites sur `src/features/auth`. Le test « n'enferme pas après un échec net (503, 429) » attendait l'ancien comportement : il ne porte plus que sur le 400. Les tests « autre numéro » et « 400 » étaient déjà verts.
+
+**Résultats :** ESLint, Prettier, `tsc` sans erreur ; Vitest 75 fichiers, 1442 verts, 99,24 % des lignes.
+
+**Limite :** après un rechargement, seul le délai de 45 s est restauré, pas celui du 429 (seule l'heure de départ est gardée) ; le serveur répond alors de nouveau 429.
