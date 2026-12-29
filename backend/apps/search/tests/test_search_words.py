@@ -193,8 +193,8 @@ def test_an_ambiguous_word_without_match_returns_nothing(api_client, query):
     assert ids(api_client, q=query) == []
 
 
-@pytest.mark.parametrize("word", ["où", "là", "sûr", "dû", "çà", "dès"])
-def test_accented_stopwords_missing_from_the_french_list_are_ignored(api_client, word):
+@pytest.mark.parametrize("word", ["où", "là", "sûr", "dû", "çà", "dès", "les", "cette"])
+def test_stopwords_missing_from_the_french_list_are_ignored(api_client, word):
     found = publish(title="Chaussures femme")
 
     assert ids(api_client, q=f"chaussures {word}") == [found.pk]

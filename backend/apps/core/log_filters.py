@@ -176,7 +176,10 @@ def _without_query(match: re.Match[str]) -> str:
 # Requête que gunicorn refuse de lire : son message recopie la saisie du client (ligne de requête,
 # en-tête), où un numéro, une position ou un jeton peuvent se trouver sans forme reconnaissable.
 # Seuls l'adresse et le nom de l'erreur sont gardés.
-_BAD_REQUEST = re.compile(r"(?s)^(Invalid request from ip=\S*?: (?:[A-Za-z][A-Za-z ]*: )?).+")
+_BAD_REQUEST = re.compile(
+    r"(?s)^(Invalid request from ip=\S*?: "
+    r"(?:Request Line is too large|Contradictory scheme headers|[A-Za-z][A-Za-z ]*: )?).*"
+)
 
 
 def redact_log_text(text: str) -> str:

@@ -50,15 +50,40 @@ DISTANCE_STEP_M = 100
 MAX_WORDS = 8
 MISSING_KEY = 9_000_000_000_000_000_000  # valeur absente : en dernier (sous le maximum d'int8)
 _WORD = re.compile(r"[^\W_]+")
-# Les mots vides se décident sur le mot TEL QUE SAISI, avec ses accents : l'index les garde tous.
-# Mots vides saisis sans leurs accents (« a », « même »), que la liste française ne reconnaît pas.
-_UNACCENTED_STOPWORDS = frozenset(
-    ("a", "meme", "etee", "etees", "etant", "etante", "etants", "etantes")
+# Mots vides absents de la liste française de PostgreSQL, ou saisis sans leurs accents.
+_EXTRA_STOPWORDS = frozenset(
+    (
+        "les",
+        "cet",
+        "cette",
+        "ça",
+        "çà",
+        "ca",
+        "a",
+        "meme",
+        "etee",
+        "etees",
+        "etant",
+        "etante",
+        "etants",
+        "etantes",
+    )
     + ("etais", "etait", "etions", "etiez", "etaient")
 )
-# Mot vide ou mot de métier selon la façon de le lire : « mais » (maïs), « des » (dés), « son »,
-# « ne » (né), « été » (la saison). Cherché, mais jamais au point de vider une recherche.
-_AMBIGUOUS_WORDS = frozenset(("mais", "des", "son", "ne", "ete", "etes", "été", "étés"))
+# Mots qui se confondent avec un mot vide une fois l'accent perdu : saisie sans accent -> mot voulu.
+# La saisie seule décide, jamais les annonces présentes : une publication ne change pas le sens
+# d'une recherche, ni d'une page à l'autre.
+_AMBIGUOUS_WORDS = {
+    "mais": "maïs",
+    "des": "dés",
+    "ne": "né",
+    "ete": "été",
+    "etes": "étés",
+    "son": "son",
+}
+_ACCENTED_NOUNS = frozenset(_AMBIGUOUS_WORDS.values()) - {"son"}
+# Derrière l'un de ces mots, « mais » et « ete » sont des noms : « farine de mais », « robe d'ete ».
+_BEFORE_A_NOUN = frozenset(("de", "d", "du", "des", "en", "l", "le", "cet"))
 
 
 @dataclass(frozen=True)
@@ -91,18 +116,35 @@ class Hit:
 
 def _words(text: str) -> list[str]:
     """Mots cherchés : la ponctuation et la syntaxe tsquery disparaissent, puis les mots vides
-    (« de », « le »), sauf ceux qui peuvent aussi désigner quelque chose."""
+    (« de », « où »). Un mot ambigu compte s'il porte son accent, s'il suit un article ou une
+    préposition, ou s'il est seul à pouvoir désigner quelque chose."""
     found = _WORD.findall(unicodedata.normalize("NFC", text).lower())
-    words = [w for w in dict.fromkeys(found) if w not in _UNACCENTED_STOPWORDS]
-    if not words:
+    read = [
+        _AMBIGUOUS_WORDS[word] if word in ("mais", "ete") and before in _BEFORE_A_NOUN else word
+        for before, word in zip(["", *found], found, strict=False)
+    ]
+    words = _meaningful([word for word in read if word not in _EXTRA_STOPWORDS])
+    if words:
+        return words
+    return _meaningful(
+        [_AMBIGUOUS_WORDS[w] for w in found if w in _AMBIGUOUS_WORDS][-1:], keep=True
+    )
+
+
+def _meaningful(words: list[str], *, keep: bool = False) -> list[str]:
+    """Sans les mots vides français, reconnus avec ou sans leurs accents (« là », « sûr »).
+    `keep` les garde : seuls restent alors écartés les mots que l'index ne connaît pas."""
+    unique = list(dict.fromkeys(words))
+    if not unique:
         return []
     sql = (
         "SELECT word FROM unnest(%s::text[]) WITH ORDINALITY AS t(word, n) "
-        "WHERE (length(to_tsvector('french', word)) > 0 OR word = ANY(%s)) "
+        "WHERE (%s OR word = ANY(%s) OR (length(to_tsvector('french', word)) > 0 "
+        "AND length(to_tsvector('french', unaccent(word))) > 0)) "
         "AND length(to_tsvector(%s::regconfig, word)) > 0 ORDER BY n LIMIT %s"
     )
     with connection.cursor() as cursor:
-        cursor.execute(sql, [words, list(_AMBIGUOUS_WORDS), SEARCH_CONFIG, MAX_WORDS])
+        cursor.execute(sql, [unique, keep, list(_ACCENTED_NOUNS), SEARCH_CONFIG, MAX_WORDS])
         return [row[0] for row in cursor.fetchall()]
 
 
@@ -120,16 +162,8 @@ def _require(queryset: QuerySet, words: list[str]) -> QuerySet:
 
 
 def _match_text(queryset: QuerySet, text: str) -> QuerySet:
-    """Un mot ambigu est exigé s'il mène à un résultat ; sinon, à côté d'autres mots, c'était un
-    mot vide (« sac en cuir mais pas cher »). Seul, il reste exigé : jamais toutes les annonces."""
     words = _words(text)
-    if not words:
-        return queryset.none()
-    strict = _require(queryset, words)
-    sure = [word for word in words if word not in _AMBIGUOUS_WORDS]
-    if not sure or len(sure) == len(words) or strict.exists():
-        return strict
-    return _require(queryset, sure)
+    return _require(queryset, words) if words else queryset.none()
 
 
 def _distance(position: tuple[float, float]) -> Expression:
