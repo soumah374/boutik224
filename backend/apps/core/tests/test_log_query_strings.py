@@ -202,3 +202,18 @@ def test_other_gunicorn_messages_are_kept(capture):
     logging.getLogger("gunicorn.error").warning("Worker exiting (pid: 12)")
 
     assert json_lines(stream)[0]["message"] == "Worker exiting (pid: 12)"
+
+
+@pytest.mark.parametrize(
+    ("message", "kept"),
+    [
+        ("Request Line is too large (9000 > 4094)", "Request Line is too large"),
+        ("Contradictory scheme headers", "Contradictory scheme headers"),
+    ],
+)
+def test_the_error_name_is_kept_when_gunicorn_writes_no_colon(capture, message, kept):
+    stream = capture("gunicorn.error")
+
+    logging.getLogger("gunicorn.error").warning(f"Invalid request from ip=::1: {message}")
+
+    assert json_lines(stream)[0]["message"].startswith(f"Invalid request from ip=::1: {kept}")
