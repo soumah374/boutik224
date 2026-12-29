@@ -15,7 +15,7 @@ from apps.core.models import OutboxEvent
 
 from .admin_otp_helpers import REASON, grant, make_issuer, make_staff
 from .factories import UserFactory
-from .otp_helpers import PHONE, all_redis_content, stored_entry, verify_otp
+from .otp_helpers import PHONE, all_redis_content, team_entry, verify_otp
 
 pytestmark = pytest.mark.django_db
 
@@ -81,7 +81,7 @@ def test_staff_without_the_permission_gets_403_on_display_and_submit(permissions
         {"phone": PHONE, "reason": REASON, "submission_id": "0b6f3c1e-8a52-4d0a-9c1b-2f7e5a4d9c11"},
     )
     assert response.status_code == 403
-    assert stored_entry() == {} and not AdminOtpIssue.objects.exists()
+    assert team_entry() == {} and not AdminOtpIssue.objects.exists()
 
 
 def test_superuser_has_access():
@@ -102,7 +102,7 @@ def test_submission_without_csrf_token_is_rejected(issuer):
     response = submit(client)
 
     assert response.status_code == 403
-    assert stored_entry() == {} and not AdminOtpIssue.objects.exists()
+    assert team_entry() == {} and not AdminOtpIssue.objects.exists()
 
 
 def test_submission_with_csrf_token_succeeds(issuer):
@@ -116,7 +116,7 @@ def test_submission_with_csrf_token_succeeds(issuer):
 def test_get_never_generates_a_code(staff):
     staff.get(generate_url(), {"phone": PHONE, "reason": REASON})
 
-    assert stored_entry() == {} and not AdminOtpIssue.objects.exists()
+    assert team_entry() == {} and not AdminOtpIssue.objects.exists()
 
 
 # --------------------------------------------------------------------------- nominal
@@ -163,14 +163,14 @@ def test_resubmitting_the_same_form_neither_shows_nor_replaces_the_code(staff):
     """Recharger la page (re-POST du navigateur) : pas de réaffichage, pas de nouveau code."""
     data = form_data(staff)
     first = staff.post(generate_url(), data)
-    entry = stored_entry()
+    entry = team_entry()
 
     second = staff.post(generate_url(), data, follow=True)
 
     assert shown_code(first) not in second.content.decode()
     assert second.redirect_chain == [(generate_url(), 302)]
     assert "déjà été envoyé" in second.content.decode()
-    assert stored_entry() == entry
+    assert team_entry() == entry
     assert AdminOtpIssue.objects.count() == 1
 
 
@@ -191,7 +191,7 @@ def test_invalid_input_is_reported_and_generates_nothing(staff, data, expected):
 
     assert response.status_code == 200
     assert expected in response.content.decode()
-    assert stored_entry() == {} and not AdminOtpIssue.objects.exists()
+    assert team_entry() == {} and not AdminOtpIssue.objects.exists()
 
 
 def test_staff_target_is_refused_with_a_message(staff):
@@ -203,7 +203,7 @@ def test_staff_target_is_refused_with_a_message(staff):
     assert response.status_code == 200
     assert "Génération impossible pour ce numéro" in body
     assert not _SHOWN_CODE.search(body)
-    assert stored_entry() == {}
+    assert team_entry() == {}
 
 
 def test_quota_is_reported(staff, settings):
@@ -221,7 +221,7 @@ def test_redis_outage_is_reported(staff, monkeypatch):
     def broken(*args, **kwargs):
         raise redis.ConnectionError("down")
 
-    monkeypatch.setattr("apps.accounts.otp.store_code", broken)
+    monkeypatch.setattr("apps.accounts.otp.store_team_code", broken)
 
     body = submit(staff).content.decode()
 
@@ -295,4 +295,4 @@ def test_outage_before_the_form_is_claimed_is_reported(staff, monkeypatch):
     body = submit(staff).content.decode()
 
     assert "momentanément impossible" in body and not _SHOWN_CODE.search(body)
-    assert stored_entry() == {}
+    assert team_entry() == {}

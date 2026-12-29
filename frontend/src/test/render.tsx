@@ -60,12 +60,19 @@ function testSleep(sleep = realSleep) {
 
 export function renderApp(
   route: NonNullable<MemoryRouterProps['initialEntries']>[number] = '/',
-  options: { storage?: Storage; withSession?: boolean; sleep?: (ms: number) => Promise<void> } = {},
+  options: {
+    storage?: Storage;
+    tabStorage?: Storage;
+    withSession?: boolean;
+    sleep?: (ms: number) => Promise<void>;
+  } = {},
 ) {
   const storage = options.storage ?? memoryStorage();
+  const tabStorage = options.tabStorage ?? memoryStorage();
   const services = createServices({
     baseUrl: API,
     storage,
+    tabStorage,
     timeoutMs: 2000,
     sleep: testSleep(options.sleep),
   });
@@ -83,7 +90,7 @@ export function renderApp(
   );
   /** Bouton « retour » du téléphone. */
   const back = () => act(async () => void history.navigate!(-1));
-  return { ...view, services, storage, back };
+  return { ...view, services, storage, tabStorage, back };
 }
 
 /** Rend un composant isolé avec les services (client API simulé par MSW) et une session. */
@@ -91,6 +98,7 @@ export function renderWithServices(ui: ReactNode, options: { withSession?: boole
   const services = createServices({
     baseUrl: API,
     storage: memoryStorage(),
+    tabStorage: memoryStorage(),
     timeoutMs: 2000,
     sleep: testSleep(),
   });

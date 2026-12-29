@@ -39,6 +39,12 @@ class OtpPhoneSerializer(serializers.Serializer):
 
 class OtpExpirySerializer(serializers.Serializer):
     expires_in = serializers.IntegerField(help_text="Validité du code, en secondes.")
+    challenge_id = serializers.CharField(
+        help_text=(
+            "Identifiant opaque de cette demande, à renvoyer à `/auth/verify/` avec le code reçu "
+            "par SMS. Sans lui ce code est inutilisable. Jamais dans une URL ni un journal."
+        )
+    )
 
 
 class StrictUUIDField(serializers.UUIDField):
@@ -58,7 +64,17 @@ class OtpVerifySerializer(serializers.Serializer):
         trim_whitespace=False,
         max_length=6,
         validators=[RegexValidator(r"\A[0-9]{6}\Z", "Le code comporte exactement 6 chiffres.")],
-        help_text="Code à 6 chiffres reçu par SMS.",
+        help_text="Code à 6 chiffres reçu par SMS ou donné par l'équipe.",
+    )
+    challenge_id = StrictCharField(
+        required=False,
+        trim_whitespace=False,
+        max_length=64,
+        validators=[RegexValidator(r"\A[A-Za-z0-9_-]+\Z", "Identifiant de demande invalide.")],
+        help_text=(
+            "`challenge_id` reçu de `/auth/otp/` : obligatoire pour un code reçu par SMS. "
+            "Ne pas l'envoyer (ni `null`, ni vide) pour un code donné par l'équipe."
+        ),
     )
     device_id = StrictUUIDField(
         help_text=(

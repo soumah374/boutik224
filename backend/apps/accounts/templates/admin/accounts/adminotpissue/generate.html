@@ -22,14 +22,15 @@
     <ul>
       <li>Transmettez-le uniquement à la personne qui détient ce numéro (appel ou WhatsApp).</li>
       <li>Il est valable {{ issued.validity }}, pour une seule connexion.</li>
-      <li>Il ne sera plus affiché. Une nouvelle demande de code pour ce numéro l'annule.</li>
+      <li>Il ne sera plus affiché. Une demande de code par SMS ne l'annule pas.</li>
+      <li>La personne le saisit après avoir choisi « J'ai déjà un code » sur l'écran de connexion.</li>
     </ul>
     <p><a href="{% url 'admin:accounts_adminotpissue_generate' %}">Générer un autre code</a></p>
   {% else %}
     <p>
       Le code remplace le SMS : aucun message n'est envoyé. Vérifiez d'abord que la demande vient
-      bien de la personne qui détient le numéro. Elle doit avoir saisi son numéro sur l'écran de
-      connexion <strong>avant</strong> la génération : une nouvelle demande annule le code.
+      bien de la personne qui détient le numéro. Elle saisira le code après avoir choisi
+      « J'ai déjà un code » sur l'écran de connexion.
     </p>
     <form method="post" id="generate-otp-form" novalidate>
       {% csrf_token %}

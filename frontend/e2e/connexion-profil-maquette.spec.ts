@@ -33,7 +33,7 @@ const device = (id: string, name: string, is_current: boolean) => ({
 
 async function mockApi(page: Page, name = profile.full_name) {
   await page.route('**/api/v1/auth/otp/', (route) =>
-    route.fulfill({ status: 202, json: { expires_in: 300 } }),
+    route.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } }),
   );
   await page.route('**/api/v1/auth/refresh/', (route) =>
     route.fulfill({

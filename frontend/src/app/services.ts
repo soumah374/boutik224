@@ -1,5 +1,7 @@
 import { createApiClient, type ApiClient } from '../api/client';
 import { createTokenStore, type TokenStore } from '../api/tokens';
+import { createSmsChallenges, type SmsChallenges } from '../features/auth/smsChallenge';
+import { createSmsGuard, type SmsGuard } from '../features/auth/smsGuard';
 import { createVerifyBlocks, type VerifyBlocks } from '../features/auth/verifyBlocks';
 import { purgeShops } from '../features/shop-public/shopCache';
 
@@ -37,11 +39,17 @@ export interface Services {
   storage: Storage | undefined;
   /** Numéros dont la vérification du code est bloquée (429). */
   verifyBlocks: VerifyBlocks;
+  /** Dernière demande de SMS, dont l'identifiant accompagne le code. */
+  smsChallenges: SmsChallenges;
+  /** La seule porte vers une demande de SMS. */
+  smsGuard: SmsGuard;
 }
 
 export interface ServicesOptions {
   baseUrl?: string;
   storage?: Storage;
+  /** Stockage limité à l'onglet (`sessionStorage`). */
+  tabStorage?: Storage;
   timeoutMs?: number;
   /** Attente entre deux tentatives (remplacée par les tests). */
   sleep?: (ms: number) => Promise<void>;
@@ -53,12 +61,21 @@ export function createServices(options: ServicesOptions = {}): Services {
   purgeShops(storage);
   const tokens = createTokenStore(storage);
   const sessionExpired = createFlag();
+  const tabStorage = options.tabStorage ?? safeSessionStorage();
+  const smsChallenges = createSmsChallenges(tabStorage);
+  const smsGuard = createSmsGuard(tabStorage);
   const api = createApiClient({
     baseUrl: options.baseUrl ?? import.meta.env.VITE_API_BASE_URL ?? '',
     tokens,
     onSessionExpired: () => sessionExpired.set(true),
     ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
     ...(options.sleep && { sleep: options.sleep }),
+  });
+  // Connecté, ici ou dans un autre onglet : la première connexion a annulé les codes en attente.
+  tokens.subscribe(() => {
+    if (!tokens.hasSession()) return;
+    smsChallenges.clear();
+    smsGuard.clear();
   });
   return {
     api,
@@ -67,7 +84,17 @@ export function createServices(options: ServicesOptions = {}): Services {
     leaving: createFlag(),
     storage,
     verifyBlocks: createVerifyBlocks(),
+    smsChallenges,
+    smsGuard,
   };
+}
+
+function safeSessionStorage(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 function safeLocalStorage(): Storage | undefined {

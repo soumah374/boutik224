@@ -77,7 +77,7 @@ describe('requêtes de base', () => {
     server.use(
       http.post(`${BASE}/api/v1/auth/otp/`, ({ request }) => {
         auth = request.headers.get('Authorization');
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json({ expires_in: 300, challenge_id: 'demande' }, { status: 202 });
       }),
     );
     const { api } = setup();
@@ -158,7 +158,7 @@ describe('erreurs', () => {
     server.use(
       http.post(`${BASE}/api/v1/auth/otp/`, async () => {
         await delay(300);
-        return HttpResponse.json({ expires_in: 300 }, { status: 202 });
+        return HttpResponse.json({ expires_in: 300, challenge_id: 'demande' }, { status: 202 });
       }),
     );
     const { api } = setup({ timeoutMs: 50 });

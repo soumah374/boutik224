@@ -1,21 +1,52 @@
 import { useMutation } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ApiError } from '../../api/errors';
+import { ApiError, CLIENT_ERROR_CODES } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { getOrCreateDeviceId } from '../../api/tokens';
+import type { SendOutcome, SmsTicket } from './smsGuard';
+import type { CodePath } from './verifyBlocks';
+
+/**
+ * 400 ou envoi resté sur l'appareil : rien n'est parti. Un 503 est incertain : le serveur a pu
+ * décompter le quota du numéro avant de tomber en panne.
+ */
+export function sendOutcome(error: unknown): SendOutcome {
+  if (!(error instanceof ApiError)) return 'unknown';
+  if (error.status === 429) return 'limited';
+  if (error.status === 400) return 'failed';
+  const offline = error.code === CLIENT_ERROR_CODES.network && !navigator.onLine;
+  return offline ? 'failed' : 'unknown';
+}
 
 export function useRequestOtp(onSettled?: (error: unknown) => void) {
-  const { api } = useServices();
-  return useMutation({
+  const { api, smsChallenges, smsGuard } = useServices();
+  const mutation = useMutation({
     // Hors ligne, échouer tout de suite : une demande mise en attente partirait au retour du
-    // réseau et annulerait le code que la personne a pu recevoir entre-temps.
+    // réseau, et la personne recevrait un SMS qu'elle n'attend plus.
     networkMode: 'always',
-    mutationFn: async (phone: string) => {
-      const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
-      return data;
+    mutationFn: async ({ phone, ticket }: { phone: string; ticket: SmsTicket }) => {
+      const rank = smsChallenges.begin();
+      try {
+        const { data } = await api.POST('/api/v1/auth/otp/', { body: { phone } });
+        // Ici plutôt que dans l'écran : la réponse compte même si la personne l'a quitté.
+        if (data) smsChallenges.save(rank, phone, data.challenge_id, data.expires_in);
+        ticket.settle('sent');
+        return data;
+      } catch (error) {
+        ticket.settle(sendOutcome(error), error instanceof ApiError ? error.retryAfter : undefined);
+        throw error;
+      }
     },
     onSettled: (_data, error) => onSettled?.(error),
   });
+  /** Seule façon de demander un SMS : la garde commune peut refuser, et rien ne part alors. */
+  const send = (phone: string, onSuccess?: () => void) => {
+    const ticket = smsGuard.take(phone);
+    if (!ticket) return;
+    smsChallenges.keepOnly(phone);
+    mutation.mutate({ phone, ticket }, { ...(onSuccess && { onSuccess }) });
+  };
+  return { ...mutation, send };
 }
 
 /**
@@ -30,22 +61,29 @@ export function useLoginDestination(): string {
 
 /** La session ouverte, c'est `LoginPage` qui quitte le formulaire. */
 export function useVerifyOtp() {
-  const { api, tokens, sessionExpired, storage, verifyBlocks } = useServices();
+  const { api, tokens, sessionExpired, storage, verifyBlocks, smsChallenges } = useServices();
   return useMutation({
     networkMode: 'always',
-    mutationFn: async (input: { phone: string; code: string }) => {
+    mutationFn: async ({ phone, code, path }: { phone: string; code: string; path: CodePath }) => {
+      // Sans identifiant, le serveur essaie le code de l'équipe et lui seul.
+      const challenge = path === 'sms' ? smsChallenges.latest() : undefined;
       const { data } = await api.POST('/api/v1/auth/verify/', {
-        body: { ...input, device_id: getOrCreateDeviceId(storage) },
+        body: {
+          phone,
+          code,
+          device_id: getOrCreateDeviceId(storage),
+          ...(challenge && { challenge_id: challenge.id }),
+        },
       });
       if (!data) throw new Error('Réponse vide.');
       return data;
     },
-    onMutate: ({ phone }) => verifyBlocks.clearExpired(phone),
-    onError: (error, { phone }) => {
+    onMutate: ({ phone, path }) => verifyBlocks.clearExpired(phone, path),
+    onError: (error, { phone, path }) => {
       if (!(error instanceof ApiError)) return;
-      if (error.status === 429) verifyBlocks.block(phone, error.retryAfter);
+      if (error.status === 429) verifyBlocks.block(phone, path, error.retryAfter);
       // Code lu puis refusé (ou compte désactivé) : le blocage de ce numéro est levé.
-      else if (error.status === 401 || error.status === 403) verifyBlocks.clear(phone);
+      else if (error.status === 401 || error.status === 403) verifyBlocks.clear(phone, path);
     },
     onSuccess: (data, { phone }) => {
       verifyBlocks.clear(phone);

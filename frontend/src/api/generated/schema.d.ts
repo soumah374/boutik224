@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Demander un code OTP par SMS
-         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes ; une nouvelle demande remplace le précédent. Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
+         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande a son code, une nouvelle n'annule pas les précédentes (la première connexion réussie les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
          */
         post: operations["auth_otp_request"];
         delete?: never;
@@ -115,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Vérifier le code OTP et obtenir les jetons
-         * @description Vérifie le code reçu par SMS. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Le code est à usage unique et n'autorise que 3 essais ; au 3e échec il est invalidé (redemander un code). Code faux, expiré, invalidé, jamais demandé ou numéro inconnu : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les seules tentatives qui n'aboutissent pas à une connexion (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro (le code n'est alors pas lu).
+         * @description Vérifie un code à 6 chiffres. Connexion et inscription partagent ce point d'entrée : le compte est créé au premier passage réussi (`is_new_user`). Code reçu par SMS : envoyer le `challenge_id` de la demande ; seul le code de cette demande est essayé, 3 essais au plus, puis il est invalidé. Code donné par l'équipe : ne pas envoyer `challenge_id` ; 3 essais par adresse IP, et le code est invalidé après 30 essais faux au total. Un code est à usage unique. Code faux, expiré, invalidé, jamais demandé, numéro inconnu, identifiant faux ou code de l'autre sorte : TOUJOURS la même réponse 401 `invalid_otp` (sans nombre d'essais restants). Le jeton de rafraîchissement est lié à `device_id` : une reconnexion sur le même appareil remplace l'ancien. Quotas, sur les tentatives refusées (429 `rate_limited`, en-tête `Retry-After`) : 20 / 15 min par IP, et 6 / 15 min par IP sur un même numéro, comptés à part pour chaque sorte de code (le code n'est alors pas lu). Ni les connexions réussies ni les 503 ne comptent.
          */
         post: operations["auth_otp_verify"];
         delete?: never;
@@ -1258,6 +1258,8 @@ export interface components {
         OtpExpiry: {
             /** @description Validité du code, en secondes. */
             expires_in: number;
+            /** @description Identifiant opaque de cette demande, à renvoyer à `/auth/verify/` avec le code reçu par SMS. Sans lui ce code est inutilisable. Jamais dans une URL ni un journal. */
+            challenge_id: string;
         };
         OtpPhoneRequest: {
             /** @description Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`, `+224622123456`). Normalisé au format E.164. */
@@ -1266,8 +1268,10 @@ export interface components {
         OtpVerifyRequest: {
             /** @description Numéro auquel le code a été envoyé (tout format accepté). */
             phone: string;
-            /** @description Code à 6 chiffres reçu par SMS. */
+            /** @description Code à 6 chiffres reçu par SMS ou donné par l'équipe. */
             code: string;
+            /** @description `challenge_id` reçu de `/auth/otp/` : obligatoire pour un code reçu par SMS. Ne pas l'envoyer (ni `null`, ni vide) pour un code donné par l'équipe. */
+            challenge_id?: string;
             /**
              * Format: uuid
              * @description Identifiant d'installation de l'appareil : UUID v4 généré une fois par l'application (ex. `crypto.randomUUID()`) et conservé localement.
