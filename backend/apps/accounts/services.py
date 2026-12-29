@@ -32,7 +32,7 @@ from apps.core.log_filters import mask_free_text
 from apps.core.notifications import services as notification_services
 from apps.core.otp_dev_log import log_otp_code
 from apps.core.outbox import publish_event
-from apps.core.rate_limit import hit
+from apps.core.rate_limit import hit, refund
 from apps.core.redis_client import get_redis
 from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
@@ -41,7 +41,7 @@ from apps.loyalty import services as loyalty_services
 from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 
-from . import metrics, otp, tokens, verify_quota
+from . import metrics, otp, request_quota, tokens, verify_quota
 from .errors import (
     AccountDisabledError,
     AdminOtpBusyError,
@@ -84,6 +84,25 @@ def _enforce_quota(key: str, *, limit: int, window_seconds: int, scope: str) -> 
         raise RateLimitedError(retry_after=result.retry_after)
 
 
+def _enforce_number_quotas(phone_hash: str, client_ip: str) -> None:
+    """Applique les quotas du numéro. Un refus rend ce que les précédents avaient compté : une
+    demande refusée à cause d'autrui n'entame ni le quota du titulaire ni celui du jour."""
+    passed: list[request_quota.Quota] = []
+    for quota in request_quota.number_quotas(phone_hash, client_ip):
+        try:
+            _enforce_quota(
+                quota.key,
+                limit=quota.limit,
+                window_seconds=quota.window_seconds,
+                scope=quota.scope,
+            )
+        except RateLimitedError:
+            for earlier in passed:
+                refund(earlier.key, window_seconds=earlier.window_seconds)
+            raise
+        passed.append(quota)
+
+
 def request_otp(raw_phone: str, client_ip: str) -> str:
     """Génère un code OTP, en stocke le hash et l'envoie par SMS ; rend l'identifiant de demande.
 
@@ -92,7 +111,7 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
     Identique que le numéro corresponde à un compte ou non (connexion comme inscription) : aucune
     lecture de la base. Ordre : quota IP (compte aussi les numéros invalides) -> validation ->
     fournisseur SMS déclaré (sinon `OtpUnavailableError`, sans rien écrire) ->
-    quota du numéro -> génération et stockage -> envoi. Lève `RateLimitedError`,
+    quotas du numéro (`request_quota`) -> génération et stockage -> envoi. Lève `RateLimitedError`,
     `InvalidPhoneError` ou `OtpUnavailableError`. Code, numéro et identifiant ne sont jamais
     journalisés.
     """
@@ -113,12 +132,7 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
             logger.warning("otp_sms_not_configured")
             raise OtpUnavailableError()
         phone_hash = blind_index(phone)
-        _enforce_quota(
-            f"otp:quota:phone:{phone_hash}",
-            limit=int(settings.OTP_PHONE_LIMIT),
-            window_seconds=int(settings.OTP_PHONE_WINDOW_SECONDS),
-            scope="otp_phone",
-        )
+        _enforce_number_quotas(phone_hash, client_ip)
         code = otp.generate_code()
         challenge_id = otp.new_challenge_id()
         otp.store_sms_code(phone_hash, challenge_id, code)

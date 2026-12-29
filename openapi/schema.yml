@@ -229,12 +229,13 @@ paths:
         Le code est valable `expires_in` secondes. La réponse porte un `challenge_id`
         propre à la demande, à renvoyer avec le code ; chaque demande a son code,
         une nouvelle n''annule pas les précédentes (la première connexion réussie
-        les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes /
-        heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la
-        demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la
-        réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont
-        pas garantis : en cas d''échec, le code est supprimé et l''utilisateur peut
-        redemander (dans la limite des quotas).'
+        les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10 / jour
+        par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues ; et 10
+        demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
+        jusqu''à 24 h). 202 : la demande est acceptée et le SMS part en arrière-plan
+        (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi
+        et sa réception ne sont pas garantis : en cas d''échec, le code est supprimé
+        et l''utilisateur peut redemander (dans la limite des quotas).'
       summary: Demander un code OTP par SMS
       tags:
       - Authentification
