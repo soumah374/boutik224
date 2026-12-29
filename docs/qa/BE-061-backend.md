@@ -1,7 +1,7 @@
 # Rapport QA BE-061 – backend
 
-**VERDICT EN VIGUEUR : REJETÉ** (contre-revue du 2026-12-29 sur de6a56e, en fin de rapport)
-BLOQUANT : 1 · MAJEUR : 0 · MINEUR : 5
+**VERDICT EN VIGUEUR : APPROUVÉ** (seconde contre-revue du 2026-12-29 sur d43c085, en fin de rapport)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
 
 ## Première revue (remplacée par la contre-revue)
 **Date :** 2026-12-28
@@ -101,7 +101,7 @@ Après un changement de `BLIND_INDEX_KEY`, un même jeton peut appartenir à deu
 
 ---
 
-# Contre-revue (2026-12-29, commit de6a56e)
+# Contre-revue (2026-12-29, commit de6a56e) — remplacée par la seconde
 
 **VERDICT : REJETÉ** · BLOQUANT : 1 · MAJEUR : 0 · MINEUR : 5
 
@@ -164,3 +164,32 @@ Mutations : 21, 20 tuées, 1 survivante (suppression du doublon, B1).
 
 ## E. Non vérifié
 Appel réel à FCM (format des champs `android`, `apns`, `webpush`) ; pile `compose.yaml` complète et `beat` (balayage appelé à la main) ; arrêt brutal d'un worker ; couverture globale, à mesurer par la CI ; suite complète, lint, mypy, bandit et schéma, non relancés (résultats du demandeur) ; configuration de production de la file (hors dépôt).
+
+---
+
+# Seconde contre-revue (2026-12-29, `git diff 1f3d4b5..d43c085`)
+
+**VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
+
+## B1 : corrigé
+- La reproduction d'origine passe : le dernier enregistrement (B) garde le jeton.
+- Cas inverse (ligne à recalculer plus récente) : elle gagne. Avec trois clés successives, l'enregistrement le plus récent gagne aussi.
+- TDD rejoué sur 495f055 : 3 échecs, 26 réussis ; d43c085 les corrige.
+- Mutations : 7 sur 7 tuées (comparaison inversée, suppression du doublon, suppression de la ligne ancienne, reprise sur `IntegrityError`, capture du jeton illisible, code d'erreur, simulation qui écrit).
+
+## n3 et commande
+- Jeton illisible : compté, les autres lignes traitées, `CommandError` à la fin.
+- Enregistrement concurrent sur PostgreSQL, transaction non validée : nouveau propriétaire (insertion), ancien propriétaire sur le même appareil, mise à jour du doublon. Aucune erreur, le dernier enregistrement garde le jeton.
+- Simulation : table des jetons et `phone_hash` inchangés. Deux exécutions : la seconde ne modifie rien. Le recalcul des numéros est inchangé.
+
+## n2 et n4
+Commentaire de `tasks.py` et handoff §10 à jour. Le message « wip: » de d849328 reste, l'historique n'étant pas réécrit. La ligne du handoff « jamais essayée avec un vrai broker » peut être nuancée : essai fait à la première contre-revue (section C).
+
+## Mineurs restants
+- **n1** (dette déclarée) : jetons des sessions expirées jamais purgés.
+- **m4** (dette déclarée) : plafond et alerte avant d'autoriser un SMS.
+- **n5** (nouveau) : interblocage possible entre `_rebuild_token_hash` (ligne, puis doublon) et `register_token` (doublon, puis élagage de l'excédent). Il faut qu'un compte au-delà de `PUSH_MAX_TOKENS_PER_USER` voie élaguée la ligne en cours de recalcul. Provoqué avec la borne à 1, dans les deux sens : si l'enregistrement est la victime, il échoue (`OperationalError`) ; si c'est la commande, elle s'arrête. Une relance de la commande suffit et laisse la table cohérente ; l'application doit refaire l'enregistrement. Très improbable avec la borne par défaut (5), rotation de clé uniquement : aucune correction exigée.
+
+## Non vérifié
+Appel réel à FCM ; pile `compose.yaml` complète et `beat` ; arrêt brutal d'un worker ; couverture globale (CI) ; suites `apps/core` et `apps/accounts` complètes, lint, mypy et bandit (résultats du demandeur, non relancés) ; schéma et frontend (non touchés par ce diff) ; configuration de production de la file.
+
