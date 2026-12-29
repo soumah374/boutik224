@@ -381,6 +381,35 @@ PAYMENT_ORDER_TTL_SECONDS = env.int("PAYMENT_ORDER_TTL_SECONDS", default=900)
 PAYMENT_ORDER_LIMIT = env.int("PAYMENT_ORDER_LIMIT", default=20)
 PAYMENT_ORDER_WINDOW_SECONDS = env.int("PAYMENT_ORDER_WINDOW_SECONDS", default=3600)
 
+# Orange Money (BE-046) : désactivé tant que les six premières valeurs ne sont pas toutes
+# renseignées. Secrets sans valeur par défaut utilisable. CURRENCY : « OUV » en bac à sable.
+ORANGE_MONEY_BASE_URL = env("ORANGE_MONEY_BASE_URL", default="")
+ORANGE_MONEY_COUNTRY = env("ORANGE_MONEY_COUNTRY", default="")
+ORANGE_MONEY_CLIENT_ID = env("ORANGE_MONEY_CLIENT_ID", default="")
+ORANGE_MONEY_CLIENT_SECRET = env("ORANGE_MONEY_CLIENT_SECRET", default="")
+ORANGE_MONEY_MERCHANT_KEY = env("ORANGE_MONEY_MERCHANT_KEY", default="")
+ORANGE_MONEY_CURRENCY = env("ORANGE_MONEY_CURRENCY", default="GNF")
+# Bac à sable de l'opérateur : refusé en production sans cet accord explicite (préproduction).
+ORANGE_MONEY_SANDBOX = env.bool("ORANGE_MONEY_SANDBOX", default=False)
+ORANGE_MONEY_ALLOWED_IPS: list[str] = [
+    network.strip()
+    for network in env.list("ORANGE_MONEY_ALLOWED_IPS", default=[])
+    if network.strip()
+]
+# Bornés : une notification enchaîne deux appels dans la requête (délai gunicorn : 30 s).
+ORANGE_MONEY_CONNECT_TIMEOUT = validate_int_range(
+    "ORANGE_MONEY_CONNECT_TIMEOUT", env("ORANGE_MONEY_CONNECT_TIMEOUT", default="3"), 1, 5
+)
+ORANGE_MONEY_READ_TIMEOUT = validate_int_range(
+    "ORANGE_MONEY_READ_TIMEOUT", env("ORANGE_MONEY_READ_TIMEOUT", default="8"), 1, 9
+)
+# Interrogations déclenchées par les notifications : au plus N par commande et par adresse.
+PAYMENT_WEBHOOK_ORDER_LIMIT = env.int("PAYMENT_WEBHOOK_ORDER_LIMIT", default=5)
+PAYMENT_WEBHOOK_IP_LIMIT = env.int("PAYMENT_WEBHOOK_IP_LIMIT", default=120)
+PAYMENT_WEBHOOK_WINDOW_SECONDS = env.int("PAYMENT_WEBHOOK_WINDOW_SECONDS", default=60)
+# Page du client après le paiement ou l'abandon (jamais déduite de la requête).
+PAYMENT_RETURN_URL = env("PAYMENT_RETURN_URL", default=f"{PUBLIC_BASE_URL}/paiements/retour")
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Boutik224 API",
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",

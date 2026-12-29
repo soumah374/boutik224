@@ -67,6 +67,13 @@ class OrderSerializer(serializers.ModelSerializer):
         return "GNF"
 
 
+class PaymentStartSerializer(OrderSerializer):
+    payment_url = serializers.CharField(help_text="Page de paiement de l'opérateur à ouvrir.")
+
+    class Meta(OrderSerializer.Meta):
+        fields = [*OrderSerializer.Meta.fields, "payment_url"]
+
+
 class ReceiptSerializer(serializers.ModelSerializer):
     """Données du reçu : rien qui identifie la personne."""
 
