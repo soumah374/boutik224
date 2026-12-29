@@ -10,7 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { OtpInput } from '../../components/ui/OtpInput';
 import { formatPhone } from '../../lib/phone';
 import { formatClock } from '../../lib/time';
-import { isUnavailable, sendOutcome, useRequestOtp, useVerifyOtp } from './authApi';
+import { sendOutcome, useRequestOtp, useVerifyOtp } from './authApi';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
 import { SmsWaitNotice } from './SmsWaitNotice';
@@ -75,7 +75,7 @@ export function CodeStep(props: CodeStepProps) {
       return keeps ? `${message} ${t('auth.sms.quotaKeep')}` : message;
     }
     // Refus net avant tout envoi (numéro, appareil hors ligne) : rien à ajouter.
-    const lost = sendOutcome(failure) === 'unknown' || isUnavailable(failure);
+    const lost = sendOutcome(failure) === 'unknown';
     if (!lost) return message;
     return `${message} ${t(keeps ? 'auth.sms.lostKeep' : 'auth.sms.lost')}`;
   }

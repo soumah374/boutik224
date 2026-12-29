@@ -13,14 +13,20 @@ const KEY = 'boutik224.sms_sent';
 const DELAY_MS = 45_000;
 /** Après un échec net, seul le double toucher reste à couvrir. */
 const AFTER_FAILURE_MS = 2_000;
+/** Au-delà, on borne un délai imposé : le serveur, resté seul juge, répondra de nouveau 429. */
+const MAX_IMPOSED_MS = 3_600_000;
 
-/** `failed` : le serveur n'a sûrement envoyé aucun SMS. `unknown` : on ne sait pas. */
-export type SendOutcome = 'sent' | 'failed' | 'unknown';
+/**
+ * `failed` : aucun SMS n'est parti, on peut corriger et recommencer. `limited` : quota atteint.
+ * `unknown` : un SMS a pu partir, ou le quota être décompté.
+ */
+export type SendOutcome = 'sent' | 'failed' | 'limited' | 'unknown';
 
 export interface SmsTicket {
   /** Heure de départ de la demande. */
   at: number;
-  settle(outcome: SendOutcome): void;
+  /** `retryAfter` : secondes imposées par le serveur, pour `limited`. */
+  settle(outcome: SendOutcome, retryAfter?: number): void;
 }
 
 export interface SmsGuard {
@@ -92,10 +98,13 @@ export function createSmsGuard(storage: Storage | undefined): SmsGuard {
       notify();
       return {
         at: sent.at,
-        settle(outcome) {
+        settle(outcome, retryAfter) {
           sent.busy = false;
           if (outcome === 'failed') {
             sent.left = countdown(Math.max(0, AFTER_FAILURE_MS - (Date.now() - sent.at)));
+          }
+          if (outcome === 'limited' && retryAfter) {
+            sent.left = countdown(Math.min(retryAfter * 1000, MAX_IMPOSED_MS));
           }
           // Connexion ouverte entre-temps : cette demande ne compte plus.
           if (numbers.get(phoneKey(phone)) !== sent) return;

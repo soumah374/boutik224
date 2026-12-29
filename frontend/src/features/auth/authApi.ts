@@ -6,16 +6,17 @@ import { getOrCreateDeviceId } from '../../api/tokens';
 import type { SendOutcome, SmsTicket } from './smsGuard';
 import type { CodePath } from './verifyBlocks';
 
-/** Un refus du serveur, ou un envoi resté sur l'appareil : aucun SMS n'est parti. */
+/**
+ * 400 ou envoi resté sur l'appareil : rien n'est parti. Un 503 est incertain : le serveur a pu
+ * décompter le quota du numéro avant de tomber en panne.
+ */
 export function sendOutcome(error: unknown): SendOutcome {
   if (!(error instanceof ApiError)) return 'unknown';
-  if (error.status === 400 || error.status === 429 || error.status === 503) return 'failed';
+  if (error.status === 429) return 'limited';
+  if (error.status === 400) return 'failed';
   const offline = error.code === CLIENT_ERROR_CODES.network && !navigator.onLine;
   return offline ? 'failed' : 'unknown';
 }
-
-/** 503 : rien n'est parti, mais un SMS d'une autre tentative peut encore arriver. */
-export const isUnavailable = (error: unknown) => error instanceof ApiError && error.status === 503;
 
 export function useRequestOtp(onSettled?: (error: unknown) => void) {
   const { api, smsChallenges, smsGuard } = useServices();
@@ -32,7 +33,7 @@ export function useRequestOtp(onSettled?: (error: unknown) => void) {
         ticket.settle('sent');
         return data;
       } catch (error) {
-        ticket.settle(sendOutcome(error));
+        ticket.settle(sendOutcome(error), error instanceof ApiError ? error.retryAfter : undefined);
         throw error;
       }
     },

@@ -8,7 +8,7 @@ import { ApiError, messageFor } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { Button } from '../../components/ui/Button';
 import { PhoneField } from '../../components/ui/PhoneField';
-import { isUnavailable, sendOutcome, useRequestOtp } from './authApi';
+import { sendOutcome, useRequestOtp } from './authApi';
 import { lateOutcome, type LateRequest } from './LateRequests';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
@@ -61,8 +61,7 @@ export function PhoneStep(props: PhoneStepProps) {
   });
   const fieldError = form.formState.errors.phone?.message;
   // Sans réponse, un SMS peut arriver : sans identifiant, son code ne servira pas.
-  const lost =
-    request.error && (sendOutcome(request.error) === 'unknown' || isUnavailable(request.error));
+  const lost = request.error && sendOutcome(request.error) === 'unknown';
   const requestError =
     request.error && (serverPhoneError(request.error) ?? messageFor(request.error));
   const error =
