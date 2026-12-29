@@ -1,5 +1,6 @@
 """BE-005-a / M1 : files, beat, broker de la pile d'exécution et import des handlers."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -42,9 +43,47 @@ def test_rabbitmq_is_pinned_and_healthchecked_and_is_the_broker(compose):
         assert service["depends_on"]["rabbitmq"]["condition"] == "service_healthy"
 
 
-def test_celery_declares_both_queues():
+def test_celery_declares_its_queues():
     names = {queue.name for queue in settings.CELERY_TASK_QUEUES}
-    assert names == {"default", settings.OUTBOX_EVENTS_QUEUE} == {"default", "events"}
+    assert settings.OUTBOX_EVENTS_QUEUE == "events"
+    assert names == {"default", "events", "notifications"}
+
+
+def _consumed_queues(service: dict) -> set[str]:
+    command = service.get("command") or ""
+    command = " ".join(command) if isinstance(command, list) else command
+    if "celery" not in command or " worker " not in command:
+        return set()
+    return set(re.findall(r"-Q[ =]?([\w,-]+)", command)[-1].split(","))
+
+
+def test_every_declared_queue_is_consumed_by_a_compose_service(compose):
+    consumed = set().union(*(_consumed_queues(s) for s in compose["services"].values()))
+
+    assert {queue.name for queue in settings.CELERY_TASK_QUEUES} <= consumed
+
+
+def test_notifications_have_their_own_worker(compose):
+    # Une panne FCM ne doit occuper aucun des processus qui envoient les SMS de connexion.
+    queues = {name: _consumed_queues(s) for name, s in compose["services"].items()}
+
+    assert [q for q in queues.values() if "notifications" in q] == [{"notifications"}]
+
+
+@pytest.mark.parametrize(
+    "task, queue",
+    [
+        ("apps.core.notifications.tasks.deliver_notification", "notifications"),
+        ("apps.accounts.tasks.send_otp_sms", "default"),
+        ("apps.core.notifications.tasks.resume_notifications", "default"),
+    ],
+)
+def test_only_the_slow_notification_sends_leave_the_default_queue(task, queue):
+    from config.celery import app
+
+    route = app.amqp.router.route({}, task)
+
+    assert getattr(route.get("queue"), "name", "default") == queue
 
 
 def test_beat_schedules_the_outbox_relay():

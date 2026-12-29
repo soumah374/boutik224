@@ -6,6 +6,8 @@ Les messages d'erreur ne citent JAMAIS une valeur secrète, seulement le NOM du 
 
 from collections.abc import Mapping, Sequence
 
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.core.exceptions import ImproperlyConfigured
 
 MIN_SECRET_KEY_LENGTH = 50  # recommandation de Django (check --deploy, security.W009)
@@ -112,3 +114,26 @@ def validate_allowed_hosts(hosts: Sequence[str]) -> None:
         raise ImproperlyConfigured(
             "DJANGO_ALLOWED_HOSTS doit lister les noms d'hôte exacts (jamais « * »)."
         )
+
+
+def validate_fcm(project_id: str, client_email: str, private_key: str) -> None:
+    """Push : configuration complète ou absente ; une clé privée lisible."""
+    values = {
+        "FCM_PROJECT_ID": project_id,
+        "FCM_CLIENT_EMAIL": client_email,
+        "FCM_PRIVATE_KEY": private_key,
+    }
+    missing = [name for name, value in values.items() if not value.strip()]
+    if len(missing) == len(values):
+        return
+    if missing:
+        raise ImproperlyConfigured(
+            f"Configuration push partielle : renseigner {', '.join(missing)} "
+            "(ou retirer toutes les variables FCM_)."
+        )
+    try:
+        key = load_pem_private_key(private_key.replace("\\n", "\n").encode(), password=None)
+    except (ValueError, TypeError):
+        raise ImproperlyConfigured("FCM_PRIVATE_KEY : clé privée PEM illisible.") from None
+    if not isinstance(key, RSAPrivateKey):
+        raise ImproperlyConfigured("FCM_PRIVATE_KEY : une clé RSA est attendue (RS256).")

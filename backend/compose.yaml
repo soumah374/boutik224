@@ -168,6 +168,20 @@ services:
       minio-init: { condition: service_completed_successfully, required: false }
       rabbitmq: { condition: service_healthy }
 
+  worker-notifications:
+    # Envois push (file `notifications`), à part : une panne FCM ne retarde pas les SMS d'OTP.
+    build: .
+    command: sh -c "python -m apps.core.prom_multiproc && exec celery -A config worker -l info -Q notifications -n notifications@%h --concurrency=2"
+    environment:
+      <<: *api-env
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-notifications  # propre au conteneur, non exposé
+    volumes:
+      - .:/app
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
   beat:
     # Planificateur : relais de l'outbox, rafraîchissement des statuts SMS. UNE seule instance.
     build: .

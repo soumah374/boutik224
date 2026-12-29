@@ -17,6 +17,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/", include("apps.core.api.urls")),
     path("api/v1/auth/", include("apps.accounts.api.urls")),
     path("api/v1/me/", include("apps.accounts.api.me_urls")),
+    path("api/v1/me/push-token/", include("apps.core.notifications.api.urls")),
     path("api/v1/ref/", include("apps.referentials.api.urls")),
     path("api/v1/shops/", include("apps.shops.api.urls")),
     path("api/v1/shops/", include("apps.listings.api.shop_urls")),
