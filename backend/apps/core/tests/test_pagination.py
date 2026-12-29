@@ -188,3 +188,18 @@ def test_an_error_without_cursor_is_not_hidden(monkeypatch):
 
     with pytest.raises(ValueError):
         _get("/events/")
+
+
+@pytest.mark.django_db
+def test_an_error_behind_a_valid_cursor_is_not_hidden(monkeypatch):
+    """BE-024-a (m7) : un curseur lisible n'explique pas l'échec, qui doit rester visible."""
+    _seed(3)
+    following = _path(_get("/x?limit=1").data["next"])
+
+    def broken(self, queryset, request, view=None):
+        raise ValueError("défaut de programmation")
+
+    monkeypatch.setattr(CursorPagination, "paginate_queryset", broken)
+
+    with pytest.raises(ValueError):
+        _get(following)

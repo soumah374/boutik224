@@ -131,3 +131,17 @@ class ShopNotActiveError(DomainError):
     code = "shop_not_active"
     message = "Activez votre vitrine avant de publier."
     status_code = 409
+
+
+class ListingLimitError(DomainError):
+    code = "listing_limit"
+    message = "Votre vitrine a atteint son nombre maximal d'annonces. Supprimez-en une."
+    status_code = 409
+
+
+class ListingSuspendedError(DomainError):
+    """Le contenu jugé par la modération reste tel quel ; le retirer reste possible."""
+
+    code = "listing_suspended"
+    message = "Cette annonce est suspendue : vous pouvez seulement la supprimer."
+    status_code = 409
