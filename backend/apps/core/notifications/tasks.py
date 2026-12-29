@@ -69,7 +69,8 @@ def resume_notifications() -> int:
     )
     pending = [*released, *lost]
     for pk in pending:
-        # Périmés avant la publication suivante : une file en retard ne s'en remplit pas.
+        # Périmés avant la publication suivante : une file en retard ne les traite pas deux fois.
+        # Sans aucun worker sur la file, ils s'y accumulent (RabbitMQ ne les jette qu'en tête).
         deliver_notification.apply_async(args=[pk], expires=int(SWEEP_GRACE.total_seconds()))
     return len(pending)
 

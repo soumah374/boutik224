@@ -46,8 +46,10 @@ class Command(BaseCommand):
             f"déjà à jour : {report.up_to_date} ; inattendues : {report.unexpected} ; "
             f"illisibles : {len(report.unreadable_ids)} ; collisions : {len(report.collision_ids)}"
         )
-        tokens = notification_services.rebuild_token_hashes(dry_run=dry_run)
-        self.stdout.write(f"core.DeviceToken.token_hash - {label} : {tokens}")
+        tokens, unreadable_tokens = notification_services.rebuild_token_hashes(dry_run=dry_run)
+        self.stdout.write(
+            f"core.DeviceToken.token_hash - {label} : {tokens} ; illisibles : {unreadable_tokens}"
+        )
         for title, ids in (
             ("collisions (identifiants)", report.collision_ids),
             ("illisibles (identifiants)", report.unreadable_ids),
@@ -58,4 +60,8 @@ class Command(BaseCommand):
             raise CommandError(
                 f"{len(report.collision_ids)} collision(s) d'empreinte et "
                 f"{len(report.unreadable_ids)} numéro(s) illisible(s) : à traiter à la main."
+            )
+        if unreadable_tokens:
+            raise CommandError(
+                f"{unreadable_tokens} jeton(s) push illisible(s) : clé de chiffrement manquante ?"
             )

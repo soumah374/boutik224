@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts import selectors as account_selectors
-from apps.core.crypto import blind_index
+from apps.core.crypto import DecryptionError, blind_index
 from apps.core.outbox import publish_event
 
 from . import templates
@@ -91,27 +91,45 @@ def forget_device(device_pk: int) -> None:
     DeviceToken.objects.filter(device_pk=device_pk).delete()
 
 
-def rebuild_token_hashes(*, dry_run: bool) -> int:
-    """Après un changement de BLIND_INDEX_KEY ; renvoie le nombre d'empreintes à corriger.
+def rebuild_token_hashes(*, dry_run: bool) -> tuple[int, int]:
+    """Après un changement de BLIND_INDEX_KEY ; renvoie (empreintes à corriger, jetons illisibles).
 
     Sans cela, un jeton réenregistré aurait deux lignes, donc deux comptes. Un doublon déjà
-    créé ne garde que l'enregistrement le plus récent.
+    créé ne garde que l'enregistrement le plus récent. Rejouable.
     """
-    changed = 0
-    for pk in list(
-        DeviceToken.objects.order_by("registered_at", "pk").values_list("pk", flat=True)
-    ):
-        with transaction.atomic():
-            row = DeviceToken.objects.select_for_update().filter(pk=pk).first()
-            if row is None or row.token_hash == (token_hash := blind_index(row.token)):
-                continue
-            changed += 1
-            if dry_run:
-                continue
-            # Parcours du plus ancien au plus récent : la ligne courante remplace l'ancienne.
-            DeviceToken.objects.filter(token_hash=token_hash).delete()
-            DeviceToken.objects.filter(pk=pk).update(token_hash=token_hash)
-    return changed
+    changed = unreadable = 0
+    for pk in list(DeviceToken.objects.order_by("pk").values_list("pk", flat=True)):
+        try:
+            try:
+                changed += _rebuild_token_hash(pk, dry_run=dry_run)
+            except IntegrityError:  # jeton réenregistré entre-temps : visible au second passage
+                changed += _rebuild_token_hash(pk, dry_run=dry_run)
+        except DecryptionError:
+            unreadable += 1
+    return changed, unreadable
+
+
+def _rebuild_token_hash(pk: int, *, dry_run: bool) -> bool:
+    with transaction.atomic():
+        row = DeviceToken.objects.select_for_update().filter(pk=pk).first()
+        if row is None or row.token_hash == (token_hash := blind_index(row.token)):
+            return False
+        if dry_run:
+            return True
+        twin = _twin_of(row, token_hash)
+        if twin and (twin.registered_at, twin.pk) > (row.registered_at, row.pk):
+            row.delete()
+            return True
+        if twin:
+            twin.delete()
+        DeviceToken.objects.filter(pk=pk).update(token_hash=token_hash)
+    return True
+
+
+def _twin_of(row: DeviceToken, token_hash: str) -> DeviceToken | None:
+    """Le même jeton, déjà enregistré avec la nouvelle clé."""
+    rows = DeviceToken.objects.select_for_update().exclude(pk=row.pk)
+    return rows.filter(token_hash=token_hash).first()
 
 
 def erase_account(user_id: int) -> None:
