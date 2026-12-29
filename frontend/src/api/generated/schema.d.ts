@@ -342,6 +342,30 @@ export interface paths {
         patch: operations["me_consents_update"];
         trace?: never;
     };
+    "/api/v1/me/push-token/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Enregistrer le jeton push de l'appareil connecté
+         * @description Rattache le jeton FCM à l'appareil de la session courante et remplace le précédent. À appeler après chaque connexion et à chaque changement de jeton (idempotent). Un jeton déjà enregistré par un autre compte lui est retiré. Le nombre d'appareils notifiés par compte est borné : les plus anciens sont oubliés. La déconnexion et la suppression du compte retirent le jeton.
+         */
+        put: operations["me_push_token_register"];
+        post?: never;
+        /**
+         * Ne plus notifier l'appareil connecté
+         * @description Retire le jeton de l'appareil de la session courante. Idempotent.
+         */
+        delete: operations["me_push_token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{media_id}/": {
         parameters: {
             query?: never;
@@ -1538,6 +1562,10 @@ export interface components {
          * @enum {string}
          */
         PublicationErrorEnum: "media_failed" | "media_timeout" | "shop_not_active" | "not_professional";
+        PushTokenRequest: {
+            /** @description Jeton FCM de l'application ou du navigateur. */
+            token: string;
+        };
         QrLinks: {
             short_code: string;
             /** Format: uri */
@@ -3037,6 +3065,111 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    me_push_token_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushTokenRequest"];
+                "multipart/form-data": components["schemas"]["PushTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Jeton enregistré. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Jeton vide ou mal formé (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    me_push_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jeton retiré. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
             401: {
