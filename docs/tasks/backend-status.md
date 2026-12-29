@@ -70,10 +70,10 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
-| BE-030 | Recherche géographique | À faire | — | — | — |
+| BE-030 | Recherche géographique | En cours | APPROUVÉ (contre-revue : 0 BLOQUANT · 2 MAJEUR · 3 MINEUR) | 2026-12-28 | branche `feat/BE-030-recherche-geographique` : dernières corrections avant fusion (« maïs », JIT, masquage dans les URL) |
 | BE-031 | Vitrine publique et compteurs | À faire | — | — | — |
 | BE-032 | Transaction confirmée par scan du QR | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-28 | `docs/handoffs/BE-032.md` · `docs/qa/BE-032-backend.md` ; suivi en BE-033 : test du verrou contre la suppression de compte, jour occupé par une transaction en attente ou expirée |
-| BE-033 | Transaction confirmée par code SMS | À faire | — | — | — |
+| BE-033 | Transaction confirmée par code SMS | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-28 | `docs/handoffs/BE-033.md` · `docs/qa/BE-033-backend.md` ; mettre à jour les workers avant l’API au déploiement |
 | BE-034 | Avis vérifiés | À faire | — | — | — |
 | BE-035 | Signalements et modération des avis | À faire | — | — | — |
 
@@ -87,7 +87,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-043 | Solde de fidélité par SMS | À faire | — | — | — |
 | BE-044 | Fichier clients du professionnel | À faire | — | — | — |
 | BE-045 | Commandes de paiement | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-28 | `docs/handoffs/BE-045.md` · `docs/qa/BE-045-backend.md` ; suivi en BE-046 : tests des verrous (M1), référence d’initiation distincte de celle du paiement (M2), mineurs ; tarifs à saisir (BE-065) |
-| BE-046 | Adaptateur Orange Money | À faire | — | — | — |
+| BE-046 | Adaptateur Orange Money | En revue QA | — | — | branche `feat/BE-046-orange-money` ; confirmation par interrogation de l’opérateur, jamais par la seule notification |
 | BE-047 | Adaptateur MTN MoMo | À faire | — | — | — |
 | BE-048 | Activation et expiration du boost | À faire | — | — | — |
 | BE-049 | Interrogation de secours et rapprochement | À faire | — | — | — |
@@ -97,10 +97,10 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-060 | Tableau de bord du professionnel | À faire | — | — | — |
-| BE-061 | Notifications push et repli SMS | À faire | — | — | — |
+| BE-061 | Notifications push et repli SMS | En cours | APPROUVÉ (0 BLOQUANT · 4 MAJEUR · 7 MINEUR) | 2026-12-28 | branche `feat/BE-061-notifications` : majeurs à corriger avant fusion |
 | BE-062 | API back-office : référentiels | À faire | — | — | — |
 | BE-063 | Modération | À faire | — | — | — |
-| BE-064 | Ambassadeurs et inscription assistée | À faire | — | — | — |
+| BE-064 | Ambassadeurs et inscription assistée | En cours | — | — | branche `feat/BE-064-ambassadeurs` |
 | BE-065 | Paramétrage des tarifs et durées | À faire | — | — | — |
 | BE-066 | Tableaux de bord administrateur | À faire | — | — | — |
 | BE-067 | Comptes internes, suspension et audit | À faire | — | — | — |
