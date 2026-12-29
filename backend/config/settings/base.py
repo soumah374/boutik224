@@ -8,6 +8,7 @@ import environ
 from celery.schedules import crontab
 from kombu import Exchange, Queue
 
+from .database import connection_options
 from .prod_checks import validate_int_range, validate_trusted_proxy_count
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -72,6 +73,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+    "django.contrib.postgres",
     "django_prometheus",
     "rest_framework",
     "drf_spectacular",
@@ -109,11 +111,15 @@ TEMPLATES = [
     },
 ]
 
+_DATABASE = env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis")
 DATABASES = {
     "default": {
-        **env.db_url("DATABASE_URL", engine="django_prometheus.db.backends.postgis"),
+        **_DATABASE,
         "ATOMIC_REQUESTS": False,
-        "OPTIONS": {"connect_timeout": env.int("DATABASE_CONNECT_TIMEOUT", default=5)},
+        "OPTIONS": connection_options(
+            _DATABASE.get("OPTIONS", {}),
+            connect_timeout=env.int("DATABASE_CONNECT_TIMEOUT", default=5),
+        ),
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -489,6 +495,10 @@ LOGGING = {
         "boutik224.otp_dev": {"handlers": ["otp_dev_file"], "level": "INFO", "propagate": False},
         # Remplace le handler texte de runserver, qui logue les URL (et leurs paramètres) en clair.
         "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # Le handler de développement de Django n'est pas masqué : la racine s'en charge.
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        # « Error handling request <url> » : gunicorn a son propre handler, à remplacer.
+        "gunicorn.error": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
     "root": {"handlers": ["console"], "level": LOG_LEVEL},
 }

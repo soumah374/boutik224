@@ -71,7 +71,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
-| BE-030 | Recherche géographique | En cours | APPROUVÉ (contre-revue : 0 BLOQUANT · 2 MAJEUR · 3 MINEUR) | 2026-12-28 | branche `feat/BE-030-recherche-geographique` : dernières corrections avant fusion (« maïs », JIT, masquage dans les URL) |
+| BE-030 | Recherche géographique | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-29 | `docs/handoffs/BE-030.md` · `docs/qa/BE-030-backend.md` ; suivi : confusions rares « dés »/« né », « farine de son », tableau du handoff §14 (BE-089 pour le moteur) |
 | BE-031 | Vitrine publique et compteurs | À faire | — | — | — |
 | BE-032 | Transaction confirmée par scan du QR | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-28 | `docs/handoffs/BE-032.md` · `docs/qa/BE-032-backend.md` ; suivi en BE-033 : test du verrou contre la suppression de compte, jour occupé par une transaction en attente ou expirée |
 | BE-033 | Transaction confirmée par code SMS | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-28 | `docs/handoffs/BE-033.md` · `docs/qa/BE-033-backend.md` ; mettre à jour les workers avant l’API au déploiement |
