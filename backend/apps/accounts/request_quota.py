@@ -46,9 +46,7 @@ def number_quotas(phone_hash: str, client_ip: str) -> list[Quota]:
             DAY_SECONDS,
             "otp_phone_ip_daily",
         ),
-        Quota(
-            f"otp:quota:phone:{phone_hash}", int(settings.OTP_PHONE_LIMIT), window, "otp_phone"
-        ),
+        Quota(f"otp:quota:phone:{phone_hash}", int(settings.OTP_PHONE_LIMIT), window, "otp_phone"),
         Quota(
             f"otp:quota:phone-day:{phone_hash}",
             int(settings.OTP_PHONE_DAILY_LIMIT),
