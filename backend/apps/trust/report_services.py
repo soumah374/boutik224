@@ -131,8 +131,10 @@ def _close(target: str, target_id: int, status: str, moderator: User) -> int:
 
 def settle_reports(moderator: User, target: str, target_id: int, *, upheld: bool) -> int:
     """Clôt ensemble les signalements ouverts d'une annonce ou d'une vitrine, une fois la mesure
-    prise par leur module ; renvoie leur nombre. Pour un avis : `hide_review` ou `keep_review`."""
+    prise par leur module ; renvoie leur nombre."""
     _ensure_moderator(moderator)
+    if target == Report.Target.REVIEW:
+        raise ValueError("Un avis se décide par hide_review ou keep_review.")
     status = Report.Status.UPHELD if upheld else Report.Status.DISMISSED
     return _close(target, target_id, status, moderator)
 
