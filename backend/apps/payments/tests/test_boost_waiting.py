@@ -192,3 +192,23 @@ def test_a_failing_order_does_not_stop_the_others(monkeypatch):
         sweep()
 
     assert [reload_order(order).status for order in orders] == ["paid", "service_activated"]
+
+
+def test_a_paused_boost_of_another_commune_does_not_hold_the_order_forever():
+    """Annonce suspendue pour de bon : la seconde commande n'attend pas le premier boost, elle
+    attend l'annonce, et l'échéance de 30 jours s'applique."""
+    with freeze_time(T0):
+        listing = published_listing()
+        first = order_for(listing, CommuneFactory())
+        second = order_for(listing, CommuneFactory())
+        confirm(first)
+        deliver_paid(first)
+        suspend(listing)
+        confirm(second)
+        deliver_paid(second)
+
+    with freeze_time(day(31)):
+        sweep()
+
+    assert reload_order(second).refund_due_at == day(31)
+    assert reload_order(first).status == "service_activated"
