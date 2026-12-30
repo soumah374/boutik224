@@ -15,6 +15,14 @@ class PriceUnavailableError(DomainError):
     status_code = 409
 
 
+class BoostZoneConflictError(DomainError):
+    """Une annonce n'a qu'une zone à la fois (BE-048)."""
+
+    code = "boost_zone_conflict"
+    message = "Cette annonce est déjà boostée dans une autre commune."
+    status_code = 409
+
+
 class IdempotencyConflictError(DomainError):
     code = "idempotency_conflict"
     message = "Cette clé d'idempotence a déjà servi pour une autre demande."

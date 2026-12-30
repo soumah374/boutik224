@@ -34,6 +34,7 @@ from apps.referentials import selectors as referential_selectors
 
 from . import metrics, providers, selectors
 from .errors import (
+    BoostZoneConflictError,
     CurrencyMismatchError,
     ForbiddenSourceError,
     IdempotencyConflictError,
@@ -125,6 +126,9 @@ def create_order(
         raise InvalidOrderError(details={"commune": ["Commune inconnue."]})
     _enforce_quota(buyer.pk)
     listing_services.check_boostable(buyer.pk, listing_id)
+    running = boost_services.current_boost(listing_id)
+    if running is not None and running.commune_id != zone.pk:
+        raise BoostZoneConflictError(details={"commune": running.commune_code})
     now = timezone.now()
     tariff = selectors.tariff_in_force(
         product, duration_days=duration_days, commune_id=zone.pk, at=now
