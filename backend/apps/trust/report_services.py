@@ -8,11 +8,13 @@ Ordre des verrous : compte, vitrine, avis, signalements.
 """
 
 import logging
+from typing import Any
 
 import redis
 from django.conf import settings
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
+from django.db.models import Count, Min, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -116,6 +118,24 @@ def open_reports() -> QuerySet[Report]:
     return Report.objects.filter(status=Report.Status.OPEN).order_by("pk")
 
 
+def reported_contents(target: str | None = None) -> QuerySet[Any, Any]:
+    """File regroupée par contenu : une ligne par cible, la plus anciennement signalée d'abord."""
+    rows = open_reports().order_by()
+    if target is not None:
+        rows = rows.filter(target=target)
+    return rows.values("target", "target_id").annotate(
+        first_report_id=Min("pk"),
+        first_reported_at=Min("created_at"),
+        report_count=Count("pk"),
+        reasons=ArrayAgg("reason", distinct=True, order_by="reason"),
+    )
+
+
+def reports_on(target: str, target_id: int) -> QuerySet[Report]:
+    """Signalements d'un contenu, traités compris, le plus récent d'abord."""
+    return Report.objects.filter(target=target, target_id=target_id).order_by("-pk")
+
+
 def _ensure_moderator(actor: User) -> None:
     if not (actor.is_active and actor.is_staff):
         raise ModerationForbiddenError()
@@ -136,6 +156,15 @@ def settle_reports(moderator: User, target: str, target_id: int, *, upheld: bool
     if target == Report.Target.REVIEW:
         raise ValueError("Un avis se décide par hide_review ou keep_review.")
     status = Report.Status.UPHELD if upheld else Report.Status.DISMISSED
+    return _close(target, target_id, status, moderator)
+
+
+def dismiss_reports(moderator: User, target: str, target_id: int, *, vanished: bool) -> int:
+    """Aucune mesure : signalements rejetés, ou sans objet si le contenu a disparu."""
+    _ensure_moderator(moderator)
+    if target == Report.Target.REVIEW:
+        raise ValueError("Un avis se décide par hide_review ou keep_review.")
+    status = Report.Status.OBSOLETE if vanished else Report.Status.DISMISSED
     return _close(target, target_id, status, moderator)
 
 

@@ -453,6 +453,11 @@ SPECTACULAR_SETTINGS = {
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
         "CommissionStatusEnum": "apps.ambassadors.models.Commission.Status",
+        "ReportStatusEnum": "apps.trust.models.Report.Status",
+        "TargetEnum": "apps.trust.models.Report.Target",  # nom publié avant la modération
+        "ReasonEnum": "apps.trust.models.Report.Reason",
+        "ModerationTargetEnum": "apps.backoffice.models.ModerationAction.Target",
+        "ModerationActionEnum": "apps.backoffice.models.ModerationAction.Action",
         "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité

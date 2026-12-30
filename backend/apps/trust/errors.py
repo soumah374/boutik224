@@ -109,6 +109,12 @@ class ReviewExistsError(DomainError):
     status_code = 409
 
 
+class DisputeOpenError(DomainError):
+    code = "dispute_open"
+    message = "Vous contestez ce passage : attendez la décision pour donner un avis."
+    status_code = 409
+
+
 class ReviewWindowClosedError(DomainError):
     code = "review_window_closed"
     message = "Le délai de 30 jours pour donner un avis est dépassé."

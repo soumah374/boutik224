@@ -80,7 +80,10 @@ class ReviewCreateView(APIView):
                 "Pas de prestation confirmée à votre nom (`no_confirmed_transaction`), ou "
                 "`account_unavailable`."
             ),
-            409: _error("`review_exists`, `review_window_closed` ou `shop_unavailable`."),
+            409: _error(
+                "`review_exists`, `review_window_closed`, `shop_unavailable`, ou `dispute_open` "
+                "tant que la contestation de ce passage n'est pas décidée."
+            ),
         },
         examples=[
             OpenApiExample(

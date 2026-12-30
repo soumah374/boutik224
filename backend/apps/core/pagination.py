@@ -45,7 +45,8 @@ class DefaultCursorPagination(CursorPagination):
             cursor = self.decode_cursor(request)
             if cursor is not None and cursor.position is not None:
                 name = self.get_ordering(request, queryset, view)[0].lstrip("-")
-                field = queryset.model._meta.get_field(name)
+                computed = queryset.query.annotations.get(name)
+                field = computed.output_field if computed else queryset.model._meta.get_field(name)
                 field.run_validators(field.to_python(cursor.position))
         except (ValueError, TypeError, OverflowError, ValidationError, NotFound):
             return False
