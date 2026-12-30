@@ -229,12 +229,13 @@ paths:
         Le code est valable `expires_in` secondes. La réponse porte un `challenge_id`
         propre à la demande, à renvoyer avec le code ; chaque demande a son code,
         une nouvelle n''annule pas les précédentes (la première connexion réussie
-        les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes /
-        heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la
-        demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la
-        réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont
-        pas garantis : en cas d''échec, le code est supprimé et l''utilisateur peut
-        redemander (dans la limite des quotas).'
+        les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10 / jour
+        par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues ; et 10
+        demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
+        jusqu''à 24 h). 202 : la demande est acceptée et le SMS part en arrière-plan
+        (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi
+        et sa réception ne sont pas garantis : en cas d''échec, le code est supprimé
+        et l''utilisateur peut redemander (dans la limite des quotas).'
       summary: Demander un code OTP par SMS
       tags:
       - Authentification
@@ -2140,8 +2141,8 @@ paths:
       description: 'Le montant est fixé par le serveur d''après le tarif en vigueur
         : tout champ non prévu (`amount` compris) est refusé. L''en-tête `Idempotency-Key`
         (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande
-        (200). La commande expire 15 minutes après sa création. Le paiement chez l''opérateur
-        n''est pas encore disponible : la commande reste `created`.'
+        (200). La commande expire 15 minutes après sa création. Le paiement se lance
+        ensuite par `POST /payments/orders/{id}/pay/`.'
       summary: Créer une commande de paiement
       parameters:
       - in: header
@@ -2356,6 +2357,112 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/orders/{order_id}/pay/:
+    post:
+      operationId: payments_orders_pay
+      description: 'Sans corps : montant, références et adresses de retour sont fixés
+        par le serveur. Ouvrir `payment_url`. Rappeler la route renvoie la même page,
+        sans nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt
+        une autre commande. Le retour du client ne vaut pas paiement : relire la commande
+        jusqu''à `paid`.'
+      summary: Lancer le paiement d'une commande
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Paiements
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentStart'
+              examples:
+                PaiementLancé:
+                  value:
+                    id: 12
+                    product: listing_boost
+                    listing_id: 42
+                    duration_days: 7
+                    commune:
+                      code: kaloum
+                      name: Kaloum
+                    amount: 1000
+                    currency: GNF
+                    operator: orange_money
+                    status: pending
+                    created_at: '2026-12-28T10:00:00Z'
+                    expires_at: '2026-12-28T10:15:00Z'
+                    paid_at: null
+                    payment_url: https://pay.example/p/1
+                  summary: Paiement lancé
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande inconnue ou d'un autre compte (`not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande expirée (`order_expired`) ou close (`order_not_payable`).
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Refus de l'opérateur, commande échouée (`payment_initiation_failed`),
+            ou réponse inconnue (`payment_initiation_unknown`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Opérateur non configuré (`operator_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/orders/{order_id}/receipt/:
     get:
       operationId: payments_orders_receipt
@@ -2440,6 +2547,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/webhooks/{operator}/{reference}/:
+    post:
+      operationId: payments_webhook
+      description: 'Réservé à l''opérateur, jamais appelé par les applications. L''URL
+        (notre référence) est fournie au lancement du paiement. Authentification par
+        le `notif_token` du corps. La notification n''est qu''un signal : le paiement
+        n''est acquis qu''après interrogation de l''opérateur. Un doublon reçoit la
+        même réponse.'
+      summary: Notification d'un opérateur (serveur à serveur)
+      parameters:
+      - in: path
+        name: operator
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - Paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAck'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`unreadable_notification`, `amount_mismatch`, `currency_mismatch`,
+            `unusable_confirmation`.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Jeton faux ou absent, commande inconnue (`invalid_notification_token`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Adresse source refusée (`forbidden_source`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Opérateur inconnu (`not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`payment_reference_conflict`.'
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`payload_too_large`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop d'interrogations demandées (`rate_limited`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: À renvoyer (`payment_unconfirmed`, `operator_unavailable`).
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list
@@ -6256,6 +6449,70 @@ components:
         * `listing_boost` - Boost d'annonce
         * `subscription` - Abonnement
         * `sms_credits` - Crédits SMS
+    PaymentStart:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product:
+          allOf:
+          - $ref: '#/components/schemas/PaymentProductEnum'
+          readOnly: true
+        listing_id:
+          type: integer
+          nullable: true
+        duration_days:
+          type: integer
+          readOnly: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/CommuneRef'
+          nullable: true
+        amount:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        operator:
+          allOf:
+          - $ref: '#/components/schemas/OperatorEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentOrderStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        payment_url:
+          type: string
+          description: Page de paiement de l'opérateur à ouvrir.
+      required:
+      - amount
+      - commune
+      - created_at
+      - currency
+      - duration_days
+      - expires_at
+      - id
+      - listing_id
+      - operator
+      - paid_at
+      - payment_url
+      - product
+      - status
     PendingTransaction:
       type: object
       properties:
@@ -7149,6 +7406,13 @@ components:
       - max_bytes
       - media_id
       - upload
+    WebhookAck:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
     _Images:
       type: object
       properties:

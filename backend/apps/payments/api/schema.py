@@ -1,11 +1,14 @@
 """Documentation OpenAPI des paiements (BE-045), tenue à part pour garder les vues minces."""
 
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
     OpenApiResponse,
     extend_schema,
+    inline_serializer,
 )
+from rest_framework import serializers as drf_serializers
 
 from apps.core.api.schema_hooks import ERROR_REF, EXTRA_401_PREFIX
 
@@ -50,8 +53,8 @@ create = extend_schema(
         "Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu "
         "(`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le "
         "rejouer avec la même demande renvoie la même commande (200). La commande expire 15 "
-        "minutes après sa création. Le paiement chez l'opérateur n'est pas encore disponible : "
-        "la commande reste `created`."
+        "minutes après sa création. Le paiement se lance ensuite par "
+        "`POST /payments/orders/{id}/pay/`."
     ),
     parameters=[
         OpenApiParameter(
@@ -147,4 +150,63 @@ receipt = extend_schema(
             status_codes=["200"],
         )
     ],
+)
+
+pay = extend_schema(
+    operation_id="payments_orders_pay",
+    tags=[TAG],
+    summary="Lancer le paiement d'une commande",
+    description=(
+        "Sans corps : montant, références et adresses de retour sont fixés par le serveur. "
+        "Ouvrir `payment_url`. Rappeler la route renvoie la même page, sans nouveau paiement. "
+        "Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour "
+        "du client ne vaut pas paiement : relire la commande jusqu'à `paid`."
+    ),
+    request=None,
+    responses={
+        200: serializers.PaymentStartSerializer,
+        401: _error("Non authentifié."),
+        404: _NOT_FOUND,
+        409: _error("Commande expirée (`order_expired`) ou close (`order_not_payable`)."),
+        502: _error(
+            "Refus de l'opérateur, commande échouée (`payment_initiation_failed`), ou réponse "
+            "inconnue (`payment_initiation_unknown`)."
+        ),
+        503: _error("Opérateur non configuré (`operator_unavailable`)."),
+    },
+    examples=[
+        OpenApiExample(
+            "Paiement lancé",
+            value={**_ORDER_EXAMPLE, "status": "pending", "payment_url": "https://pay.example/p/1"},
+            response_only=True,
+            status_codes=["200"],
+        )
+    ],
+)
+
+webhook = extend_schema(
+    operation_id="payments_webhook",
+    tags=[TAG],
+    summary="Notification d'un opérateur (serveur à serveur)",
+    description=(
+        "Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est "
+        "fournie au lancement du paiement. Authentification par le `notif_token` du corps. La "
+        "notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de "
+        "l'opérateur. Un doublon reçoit la même réponse."
+    ),
+    request={"application/json": OpenApiTypes.OBJECT},
+    responses={
+        200: inline_serializer("WebhookAck", {"status": drf_serializers.CharField()}),
+        400: _error(
+            "`unreadable_notification`, `amount_mismatch`, `currency_mismatch`, "
+            "`unusable_confirmation`."
+        ),
+        401: _error("Jeton faux ou absent, commande inconnue (`invalid_notification_token`)."),
+        403: _error("Adresse source refusée (`forbidden_source`)."),
+        404: _error("Opérateur inconnu (`not_found`)."),
+        409: _error("`payment_reference_conflict`."),
+        413: _error("`payload_too_large`."),
+        429: _error("Trop d'interrogations demandées (`rate_limited`)."),
+        503: _error("À renvoyer (`payment_unconfirmed`, `operator_unavailable`)."),
+    },
 )

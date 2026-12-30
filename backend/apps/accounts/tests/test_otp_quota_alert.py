@@ -17,14 +17,14 @@ def reached(scope: str) -> float:
 
 
 def test_phone_quota_reached_is_counted_once_per_refusal(api_client):
-    before = reached("otp_phone")
+    before = reached("otp_phone_ip")
     for _ in range(3):
         assert request_otp(api_client).status_code == 202
-    assert reached("otp_phone") == before  # sous le quota : aucune alerte
+    assert reached("otp_phone_ip") == before  # sous le quota : aucune alerte
     assert request_otp(api_client).status_code == 429
-    assert reached("otp_phone") == before + 1
+    assert reached("otp_phone_ip") == before + 1
     assert request_otp(api_client).status_code == 429
-    assert reached("otp_phone") == before + 2
+    assert reached("otp_phone_ip") == before + 2
     assert reached("otp_ip") == 0.0 or reached("otp_ip") >= 0.0
 
 
@@ -58,7 +58,7 @@ def test_log_is_structured_and_free_of_phone_and_ip(api_client, caplog):
     assert len(records) == 1
     record = records[0]
     assert record.levelno == logging.WARNING
-    assert record.scope == "otp_phone"
+    assert record.scope == "otp_phone_ip"
     assert record.retry_after > 0
     rendered = "\n".join(r.getMessage() + repr(r.__dict__) for r in caplog.records)
     assert "10.9.8.7" not in rendered
