@@ -21,8 +21,6 @@ from .services import is_reference
 
 _AMOUNT = re.compile(r"([0-9]{1,18})(?:\.0{1,4})?")
 _PAID = frozenset({"SUCCESS", "SUCCESSFUL", "PAID"})
-# Un numéro à la place d'une référence ne doit pas entrer en base.
-_PHONE = re.compile(r"(?:00)?224[0-9]{9}|6[0-9]{8}")
 
 
 class StatementError(Exception):
@@ -51,7 +49,7 @@ def _rows(text: str) -> Iterator[tuple[str, int]]:
             continue
         reference = (row[names["reference"]] or "").strip()
         amount = _AMOUNT.fullmatch((row[names["amount"]] or "").strip())
-        if not is_reference(reference) or _PHONE.fullmatch(reference) or amount is None:
+        if not is_reference(reference) or amount is None:
             raise StatementError(f"Ligne {number} illisible.")
         yield reference, int(amount[1])
 
