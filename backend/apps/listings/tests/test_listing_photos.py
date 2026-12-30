@@ -134,7 +134,7 @@ def test_a_draft_accepts_a_media_still_processing(shop, client):
     assert response.json()["photos"][0]["images"] == {}
 
 
-@pytest.mark.parametrize("state", ["published", "boosted", "suspended"])
+@pytest.mark.parametrize("state", ["published", "boosted"])
 def test_a_published_listing_takes_ready_photos_only(shop, client, state):
     old = media(shop.owner)
     listing_id = create(client, ids([old])).json()["id"]

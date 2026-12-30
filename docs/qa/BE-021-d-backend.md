@@ -145,3 +145,22 @@ test de famine), sans affaiblir d'assertion.
 ## 6. Non vérifié
 Suite complète, `pip-audit`, `schemathesis`, MinIO réel (moto seulement), worker, `beat` et RabbitMQ réels,
 panne lente du stockage (MAJEUR 4), verrou de la migration sur une table volumineuse.
+
+## 7. Validation finale (2026-12-30)
+**VERDICT : APPROUVÉ** – commit examiné `f502955` (correctifs `552c4ac`, `2cf885c`, `226a635`, `main` intégré).
+Reste : 0 BLOQUANT · 0 MAJEUR · 1 MINEUR nouveau. Les 4 MAJEUR et 4 mineurs ci-dessus sont traités.
+
+- **Interblocages** : les deux scénarios rejoués aboutissent (création, publication, et avec un troisième
+  demandeur d'un verrou complet de la vitrine). Charge aléatoire de 45 s : 1 397 rattachements, 659
+  suppressions, 42 passages, 1 817 contrôles, **aucune `OperationalError`** et aucun média utilisé supprimé.
+- **Mutations**, toutes tuées : revérification d'usage, garde `since`, `updated_at`, `no_key`, `skip_locked`,
+  budget, `Shop.cover`, `ShopRealization.before_media_id`.
+- **Contrôles** : `test_unused_media_cleanup.py` 33 passés ; `ruff`, `mypy` (491 fichiers), migrations et
+  schéma OpenAPI sans écart.
+- **[MINEUR] Budget entamé par la mise à jour des dates** (`cleanup_services.py`, `cleanup_unused_media`) :
+  l'échéance est prise avant `refresh_unused_dates`. Si celle-ci dépasse `MEDIA_CLEANUP_MAX_SECONDS`, aucun
+  passage ne supprime rien. Loin du seuil par défaut (10 à 18 s pour 100 000 médias, 600 s), atteignable si le
+  réglage est au minimum (10 s). Attendu : échéance prise après les dates, ou au moins une suppression par
+  passage. Constat de lecture, non exécuté.
+- **Non vérifié** : suite complète (lancée par le développeur, résultat non reçu : à confirmer verte avant
+  fusion), couverture, et les points du §6.

@@ -40,6 +40,9 @@ SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
+# Ambassadeurs (BE-064) : essais de saisie d'un code, par compte et par IP.
+AMBASSADOR_CODE_LIMIT = env.int("AMBASSADOR_CODE_LIMIT", default=10)
+AMBASSADOR_CODE_WINDOW_SECONDS = env.int("AMBASSADOR_CODE_WINDOW_SECONDS", default=3600)
 
 # Dossiers de métriques d'AUTRES services lus par /metrics (ex. celui du worker Celery, monté en
 # lecture seule). Utile seulement en mode multiprocess (PROMETHEUS_MULTIPROC_DIR défini).
@@ -266,6 +269,8 @@ MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=360
 
 # Annonces (BE-024) : au-delà, une publication qui attend toujours ses photos revient en
 # brouillon ; la reprise (beat) passe toutes les 10 minutes.
+LISTING_MAX_PER_SHOP = env.int("LISTING_MAX_PER_SHOP", default=100)  # non supprimées
+LISTING_PUBLISH_DAILY_LIMIT = env.int("LISTING_PUBLISH_DAILY_LIMIT", default=20)  # par vitrine
 LISTING_PROCESSING_TIMEOUT_HOURS = env.int("LISTING_PROCESSING_TIMEOUT_HOURS", default=24)
 
 # Expiration puis archivage (BE-025). Une annonce publiée expire sans mise à jour du
@@ -441,6 +446,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "CommissionStatusEnum": "apps.ambassadors.models.Commission.Status",
         "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité

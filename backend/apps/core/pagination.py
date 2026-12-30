@@ -35,7 +35,21 @@ class DefaultCursorPagination(CursorPagination):
         except (ValueError, TypeError, OverflowError, ValidationError, DataError):
             if self.cursor_query_param not in request.query_params:
                 raise  # sans curseur, l'erreur ne vient pas du client
+            if self._cursor_is_usable(queryset, request, view):
+                raise  # curseur valable : l'erreur est la nôtre
             raise NotFound(self.invalid_cursor_message) from None
+
+    def _cursor_is_usable(self, queryset: Any, request: Request, view: Any) -> bool:
+        """Le curseur se lit et sa position convient au champ de tri."""
+        try:
+            cursor = self.decode_cursor(request)
+            if cursor is not None and cursor.position is not None:
+                name = self.get_ordering(request, queryset, view)[0].lstrip("-")
+                field = queryset.model._meta.get_field(name)
+                field.run_validators(field.to_python(cursor.position))
+        except (ValueError, TypeError, OverflowError, ValidationError, NotFound):
+            return False
+        return True
 
     def get_paginated_response_schema(self, schema: dict[str, Any]) -> dict[str, Any]:
         """Schéma de page avec des exemples de curseur plausibles (le défaut est faux)."""

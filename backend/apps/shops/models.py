@@ -73,6 +73,10 @@ class Shop(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
     activated_at = models.DateTimeField(null=True, blank=True)
+    # Badge « vérifié terrain », posé par une visite (module ambassadors).
+    field_verified_at = models.DateTimeField(null=True, blank=True)
+    # Lieu vérifié, référence pour retirer le badge quand la vitrine déménage. Jamais publié.
+    field_verified_location = gis_models.PointField(srid=4326, null=True, blank=True)
     # Lien court public (stable) et version du jeton du QR (la rotation l'incrémente) : voir qr.py.
     short_code = models.CharField(
         max_length=SHORT_CODE_LENGTH, unique=True, default=unique_short_code, editable=False
@@ -108,6 +112,15 @@ class Shop(models.Model):
 
     def __str__(self) -> str:
         return f"Vitrine {self.pk}"
+
+    # Champs du compte inutiles à une page publique : ni déchiffrement du numéro, ni secret chargé.
+    OWNER_DEFERRED = ("owner__phone", "owner__password", "owner__full_name")
+
+    @property
+    def is_public(self) -> bool:
+        """Visible de tous : active, et compte du propriétaire non désactivé (BE-024-a).
+        `owner` doit être chargé pour ne pas ajouter de requête."""
+        return self.status == self.Status.ACTIVE and self.owner.is_active
 
     def missing_for_activation(self) -> list[str]:
         """Éléments requis pour être active : nom, métier, quartier, au moins une photo."""
