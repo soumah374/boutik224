@@ -102,9 +102,9 @@ def record_interaction(shop: Shop, kind: str, visitor: Visitor) -> None:
     try:
         if get_redis().sismember(key, fingerprint):
             return
-        _enforce_quota(visitor)
         if not _within_address_cap(counter, visitor):
             return
+        _enforce_quota(visitor)
         pipe = get_redis().pipeline(transaction=True)
         pipe.sadd(key, fingerprint)
         pipe.expire(key, KEEP_SECONDS)
@@ -126,9 +126,11 @@ def _take_pending() -> list[str]:
 
 def publish_totals() -> int:
     """Publie les totaux modifiés. Un compteur quitte la liste AVANT la lecture de son total : une
-    visite simultanée l'y remet. Il y revient aussi si la publication échoue."""
+    visite simultanée l'y remet. Il y revient aussi si la publication échoue. Le passage se limite à
+    ce qui attendait à son début : un trafic continu ne le prolonge pas."""
     published = 0
-    while counters := _take_pending():
+    waiting = int(get_redis().scard(PENDING_KEY))
+    while published < waiting and (counters := _take_pending()):
         try:
             totals = sorted(_total_of(counter) for counter in counters)
             with transaction.atomic():

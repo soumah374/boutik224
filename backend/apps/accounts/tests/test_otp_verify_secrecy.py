@@ -1,6 +1,7 @@
 """Ni code, ni numéro, ni jeton dans les logs ; aucun jeton hors de la réponse."""
 
 import logging
+import re
 from unittest import mock
 
 import pytest
@@ -22,6 +23,22 @@ def _logged(caplog) -> str:
     return "\n".join(chunks)
 
 
+def _shows_code(code: str, logged: str) -> bool:
+    """Le code en tant que nombre : une durée comme 0.005495744000000968 contient « 000000 »."""
+    return re.search(rf"(?<![\d.]){code}(?!\d)", logged) is not None
+
+
+@pytest.mark.parametrize(
+    "line", ["code 000000 refusé", "code=000000", "{'code': '000000'}", "000000."]
+)
+def test_a_logged_code_is_found(line):
+    assert _shows_code("000000", line)
+
+
+def test_a_duration_is_not_a_code():
+    assert not _shows_code("000000", "succeeded in 0.005495744000000968s")
+
+
 def test_nothing_sensitive_is_logged_on_any_path(api_client, sms_outbox, caplog, settings):
     caplog.set_level(logging.DEBUG)
     settings.VERIFY_IP_LIMIT = 6
@@ -39,8 +56,8 @@ def test_nothing_sensitive_is_logged_on_any_path(api_client, sms_outbox, caplog,
         verify_otp(api_client, code, ip="10.5.5.5")  # 503
     logged = _logged(caplog)
     assert any(r.name == "boutik224.access" for r in caplog.records)
-    assert code not in logged
-    assert wrong not in logged
+    assert not _shows_code(code, logged)
+    assert not _shows_code(wrong, logged)
     assert ok["access"] not in logged
     assert ok["refresh"] not in logged
     assert DEVICE not in logged
