@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('shops', '0006_shop_daily_stat'),
+        ('shops', '0007_shop_daily_stat'),
         ('trust', '0002_sms_confirmation_dispute'),
     ]
 

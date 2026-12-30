@@ -75,6 +75,28 @@ def test_a_sale_cannot_overwrite_a_suspension_in_progress(shop):
     assert Listing.objects.get(pk=listing_id).status == "suspended"
 
 
+@pytest.mark.parametrize("action", ["archive", "update"])
+def test_a_suspension_in_progress_already_freezes_the_listing(shop, action):
+    """BE-024-a : archiver ou modifier attend la suspension, puis est refusé. Sinon l'annonce
+    suspendue finirait archivée, définitivement."""
+    listing_id = make(shop, "published")
+    owner = User.objects.get(pk=shop.owner.pk)
+    work = {
+        "archive": lambda: listing_services.archive_listing(owner, listing_id),
+        "update": lambda: listing_services.update_listing(owner, listing_id, title="Autre titre"),
+    }[action]
+
+    with transaction.atomic():
+        listing_services.suspend_listing(listing_id)
+        thread, outcome = start(work)
+        assert_waiting(thread)
+    thread.join(timeout=10)
+
+    assert outcome == ["listing_suspended"]
+    listing = Listing.objects.get(pk=listing_id)
+    assert (listing.status, listing.title == "Autre titre") == ("suspended", False)
+
+
 def test_a_photo_refused_meanwhile_is_not_attached(shop):
     """Verrou des médias à l'attachement : l'état lu est celui que le worker a validé."""
     listing_id = make(shop)

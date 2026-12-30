@@ -61,12 +61,38 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 MAX_PHOTOS = 10
+SAME_PLACE_DEGREES = 0.001  # environ 100 m : préciser une position ne retire pas le badge
 MAX_SHORT_CODE_ATTEMPTS = 5
 _UNSET: Any = object()  # distingue « non fourni » de « effacer » (None)
 
 
 def _point(lat_lng: tuple[float, float] | None) -> Point | None:
     return None if lat_lng is None else Point(lat_lng[1], lat_lng[0], srid=4326)
+
+
+def _drop_badge(shop: Shop) -> None:
+    shop.field_verified_at = None
+    shop.field_verified_location = None
+
+
+def _recheck_badge(shop: Shop, before: tuple[int | None, Point | None]) -> None:
+    """Retire « vérifié terrain » si la vitrine a quitté le quartier ou le lieu vérifiés.
+
+    La comparaison porte sur le lieu de la vérification, pas sur la dernière position : une suite
+    de petits déplacements finit donc par retirer le badge.
+    """
+    quartier_id, location = before
+    if shop.field_verified_at is None:
+        return
+    if shop.quartier_id != quartier_id:
+        _drop_badge(shop)
+    elif shop.location is None:
+        if location is not None:
+            _drop_badge(shop)
+    elif shop.field_verified_location is None:  # première position : elle devient la référence
+        shop.field_verified_location = shop.location
+    elif shop.field_verified_location.distance(shop.location) > SAME_PLACE_DEGREES:
+        _drop_badge(shop)
 
 
 def _locked_shops() -> QuerySet[Shop]:
@@ -180,6 +206,7 @@ def update_shop(
         missing = [field for field, is_blank in blanked.items() if is_blank]
         if missing:
             raise ShopIncompleteError(missing)
+    before = (locked.quartier_id, locked.location)
     fields = {
         "name": name,
         "description": description if description is _UNSET else _clean_description(description),
@@ -193,6 +220,7 @@ def update_shop(
             setattr(locked, attr, value)
     if location is not _UNSET:
         locked.location = _point(location)
+    _recheck_badge(locked, before)
     locked.save()
     if trades is not _UNSET:
         locked.trades.set(trades)
@@ -255,8 +283,12 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
 
 # ------------------------------------------------------------- galerie de réalisations (F-11)
 def _lock_gallery(actor: User, shop: Shop) -> Shop:
-    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées."""
-    locked = _lock(shop)
+    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées.
+
+    `no_key` : une annonce qui tient la même photo peut encore désigner la vitrine (clé étrangère) ;
+    un verrou complet provoquerait un interblocage."""
+    rows = Shop.objects.select_for_update(of=("self",), no_key=True).select_related("owner")
+    locked = rows.get(pk=shop.pk)
     ensure_can_manage(actor, locked)
     return locked
 
@@ -272,7 +304,9 @@ def _clean_caption(caption: str) -> str:
 
 
 def _ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
-    state = media_services.media_state(actor.pk, media_id)
+    """Verrouille le média : le nettoyage des photos inutilisées attend ce rattachement."""
+    states = media_services.media_states([media_id], owner_id=actor.pk, lock=True)
+    state = states.get(media_id)
     if state is None:
         raise MediaUnknownError()
     if state == media_services.STATE_FAILED:
@@ -304,6 +338,7 @@ def add_realization(
     realization = ShopRealization.objects.create(
         shop=locked, media_id=media_id, caption=caption, position=count
     )
+    media_services.mark_used([media_id])
     return realization, True
 
 
@@ -324,7 +359,8 @@ def update_realization_caption(
 
 @transaction.atomic
 def remove_realization(actor: User, shop: Shop, realization_id: int) -> bool:
-    """Retire la réalisation et resserre les positions. Le média, lui, reste au propriétaire.
+    """Retire la réalisation et resserre les positions. Le média reste réutilisable ;
+    inutilisé, il est supprimé après 7 jours (BE-021-d).
 
     Permis aussi sur une vitrine fermée : retirer un contenu est toujours possible.
     """
@@ -370,6 +406,7 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
 # ------------------------------------------------------- service public pour les autres modules
 STATE_ACTIVE = str(Shop.Status.ACTIVE)
 STATE_CLOSED = str(Shop.Status.CLOSED)
+OWNER_DEFERRED = Shop.OWNER_DEFERRED
 
 
 @dataclass(frozen=True)
@@ -395,6 +432,8 @@ class ShopSummary:
     quartier: PlaceRef | None
     commune: PlaceRef | None
     trades: list[str]
+    status: str
+    field_verified: bool
     rating_average: float | None
     rating_count: int
 
@@ -404,19 +443,81 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
     return selectors.matching_shop_ids(query)
 
 
-def _ref(**lookup: int) -> ShopRef | None:
-    shop = Shop.objects.filter(**lookup).select_related("owner").first()
-    if shop is None:
-        return None
+def _to_ref(shop: Shop) -> ShopRef:
     return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id, is_public=shop.is_public)
+
+
+def _ref(**lookup: int) -> ShopRef | None:
+    rows = Shop.objects.select_related("owner").defer(*Shop.OWNER_DEFERRED)
+    shop = rows.filter(**lookup).first()
+    return None if shop is None else _to_ref(shop)
 
 
 def owner_shop(owner_id: int) -> ShopRef | None:
     return _ref(owner_id=owner_id)
 
 
+def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    """Médias qui servent dans une galerie (nettoyage des photos inutilisées)."""
+    return selectors.media_ids_in_use(media_ids)
+
+
 def shop_ref(shop_id: int) -> ShopRef | None:
     return _ref(pk=shop_id)
+
+
+def lock_owner_shop(owner_id: int) -> tuple[ShopRef, bool] | None:
+    """Vitrine du propriétaire, ligne verrouillée jusqu'à la fin de la transaction de l'appelant
+    (une activation concurrente attend) ; le booléen dit si elle n'a jamais été active."""
+    shop = _locked_shops().filter(owner_id=owner_id).first()
+    if shop is None:
+        return None
+    never_active = shop.activated_at is None and shop.status in (
+        Shop.Status.REGISTERED,
+        Shop.Status.PHONE_VERIFIED,
+    )
+    return _to_ref(shop), never_active
+
+
+def activation_date(shop_id: int) -> datetime | None:
+    """Date de la PREMIÈRE activation (inchangée par une suspension puis un rétablissement)."""
+    return Shop.objects.filter(pk=shop_id).values_list("activated_at", flat=True).first()
+
+
+def is_active(shop_id: int) -> bool:
+    return Shop.objects.filter(pk=shop_id, status=Shop.Status.ACTIVE).exists()
+
+
+def visit_refusal(shop_id: int) -> str | None:
+    """Pourquoi la vitrine ne peut pas être visitée (`closed`, `no_place`), sinon None.
+
+    Verrouille la ligne jusqu'à la fin de la transaction de l'appelant : visites, déménagement et
+    fermeture sont sérialisés.
+    """
+    shop = _locked_shops().filter(pk=shop_id).first()
+    if shop is None or shop.status == Shop.Status.CLOSED:
+        return "closed"
+    return "no_place" if shop.quartier_id is None else None
+
+
+@transaction.atomic
+def mark_field_verified(
+    shop_id: int, at: datetime, *, visited: tuple[float, float] | None = None
+) -> None:
+    """Pose le badge « vérifié terrain », attaché à la position de la vitrine, à défaut à celle de
+    la visite. Un badge déjà posé garde sa date et son lieu."""
+    shop = _locked_shops().get(pk=shop_id)
+    if shop.field_verified_at is None:
+        shop.field_verified_at = at
+        shop.field_verified_location = shop.location or _point(visited)
+        shop.save(update_fields=["field_verified_at", "field_verified_location", "updated_at"])
+
+
+@transaction.atomic
+def clear_field_verification(shop_id: int) -> None:
+    Shop.objects.filter(pk=shop_id).update(
+        field_verified_at=None, field_verified_location=None, updated_at=timezone.now()
+    )
 
 
 def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
@@ -431,6 +532,8 @@ def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
             commune=None
             if quartier is None
             else PlaceRef(quartier.commune.code, quartier.commune.name),
+            status=shop.status,
+            field_verified=shop.field_verified_at is not None,
             trades=[trade.code for trade in shop.trades.all()],
             rating_average=None if shop.rating_average is None else float(shop.rating_average),
             rating_count=shop.rating_count,
@@ -498,6 +601,7 @@ def _erase(shop: Shop) -> None:
     shop.name = shop.description = shop.phone = shop.whatsapp_phone = ""
     shop.quartier = None
     shop.location = None
+    _drop_badge(shop)
     shop.opening_hours = {}
     shop.rating_average, shop.rating_count = None, 0
     shop.save(
@@ -508,6 +612,8 @@ def _erase(shop: Shop) -> None:
             "whatsapp_phone",
             "quartier",
             "location",
+            "field_verified_at",
+            "field_verified_location",
             "opening_hours",
             "rating_average",
             "rating_count",
@@ -584,7 +690,7 @@ def verify_qr_token(token: str) -> Shop:
     if parsed is None:
         raise InvalidQrTokenError()
     shop_id, version = parsed
-    shop = Shop.objects.select_related("owner").filter(pk=shop_id).first()
+    shop = selectors.get_shop_row(shop_id)
     if shop is None or shop.qr_version != version or not shop.is_public:
         raise InvalidQrTokenError()
     return shop

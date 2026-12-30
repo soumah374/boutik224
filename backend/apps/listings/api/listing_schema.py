@@ -207,7 +207,8 @@ delete = extend_schema(
     summary="Supprimer mon annonce",
     description=(
         "Définitif, depuis tout état : l'annonce disparaît de toutes les lectures, son texte et "
-        "ses photos sont retirés. Les médias eux-mêmes ne sont pas effacés ici."
+        "ses photos sont retirés. Une photo qui ne sert plus nulle part est supprimée 7 "
+        "jours après."
     ),
     responses={204: None, **_OWNER_ERRORS},
 )

@@ -1,5 +1,6 @@
 """apps.shops.selectors : lectures."""
 
+import uuid
 from collections.abc import Sequence
 
 from django.contrib.postgres.search import SearchQuery
@@ -12,7 +13,7 @@ from .models import Shop, ShopPhoto, ShopRealization
 
 def shops_with_relations() -> QuerySet[Shop]:
     """Vitrines avec leurs relations d'affichage (pas de N+1)."""
-    rows = Shop.objects.select_related("quartier__commune", "owner")
+    rows = Shop.objects.select_related("quartier__commune", "owner").defer(*Shop.OWNER_DEFERRED)
     return rows.prefetch_related("trades", "photos")
 
 
@@ -31,7 +32,8 @@ def get_shop_of(owner_id: int) -> Shop | None:
 
 def get_shop_row(shop_id: int) -> Shop | None:
     """La vitrine seule, sans relations (galerie)."""
-    return Shop.objects.select_related("owner").filter(pk=shop_id).first()
+    rows = Shop.objects.select_related("owner").defer(*Shop.OWNER_DEFERRED)
+    return rows.filter(pk=shop_id).first()
 
 
 def summary_shops(shop_ids: Sequence[int]) -> QuerySet[Shop]:
@@ -53,6 +55,11 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
 
 def realizations_of(shop_id: int) -> QuerySet[ShopRealization]:
     return ShopRealization.objects.filter(shop_id=shop_id).order_by("position", "id")
+
+
+def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    used = ShopRealization.objects.filter(media_id__in=media_ids)
+    return set(used.values_list("media_id", flat=True))
 
 
 def shops_left_to_erase() -> QuerySet[Shop]:

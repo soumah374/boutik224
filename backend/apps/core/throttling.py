@@ -25,6 +25,7 @@ from rest_framework.request import Request
 from rest_framework.throttling import BaseThrottle
 
 from .client_ip import get_client_ip, ip_bucket
+from .crypto import blind_index
 from .rate_limit import hit
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,8 @@ WINDOW_SECONDS = 60
 
 
 class DefaultRateThrottle(BaseThrottle):
+    scope = ""  # une sous-classe nommée a son propre compteur
+
     def _subject(self, request: Request) -> tuple[str, int]:
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated:
@@ -41,10 +44,15 @@ class DefaultRateThrottle(BaseThrottle):
             settings.API_THROTTLE_ANON_PER_MINUTE
         )
 
+    def _key(self, subject: str) -> str:
+        if not self.scope:
+            return f"throttle:{subject}"
+        return f"throttle:{self.scope}:{blind_index(subject)}"
+
     def allow_request(self, request: Request, view: Any) -> bool:
         subject, limit = self._subject(request)
         try:
-            result = hit(f"throttle:{subject}", limit=limit, window_seconds=WINDOW_SECONDS)
+            result = hit(self._key(subject), limit=limit, window_seconds=WINDOW_SECONDS)
         except redis.RedisError:
             logger.warning("limitation de débit ignorée : Redis indisponible")
             return True
