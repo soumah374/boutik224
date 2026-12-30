@@ -1441,6 +1441,8 @@ export interface components {
             code: string;
             is_active: boolean;
         };
+        /** @enum {string} */
+        BoostStateEnum: "waiting" | "active" | "completed" | "to_refund" | "refunded";
         Category: {
             code: string;
             name: string;
@@ -1678,10 +1680,25 @@ export interface components {
              * @description Propriétaire seul. Annonce `expired` : date à partir de laquelle elle est archivée (définitif) si elle n'est pas remise en vente. `null` sinon.
              */
             readonly archives_at: string | null;
+            /** @description Propriétaire seul. Boost payé en cours, y compris d'une annonce vendue (il reprend si elle est remise en vente avant `ends_at`). `null` sinon. */
+            readonly boost: components["schemas"]["ListingBoost"] | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        ListingBoost: {
+            /** @description Zone du boost. */
+            commune: components["schemas"]["ListingRef"];
+            /**
+             * Format: date-time
+             * @description Fin prévue ; `null` tant que le compteur est arrêté.
+             */
+            ends_at: string | null;
+            /** @description Compteur arrêté : annonce suspendue ou vitrine masquée. */
+            paused: boolean;
+            /** @description Temps rendu à la reprise ; `null` si le compteur tourne. */
+            remaining_seconds: number | null;
         };
         /** @description PATCH : champs absents inchangés. Le type (`kind`) et l'état ne se modifient pas. */
         ListingCreateRequest: {
@@ -1874,6 +1891,13 @@ export interface components {
             readonly expires_at: string;
             /** Format: date-time */
             readonly paid_at: string | null;
+            /** @description `null` avant le paiement. `waiting` : payé, le boost démarrera dès que l'annonce sera boostable ; `active` : démarré (sa date de fin est dans `boost` de l'annonce) ; `to_refund` : il ne démarrera pas, l'équipe rembourse. */
+            readonly boost_state: (components["schemas"]["BoostStateEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * Format: date-time
+             * @description Seulement en `waiting` : au-delà, la commande est à rembourser.
+             */
+            readonly activate_before: string | null;
         };
         /**
          * @description * `listing_boost` - listing_boost
@@ -2208,6 +2232,13 @@ export interface components {
             readonly expires_at: string;
             /** Format: date-time */
             readonly paid_at: string | null;
+            /** @description `null` avant le paiement. `waiting` : payé, le boost démarrera dès que l'annonce sera boostable ; `active` : démarré (sa date de fin est dans `boost` de l'annonce) ; `to_refund` : il ne démarrera pas, l'équipe rembourse. */
+            readonly boost_state: (components["schemas"]["BoostStateEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * Format: date-time
+             * @description Seulement en `waiting` : au-delà, la commande est à rembourser.
+             */
+            readonly activate_before: string | null;
             /** @description Page de paiement à ouvrir ; vide si la demande est à valider sur le téléphone. */
             payment_url: string;
         };
@@ -5129,7 +5160,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Annonce non boostable (`listing_not_boostable`), aucun tarif (`price_unavailable`), clé déjà utilisée pour une autre demande (`idempotency_conflict`). */
+            /** @description Annonce non boostable (`listing_not_boostable`), déjà boostée dans une autre commune (`boost_zone_conflict`, `details.commune`), aucun tarif (`price_unavailable`), clé déjà utilisée pour une autre demande (`idempotency_conflict`). */
             409: {
                 headers: {
                     [name: string]: unknown;
