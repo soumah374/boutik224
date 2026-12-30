@@ -29,7 +29,7 @@ from apps.core.exceptions import DomainError, RateLimitedError
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
-from apps.listings import listing_services
+from apps.listings import boost_services, listing_services
 from apps.referentials import selectors as referential_selectors
 
 from . import metrics, providers, selectors
@@ -278,6 +278,25 @@ def _claim_initiation(
         if reference:  # enregistrée avant l'appel : un résultat inconnu reste interrogeable
             _store_initiation(order, reference, "", "")
     return order, provider, None
+
+
+# ------------------------------------------------------------- boost (BE-048)
+@transaction.atomic
+def activate_boost(order_id: int) -> None:
+    """Applique le boost d'une commande payée, une seule fois : la commande et l'annonce changent
+    dans la même transaction, sous le verrou de la commande (puis de l'annonce). Sans effet dans
+    tout autre état (événement rejoué) ; annonce non boostable : la commande reste payée."""
+    order = _lock(order_id)
+    if order.status != _Status.PAID or order.product != Product.LISTING_BOOST:
+        return
+    assert order.target_id is not None and order.commune_id is not None  # noqa: S101 - contrainte
+    started = boost_services.start_boost(
+        order.target_id,
+        commune_id=order.commune_id,
+        duration=timedelta(days=order.duration_days),
+    )
+    if started:
+        order.transition_to(_Status.SERVICE_ACTIVATED)
 
 
 # ------------------------------------------------------- service des adaptateurs (BE-046/047)
