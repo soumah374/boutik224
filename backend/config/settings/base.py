@@ -358,6 +358,11 @@ NOTIFICATION_RETENTION_DAYS = validate_int_range(
     "NOTIFICATION_RETENTION_DAYS", env("NOTIFICATION_RETENTION_DAYS", default="90"), 1, 730
 )
 
+# SMS de solde de fidélité (BE-043), par jour et pour tous les clients ; 0 : aucun.
+BALANCE_SMS_DAILY_LIMIT = validate_int_range(
+    "BALANCE_SMS_DAILY_LIMIT", env("BALANCE_SMS_DAILY_LIMIT", default="1000"), 0, 1_000_000
+)
+
 # Durée de cache (secondes) des listes de référence publiques.
 REFERENTIALS_CACHE_TTL = env.int("REFERENTIALS_CACHE_TTL", default=3600)
 
@@ -502,6 +507,7 @@ CELERY_TASK_QUEUES = tuple(
 # Seul l'envoi (appels réseau lents) est isolé ; reprise et purge restent sur `default`.
 CELERY_TASK_ROUTES = {
     "apps.core.notifications.tasks.deliver_notification": {"queue": NOTIFICATIONS_QUEUE},
+    "apps.loyalty.tasks.send_balance_sms": {"queue": NOTIFICATIONS_QUEUE},
 }
 # Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
 # `base * 2^(essai-1)` plafonnée à `max` (secondes).

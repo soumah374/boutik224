@@ -5,7 +5,7 @@ from typing import Any
 from apps.core.events import register_handler
 from apps.core.notifications.services import notify
 
-from . import cards, credit_services, reward_services, services
+from . import balance_services, cards, credit_services, reward_services, services, tasks
 
 
 @register_handler("account.anonymized")
@@ -43,3 +43,10 @@ def on_reward_unlocked(event_id: str, payload: dict[str, Any]) -> None:
 @register_handler(reward_services.EVENT_USED)
 def on_reward_used(event_id: str, payload: dict[str, Any]) -> None:
     _tell_client(payload, "reward_used")
+
+
+@register_handler(credit_services.EVENT_CREDITED)
+def on_visit_credited(event_id: str, payload: dict[str, Any]) -> None:
+    credit_id = int(payload["credit_id"])
+    if balance_services.announce(credit_id):
+        tasks.send_balance_sms.delay(credit_id)  # appel réseau : hors du traitement des événements

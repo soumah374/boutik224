@@ -32,7 +32,7 @@ from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 from apps.shops import services as shop_services
 
-from . import report_services, review_services
+from . import report_services, review_services, visit_phones
 from .errors import (
     AccountUnavailableError,
     DailyTransactionExistsError,
@@ -187,6 +187,7 @@ def initiate_by_sms(actor: User, shop_id: int, raw_phone: str) -> Transaction:
         with transaction.atomic():
             _expire(Transaction.objects.filter(pk=subject.pk))
         raise SmsUnavailableError() from None
+    visit_phones.remember(subject.pk, phone)
     return subject
 
 
@@ -461,6 +462,7 @@ def erase_client_data(user_id: int, phone_hash: str = "") -> None:
         match |= Q(client_phone_hash=phone_hash)
     with transaction.atomic():
         rows = Transaction.objects.filter(match)
+        visit_phones.forget(list(rows.values_list("pk", flat=True)))
         _expire(rows)
         rows.exclude(client_phone_hash="").update(client_phone_hash="")
         Dispute.objects.filter(transaction__client_id=user_id).exclude(reason="").update(reason="")
@@ -514,6 +516,15 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
 
 
 # ------------------------------------------------------- service public pour les autres modules
+def take_visit_phone(transaction_id: int) -> str | None:
+    """Numéro saisi pour ce passage, effacé en le lisant ; None s'il n'est plus gardé (BE-043)."""
+    return visit_phones.take(transaction_id)
+
+
+def forget_visit_phone(transaction_id: int) -> None:
+    visit_phones.forget([transaction_id])
+
+
 @dataclass(frozen=True)
 class VisitRef:
     shop_id: int
