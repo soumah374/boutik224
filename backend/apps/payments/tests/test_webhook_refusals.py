@@ -4,11 +4,13 @@ import logging
 
 import pytest
 import redis
+from django.contrib.admin import site
+from freezegun import freeze_time
 
 from apps.payments import services
 from apps.payments.models import PaymentAnomaly
 
-from . import orange
+from . import momo, orange
 from .factories import PaymentOrderFactory
 
 pytestmark = pytest.mark.django_db
@@ -75,3 +77,39 @@ def test_the_anomalies_of_one_order_are_bounded(order):
     for amount in range(1, 40):
         services.record_anomaly(order, "amount_mismatch", "", amount)
     assert PaymentAnomaly.objects.count() == services.MAX_ANOMALIES_PER_ORDER
+
+
+def test_authentic_notifications_never_use_up_the_limit(api_client, order):
+    wrong = orange.notification(amount=5)
+    assert [orange.deliver(api_client, order, wrong).status_code for _ in range(5)] == [400] * 5
+    assert forged(api_client, order) == 401
+
+
+def test_the_limit_is_kept_per_operator(api_client, order, settings):
+    momo.configure(settings)
+    for _ in range(4):
+        momo.deliver(api_client, "reference-inventee", b'{"status": "SUCCESSFUL"}')
+    assert forged(api_client, order) == 401
+
+
+def test_the_limit_ends_with_its_window(api_client, order):
+    with freeze_time("2027-01-04 10:00:00") as clock:
+        for _ in range(10):
+            forged(api_client, order)
+        clock.tick(61)
+        assert forged(api_client, order) == 401
+
+
+def test_false_amounts_do_not_hide_a_second_payment(order):
+    for amount in range(1, 40):
+        services.record_anomaly(order, "amount_mismatch", "", amount)
+    services.record_anomaly(order, "second_payment", "T2", 1000)
+    assert PaymentAnomaly.objects.filter(kind="second_payment").count() == 1
+
+
+def test_anomalies_are_read_only_in_the_admin(order):
+    services.record_anomaly(order, "second_payment", "T2", 1000)
+    model_admin = site.get_model_admin(PaymentAnomaly)
+    assert not model_admin.has_add_permission(None)
+    assert not model_admin.has_change_permission(None)
+    assert not model_admin.has_delete_permission(None)

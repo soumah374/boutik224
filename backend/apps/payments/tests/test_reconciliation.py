@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import IntegrityError
 from freezegun import freeze_time
 
 from apps.payments import reconciliation, services, tasks
@@ -132,3 +133,65 @@ def test_the_daily_report_tells_gaps_and_missing_statements(settings, caplog):
 def test_nothing_is_asked_for_an_operator_that_is_not_used(caplog):
     tasks.report_yesterday()
     assert "payment_statement_missing" not in caplog.text
+
+
+# --------------------------------------------------------------------- suites de la revue QA
+@pytest.mark.parametrize("status", ["Réussi", "TS", "COMPLETED", ""])
+def test_an_unknown_status_is_refused_instead_of_being_ignored(status):
+    with pytest.raises(reconciliation.StatementError, match="Ligne 2"):
+        load(f"reference,amount,status\nT9,1000,{status}\n")
+    assert not StatementImport.objects.exists()
+
+
+@pytest.mark.parametrize("status", ["failed", "PENDING", "EXPIRED"])
+def test_an_unpaid_line_is_left_out(status):
+    load(f"reference,amount,status\nT9,1000,{status}\n")
+    assert gaps() == []
+
+
+def test_an_import_only_replaces_its_own_operator_and_day():
+    load("reference,amount\nM1,5\n", operator="mtn_momo")
+    load("reference,amount\nT1,5\n", day=date(2027, 1, 3))
+    load("reference,amount\n")
+    load("reference,amount\n")
+    assert StatementImport.objects.count() == 3
+
+
+def test_a_line_of_the_other_operator_does_not_hide_a_gap():
+    order = paid("T1")
+    load("reference,amount\nT1,1000\n", operator="mtn_momo")
+    load("reference,amount\n")
+    assert gaps() == [("not_in_statement", order.pk, "T1")]
+    assert gaps(operator="mtn_momo") == [("unknown_payment", None, "T1")]
+
+
+def test_a_refunded_order_was_paid():
+    paid("T1").transition_to("refunded")
+    load("reference,amount\nT1,1000\n")
+    assert gaps() == []
+
+
+def test_a_day_ends_at_midnight():
+    paid("T1", at="2027-01-05 00:00:00")
+    load("reference,amount\n")
+    assert gaps() == []
+    assert len(gaps(date(2027, 1, 5))) == 1
+
+
+def test_a_failed_import_keeps_the_previous_one(monkeypatch):
+    load("reference,amount\nT0,5\n")
+
+    def fail(*args, **kwargs):
+        raise IntegrityError("import simultané")
+
+    monkeypatch.setattr(reconciliation.StatementLine.objects, "bulk_create", fail)
+    with pytest.raises(reconciliation.StatementError):
+        load("reference,amount\nT1,5\n")
+    assert StatementImport.objects.get().lines.get().reference == "T0"
+
+
+def test_numeric_references_are_accepted():
+    """MTN donne des identifiants numériques : rien ne les distingue d'un numéro."""
+    paid("612345678")
+    load("reference,amount\n612345678,1000\n")
+    assert gaps() == []
