@@ -179,3 +179,18 @@ Courses et pannes jouées sur un vrai PostgreSQL et un vrai Redis. La panne de b
 ### Suivi et non vérifié
 - Toujours ouverts, antérieurs à la tâche : purge des tables d'événements ; adresse en clair dans `throttle:anon:*`.
 - Non vérifiés : suite complète et couverture sur 49f9938, `pip-audit`, `schemathesis`, charge réaliste, réglages de production.
+
+## Validation finale (2026-12-30)
+
+**Commit examiné :** 81422ac · **VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1
+Réserve : la suite complète est relancée par le développeur sur cette tête ; elle doit être verte avant fusion (celle de 49f9938 est annoncée verte, 5 778 passés, 2 ignorés).
+
+- **MINEUR 1 de la contre-revue : levé.** Sous trafic continu (826 puis 1119 visites par seconde), 20 passages publient chacun 1 événement au plus, en moins de 25 ms ; le total publié égale Redis. Avec 700 compteurs en attente : 4 événements, 1 compteur laissé au passage suivant, puis 0. Trois publications simultanées, lots de 200 puis de 5, suivies de 6 consommateurs en désordre : 0 écart avec Redis, 0 compteur resté en attente, 0 erreur.
+- **MINEUR 2 : accepté** par le développeur et noté au handoff.
+- **MINEUR 3 : levé.** Le plafond d'adresse précède le quota horaire.
+- `test_audience.py` : 39 passés ; sans la borne, ou avec le quota consulté avant le plafond, des tests échouent. ruff (apps/shops) et mypy sans erreur.
+
+#### [MINEUR] Un refus horaire (429) consomme une place du plafond d'adresse
+- **Où :** `backend/apps/shops/audience.py`, `record_interaction` (conséquence du nouvel ordre).
+- **Observé :** quota d'une adresse épuisé, deux essais refusés sur une vitrine prennent ses 2 places (plafond réglé à 2 pour l'essai) ; à l'heure suivante, un nouveau visiteur reçoit 202 et n'est pas compté.
+- **Attendu :** ne consommer la place qu'une fois le quota accepté (lire le plafond, consulter le quota, puis compter). Cas rare aux valeurs par défaut (50 et 300), sous-comptage seulement : non bloquant.

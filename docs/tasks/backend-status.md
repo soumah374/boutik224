@@ -72,7 +72,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-030 | Recherche géographique | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-29 | `docs/handoffs/BE-030.md` · `docs/qa/BE-030-backend.md` ; suivi : confusions rares « dés »/« né », « farine de son », tableau du handoff §14 (BE-089 pour le moteur) |
-| BE-031 | Vitrine publique et compteurs | Terminé | APPROUVÉ (contre-revue de `49f9938` : 0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-30 | `docs/handoffs/BE-031.md` · `docs/qa/BE-031-backend.md` ; suite complète verte à confirmer avant fusion ; suivi : borner un passage de publication, compteur perdu en cas de panne, quota consommé par les visiteurs plafonnés |
+| BE-031 | Vitrine publique et compteurs | Terminé | APPROUVÉ (validation finale sur `81422ac` : 0 BLOQUANT · 0 MAJEUR · 1 MINEUR ; 1re revue REJETÉ) | 2026-12-30 | `docs/handoffs/BE-031.md` · `docs/qa/BE-031-backend.md` ; plafond de 50 visiteurs non connectés par adresse, jour et compteur, à ajuster selon l’usage |
 | BE-032 | Transaction confirmée par scan du QR | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-28 | `docs/handoffs/BE-032.md` · `docs/qa/BE-032-backend.md` ; suivi en BE-033 : test du verrou contre la suppression de compte, jour occupé par une transaction en attente ou expirée |
 | BE-033 | Transaction confirmée par code SMS | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-28 | `docs/handoffs/BE-033.md` · `docs/qa/BE-033-backend.md` ; mettre à jour les workers avant l’API au déploiement |
 | BE-034 | Avis vérifiés | À faire | — | — | — |
