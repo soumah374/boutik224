@@ -21,10 +21,12 @@ from .base import (
     InitiationResult,
     PaymentReport,
     PaymentState,
+    ProviderOrderRefused,
     ProviderRejected,
     ProviderUncertain,
     WebhookUnreadableError,
     post,
+    status_refusal,
 )
 
 TOKEN_PATH = "/oauth/v3/token"  # noqa: S105  # nosec B105
@@ -163,13 +165,17 @@ class OrangeMoneyProvider:
     ) -> PaymentReport:
         body = {"order_id": merchant_reference, "amount": amount, "pay_token": initiation_reference}
         try:
-            data = self._call(STATUS_PATH, self._bearer(), body)
-        except ProviderRejected:  # un refus de l'interrogation ne dit rien du paiement
-            raise ProviderUncertain("status_refused") from None
+            headers = self._bearer()
+        except ProviderRejected:
+            raise ProviderUncertain("token_unavailable") from None
+        try:
+            data = self._call(STATUS_PATH, headers, body)
+        except ProviderRejected as exc:
+            raise status_refusal(exc) from None
         status = data.get("status")
         # Notre référence doit revenir : sans montant ni devise, c'est ce qui lie la réponse.
         if not isinstance(status, str) or data.get("order_id") != merchant_reference:
-            raise ProviderUncertain("invalid_response")
+            raise ProviderOrderRefused("invalid_response")
         return self._report(status, data, merchant_reference)
 
     # ------------------------------------------------------------------ notification

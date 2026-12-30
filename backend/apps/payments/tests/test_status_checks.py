@@ -272,3 +272,11 @@ def test_giving_up_only_touches_expired_orders(http, settings):
 def test_a_late_queue_does_not_pile_up_passes():
     entry = django_settings.CELERY_BEAT_SCHEDULE["payments-check-pending"]
     assert entry["options"] == {"expires": 60}
+
+
+def test_an_old_order_is_not_given_up_on_the_first_silence(http):
+    order = pending(minutes=60 * 24 * 8)
+    services.expire_due_orders()
+    http.add(responses.POST, orange.TOKEN_URL, status=500)
+    tasks.check_pending_payments()
+    assert reload(order).initiation_reference == "P1"

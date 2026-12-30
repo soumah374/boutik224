@@ -14,13 +14,14 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from .models import PaymentOrder, StatementImport, StatementLine
 from .services import is_reference
 
 _AMOUNT = re.compile(r"([0-9]{1,18})(?:\.0{1,4})?")
 _PAID = frozenset({"SUCCESS", "SUCCESSFUL", "PAID"})
+_UNPAID = frozenset({"FAILED", "PENDING", "INITIATED", "EXPIRED", "REJECTED", "CANCELLED"})
 
 
 class StatementError(Exception):
@@ -45,8 +46,11 @@ def _rows(text: str) -> Iterator[tuple[str, int]]:
         raise StatementError("Colonnes attendues : reference, amount (et status).")
     for number, row in enumerate(reader, start=2):
         status = names.get("status")
-        if status and (row[status] or "").strip().upper() not in _PAID:
+        state = (row[status] or "").strip().upper() if status else "PAID"
+        if state in _UNPAID:
             continue
+        if state not in _PAID:  # l'ignorer cacherait un débit
+            raise StatementError(f"Ligne {number} : statut inconnu.")
         reference = (row[names["reference"]] or "").strip()
         amount = _AMOUNT.fullmatch((row[names["amount"]] or "").strip())
         if not is_reference(reference) or amount is None:
@@ -64,6 +68,13 @@ def import_statement(operator: str, day: date, text: str) -> StatementImport:
             lines[reference] = amount
     except csv.Error:
         raise StatementError("Fichier CSV illisible.") from None
+    try:
+        return _save(operator, day, lines)
+    except IntegrityError:
+        raise StatementError("Ce relevé est déjà en cours d'import. Recommencez.") from None
+
+
+def _save(operator: str, day: date, lines: dict[str, int]) -> StatementImport:
     with transaction.atomic():
         StatementImport.objects.filter(operator=operator, day=day).delete()
         statement = StatementImport.objects.create(operator=operator, day=day)

@@ -18,7 +18,7 @@ from django.utils import timezone
 from apps.core.exceptions import DomainError
 
 from . import metrics, providers, services
-from .errors import PaymentUnconfirmedError
+from .errors import PaymentStatusRefusedError, PaymentUnconfirmedError
 from .models import Operator, PaymentOrder
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,8 @@ DELAYS = (
     (timedelta(days=1), timedelta(hours=1)),
 )
 LAST_DELAY = timedelta(hours=6)
+# Confirmation incohérente : déjà en anomalie, redemander souvent ne ferait que répéter l'alerte.
+ANOMALY_DELAY = timedelta(days=1)
 # La tâche passe chaque minute : elle s'arrête avant la suivante, un appel lent compris.
 PASS_SECONDS = 30
 # Échecs de suite d'un opérateur avant de le laisser tranquille jusqu'au passage suivant.
@@ -59,8 +61,9 @@ def _claim(operators: list[str]) -> PaymentOrder | None:
             status__in=_ASKABLE,
             operator__in=operators,
             initiation_reference__isnull=False,
-            created_at__gt=_oldest_order(now),
         )
+        # Trop ancienne, mais jamais demandée (tâche arrêtée, opérateur désactivé) : une fois.
+        .filter(Q(created_at__gt=_oldest_order(now)) | Q(next_check_at=None))
         .order_by(F("next_check_at").asc(nulls_first=True), "pk")
         .first()
     )
@@ -73,9 +76,13 @@ def _claim(operators: list[str]) -> PaymentOrder | None:
 def _ask(order: PaymentOrder) -> str:
     try:
         return str(services.refresh_order_status(order.pk).status)
+    except PaymentStatusRefusedError:
+        return "refused"
     except PaymentUnconfirmedError:
         return "unavailable"
     except DomainError as exc:  # confirmation incohérente, déjà enregistrée en anomalie
+        later = timezone.now() + ANOMALY_DELAY
+        PaymentOrder.objects.filter(pk=order.pk).update(next_check_at=later)
         return exc.code
     except Exception as exc:  # une commande n'arrête pas les autres ; type seul, jamais le détail
         logger.error("payment_check_failed order=%s error=%s", order.pk, type(exc).__name__)
@@ -106,6 +113,7 @@ def _give_up() -> None:
     old = PaymentOrder.objects.select_for_update(skip_locked=True).filter(
         status=PaymentOrder.Status.EXPIRED,
         initiation_reference__isnull=False,
+        next_check_at__lte=timezone.now(),
         created_at__lte=_oldest_order(timezone.now()),
     )
     for order in old.order_by("pk")[: services.EXPIRY_BATCH_SIZE]:

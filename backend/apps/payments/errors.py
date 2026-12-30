@@ -112,6 +112,10 @@ class PaymentUnconfirmedError(DomainError):
     status_code = 503
 
 
+class PaymentStatusRefusedError(PaymentUnconfirmedError):
+    """L'opérateur répond mais ne reconnaît pas la commande : même réponse d'API."""
+
+
 class CurrencyMismatchError(DomainError):
     code = "currency_mismatch"
     message = "La devise du paiement ne correspond pas à la commande."
