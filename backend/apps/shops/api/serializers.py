@@ -177,6 +177,9 @@ class ShopSerializer(serializers.ModelSerializer):
     location = LocationField(read_only=True, allow_null=True)
     whatsapp_url = serializers.SerializerMethodField()
     photos = PhotoSerializer(many=True)
+    rating_average = serializers.FloatField(
+        read_only=True, allow_null=True, help_text="De 1 à 5 ; nulle sans avis."
+    )
 
     class Meta:
         model = Shop
@@ -193,7 +196,10 @@ class ShopSerializer(serializers.ModelSerializer):
             "phone",
             "whatsapp_url",
             "photos",
+            "rating_average",
+            "rating_count",
         ]
+        read_only_fields = ["rating_count"]
 
     def get_trades(self, obj: Shop) -> list[str]:
         return [t.code for t in obj.trades.all()]

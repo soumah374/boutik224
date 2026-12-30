@@ -69,6 +69,8 @@ def test_the_public_page_exposes_only_public_fields(shop):
         "phone",
         "whatsapp_url",
         "photos",
+        "rating_average",
+        "rating_count",
     }
     assert shop.owner.phone not in json.dumps(body)
 

@@ -1,0 +1,125 @@
+"""Avis vérifiés (BE-034) : un avis au plus par prestation confirmée, publié tout de suite.
+
+Ordre des verrous : compte, prestation, vitrine, avis. Celui de la vitrine sérialise tout ce qui
+change sa note : deux avis simultanés comptent tous les deux.
+"""
+
+from datetime import timedelta
+
+from django.db import transaction
+from django.db.models import Avg, Count, Q
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.core.public_text import clean_public_paragraphs
+from apps.shops import services as shop_services
+
+from .errors import (
+    AccountUnavailableError,
+    NoConfirmedTransactionError,
+    NotShopOwnerError,
+    ReviewExistsError,
+    ReviewNotFoundError,
+    ReviewWindowClosedError,
+    ShopUnavailableError,
+)
+from .models import Review, Transaction
+
+REVIEW_WINDOW = timedelta(days=30)
+TEXT_MAX_LENGTH = 1000
+
+
+def clean_text(text: str) -> str:
+    return clean_public_paragraphs(text, TEXT_MAX_LENGTH)
+
+
+def lock_live_account(user: User) -> None:
+    """Attend une suppression de compte en cours : rien n'est écrit après elle."""
+    live = User.objects.select_for_update().filter(
+        pk=user.pk, is_active=True, anonymized_at__isnull=True
+    )
+    if live.first() is None:
+        raise AccountUnavailableError()
+
+
+def is_reviewable(subject: Transaction) -> bool:
+    """Le client peut encore donner son avis (`review` chargé par l'appelant)."""
+    return (
+        subject.status == Transaction.Status.CONFIRMED
+        and subject.confirmed_at is not None
+        and timezone.now() <= subject.confirmed_at + REVIEW_WINDOW
+        and getattr(subject, "review", None) is None
+    )
+
+
+@transaction.atomic
+def create_review(client: User, transaction_id: int, rating: int, text: str = "") -> Review:
+    lock_live_account(client)
+    subject = (
+        Transaction.objects.select_for_update()
+        .filter(pk=transaction_id, client_id=client.pk, status=Transaction.Status.CONFIRMED)
+        .first()
+    )
+    if subject is None or subject.confirmed_at is None:
+        raise NoConfirmedTransactionError()
+    if Review.objects.filter(transaction=subject).exists():
+        raise ReviewExistsError()
+    if timezone.now() > subject.confirmed_at + REVIEW_WINDOW:
+        raise ReviewWindowClosedError()
+    if not shop_services.lock_for_rating(subject.shop_id).is_public:
+        raise ShopUnavailableError()
+    review = Review.objects.create(
+        transaction=subject, shop_id=subject.shop_id, rating=rating, text=clean_text(text)
+    )
+    _refresh_rating(subject.shop_id)
+    return review
+
+
+def withdraw_review(subject: Transaction) -> None:
+    """Prestation annulée après contestation : son avis n'est plus affiché ni compté.
+    À appeler dans la transaction qui annule, prestation verrouillée."""
+    shop_services.lock_for_rating(subject.shop_id)
+    withdrawn = Review.objects.filter(transaction=subject, status=Review.Status.PUBLISHED).update(
+        status=Review.Status.WITHDRAWN
+    )
+    if withdrawn:
+        _refresh_rating(subject.shop_id)
+
+
+def _refresh_rating(shop_id: int) -> None:
+    """Recalcul complet sur les avis publiés, vitrine verrouillée par l'appelant."""
+    found = Review.objects.filter(shop_id=shop_id, status=Review.Status.PUBLISHED).aggregate(
+        average=Avg("rating"), count=Count("pk")
+    )
+    shop_services.set_rating(shop_id, average=found["average"], count=found["count"])
+
+
+@transaction.atomic
+def reply_to_review(actor: User, shop_id: int, review_id: int, text: str) -> Review:
+    """Réponse publique, unique : une nouvelle remplace la précédente."""
+    lock_live_account(actor)
+    shop = shop_services.shop_ref(shop_id)
+    if shop is None or (shop.owner_id != actor.pk and not shop.is_public):
+        raise ReviewNotFoundError()
+    if shop.owner_id != actor.pk:
+        raise NotShopOwnerError()
+    review = (
+        Review.objects.select_for_update()
+        .filter(pk=review_id, shop_id=shop_id, status=Review.Status.PUBLISHED)
+        .first()
+    )
+    if review is None:
+        raise ReviewNotFoundError()
+    review.reply = clean_text(text)
+    review.replied_at = timezone.now()
+    review.save(update_fields=["reply", "replied_at"])
+    return review
+
+
+def erase_account_texts(user_id: int) -> None:
+    """Suppression de compte : textes et réponses des avis écrits par ce compte ou reçus par sa
+    vitrine. La note, qui ne désigne personne, reste. Rejouable."""
+    concerned = Review.objects.filter(
+        Q(transaction__client_id=user_id) | Q(shop__owner_id=user_id)
+    ).exclude(text="", reply="")
+    concerned.update(text="", reply="", replied_at=None)

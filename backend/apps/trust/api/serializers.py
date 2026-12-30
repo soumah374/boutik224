@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from apps.shops import services as shop_services
 
-from .. import services
+from .. import review_services, services
 from ..models import Dispute, Transaction
 
 # Large marge sur une URL scannée (hôte + /q/ + jeton d'une soixantaine de caractères).
@@ -84,6 +84,7 @@ class ClientTransactionSerializer(serializers.Serializer):
     dispute_status = serializers.ChoiceField(
         choices=Dispute.Status.choices, allow_null=True, help_text="Nul : non contestée."
     )
+    reviewable = serializers.BooleanField(help_text="Un avis peut encore être donné.")
 
 
 def client_representation(items: list[Transaction]) -> list[dict[str, Any]]:
@@ -94,6 +95,7 @@ def client_representation(items: list[Transaction]) -> list[dict[str, Any]]:
             **ShopTransactionSerializer(item).data,
             "shop": {"id": item.shop_id, "name": shops[item.shop_id].name},
             "dispute_status": getattr(getattr(item, "dispute", None), "status", None),
+            "reviewable": review_services.is_reviewable(item),
         }
         for item in items
     ]

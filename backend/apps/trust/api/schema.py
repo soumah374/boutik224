@@ -26,6 +26,7 @@ _CLIENT_EXAMPLE = {
     **_SHOP_EXAMPLE,
     "shop": {"id": 7, "name": "Atelier Mariama"},
     "dispute_status": None,
+    "reviewable": True,
 }
 _PENDING_EXAMPLE = {
     **_SHOP_EXAMPLE,

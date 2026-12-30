@@ -544,6 +544,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reviews/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Donner mon avis sur une prestation
+         * @description Client d'une prestation confirmée, dans les 30 jours. Un seul avis par prestation, publié tout de suite et non modifiable. `reviewable` dans `GET /transactions/` indique les prestations concernées.
+         */
+        post: operations["reviews_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search/": {
         parameters: {
             query?: never;
@@ -885,6 +905,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/reviews/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avis d'une vitrine
+         * @description Public, du plus récent au plus ancien. L'auteur n'est jamais indiqué.
+         */
+        get: operations["shops_reviews_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/reviews/{review_id}/reply/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Répondre publiquement à un avis
+         * @description Propriétaire de la vitrine. Une nouvelle réponse remplace la précédente.
+         */
+        put: operations["shops_reviews_reply"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/{shop_id}/stats/": {
         parameters: {
             query?: never;
@@ -1088,6 +1148,8 @@ export interface components {
              *     * `rejected` - Rejetée
              */
             dispute_status: (components["schemas"]["DisputeStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description Un avis peut encore être donné. */
+            reviewable: boolean;
         };
         Commune: {
             code: string;
@@ -1451,6 +1513,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Realization"][];
         };
+        PaginatedReviewList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/reviews/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/reviews/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Review"][];
+        };
         PaginatedShopTransactionList: {
             /**
              * Format: uri
@@ -1705,6 +1780,29 @@ export interface components {
             /** @description Durée du rafraîchissement (secondes). */
             refresh_expires_in: number;
         };
+        /** @description Avis public : rien ne désigne son auteur. */
+        Review: {
+            readonly id: number;
+            readonly rating: number;
+            readonly text: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly reply: string;
+            /** Format: date-time */
+            readonly replied_at: string | null;
+        };
+        ReviewReplyRequest: {
+            text: string;
+        };
+        ReviewWriteRequest: {
+            transaction_id: number;
+            rating: number;
+            /**
+             * @description Texte brut ; les numéros de téléphone sont masqués.
+             * @default
+             */
+            text: string;
+        };
         SearchPage: {
             /**
              * Format: uri
@@ -1766,6 +1864,12 @@ export interface components {
             phone?: string;
             readonly whatsapp_url: string | null;
             photos: components["schemas"]["Photo"][];
+            /**
+             * Format: double
+             * @description De 1 à 5 ; nulle sans avis.
+             */
+            readonly rating_average: number | null;
+            readonly rating_count: number;
         };
         ShopStats: {
             /** Format: date */
@@ -3841,6 +3945,76 @@ export interface operations {
             };
         };
     };
+    reviews_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewWriteRequest"];
+                "multipart/form-data": components["schemas"]["ReviewWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Note hors de 1 à 5 ou texte invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas de prestation confirmée à votre nom (`no_confirmed_transaction`), ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `review_exists`, `review_window_closed` ou `shop_unavailable`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     search_listings: {
         parameters: {
             query?: {
@@ -5302,6 +5476,123 @@ export interface operations {
             };
             /** @description Vitrine fermée (`invalid_transition`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_reviews_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20 par défaut, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReviewList"];
+                };
+            };
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_reviews_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReplyRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewReplyRequest"];
+                "multipart/form-data": components["schemas"]["ReviewReplyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Texte vide ou trop long (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`), ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine ou avis inconnu, ou avis retiré. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

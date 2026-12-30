@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 import redis
@@ -437,6 +438,21 @@ def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
     return result
 
 
+def lock_for_rating(shop_id: int) -> ShopRef:
+    """Verrouille la vitrine : les changements de sa note se suivent (dans une transaction)."""
+    shop = _locked_shops().get(pk=shop_id)
+    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id, is_public=shop.is_public)
+
+
+def set_rating(shop_id: int, *, average: float | None, count: int) -> None:
+    """Note moyenne, calculée par `trust` (BE-034), vitrine verrouillée. Sans effet sur une
+    vitrine fermée, dont la note est effacée."""
+    rounded = None if average is None else Decimal(str(average)).quantize(Decimal("0.01"))
+    Shop.objects.filter(pk=shop_id).exclude(status=Shop.Status.CLOSED).update(
+        rating_average=rounded, rating_count=count
+    )
+
+
 # --------------------------------------------------------- suppression du compte (BE-015-a)
 @transaction.atomic
 def erase_owner_shop(user_id: int) -> None:
@@ -483,6 +499,7 @@ def _erase(shop: Shop) -> None:
     shop.quartier = None
     shop.location = None
     shop.opening_hours = {}
+    shop.rating_average, shop.rating_count = None, 0
     shop.save(
         update_fields=[
             "name",
@@ -492,6 +509,8 @@ def _erase(shop: Shop) -> None:
             "quartier",
             "location",
             "opening_hours",
+            "rating_average",
+            "rating_count",
             "updated_at",
         ]
     )
