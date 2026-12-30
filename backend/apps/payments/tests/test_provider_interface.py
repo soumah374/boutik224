@@ -6,7 +6,11 @@ import uuid
 import pytest
 
 from apps.payments import providers, services
-from apps.payments.errors import PaymentInitiationUnknownError, PaymentUnconfirmedError
+from apps.payments.errors import (
+    PaymentInitiationUnknownError,
+    PaymentReferenceConflictError,
+    PaymentUnconfirmedError,
+)
 from apps.payments.models import PaymentAnomaly
 from apps.payments.providers import PaymentReport, PaymentState
 
@@ -72,13 +76,14 @@ def test_our_reference_is_stored_before_the_call_so_an_unknown_result_stays_quer
     assert services.refresh_order_status(order.pk).status == "paid"
 
 
-def test_an_unauthenticated_callback_only_triggers_the_query(momo, order):
+def test_a_callback_only_triggers_the_query(momo, order):
     with pytest.raises(PaymentUnconfirmedError):
         _notify(order)
     momo.answer = PaymentState.PAID
     _notify(order)
-    _notify(order)  # rejeu avec une référence inventée : ni anomalie ni second paiement
+    with pytest.raises(PaymentReferenceConflictError):  # autre transaction : gardée, rien de payé
+        _notify(order)
 
     order.refresh_from_db()
     assert (order.status, order.provider_reference) == ("paid", "363440463")
-    assert not PaymentAnomaly.objects.exists()
+    assert PaymentAnomaly.objects.get().kind == "second_payment"

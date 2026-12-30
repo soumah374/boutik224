@@ -5,6 +5,7 @@ repris par interrogation, refus. Erreurs : opérateur indisponible, réponse ill
 rappel forgé, montant faux, numéro du payeur jamais conservé, quota par numéro. Limites : doublon.
 """
 
+import io
 import json
 import logging
 import uuid
@@ -15,15 +16,18 @@ import requests
 import responses
 from django.db import connection
 
+from apps.core.exceptions import DomainError
+from apps.core.log_filters import RedactingJsonFormatter, RedactionFilter, redact_text
 from apps.core.models import OutboxEvent
 from apps.payments import providers, services
 from apps.payments.errors import PaymentUnconfirmedError
 from apps.payments.models import PaymentAnomaly
 from apps.payments.providers.base import InitiationRequest
 
-from . import momo
+from . import momo, orange
 from .factories import PaymentOrderFactory
 from .helpers import ORDERS_URL
+from .threads import together
 
 pytestmark = pytest.mark.django_db
 
@@ -322,7 +326,7 @@ def test_the_amount_may_carry_empty_decimals(started, http, amount):
 def test_an_incoherent_success_pays_nothing_and_is_recorded(started, http, changes, kind):
     momo.mock_status(http, started, **changes)
 
-    with pytest.raises(Exception):  # noqa: B017, PT011
+    with pytest.raises(DomainError):
         services.refresh_order_status(started.pk)
 
     started.refresh_from_db()
@@ -362,3 +366,101 @@ def test_the_sandbox_currency_is_translated(started, http, settings):
     momo.mock_status(http, started, currency="EUR")
 
     assert services.refresh_order_status(started.pk).status == "paid"
+
+
+# --------------------------------------------------------------------- suites de la revue QA
+@pytest.fixture
+def production_logs():
+    """Tout ce que la production écrirait : filtre et format réels, sur le journal racine."""
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(RedactionFilter())
+    handler.setFormatter(RedactingJsonFormatter())
+    loggers = [logging.getLogger(name) for name in ("", "django", "django.request", "boutik224")]
+    for logger in loggers:
+        logger.addHandler(handler)
+    yield stream
+    for logger in loggers:
+        logger.removeHandler(handler)
+
+
+def test_the_callback_reference_is_never_logged(api_client, started, http, production_logs):
+    momo.mock_status(http, started, "PENDING")
+    reference = momo.reference_of(started)
+
+    assert momo.deliver(api_client, reference, momo.report(started)).status_code == 503
+    logging.getLogger("django").error('GET /collection/v1_0/requesttopay/%s HTTP/1.1"', reference)
+
+    written = production_logs.getvalue()
+    assert "/webhooks/mtn_momo/" in written
+    assert reference not in written
+
+
+def test_the_public_order_reference_stays_readable_in_the_logs():
+    assert "BTK-12" in redact_text("/api/v1/payments/webhooks/orange_money/BTK-12/")
+
+
+def test_a_success_after_a_confirmed_failure_is_kept_for_reconciliation(api_client, started, http):
+    reference = momo.reference_of(started)
+    momo.mock_status(http, started, "FAILED")
+    assert momo.deliver(api_client, reference, momo.report(started, "FAILED")).status_code == 200
+
+    response = momo.deliver(api_client, reference, momo.report(started))
+
+    assert (response.status_code, response.json()["code"]) == (503, "payment_unconfirmed")
+    anomaly = PaymentAnomaly.objects.get()
+    assert (anomaly.kind, anomaly.provider_reference) == ("unusable_confirmation", "363440463")
+
+
+def test_another_transaction_on_a_paid_order_is_kept(api_client, started, http):
+    reference = momo.reference_of(started)
+    momo.mock_status(http, started)
+    assert momo.deliver(api_client, reference, momo.report(started)).status_code == 200
+
+    other = momo.report(started, financialTransactionId="999")
+    response = momo.deliver(api_client, reference, other)
+
+    assert (response.status_code, response.json()["code"]) == (409, "payment_reference_conflict")
+    assert PaymentAnomaly.objects.get().kind == "second_payment"
+    assert paid_events() == 1
+
+
+def test_a_numeric_transaction_reference_is_accepted(started, http):
+    momo.mock_status(http, started, financialTransactionId=363440463)
+    order = services.refresh_order_status(started.pk)
+    assert (order.status, order.provider_reference) == ("paid", "363440463")
+
+
+@pytest.mark.parametrize("phone", ["", "abc"])
+def test_orange_money_ignores_the_payer_number(api_client, http, settings, phone):
+    orange.configure(settings)
+    orange.mock_initiation(http)
+    order = PaymentOrderFactory()
+    api_client.force_authenticate(order.buyer)
+    assert pay(api_client, order, phone).status_code == 200
+
+
+def test_an_address_without_tls_is_refused(settings):
+    settings.DEBUG = False
+    settings.MTN_MOMO_BASE_URL = "http://momo.example.test"
+    assert providers.get_provider("mtn_momo") is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_requests_push_once_outside_any_transaction(http):
+    order = PaymentOrderFactory(operator="mtn_momo")
+    in_transaction = []
+
+    def answer(request):
+        in_transaction.append(connection.in_atomic_block)
+        return 202, {}, ""
+
+    momo.mock_token(http)
+    http.add_callback(responses.POST, momo.REQUEST_URL, callback=answer)
+
+    def start():
+        return services.pay_order(order.buyer_id, order.pk, payer_phone=momo.PAYER)
+
+    together(start, start)
+
+    assert in_transaction == [False]
