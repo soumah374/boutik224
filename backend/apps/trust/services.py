@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 
@@ -510,6 +511,32 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
             review_services.withdraw_review(subject)
             _publish("transaction.cancelled", subject)
     return dispute
+
+
+# ------------------------------------------------------- service public pour les autres modules
+@dataclass(frozen=True)
+class VisitRef:
+    shop_id: int
+    client_id: int | None
+    phone_hash: str  # vide si le client a un compte et que le jour est passé
+    confirmed: bool
+
+
+def visit_ref(transaction_id: int, *, lock: bool = False) -> VisitRef | None:
+    """État actuel d'une prestation. Avec `lock`, son annulation et son rattachement attendent la
+    fin de la transaction de l'appelant, qui verrouille le compte du client AVANT."""
+    rows = Transaction.objects.filter(pk=transaction_id)
+    if lock:
+        rows = rows.select_for_update(no_key=True)
+    subject = rows.first()
+    if subject is None:
+        return None
+    return VisitRef(
+        shop_id=subject.shop_id,
+        client_id=subject.client_id,
+        phone_hash=subject.client_phone_hash,
+        confirmed=subject.status == Transaction.Status.CONFIRMED,
+    )
 
 
 def _publish(event_type: str, subject: Transaction) -> None:

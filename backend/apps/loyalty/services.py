@@ -11,7 +11,7 @@ from apps.core.log_filters import mask_phone_numbers
 from apps.core.public_text import clean_public_text
 from apps.shops import services as shop_services
 
-from . import selectors
+from . import cards, selectors
 from .errors import (
     AccountUnavailableError,
     InvalidTermsError,
@@ -202,9 +202,5 @@ def erase_owner_program(user_id: int) -> None:
 @transaction.atomic
 def erase_client_cards(user_id: int, phone_hash: str) -> None:
     """Retire l'empreinte du numéro d'un compte supprimé : ses cartes ouvertes sans compte sont
-    rattachées au compte anonymisé, ou supprimées s'il a déjà une carte dans la vitrine."""
-    if not phone_hash:
-        return
-    by_phone = Card.objects.filter(phone_hash=phone_hash)
-    by_phone.filter(shop_id__in=Card.objects.filter(client_id=user_id).values("shop_id")).delete()
-    by_phone.update(client_id=user_id, phone_hash="")
+    rattachées au compte anonymisé, ou fusionnées avec la sienne. Aucune récompense débloquée."""
+    cards.adopt_phone_cards(user_id, phone_hash)
