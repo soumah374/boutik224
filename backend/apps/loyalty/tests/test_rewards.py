@@ -14,6 +14,7 @@ from apps.core.models import OutboxEvent
 from apps.core.notifications.models import Notification
 from apps.loyalty import cards, events
 from apps.loyalty.models import Card, Reward
+from apps.shops.tests.test_realizations_concurrency import in_thread
 from apps.trust.tests.helpers import client_for
 
 from .helpers import POINTS, make_client, make_program, make_shop, services
@@ -289,3 +290,17 @@ def test_nothing_is_unlocked_for_a_deleted_account(shop):
     use(shop)
     assert rewards() == ["used"]
     assert len(unlocked_events()) == 1
+
+
+def test_a_use_waits_for_a_change_of_the_card_in_progress(shop, client):
+    """Sans verrou, le solde lu avant un crédit simultané débloquerait ou retirerait à tort."""
+    visits(shop, client, count=3)
+    card = Card.objects.get()
+    with transaction.atomic():
+        cards.lock_card(card.pk)
+        thread = in_thread(lambda: use(shop))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+        assert rewards() == ["unlocked"]
+    thread.join(timeout=10)
+    assert (balance(shop, client=client), rewards()) == (0, ["used"])
