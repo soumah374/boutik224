@@ -369,6 +369,7 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
 # ------------------------------------------------------- service public pour les autres modules
 STATE_ACTIVE = str(Shop.Status.ACTIVE)
 STATE_CLOSED = str(Shop.Status.CLOSED)
+OWNER_DEFERRED = Shop.OWNER_DEFERRED
 
 
 @dataclass(frozen=True)
@@ -404,7 +405,8 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
 
 
 def _ref(**lookup: int) -> ShopRef | None:
-    shop = Shop.objects.filter(**lookup).select_related("owner").first()
+    rows = Shop.objects.select_related("owner").defer(*Shop.OWNER_DEFERRED)
+    shop = rows.filter(**lookup).first()
     if shop is None:
         return None
     return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id, is_public=shop.is_public)
@@ -564,7 +566,7 @@ def verify_qr_token(token: str) -> Shop:
     if parsed is None:
         raise InvalidQrTokenError()
     shop_id, version = parsed
-    shop = Shop.objects.select_related("owner").filter(pk=shop_id).first()
+    shop = selectors.get_shop_row(shop_id)
     if shop is None or shop.qr_version != version or not shop.is_public:
         raise InvalidQrTokenError()
     return shop

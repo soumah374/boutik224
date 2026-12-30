@@ -109,6 +109,9 @@ class Shop(models.Model):
     def __str__(self) -> str:
         return f"Vitrine {self.pk}"
 
+    # Champs du compte inutiles à une page publique : ni déchiffrement du numéro, ni secret chargé.
+    OWNER_DEFERRED = ("owner__phone", "owner__password", "owner__full_name")
+
     @property
     def is_public(self) -> bool:
         """Visible de tous : active, et compte du propriétaire non désactivé (BE-024-a).

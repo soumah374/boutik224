@@ -12,7 +12,7 @@ from .models import Shop, ShopPhoto, ShopRealization
 
 def shops_with_relations() -> QuerySet[Shop]:
     """Vitrines avec leurs relations d'affichage (pas de N+1)."""
-    rows = Shop.objects.select_related("quartier__commune", "owner")
+    rows = Shop.objects.select_related("quartier__commune", "owner").defer(*Shop.OWNER_DEFERRED)
     return rows.prefetch_related("trades", "photos")
 
 
@@ -31,7 +31,8 @@ def get_shop_of(owner_id: int) -> Shop | None:
 
 def get_shop_row(shop_id: int) -> Shop | None:
     """La vitrine seule, sans relations (galerie)."""
-    return Shop.objects.select_related("owner").filter(pk=shop_id).first()
+    rows = Shop.objects.select_related("owner").defer(*Shop.OWNER_DEFERRED)
+    return rows.filter(pk=shop_id).first()
 
 
 def summary_shops(shop_ids: Sequence[int]) -> QuerySet[Shop]:
