@@ -2,7 +2,7 @@
 
 **Date :** 2026-12-29
 **Commit examiné :** 6e8d0cc (diff `origin/main...HEAD`)
-**VERDICT : REJETÉ** (première revue ; la contre-revue en fin de rapport conclut APPROUVÉ)
+**VERDICT : REJETÉ** (première revue ; la contre-revue et la validation finale, en fin de rapport, concluent APPROUVÉ)
 BLOQUANT : 1 · MAJEUR : 5 · MINEUR : 3
 
 Périmètre : revue fonctionnelle et de sécurité (droits, données personnelles, commissions). `docs/specs/` est absent : revue faite sur la fiche BE-064, le handoff et le code.
@@ -193,3 +193,25 @@ Non vérifié : suite complète, lint, mypy, bandit (repris du développeur ; `s
 
 ### VERDICT de la contre-revue : APPROUVÉ
 BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 3
+
+---
+
+## Validation finale (2026-12-30)
+
+**Commit examiné :** 4c538c6 (correctifs 2e50df6 à 056f91b, `main` intégré)
+
+**VERDICT : APPROUVÉ** — BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
+
+- **MAJEUR corrigé :** la sonde déterministe (visite et événement) ne donne plus aucune commission ; 40 tours suppression contre visite, aucune.
+- **Mineur A corrigé :** l'événement tardif sur une vitrine suspendue n'ouvre rien. Une vitrine fermée avant la livraison de l'événement n'ouvre plus rien non plus.
+- **Vérifié :** rouge rejoué sur 2e50df6 (3 échecs, 24 passés) ; `apps/ambassadors` 110 passés ; sondes de concurrence sans interblocage.
+- **Interblocage avec la suppression de compte :** non reproduit (visite et événement, contre la suppression de l'ambassadeur, avec ou sans transaction en attente à la vitrine, et contre celle du professionnel). La carte de fidélité de l'ambassadeur à la vitrine n'a pas été essayée.
+
+### [MINEUR D] Interblocage possible entre la visite et une action cliente de l'ambassadeur à la même vitrine
+- **Où :** `ambassadors/services.py`, `_settle_commission` (verrou du compte pris après celui de la vitrine).
+- **Observé :** en forçant l'entrelacement, l'ambassadeur qui scanne le QR de la vitrine (`trust`, compte puis vitrine par clé étrangère) pendant sa propre visite provoque `deadlock detected` sur l'une des deux requêtes.
+- **Gravité :** fenêtre de quelques millisecondes entre deux gestes de la même personne ; la base annule une transaction (500), rien n'est corrompu, la reprise réussit.
+- **Reproduire :** `scratchpad/qa-064/r3/backend/apps/ambassadors/tests/test_qa4.py::test_ambassador_scans_the_shop_qr_during_the_visit`.
+- **Piste :** prendre le verrou du compte avant celui de la vitrine dans `record_field_visit`.
+
+Restent ouverts : mineurs B (visite déclarative) et C (rôle modifiable dans l'admin). Non vérifié ici : suite complète (en cours chez le développeur), ruff, mypy, CI.
