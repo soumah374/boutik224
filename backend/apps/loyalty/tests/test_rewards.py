@@ -292,15 +292,15 @@ def test_nothing_is_unlocked_for_a_deleted_account(shop):
     assert len(unlocked_events()) == 1
 
 
-def test_a_use_waits_for_a_change_of_the_card_in_progress(shop, client):
-    """Sans verrou, le solde lu avant un crédit simultané débloquerait ou retirerait à tort."""
-    visits(shop, client, count=3)
-    card = Card.objects.get()
+def test_a_reward_cancelled_during_its_use_is_refused(shop, client):
+    """Sans verrou de la carte, l'état lu avant l'annulation l'emporterait."""
+    first, *_ = visits(shop, client, count=3)
+    codes: list[int] = []
     with transaction.atomic():
-        cards.lock_card(card.pk)
-        thread = in_thread(lambda: use(shop))
+        cancel(first)
+        thread = in_thread(lambda: codes.append(use(shop).status_code))
         thread.join(timeout=1)
         assert thread.is_alive()
-        assert rewards() == ["unlocked"]
     thread.join(timeout=10)
-    assert (balance(shop, client=client), rewards()) == (0, ["used"])
+    assert codes == [409]
+    assert (balance(shop, client=client), rewards()) == (2, ["cancelled"])
