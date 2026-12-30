@@ -436,3 +436,133 @@ def test_a_credit_waits_for_a_withdrawal_on_the_same_card(shop, client):
         assert thread.is_alive()
     thread.join(timeout=10)
     assert balance(shop, client=client) == 2
+
+
+# --------------------------------------------------------------- suites de la revue QA
+def linked_account(subject: Transaction) -> User:
+    """Compte au même numéro, avec sa propre carte, rattaché à la prestation `subject`."""
+    client = UserFactory(phone=PHONE, verified=True)
+    services().open_card(subject.shop_id, client_id=client.pk)
+    Transaction.objects.filter(pk=subject.pk).update(client=client)
+    return client
+
+
+@pytest.mark.parametrize("terms", [{"goal": 8}, POINTS])
+def test_a_merge_keeps_a_reward_already_earned(shop, terms):
+    first, *_ = visits(shop, count=3, phone_hash=HASH)
+    services().stop_program(shop.owner, shop.pk)
+    make_program(shop, **terms)
+    client = linked_account(first)
+    link(first)
+
+    reward = Reward.objects.get()
+    assert (reward.status, reward.card.client_id) == ("unlocked", client.pk)
+    assert reward.cost == reward.card.balance  # trois passages, dans l'unité de la carte gardée
+    confirm(visit(shop, client, ago=9))
+    assert (rewards(), len(unlocked_events())) == (["unlocked"], 1)
+    cancel(first)
+    assert rewards() == ["unlocked"]
+    cancel(Transaction.objects.exclude(pk=first.pk).earliest("pk"))
+    assert rewards() == ["cancelled"]
+
+
+def test_linking_an_account_can_reach_the_goal(shop):
+    first, _ = visits(shop, count=2, phone_hash=HASH)
+    client = linked_account(first)
+    Card.objects.filter(client=client).update(balance=1)
+    link(first)
+    assert (balance(shop, client=client), rewards()) == (3, ["unlocked"])
+
+
+def test_linking_ignores_an_unverified_number(shop):
+    first, _ = visits(shop, count=2, phone_hash=HASH)
+    stranger = UserFactory(phone=PHONE)
+    Transaction.objects.filter(pk=first.pk).update(client=stranger)
+    link(first)
+    assert balance(shop, phone_hash=HASH) == 2
+
+
+def test_only_the_card_of_the_visited_shop_is_taken_over(shop):
+    other = make_shop()
+    make_program(other)
+    visits(other, count=1, phone_hash=HASH)
+    first = visits(shop, count=1, phone_hash=HASH)[0]
+    client = linked_account(first)
+    link(first)
+    confirm(visit(shop, client, ago=5))
+    assert balance(other, phone_hash=HASH) == 1
+
+
+def test_a_cancellation_after_the_deletion_announces_nothing(shop):
+    first, *_ = visits(shop, count=2, phone_hash=HASH)
+    client = UserFactory(phone=PHONE, verified=True)
+    card = services().open_card(shop.pk, client_id=client.pk)
+    Card.objects.filter(pk=card.pk).update(balance=4)
+    account_services.anonymize_account(client)
+    cancel(first)
+    assert Card.objects.get().balance == 5
+    assert (rewards(), unlocked_events()) == ([], [])
+
+
+def test_a_balance_never_goes_below_zero(shop, client):
+    first = visits(shop, client, count=1)[0]
+    Card.objects.update(balance=0)  # remise à zéro après une récompense (BE-042)
+    cancel(first)
+    assert balance(shop, client=client) == 0
+
+
+def _raises_later(action) -> tuple[threading.Thread, list]:
+    errors: list = []
+
+    def run():
+        try:
+            action()
+        except RuntimeError as error:
+            errors.append(str(error))
+
+    thread = in_thread(run)
+    thread.join(timeout=1)
+    assert thread.is_alive()
+    return thread, errors
+
+
+def test_a_cancellation_crossing_a_merge_is_replayed(shop):
+    first, _ = visits(shop, count=2, phone_hash=HASH)
+    client = linked_account(first)
+    Transaction.objects.filter(pk=first.pk).update(status="cancelled")
+    first.refresh_from_db()
+
+    with transaction.atomic():
+        link(first)
+        thread, errors = _raises_later(
+            lambda: events.on_transaction_cancelled("evt", payload(first))
+        )
+    thread.join(timeout=10)
+    assert errors == ["Carte fusionnée entre-temps : à rejouer."]
+    events.on_transaction_cancelled("evt", payload(first))
+    assert balance(shop, client=client) == 1
+
+
+def test_a_credit_crossing_the_link_of_an_account_is_replayed(shop):
+    subject = visit(shop, phone_hash=HASH)
+    client = UserFactory(phone=PHONE, verified=True)
+    with transaction.atomic():
+        Transaction.objects.filter(pk=subject.pk).update(client=client)
+        thread, errors = _raises_later(lambda: confirm(subject))
+    thread.join(timeout=10)
+    assert errors == ["Compte rattaché entre-temps : à rejouer."]
+    confirm(subject)
+    assert balance(shop, client=client) == 1
+
+
+def test_a_credit_by_phone_waits_for_the_account_of_this_number(shop):
+    """La suppression et le rattachement tiennent le compte avant la prestation."""
+    subject = visit(shop, phone_hash=HASH)
+    client = UserFactory(phone=PHONE, verified=True)
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=client.pk)
+        thread = in_thread(lambda: confirm(subject))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert balance(shop, phone_hash=HASH) == 1
