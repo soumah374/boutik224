@@ -12,6 +12,7 @@ from apps.shops import services as shop_services
 
 from .models import Listing, ListingPhoto
 
+OWNER_DEFERRED = [f"shop__{name}" for name in shop_services.OWNER_DEFERRED]
 PUBLIC_STATES = (Listing.Status.PUBLISHED, Listing.Status.BOOSTED)
 
 
@@ -20,6 +21,7 @@ def listings() -> QuerySet[Listing]:
     return (
         Listing.objects.filter(deleted_at__isnull=True)
         .select_related("shop__owner", "category")
+        .defer(*OWNER_DEFERRED)
         .prefetch_related("photos")
     )
 

@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('shops', '0005_search_columns'),
+        ('shops', '0006_shop_field_verified_at'),
     ]
 
     operations = [

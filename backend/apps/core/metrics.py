@@ -17,6 +17,7 @@ from django_prometheus.exports import ExportToDjangoView
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 
 from apps.core import prom_multiproc
+from apps.core.backlog_metrics import backlog_page
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ def metrics_view(request: HttpRequest) -> HttpResponse:
         raise Http404
     if not _is_allowed(request.META.get("REMOTE_ADDR", "")):
         return HttpResponseForbidden()
-    if prom_multiproc.own_directory():
-        return _multiprocess_page()
-    return ExportToDjangoView(request)
+    multiprocess = prom_multiproc.own_directory()
+    page = _multiprocess_page() if multiprocess else ExportToDjangoView(request)
+    page.write(backlog_page())
+    return page

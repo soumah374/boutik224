@@ -17,6 +17,7 @@ from apps.payments.errors import (
     OrderNotFoundError,
     PaymentAmountMismatchError,
     PaymentReferenceConflictError,
+    UnusableConfirmationError,
 )
 from apps.payments.models import PaymentAnomaly, PaymentOrder
 
@@ -49,8 +50,8 @@ def _after_deadline(order):
 def test_pending_then_paid_publishes_the_event_once():
     order = PaymentOrderFactory()
 
-    services.mark_pending(order.pk, provider_reference="INIT1")
-    services.mark_pending(order.pk, provider_reference="INIT1")
+    services.mark_pending(order.pk, initiation_reference="INIT1")
+    services.mark_pending(order.pk, initiation_reference="INIT1")
     _pay(order)
     _pay(order)  # webhook rejoué
 
@@ -63,10 +64,12 @@ def test_a_confirmation_that_precedes_the_initiation_answer_is_accepted():
     order = PaymentOrderFactory()
 
     _pay(order)
-    services.mark_pending(order.pk, provider_reference="INIT1")
+    services.mark_pending(order.pk, initiation_reference="INIT1")
 
     assert _status(order) == "paid"
     assert order.provider_reference == f"TX{order.pk}"
+    assert order.initiation_fingerprint  # la référence secrète n'est pas gardée
+    assert order.initiation_reference == ""
 
 
 @pytest.mark.parametrize("amount", [999, 1_001])
@@ -112,7 +115,7 @@ def test_a_reference_cannot_pay_two_orders():
 def test_an_unusable_provider_reference_is_refused(reference):
     order = PaymentOrderFactory()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(UnusableConfirmationError):
         services.mark_paid(order.pk, amount=order.amount, provider_reference=reference)
 
 
@@ -215,8 +218,20 @@ def test_expiry_skips_an_order_locked_by_another_writer():
                 "SELECT id FROM payments_paymentorder WHERE id = %s FOR UPDATE", [order.pk]
             )
         with transaction.atomic():
+            with connection.cursor() as cursor:  # sans `skip_locked` : échouer, pas se figer
+                cursor.execute("SET LOCAL lock_timeout = '2s'")
             assert services.expire_due_orders() == 0
         other.rollback()
     finally:
         other.close()
     assert services.expire_due_orders() == 1
+
+
+def test_an_initiation_reference_of_another_order_is_refused():
+    first, second = PaymentOrderFactory(), PaymentOrderFactory()
+    services.mark_pending(first.pk, initiation_reference="INIT1")
+
+    with pytest.raises(PaymentReferenceConflictError):
+        services.mark_pending(second.pk, initiation_reference="INIT1")
+
+    assert _status(second) == "created"

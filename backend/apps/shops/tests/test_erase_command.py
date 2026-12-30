@@ -8,6 +8,7 @@ from django.core.management import CommandError, call_command
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
+from apps.accounts.tests.factories import ProUserFactory
 from apps.referentials.tests.factories import QuartierFactory, TradeFactory
 from apps.shops import services
 from apps.shops.models import Shop, ShopPhoto
@@ -194,3 +195,42 @@ def test_the_log_of_a_failure_names_the_error_type_never_its_message(legacy, mon
         run()
     assert f"shop_erasure_failed shop={shop.pk} error=RuntimeError" in caplog.messages
     assert "Sylla" not in caplog.text and "Kadiatou" not in caplog.text
+
+
+# ------------------------------------------------ comptes vivants (réserve n1, BE-021-e)
+@pytest.mark.parametrize("status", ["registered", "phone_verified", "suspended", "closed"])
+@pytest.mark.parametrize("active", [True, False])
+def test_the_shop_of_a_living_account_is_never_selected(status, active):
+    shop = ActiveShopFactory(name="Vivante", phone=PHONE)
+    Shop.objects.filter(pk=shop.pk).update(status=status)
+    User.objects.filter(pk=shop.owner_id).update(is_active=active)
+
+    assert "0 vitrine(s) à effacer" in run("--dry-run")
+    run()
+
+    kept = Shop.objects.get(pk=shop.pk)
+    assert (kept.status, kept.name, kept.phone) == (status, "Vivante", PHONE)
+    assert kept.photos.exists() and kept.trades.exists()
+
+
+@pytest.mark.parametrize("change", [{"is_staff": True}, {"phone_verified_at": None}])
+def test_an_unusual_living_account_is_never_selected(change):
+    shop = ActiveShopFactory(name="Vivante")
+    User.objects.filter(pk=shop.owner_id).update(**change)
+    assert "0 vitrine(s) à effacer" in run("--dry-run")
+
+
+def test_the_shop_is_found_by_its_owner_not_by_an_equal_number(legacy):
+    """L'identifiant de la vitrine à effacer est aussi celui d'un autre compte, vivant."""
+    (gone,) = legacy()
+    Shop.objects.filter(pk=gone.pk).delete()
+    neighbour = ActiveShopFactory(name="Voisine", owner=ProUserFactory(pk=900_000, verified=True))
+    # Même vitrine à effacer, sous l'identifiant du compte voisin.
+    erased = ShopFactory(pk=neighbour.owner_id, owner=gone.owner, name="Atelier Sylla")
+    assert erased.pk != erased.owner_id
+
+    assert "1 vitrine(s) effacée(s)" in run()
+
+    assert (status_of(erased), Shop.objects.get(pk=erased.pk).name) == ("closed", "")
+    neighbour.refresh_from_db()
+    assert (neighbour.status, neighbour.name) == ("active", "Voisine")

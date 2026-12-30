@@ -4,6 +4,100 @@
  */
 
 export interface paths {
+    "/api/v1/ambassadors/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mon code d'ambassadeur */
+        get: operations["ambassadors_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/me/commissions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mes commissions */
+        get: operations["ambassadors_commissions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/me/registrations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les vitrines que j'ai inscrites
+         * @description Les plus récentes d'abord, avec leur état et la commission éventuelle : due quand la vitrine est active et que vous l'avez visitée.
+         */
+        get: operations["ambassadors_registrations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/me/registrations/{registration_id}/visits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enregistrer une visite sur place
+         * @description Ambassadeur actif, sur ses propres inscriptions. Pose le badge public « vérifié terrain » de la vitrine (`field_verified`), sauf si l'équipe l'a retiré : elle seule peut alors le rendre. Une visite par jour ; la rejouer répond 200 et ne change rien. La position n'est jamais publiée.
+         */
+        post: operations["ambassadors_visit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ambassadors/referral/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saisir le code de mon ambassadeur
+         * @description Réservé au professionnel, pour SA vitrine, avant sa première activation. En le saisissant, il accepte que l'ambassadeur voie le nom, les métiers, le quartier et l'état de sa vitrine (jamais son numéro). Une seule fois par vitrine ; rejouer le même code répond 200.
+         */
+        post: operations["ambassadors_referral_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/devices/": {
         parameters: {
             query?: never;
@@ -75,7 +169,7 @@ export interface paths {
         put?: never;
         /**
          * Demander un code OTP par SMS
-         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande a son code, une nouvelle n'annule pas les précédentes (la première connexion réussie les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
+         * @description Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un compte ou non (aucune énumération de comptes). Le code est valable `expires_in` secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande a son code, une nouvelle n'annule pas les précédentes (la première connexion réussie les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10 / jour par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues ; et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`, jusqu'à 24 h). 202 : la demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont pas garantis : en cas d'échec, le code est supprimé et l'utilisateur peut redemander (dans la limite des quotas).
          */
         post: operations["auth_otp_request"];
         delete?: never;
@@ -181,7 +275,7 @@ export interface paths {
         post?: never;
         /**
          * Supprimer mon annonce
-         * @description Définitif, depuis tout état : l'annonce disparaît de toutes les lectures, son texte et ses photos sont retirés. Les médias eux-mêmes ne sont pas effacés ici.
+         * @description Définitif, depuis tout état : l'annonce disparaît de toutes les lectures, son texte et ses photos sont retirés. Une photo qui ne sert plus nulle part est supprimée 7 jours après.
          */
         delete: operations["listings_delete"];
         options?: never;
@@ -438,7 +532,7 @@ export interface paths {
         put?: never;
         /**
          * Créer une commande de paiement
-         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement chez l'opérateur n'est pas encore disponible : la commande reste `created`.
+         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement se lance ensuite par `POST /payments/orders/{id}/pay/`.
          */
         post: operations["payments_orders_create"];
         delete?: never;
@@ -464,6 +558,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/orders/{order_id}/pay/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lancer le paiement d'une commande
+         * @description Sans corps : montant, références et adresses de retour sont fixés par le serveur. Ouvrir `payment_url`. Rappeler la route renvoie la même page, sans nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour du client ne vaut pas paiement : relire la commande jusqu'à `paid`.
+         */
+        post: operations["payments_orders_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/orders/{order_id}/receipt/": {
         parameters: {
             query?: never;
@@ -478,6 +592,26 @@ export interface paths {
         get: operations["payments_orders_receipt"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/webhooks/{operator}/{reference}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Notification d'un opérateur (serveur à serveur)
+         * @description Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est fournie au lancement du paiement. Authentification par le `notif_token` du corps. La notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de l'opérateur. Un doublon reçoit la même réponse.
+         */
+        post: operations["payments_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -856,7 +990,7 @@ export interface paths {
         post?: never;
         /**
          * Retirer une réalisation de ma galerie
-         * @description Les positions suivantes sont resserrées. Le média n'est pas effacé : il peut être rajouté. Possible même sur une vitrine fermée.
+         * @description Les positions suivantes sont resserrées. Le média peut être rajouté pendant 7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé. Possible même sur une vitrine fermée.
          */
         delete: operations["shops_realizations_delete"];
         options?: never;
@@ -1054,6 +1188,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AmbassadorProfile: {
+            /** @description Code à communiquer aux professionnels. */
+            code: string;
+            is_active: boolean;
+        };
         Category: {
             code: string;
             name: string;
@@ -1089,6 +1228,24 @@ export interface components {
              */
             dispute_status: (components["schemas"]["DisputeStatusEnum"] | components["schemas"]["NullEnum"]) | null;
         };
+        Commission: {
+            id: number;
+            registration_id: number;
+            status: components["schemas"]["CommissionStatusEnum"];
+            /** @description GNF ; nul : montant en attente de barème. */
+            amount: number | null;
+            /** Format: date-time */
+            earned_at: string;
+            /** Format: date-time */
+            paid_at: string | null;
+        };
+        /**
+         * @description * `due` - Due
+         *     * `paid` - Payée
+         *     * `cancelled` - Annulée
+         * @enum {string}
+         */
+        CommissionStatusEnum: "due" | "paid" | "cancelled";
         Commune: {
             code: string;
             name: string;
@@ -1399,6 +1556,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["ClientTransaction"][];
         };
+        PaginatedCommissionList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/commissions/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/commissions/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Commission"][];
+        };
         PaginatedDeviceList: {
             /**
              * Format: uri
@@ -1450,6 +1620,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Realization"][];
+        };
+        PaginatedRegistrationList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/registrations/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/ambassadors/me/registrations/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Registration"][];
         };
         PaginatedShopTransactionList: {
             /**
@@ -1556,6 +1739,25 @@ export interface components {
          * @enum {string}
          */
         PaymentProductEnum: "listing_boost" | "subscription" | "sms_credits";
+        PaymentStart: {
+            readonly id: number;
+            readonly product: components["schemas"]["PaymentProductEnum"];
+            listing_id: number | null;
+            readonly duration_days: number;
+            commune: components["schemas"]["CommuneRef"] | null;
+            readonly amount: number;
+            readonly currency: string;
+            readonly operator: components["schemas"]["OperatorEnum"];
+            readonly status: components["schemas"]["PaymentOrderStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+            /** Format: date-time */
+            readonly paid_at: string | null;
+            /** @description Page de paiement de l'opérateur à ouvrir. */
+            payment_url: string;
+        };
         PendingTransaction: {
             readonly id: number;
             readonly method: components["schemas"]["TransactionMethodEnum"];
@@ -1691,6 +1893,26 @@ export interface components {
             /** Format: date-time */
             readonly paid_at: string | null;
         };
+        Referral: {
+            code: string;
+            /** Format: date-time */
+            attached_at: string;
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        ReferralWriteRequest: {
+            /** @description Code de l'ambassadeur (6 caractères ; casse et tirets ignorés). */
+            code: string;
+        };
+        /** @description Vitrine inscrite : ni contact, ni propriétaire, ni position. */
+        ReferredShop: {
+            id: number;
+            name: string;
+            /** @description `registered`, `phone_verified`, `active`, `suspended`, `closed`. */
+            status: string;
+            trades: string[];
+            quartier: components["schemas"]["_Place"] | null;
+            commune: components["schemas"]["_Place"] | null;
+        };
         RefreshRequestRequest: {
             /** @description Jeton de rafraîchissement reçu à la connexion ou au dernier tour. */
             refresh: string;
@@ -1704,6 +1926,14 @@ export interface components {
             access_expires_in: number;
             /** @description Durée du rafraîchissement (secondes). */
             refresh_expires_in: number;
+        };
+        Registration: {
+            id: number;
+            /** Format: date-time */
+            attached_at: string;
+            readonly shop: components["schemas"]["ReferredShop"];
+            readonly field_verified: boolean;
+            readonly commission: components["schemas"]["Commission"] | null;
         };
         SearchPage: {
             /**
@@ -1766,6 +1996,8 @@ export interface components {
             phone?: string;
             readonly whatsapp_url: string | null;
             photos: components["schemas"]["Photo"][];
+            /** @description Vitrine vérifiée sur place par Boutik224 ou son ambassadeur. */
+            readonly field_verified: boolean;
         };
         ShopStats: {
             /** Format: date */
@@ -1903,10 +2135,29 @@ export interface components {
             expires_in: number;
             max_bytes: number;
         };
+        Visit: {
+            /** Format: date-time */
+            visited_at: string;
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        VisitWriteRequest: {
+            /** @description Position `{"lat", "lng"}` de la visite (facultative, jamais publiée). */
+            location?: {
+                lat: number;
+                lng: number;
+            } | null;
+        };
+        WebhookAck: {
+            status: string;
+        };
         _Images: {
             200?: components["schemas"]["Thumbnail"];
             600?: components["schemas"]["Thumbnail"];
             1200?: components["schemas"]["Thumbnail"];
+        };
+        _Place: {
+            code: string;
+            name: string;
         };
         _Ref: {
             code: string;
@@ -1938,6 +2189,321 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ambassadors_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmbassadorProfile"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte sans profil d'ambassadeur (`not_ambassador`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_commissions_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCommissionList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte sans profil d'ambassadeur (`not_ambassador`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_registrations_list: {
+        parameters: {
+            query?: {
+                /** @description Curseur de page. */
+                cursor?: string;
+                /** @description Taille de page (20, 100 au plus). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegistrationList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte sans profil d'ambassadeur (`not_ambassador`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_visit_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VisitWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VisitWriteRequest"];
+                "multipart/form-data": components["schemas"]["VisitWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visit"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visit"];
+                };
+            };
+            /** @description Position invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_ambassador` ou `ambassador_inactive`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Inscription inconnue ou d'un autre ambassadeur. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ambassadors_referral_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReferralWriteRequest"];
+                "multipart/form-data": components["schemas"]["ReferralWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            /** @description Code inconnu ou désactivé (`invalid_ambassador_code`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte non professionnel (`not_professional`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sans vitrine (`shop_required`), déjà rattachée (`already_referred`), déjà activée ou fermée (`referral_too_late`), ou son propre code (`self_referral`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop d'essais (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     auth_devices_list: {
         parameters: {
             query?: {
@@ -3670,6 +4236,90 @@ export interface operations {
             };
         };
     };
+    payments_orders_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentStart"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande inconnue ou d'un autre compte (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande expirée (`order_expired`) ou close (`order_not_payable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Refus de l'opérateur, commande échouée (`payment_initiation_failed`), ou réponse inconnue (`payment_initiation_unknown`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Opérateur non configuré (`operator_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     payments_orders_receipt: {
         parameters: {
             query?: never;
@@ -3727,6 +4377,106 @@ export interface operations {
             };
             /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_webhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description `unreadable_notification`, `amount_mismatch`, `currency_mismatch`, `unusable_confirmation`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jeton faux ou absent, commande inconnue (`invalid_notification_token`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Adresse source refusée (`forbidden_source`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Opérateur inconnu (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payment_reference_conflict`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payload_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop d'interrogations demandées (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description À renvoyer (`payment_unconfirmed`, `operator_unavailable`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
