@@ -1543,7 +1543,7 @@ export interface components {
             /** @description Numéro masqué, deux derniers chiffres seulement ; nul sans compte. */
             readonly phone: string | null;
             /** Format: date-time */
-            last_visit_at: string | null;
+            last_visit_at: string;
             readonly balance: number;
             goal: number;
             kind: components["schemas"]["LoyaltyProgramKindEnum"];

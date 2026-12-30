@@ -7236,7 +7236,6 @@ components:
         last_visit_at:
           type: string
           format: date-time
-          nullable: true
         balance:
           type: integer
           readOnly: true

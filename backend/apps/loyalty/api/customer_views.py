@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.accounts.phone import mask_phone
+from apps.core.log_filters import mask_free_text
 from apps.core.pagination import DefaultCursorPagination
 
 from ..customer_selectors import customers
@@ -25,7 +26,7 @@ class CustomerSerializer(serializers.ModelSerializer):
     phone = serializers.SerializerMethodField(
         help_text="Numéro masqué, deux derniers chiffres seulement ; nul sans compte."
     )
-    last_visit_at = serializers.DateTimeField(allow_null=True)
+    last_visit_at = serializers.DateTimeField()
     goal = serializers.IntegerField(source="version.goal")
     kind = serializers.ChoiceField(source="version.program.kind", choices=Program.Kind.choices)
     has_reward = serializers.BooleanField(help_text="Une récompense est à remettre.")
@@ -36,7 +37,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_name(self, obj: Card) -> str:
-        return "" if obj.client is None else obj.client.full_name
+        return "" if obj.client is None else mask_free_text(obj.client.full_name)
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_phone(self, obj: Card) -> str | None:
@@ -57,7 +58,7 @@ class CustomerPagination(DefaultCursorPagination):
     schema_example_url = "http://api.example.org/api/v1/shops/7/customers/"
 
     def get_ordering(self, request: Request, queryset: Any, view: Any) -> tuple[str, ...]:
-        return ("-seen_at", "-id")  # `id` départage deux passages du même instant
+        return ("-last_visit_at", "-id")  # `id` départage deux passages du même instant
 
 
 class CustomerListView(APIView):
