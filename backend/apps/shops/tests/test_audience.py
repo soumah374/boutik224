@@ -292,6 +292,35 @@ def test_a_failed_publication_loses_no_visit(shop, monkeypatch):
     assert counts(shop) == {"view": 1}
 
 
+def test_a_publication_ends_even_when_visits_keep_coming(shop, monkeypatch):
+    """Ce qui arrive pendant la publication attend la suivante, une minute plus tard."""
+    send(shop)
+    publish, calls = audience.publish_event, []
+
+    def publish_during_a_visit(*args):
+        calls.append(args)
+        if len(calls) < 5:
+            send(shop, agent=f"Pendant {len(calls)}")
+        return publish(*args)
+
+    monkeypatch.setattr(audience, "publish_event", publish_during_a_visit)
+    publish_audience()
+    assert len(calls) == 1
+    deliver()
+
+    assert len(calls) == 2
+    assert counts(shop) == {"view": 2}  # la visite arrivée entre-temps attend encore
+    deliver()
+    assert counts(shop) == {"view": 3}
+
+
+def test_a_capped_visitor_does_not_use_the_hourly_limit(shop, settings):
+    settings.SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT = 1
+    settings.SHOP_AUDIENCE_IP_LIMIT = 2
+    assert [send(shop, agent=f"Agent {index}").status_code for index in range(5)] == [202] * 5
+    assert send(ActiveShopFactory()).status_code == 202
+
+
 def test_the_publication_is_scheduled_every_minute(settings):
     entry = settings.CELERY_BEAT_SCHEDULE["shops-publish-audience"]
     assert (entry["task"], entry["schedule"]) == (publish_audience.name, 60.0)
