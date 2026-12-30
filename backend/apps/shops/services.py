@@ -282,8 +282,12 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
 
 # ------------------------------------------------------------- galerie de réalisations (F-11)
 def _lock_gallery(actor: User, shop: Shop) -> Shop:
-    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées."""
-    locked = _lock(shop)
+    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées.
+
+    `no_key` : une annonce qui tient la même photo peut encore désigner la vitrine (clé étrangère) ;
+    un verrou complet provoquerait un interblocage."""
+    rows = Shop.objects.select_for_update(of=("self",), no_key=True).select_related("owner")
+    locked = rows.get(pk=shop.pk)
     ensure_can_manage(actor, locked)
     return locked
 
@@ -299,7 +303,9 @@ def _clean_caption(caption: str) -> str:
 
 
 def _ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
-    state = media_services.media_state(actor.pk, media_id)
+    """Verrouille le média : le nettoyage des photos inutilisées attend ce rattachement."""
+    states = media_services.media_states([media_id], owner_id=actor.pk, lock=True)
+    state = states.get(media_id)
     if state is None:
         raise MediaUnknownError()
     if state == media_services.STATE_FAILED:
@@ -331,6 +337,7 @@ def add_realization(
     realization = ShopRealization.objects.create(
         shop=locked, media_id=media_id, caption=caption, position=count
     )
+    media_services.mark_used([media_id])
     return realization, True
 
 
@@ -351,7 +358,8 @@ def update_realization_caption(
 
 @transaction.atomic
 def remove_realization(actor: User, shop: Shop, realization_id: int) -> bool:
-    """Retire la réalisation et resserre les positions. Le média, lui, reste au propriétaire.
+    """Retire la réalisation et resserre les positions. Le média reste réutilisable ;
+    inutilisé, il est supprimé après 7 jours (BE-021-d).
 
     Permis aussi sur une vitrine fermée : retirer un contenu est toujours possible.
     """
@@ -439,6 +447,11 @@ def _ref(**lookup: int) -> ShopRef | None:
 
 def owner_shop(owner_id: int) -> ShopRef | None:
     return _ref(owner_id=owner_id)
+
+
+def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    """Médias qui servent dans une galerie (nettoyage des photos inutilisées)."""
+    return selectors.media_ids_in_use(media_ids)
 
 
 def shop_ref(shop_id: int) -> ShopRef | None:

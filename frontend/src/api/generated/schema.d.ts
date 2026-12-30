@@ -275,7 +275,7 @@ export interface paths {
         post?: never;
         /**
          * Supprimer mon annonce
-         * @description Définitif, depuis tout état : l'annonce disparaît de toutes les lectures, son texte et ses photos sont retirés. Les médias eux-mêmes ne sont pas effacés ici.
+         * @description Définitif, depuis tout état : l'annonce disparaît de toutes les lectures, son texte et ses photos sont retirés. Une photo qui ne sert plus nulle part est supprimée 7 jours après.
          */
         delete: operations["listings_delete"];
         options?: never;
@@ -970,7 +970,7 @@ export interface paths {
         post?: never;
         /**
          * Retirer une réalisation de ma galerie
-         * @description Les positions suivantes sont resserrées. Le média n'est pas effacé : il peut être rajouté. Possible même sur une vitrine fermée.
+         * @description Les positions suivantes sont resserrées. Le média peut être rajouté pendant 7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé. Possible même sur une vitrine fermée.
          */
         delete: operations["shops_realizations_delete"];
         options?: never;

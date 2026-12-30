@@ -225,8 +225,9 @@ class ShopRealizationDetailView(APIView):
         tags=[TAG],
         summary="Retirer une réalisation de ma galerie",
         description=(
-            "Les positions suivantes sont resserrées. Le média n'est pas effacé : il peut être "
-            "rajouté. Possible même sur une vitrine fermée."
+            "Les positions suivantes sont resserrées. Le média peut être rajouté pendant "
+            "7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé. Possible même "
+            "sur une vitrine fermée."
         ),
         responses={204: None, **_OWNER_ERRORS},
     )

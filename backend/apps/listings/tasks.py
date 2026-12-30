@@ -8,7 +8,7 @@ from typing import Any
 from celery import shared_task
 from django.conf import settings
 
-from . import lifecycle_services, listing_services, services
+from . import cleanup_services, lifecycle_services, listing_services, services
 
 logger = logging.getLogger(__name__)
 
@@ -92,3 +92,15 @@ def apply_listing_lifecycle() -> None:
     )
     if report.interrupted and report.expired + report.archived:
         apply_listing_lifecycle.apply_async(countdown=CONTINUATION_DELAY_SECONDS)
+
+
+@shared_task(name="apps.listings.tasks.cleanup_unused_media")
+def cleanup_unused_media() -> None:
+    """Suppression des photos inutilisées (beat, toutes les heures) ; rejouable."""
+    report = cleanup_services.cleanup_unused_media()
+    logger.info(
+        "media_cleanup purged=%s failed=%s interrupted=%s",
+        report.purged,
+        report.failed,
+        report.interrupted,
+    )
