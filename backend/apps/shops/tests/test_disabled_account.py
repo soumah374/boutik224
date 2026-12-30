@@ -4,12 +4,13 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.gis.geos import Point
+from django.db import connection
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.tests.factories import ProUserFactory
 from apps.core.exceptions import DomainError
-from apps.listings import lifecycle_services, listing_services
+from apps.listings import lifecycle_services, listing_selectors, listing_services
 from apps.listings.models import Listing
 from apps.listings.tests.factories import ListingFactory
 from apps.listings.tests.helpers import client_for
@@ -97,6 +98,9 @@ def test_a_third_party_learns_nothing_about_a_hidden_shop(shop, listing):
         client.patch(f"/api/v1/listings/{listing.pk}/", {"price": 1}, format="json").status_code,
         client.get(f"/api/v1/shops/{shop.pk}/transactions/").status_code,
         client.post(
+            f"/api/v1/shops/{shop.pk}/transactions/", {"phone": "622000000"}, format="json"
+        ).status_code,
+        client.post(
             f"/api/v1/shops/{shop.pk}/loyalty-program/", program, format="json"
         ).status_code,
     }
@@ -146,3 +150,23 @@ def test_the_shop_reference_tells_whether_it_is_public(shop):
     Shop.objects.filter(pk=shop.pk).update(status="active")
     set_active(shop, False)
     assert not shop_services.shop_ref(shop.pk).is_public
+
+
+def test_no_expiry_date_is_announced_while_disabled(shop, listing):
+    def dates():
+        found = listing_selectors.get_listing(listing.pk)
+        return lifecycle_services.lifecycle_dates(found)
+
+    assert dates()[0] is not None
+    set_active(shop, False)
+    assert dates() == (None, None)
+
+
+def test_public_pages_do_not_read_the_number_of_the_owner(shop, listing):
+    """Rien à déchiffrer pour un visiteur, et un numéro illisible ne casse pas les pages."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE accounts_user SET phone = 'illisible' WHERE id = %s", [shop.owner_id]
+        )
+
+    assert set(reads(shop, listing).values()) == {True}
