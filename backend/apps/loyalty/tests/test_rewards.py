@@ -380,3 +380,17 @@ def test_a_visit_during_the_deletion_of_the_card_is_replayed(shop):
 def test_the_closing_of_inactive_cards_is_scheduled(settings):
     tasks = {entry["task"] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
     assert "apps.loyalty.tasks.close_inactive_cards" in tasks
+
+
+def test_a_visit_credited_just_before_the_closing_saves_the_card(shop, client):
+    visits(shop, client, count=2)
+    closed: list[int] = []
+    with freeze_time(timezone.now() + YEAR + timedelta(hours=1)):
+        with transaction.atomic():
+            confirm(visit(shop, client))
+            thread = in_thread(lambda: closed.append(close_inactive()))
+            thread.join(timeout=1)
+            assert thread.is_alive()
+        thread.join(timeout=10)
+    assert closed == [0]
+    assert balance(shop, client=client) == 3
