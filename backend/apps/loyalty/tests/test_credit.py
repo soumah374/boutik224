@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
@@ -18,7 +19,6 @@ from apps.shops.tests.test_realizations_concurrency import in_thread
 from apps.trust import services as trust_services
 from apps.trust.models import Dispute, Transaction
 from apps.trust.services import conakry_day
-from apps.trust.tests.factories import ConfirmedTransactionFactory
 
 from .helpers import POINTS, make_client, make_program, make_shop, services
 
@@ -42,9 +42,17 @@ def client():
     return make_client()
 
 
-def visit(shop, client=None, *, ago: int = 0, **extra) -> Transaction:
-    day = conakry_day() - timedelta(days=ago)
-    return ConfirmedTransactionFactory(shop=shop, client=client, day=day, **extra)
+def visit(shop, client=None, *, ago: int = 0, phone_hash: str = "") -> Transaction:
+    """Prestation confirmée il y a `ago` jours (`transition_to` la daterait d'aujourd'hui)."""
+    return Transaction.objects.create(
+        shop=shop,
+        client=client,
+        client_phone_hash=phone_hash,
+        method="qr",
+        status="confirmed",
+        day=conakry_day() - timedelta(days=ago),
+        confirmed_at=timezone.now() - timedelta(days=ago),
+    )
 
 
 def payload(subject: Transaction) -> dict:
@@ -108,7 +116,7 @@ def test_the_same_event_received_twice_credits_once(shop, client):
 
 
 def test_a_client_without_account_is_credited_by_phone(shop):
-    confirm(visit(shop, client_phone_hash=HASH))
+    confirm(visit(shop, phone_hash=HASH))
     assert balance(shop, phone_hash=HASH) == 1
 
 
@@ -268,7 +276,7 @@ def link(subject: Transaction) -> None:
 
 
 def test_an_account_created_later_keeps_its_stamps(shop):
-    subject, _ = visits(shop, count=2, client_phone_hash=HASH)
+    subject, _ = visits(shop, count=2, phone_hash=HASH)
     client = UserFactory(phone=PHONE, verified=True)
     trust_services.attach_client(client)
     link(subject)
@@ -278,7 +286,7 @@ def test_an_account_created_later_keeps_its_stamps(shop):
 
 
 def test_two_cards_of_the_same_person_are_merged(shop):
-    by_phone, _ = visits(shop, count=2, client_phone_hash=HASH)
+    by_phone, _ = visits(shop, count=2, phone_hash=HASH)
     client = UserFactory(phone=PHONE, verified=True)
     card = services().open_card(shop.pk, client_id=client.pk)
     Transaction.objects.filter(pk=by_phone.pk).update(client=client)
@@ -292,7 +300,7 @@ def test_two_cards_of_the_same_person_are_merged(shop):
 
 
 def test_a_merge_between_stamps_and_points_counts_visits(shop):
-    by_phone, _ = visits(shop, count=2, client_phone_hash=HASH)
+    by_phone, _ = visits(shop, count=2, phone_hash=HASH)
     services().stop_program(shop.owner, shop.pk)
     make_program(shop, **POINTS)
     client = UserFactory(phone=PHONE, verified=True)
@@ -305,7 +313,7 @@ def test_a_merge_between_stamps_and_points_counts_visits(shop):
 
 
 def test_two_unlocked_cards_merge_into_a_single_reward(shop):
-    by_phone, *_ = visits(shop, count=3, client_phone_hash=HASH)
+    by_phone, *_ = visits(shop, count=3, phone_hash=HASH)
     client = UserFactory(phone=PHONE, verified=True)
     # Carte du compte alimentée sans passer par le crédit, qui aurait déjà fusionné.
     card = services().open_card(shop.pk, client_id=client.pk)
@@ -319,14 +327,14 @@ def test_two_unlocked_cards_merge_into_a_single_reward(shop):
 
 def test_a_scan_finds_the_card_opened_by_phone(shop):
     """L'empreinte des passages est oubliée après un délai, pas celle de la carte."""
-    visits(shop, count=1, client_phone_hash=HASH)
+    visits(shop, count=1, phone_hash=HASH)
     client = UserFactory(phone=PHONE, verified=True)
     confirm(visit(shop, client, ago=5))
     assert balance(shop, client=client) == 2
 
 
 def test_deleting_the_account_merges_its_cards_without_a_reward(shop):
-    visits(shop, count=2, client_phone_hash=HASH)
+    visits(shop, count=2, phone_hash=HASH)
     client = UserFactory(phone=PHONE, verified=True)
     card = services().open_card(shop.pk, client_id=client.pk)
     Card.objects.filter(pk=card.pk).update(balance=2)
@@ -385,7 +393,7 @@ def test_a_cancellation_waits_for_the_credit_in_progress(shop, client):
 @pytest.mark.parametrize("by_phone", [False, True])
 def test_crediting_waits_for_the_deletion_of_the_client(shop, by_phone):
     client = UserFactory(phone=PHONE, verified=True)
-    subject = visit(shop, client_phone_hash=HASH) if by_phone else visit(shop, client)
+    subject = visit(shop, phone_hash=HASH) if by_phone else visit(shop, client)
 
     with transaction.atomic():
         account_services.anonymize_account(User.objects.get(pk=client.pk))
