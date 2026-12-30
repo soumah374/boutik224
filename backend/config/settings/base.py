@@ -295,6 +295,8 @@ LISTING_LIFECYCLE_MAX_SECONDS = validate_int_range(
     "LISTING_LIFECYCLE_MAX_SECONDS", env("LISTING_LIFECYCLE_MAX_SECONDS", default="600"), 10, 1500
 )
 
+# Signalements par compte et par jour (BE-035).
+REPORT_DAILY_LIMIT = env.int("REPORT_DAILY_LIMIT", default=20)
 # Transactions (BE-032) : tentatives de confirmation par compte et par fenêtre, refus compris
 # (ouvert si Redis tombe : l'unicité par jour reste garantie en base).
 TRANSACTION_CREATE_LIMIT = env.int("TRANSACTION_CREATE_LIMIT", default=30)

@@ -22,5 +22,5 @@ def open_disputes() -> QuerySet[Dispute]:
     )
 
 
-def published_reviews(shop_id: int) -> QuerySet[Review]:
-    return Review.objects.filter(shop_id=shop_id, status=Review.Status.PUBLISHED)
+def visible_reviews(shop_id: int) -> QuerySet[Review]:
+    return Review.objects.filter(shop_id=shop_id, status__in=Review.VISIBLE)

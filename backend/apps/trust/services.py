@@ -31,7 +31,7 @@ from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 from apps.shops import services as shop_services
 
-from . import review_services
+from . import report_services, review_services
 from .errors import (
     AccountUnavailableError,
     DailyTransactionExistsError,
@@ -464,6 +464,7 @@ def erase_client_data(user_id: int, phone_hash: str = "") -> None:
         rows.exclude(client_phone_hash="").update(client_phone_hash="")
         Dispute.objects.filter(transaction__client_id=user_id).exclude(reason="").update(reason="")
         review_services.erase_account_texts(user_id)
+        report_services.erase_reporter_texts(user_id)
 
 
 # --------------------------------------------------------------------------- contestation

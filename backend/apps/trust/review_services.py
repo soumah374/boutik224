@@ -23,7 +23,7 @@ from .errors import (
     ReviewWindowClosedError,
     ShopUnavailableError,
 )
-from .models import Review, Transaction
+from .models import Report, Review, Transaction
 
 REVIEW_WINDOW = timedelta(days=30)
 TEXT_MAX_LENGTH = 1000
@@ -71,7 +71,7 @@ def create_review(client: User, transaction_id: int, rating: int, text: str = ""
     review = Review.objects.create(
         transaction=subject, shop_id=subject.shop_id, rating=rating, text=clean_text(text)
     )
-    _refresh_rating(subject.shop_id)
+    refresh_rating(subject.shop_id)
     return review
 
 
@@ -79,16 +79,19 @@ def withdraw_review(subject: Transaction) -> None:
     """Prestation annulée après contestation : son avis n'est plus affiché ni compté.
     À appeler dans la transaction qui annule, prestation verrouillée."""
     shop_services.lock_for_rating(subject.shop_id)
-    withdrawn = Review.objects.filter(transaction=subject, status=Review.Status.PUBLISHED).update(
-        status=Review.Status.WITHDRAWN
-    )
-    if withdrawn:
-        _refresh_rating(subject.shop_id)
+    review = Review.objects.select_for_update().filter(transaction=subject).first()
+    if review is None:
+        return
+    review.transition_to(Review.Status.WITHDRAWN)
+    Report.objects.filter(
+        target=Report.Target.REVIEW, target_id=review.pk, status=Report.Status.OPEN
+    ).update(status=Report.Status.OBSOLETE, decided_at=timezone.now())
+    refresh_rating(subject.shop_id)
 
 
-def _refresh_rating(shop_id: int) -> None:
-    """Recalcul complet sur les avis publiés, vitrine verrouillée par l'appelant."""
-    found = Review.objects.filter(shop_id=shop_id, status=Review.Status.PUBLISHED).aggregate(
+def refresh_rating(shop_id: int) -> None:
+    """Recalcul complet sur les avis affichés, vitrine verrouillée par l'appelant."""
+    found = Review.objects.filter(shop_id=shop_id, status__in=Review.VISIBLE).aggregate(
         average=Avg("rating"), count=Count("pk")
     )
     shop_services.set_rating(shop_id, average=found["average"], count=found["count"])
@@ -105,7 +108,7 @@ def reply_to_review(actor: User, shop_id: int, review_id: int, text: str) -> Rev
         raise NotShopOwnerError()
     review = (
         Review.objects.select_for_update()
-        .filter(pk=review_id, shop_id=shop_id, status=Review.Status.PUBLISHED)
+        .filter(pk=review_id, shop_id=shop_id, status__in=Review.VISIBLE)
         .first()
     )
     if review is None:
