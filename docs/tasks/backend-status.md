@@ -92,7 +92,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-046 | Adaptateur Orange Money | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-29 | `docs/handoffs/BE-046.md` · `docs/qa/BE-046-backend.md` ; protocole à confirmer avant toute configuration réelle ; avant la production : BE-049 et limite sur les notifications refusées (m4) |
 | BE-047 | Adaptateur MTN MoMo | Terminé | APPROUVÉ (contre-revue sur 8181c81 : 0 BLOQUANT · 1 MAJEUR · 2 MINEUR) | 2026-12-30 | `docs/handoffs/BE-047.md` · `docs/qa/BE-047-backend.md` ; suivi : tester le quota sur deux écritures d’un même numéro (M2) ; protocole à confirmer avec MTN ; avant la production : BE-049, masquage chez le mandataire frontal, limite sur les notifications refusées |
 | BE-048 | Activation et expiration du boost | À faire | — | — | — |
-| BE-049 | Interrogation de secours et rapprochement | À faire | — | — | — |
+| BE-049 | Interrogation de secours et rapprochement | Terminé | APPROUVÉ (contre-revue sur 02f3a32 : 0 BLOQUANT · 0 MAJEUR · 7 MINEUR) | 2026-12-30 | `docs/handoffs/BE-049.md` · `docs/qa/BE-049-backend.md` ; protocoles et format réel des relevés à confirmer ; suivi : tracer un refus général de l’opérateur (n1), tester le classement du jeton refusé (n2) |
 
 ## S5 – Tableaux de bord et back-office
 

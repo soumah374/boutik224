@@ -21,12 +21,14 @@ from .base import (
     InitiationResult,
     PaymentReport,
     PaymentState,
+    ProviderOrderRefused,
     ProviderRejected,
     ProviderUncertain,
     WebhookUnreadableError,
     get,
     post,
     send,
+    status_refusal,
 )
 
 TOKEN_PATH = "/collection/token/"  # noqa: S105  # nosec B105
@@ -129,11 +131,15 @@ class MtnMomoProvider:
     ) -> PaymentReport:
         url = f"{self._base_url}{REQUEST_PATH}/{initiation_reference}"
         try:
-            data = get(url, headers=self._headers(), timeout=self._timeout)
-        except ProviderRejected:  # un refus de l'interrogation ne dit rien du paiement
-            raise ProviderUncertain("status_refused") from None
+            headers = self._headers()
+        except ProviderRejected:
+            raise ProviderUncertain("token_unavailable") from None
+        try:
+            data = get(url, headers=headers, timeout=self._timeout)
+        except ProviderRejected as exc:
+            raise status_refusal(exc) from None
         if not isinstance(data.get("status"), str) or data.get("externalId") != merchant_reference:
-            raise ProviderUncertain("invalid_response")
+            raise ProviderOrderRefused("invalid_response")
         return self._report(data)
 
     # ------------------------------------------------------------------ rappel

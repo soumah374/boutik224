@@ -72,6 +72,10 @@ class ProviderUncertain(ProviderError):
     """Résultat inconnu : la demande a pu être prise en compte."""
 
 
+class ProviderOrderRefused(ProviderUncertain):
+    """L'opérateur répond, mais ne dit rien de cette commande : ce n'est pas une panne."""
+
+
 class WebhookUnreadableError(ProviderError):
     pass
 
@@ -132,6 +136,17 @@ def _json(response: requests.Response) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ProviderUncertain("invalid_response")
     return data
+
+
+# Réponses qui visent la commande demandée ; 401, 403 ou un délai visent l'opérateur entier.
+_ORDER_REFUSALS = frozenset({"http_400", "http_404", "http_422"})
+
+
+def status_refusal(exc: ProviderRejected) -> ProviderUncertain:
+    """Un refus de l'interrogation ne dit rien du paiement."""
+    if str(exc) in _ORDER_REFUSALS:
+        return ProviderOrderRefused("status_refused")
+    return ProviderUncertain("status_unavailable")
 
 
 def post(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, Any]:

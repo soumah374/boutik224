@@ -138,7 +138,7 @@ def test_a_wrong_or_missing_token_is_refused_and_alerted(api_client, http, token
     order = _order()
     before = _counted("invalid_notification_token")
 
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.WARNING):
         response = orange.deliver(api_client, order, orange.notification(token=token))
 
     assert (response.status_code, response.json()["code"]) == (401, "invalid_notification_token")
