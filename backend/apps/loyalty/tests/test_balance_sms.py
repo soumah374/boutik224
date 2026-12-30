@@ -114,11 +114,10 @@ def test_points_and_a_reward_to_collect(shop):
     assert balances()[0][1].endswith("50 points sur 500.")
 
     winner = UserFactory(verified=True)
-    visits(shop, winner, count=3)
-    run()
-    assert balances()[1][1].endswith(
-        "3 tampons sur 3. Une récompense vous attend, valable 60 jours."
-    )
+    with freeze_time("2027-01-01 10:00:00"):
+        visits(shop, winner, count=3)
+        run()
+    assert balances()[1][1].endswith("3 tampons sur 3. Une récompense vous attend jusqu'au 02/03.")
 
 
 # ----------------------------------------------------------------------------------- une fois
@@ -256,7 +255,7 @@ def test_the_message_fits_in_one_sms(name):
     from apps.loyalty.balance_services import message_context
 
     template = templates.TEMPLATES["loyalty_balance"]
-    context = message_context(name, balance=99_999, goal=100_000, kind="points", reward=True)
+    context = message_context(name, balance=123_456, goal=100_000, kind="points", reward="02/03")
     assert set(context) == template.params
     text = templates.sms_text(template.body(context))
     assert len(text) <= 160
@@ -267,3 +266,78 @@ def test_the_message_fits_in_one_sms(name):
 def test_the_sending_runs_on_its_own_queue(settings):
     route = settings.CELERY_TASK_ROUTES["apps.loyalty.tasks.send_balance_sms"]
     assert route == {"queue": settings.NOTIFICATIONS_QUEUE}
+
+
+# --------------------------------------------------------------------- suites de la revue QA
+def test_the_deadline_is_the_one_of_the_reward_and_never_a_past_one(shop):
+    client = UserFactory(verified=True)
+    with freeze_time("2027-01-01 10:00:00"):
+        visits(shop, client, count=3)
+        run()
+    with freeze_time("2027-02-28 10:00:00"):
+        visits(shop, client, count=1)
+        run()
+    with freeze_time("2027-04-01 10:00:00"):  # expirée, la tâche n'est pas encore passée
+        visits(shop, client, count=1)
+        run()
+    texts = [text for _, text in balances()]
+    assert texts[1].endswith("4 tampons (objectif : 3). Une récompense vous attend jusqu'au 02/03.")
+    assert texts[2].endswith("5 tampons (objectif : 3).")
+
+
+def test_a_used_reward_is_no_longer_announced(shop):
+    client = UserFactory(verified=True)
+    with freeze_time("2027-01-01 10:00:00"):
+        visits(shop, client, count=3)
+        run()
+    Card.objects.get().rewards.update(status="used", used_at=timezone.now())
+    with freeze_time("2027-01-02 10:00:00"):
+        visits(shop, client, count=1)
+        run()
+    assert "récompense" not in balances()[-1][1]
+
+
+def test_the_number_is_erased_when_the_shop_has_no_program():
+    confirmed(make_shop())
+    assert len(stored()) == 1
+    run()
+    assert stored() == {}
+
+
+def test_the_number_is_erased_when_the_visit_is_cancelled(shop):
+    subject = confirmed(shop)
+    subject.refresh_from_db()
+    cancel(subject)
+    run()
+    assert (stored(), balances()) == ({}, [])
+
+
+def test_the_number_is_erased_when_the_request_expires(shop):
+    with freeze_time("2027-01-04 10:00:00"):
+        pending(shop)
+    with freeze_time("2027-01-05 10:00:01"):
+        client = redis_client.get_redis()
+        client.set("trust:visit:phone:0", "témoin")
+        trust_services.expire_transactions()
+        assert list(stored()) == ["trust:visit:phone:0"]
+
+
+def test_without_redis_the_visit_is_still_recorded_and_credited(shop, monkeypatch):
+    def broken():
+        raise redis.ConnectionError("panne")
+
+    monkeypatch.setattr("apps.trust.visit_phones.get_redis", broken)
+    confirmed(shop)
+    run()
+    assert Card.objects.get().balance == 1
+    assert balances() == []
+
+
+def test_a_deleted_account_gets_nothing_even_if_the_number_could_not_be_erased(shop, monkeypatch):
+    client = UserFactory(phone=PHONE, verified=True)
+    subject = confirmed(shop)
+    kept = stored()
+    account_services.anonymize_account(client)
+    for key, value in kept.items():
+        redis_client.get_redis().set(key, value)
+    assert trust_services.take_visit_phone(subject.pk) is None
