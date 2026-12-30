@@ -4293,6 +4293,122 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/customers/:
+    get:
+      operationId: shops_customers_list
+      description: 'Propriétaire seul : les clients qui ont une carte de fidélité
+        dans sa vitrine, le plus récemment venu d''abord. Le numéro complet n''est
+        jamais donné. Réponse `Cache-Control: no-store`.'
+      summary: Mon fichier clients
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - in: query
+        name: has_reward
+        schema:
+          type: boolean
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: query
+        name: not_seen_days
+        schema:
+          type: integer
+          maximum: 3650
+          minimum: 1
+        description: Sans passage depuis tant de jours.
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+        description: Partie du nom.
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCustomerList'
+              examples:
+                Client:
+                  value:
+                    next: http://api.example.org/api/v1/shops/7/customers/?cursor=cD0yMDI2
+                    previous: http://api.example.org/api/v1/shops/7/customers/?cursor=cj0xJnA9MjAyNg
+                    results:
+                    - id: 12
+                      name: Mariama Diallo
+                      phone: +224 ******56
+                      last_visit_at: '2026-12-28T10:00:00Z'
+                      balance: 7
+                      goal: 10
+                      kind: stamps
+                      has_reward: false
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible, ou curseur
+            invalide.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/interactions/:
     post:
       operationId: shops_interactions_create
@@ -7101,6 +7217,44 @@ components:
         * `image/jpeg` - image/jpeg
         * `image/png` - image/png
         * `image/webp` - image/webp
+    Customer:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Vide si le client n'a pas de compte ou n'a pas donné son nom.
+        phone:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Numéro masqué, deux derniers chiffres seulement ; nul sans
+            compte.
+        last_visit_at:
+          type: string
+          format: date-time
+        balance:
+          type: integer
+          readOnly: true
+        goal:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/LoyaltyProgramKindEnum'
+        has_reward:
+          type: boolean
+          description: Une récompense est à remettre.
+      required:
+      - balance
+      - goal
+      - has_reward
+      - id
+      - kind
+      - last_visit_at
+      - name
+      - phone
     DayCounts:
       type: object
       properties:
@@ -7979,6 +8133,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Commission'
+    PaginatedCustomerList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/customers/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/customers/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Customer'
     PaginatedDeviceList:
       type: object
       required:

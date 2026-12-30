@@ -906,6 +906,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/customers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mon fichier clients
+         * @description Propriétaire seul : les clients qui ont une carte de fidélité dans sa vitrine, le plus récemment venu d'abord. Le numéro complet n'est jamais donné. Réponse `Cache-Control: no-store`.
+         */
+        get: operations["shops_customers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/{shop_id}/interactions/": {
         parameters: {
             query?: never;
@@ -1516,6 +1536,20 @@ export interface components {
          * @enum {string}
          */
         ContentTypeEnum: "image/jpeg" | "image/png" | "image/webp";
+        Customer: {
+            readonly id: number;
+            /** @description Vide si le client n'a pas de compte ou n'a pas donné son nom. */
+            readonly name: string;
+            /** @description Numéro masqué, deux derniers chiffres seulement ; nul sans compte. */
+            readonly phone: string | null;
+            /** Format: date-time */
+            last_visit_at: string;
+            readonly balance: number;
+            goal: number;
+            kind: components["schemas"]["LoyaltyProgramKindEnum"];
+            /** @description Une récompense est à remettre. */
+            has_reward: boolean;
+        };
         DayCounts: {
             view: number;
             call: number;
@@ -1901,6 +1935,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Commission"][];
+        };
+        PaginatedCustomerList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/customers/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/customers/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Customer"][];
         };
         PaginatedDeviceList: {
             /**
@@ -5998,6 +6045,82 @@ export interface operations {
             };
             /** @description Vitrine incomplète (`shop_incomplete`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_customers_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                has_reward?: boolean;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+                /** @description Sans passage depuis tant de jours. */
+                not_seen_days?: number;
+                /** @description Partie du nom. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCustomerList"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible, ou curseur invalide. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
