@@ -112,3 +112,45 @@ Lecture inchangée à connaître : `GET /api/v1/transactions/` montre toujours �
 
 ## 7. Non vérifié
 `docs/specs/` (absent), pip-audit (service externe ; aucune dépendance modifiée), schemathesis, Playwright, lint, typage, tests et build du frontend (seuls des commentaires du client généré changent), API réelle avec worker, RabbitMQ et S3, test de charge.
+
+---
+
+## Contre-revue
+
+**Date :** 2026-12-30
+**Commit examiné :** `7cfa6355941597d5d38d9ea381d9bbebde01d736` (fusion de `main` `c2ad1c1` ; correctifs `f0b42a5`, `c13132f`, `cd9612e`)
+**VERDICT : APPROUVÉ**
+Restant ouvert : BLOQUANT 0 · MAJEUR 0 · MINEUR 3 (m2, m4, m5)
+
+### Suite donnée aux constats
+| Constat | État | Vérification |
+|---|---|---|
+| B1, suspension sous concurrence | soldé | `test_a_suspension_in_progress_already_freezes_the_listing` : contrôle lu sans verrou à l'archivage, puis à la modification, chacun fait échouer son cas ; verrou de `locked_listing` retiré : 3 échecs |
+| M1, archivage d'un compte désactivé | soldé | filtre de `due_to_archive` retiré : test en échec |
+| m1, numéro du propriétaire | soldé pour les lectures | voir ci-dessous |
+| m3, contrôles sans test | soldé | les deux mutations sont tuées |
+| m6, traces TDD | soldé | consigné au handoff ; rouge de `f0b42a5` rejoué : 1 échec, 42 réussites, comme annoncé |
+| m2, m4, m5 | ouverts (MINEUR) | déclarés au handoff |
+
+**Mutations :** 10 sur 10 tuées (les 6 ci-dessus et le retrait de `defer` aux quatre endroits).
+
+**m1, champs différés :**
+- Suite complète avec une sonde sur `DeferredAttribute` (témoin positif vérifié) : **aucun** chargement différé de `phone`, `password` ou `full_name`.
+- 16 lectures (anonyme, tiers, propriétaire), avec 1 puis 20 annonces : nombre de requêtes identique, 0 déchiffrement, 0 requête lisant `phone` ou `password`, 0 chargement différé.
+- `verify_qr_token` par `get_shop_row` : `/q/<jeton>/` répond 302, saisie par QR couverte par la suite.
+- Numéro illisible : vitrine, annonces, annonce, recherche et lien court répondent normalement (500 auparavant).
+- Les chemins d'écriture (`locked_listing`, verrou de la vitrine) chargent toujours la ligne du compte ; ils ne sont pas des lectures publiques.
+
+**Sondes rejouées sur cette tête :** 28 routes sans différence entre vitrine masquée et identifiant inexistant ; curseurs en 200 ou 404 ; plafond et quota sous concurrence ; Redis injoignable ; effacement d'une annonce suspendue ; suspension concurrente.
+
+**Fusion de `main` :** sans résolution manuelle ; `apps/listings`, `shops`, `search` et `core` identiques à `cd9612e`. `payments` (BE-046) n'a pas été relu : il a sa propre revue.
+
+### Résultats automatiques (machine partagée, bases 4 et 5)
+| Vérification | Résultat |
+|---|---|
+| Suite complète avec couverture | 5 567 réussis, 2 ignorés, 0 échec ; couverture 98,55 % |
+| Lint, format, typage, bandit, migrations, schéma | codes 0 |
+| Client TypeScript | identique après régénération |
+
+### Non vérifié
+`docs/specs/` (absent), pip-audit, schemathesis, Playwright, lint, typage, tests et build du frontend, API réelle avec worker, RabbitMQ et S3, test de charge. Les mesures de m2 n'ont pas été reprises (jointures inchangées).
