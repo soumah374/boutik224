@@ -464,6 +464,14 @@ PAYMENT_PAYER_WINDOW_SECONDS = validate_int_range(
 PAYMENT_WEBHOOK_ORDER_LIMIT = env.int("PAYMENT_WEBHOOK_ORDER_LIMIT", default=5)
 PAYMENT_WEBHOOK_IP_LIMIT = env.int("PAYMENT_WEBHOOK_IP_LIMIT", default=120)
 PAYMENT_WEBHOOK_WINDOW_SECONDS = env.int("PAYMENT_WEBHOOK_WINDOW_SECONDS", default=60)
+# Fausses notifications acceptées d'une même adresse sur la fenêtre, avant de les couper (BE-049).
+PAYMENT_WEBHOOK_REFUSAL_LIMIT = validate_int_range(
+    "PAYMENT_WEBHOOK_REFUSAL_LIMIT", env("PAYMENT_WEBHOOK_REFUSAL_LIMIT", default="30"), 1, 10_000
+)
+# Durée pendant laquelle une commande sans issue est encore demandée à l'opérateur (jours).
+PAYMENT_CHECK_MAX_DAYS = validate_int_range(
+    "PAYMENT_CHECK_MAX_DAYS", env("PAYMENT_CHECK_MAX_DAYS", default="7"), 1, 90
+)
 # Page du client après le paiement ou l'abandon (jamais déduite de la requête).
 PAYMENT_RETURN_URL = env("PAYMENT_RETURN_URL", default=f"{PUBLIC_BASE_URL}/paiements/retour")
 
@@ -547,6 +555,15 @@ CELERY_BEAT_SCHEDULE = {
     "payments-expire-orders": {
         "task": "apps.payments.tasks.expire_payment_orders",
         "schedule": 60.0,
+    },
+    "payments-check-pending": {
+        "task": "apps.payments.tasks.check_pending_payments",
+        "schedule": 60.0,
+        "options": {"expires": 60},  # une file en retard n'empile pas les passages
+    },
+    "payments-report-yesterday": {
+        "task": "apps.payments.tasks.report_yesterday",
+        "schedule": crontab(hour=9, minute=0),
     },
     "listings-resume-processing": {
         "task": "apps.listings.tasks.resume_processing_listings",

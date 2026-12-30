@@ -28,6 +28,7 @@ from apps.core.crypto import blind_index
 from apps.core.exceptions import DomainError, RateLimitedError
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
+from apps.core.redis_client import get_redis
 from apps.listings import listing_services
 from apps.referentials import selectors as referential_selectors
 
@@ -65,6 +66,7 @@ MERCHANT_PREFIX = "BTK-"
 _MERCHANT_REFERENCE = re.compile(rf"{MERCHANT_PREFIX}([0-9]{{1,18}})")
 WEBHOOK_MAX_BYTES = 16 * 1024
 EXPIRY_BATCH_SIZE = 500
+MAX_ANOMALIES_PER_ORDER = 20
 _PROVIDER_REFERENCE = re.compile(r"[A-Za-z0-9._:-]{1,100}")
 _MAX_AMOUNT = 2**63 - 1
 _Status = PaymentOrder.Status
@@ -438,6 +440,9 @@ def _settle(order_id: int, amount: int, reference: str) -> tuple[PaymentOrder, s
 
 
 def record_anomaly(order: PaymentOrder, kind: str, reference: str, amount: int) -> None:
+    """Nombre borné par commande : qui connaît l'adresse de rappel ne remplit pas la table."""
+    if order.anomalies.count() >= MAX_ANOMALIES_PER_ORDER:
+        return
     PaymentAnomaly.objects.get_or_create(
         order=order, kind=kind, provider_reference=reference, amount=amount
     )
@@ -462,13 +467,40 @@ def handle_webhook(
     refus est compté et journalisé (sans le contenu reçu)."""
     if operator not in Operator.values:  # jamais une étiquette de métrique venue de l'URL
         raise OrderNotFoundError()
+    if _too_many_refusals(source_ip):  # ni lecture, ni requête, ni log : compté seulement
+        metrics.WEBHOOKS.labels(operator=operator, outcome="refusal_limit").inc()
+        raise RateLimitedError(retry_after=int(settings.PAYMENT_WEBHOOK_WINDOW_SECONDS))
     try:
         _process_notification(operator, reference, body, headers, source_ip)
     except DomainError as exc:
         metrics.WEBHOOKS.labels(operator=operator, outcome=exc.code).inc()
-        logger.error("payment_webhook_refused operator=%s reason=%s", operator, exc.code)
+        logger.warning("payment_webhook_refused operator=%s reason=%s", operator, exc.code)
+        if not isinstance(exc, PaymentUnconfirmedError | RateLimitedError):
+            _count_refusal(source_ip)
         raise
     metrics.WEBHOOKS.labels(operator=operator, outcome="accepted").inc()
+
+
+def _refusals_key(source_ip: str) -> str:
+    return f"payments:webhook:refused:{ip_bucket(source_ip)}"
+
+
+def _too_many_refusals(source_ip: str) -> bool:
+    """Ouvert si Redis tombe : une vraie notification ne doit pas être perdue."""
+    try:
+        count = int(get_redis().get(_refusals_key(source_ip)) or 0)
+    except redis.RedisError:
+        return False
+    return count >= int(settings.PAYMENT_WEBHOOK_REFUSAL_LIMIT)
+
+
+def _count_refusal(source_ip: str) -> None:
+    with suppress(redis.RedisError):
+        hit(
+            _refusals_key(source_ip),
+            limit=int(settings.PAYMENT_WEBHOOK_REFUSAL_LIMIT),
+            window_seconds=int(settings.PAYMENT_WEBHOOK_WINDOW_SECONDS),
+        )
 
 
 def _process_notification(

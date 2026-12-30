@@ -127,6 +127,8 @@ class PaymentOrder(models.Model):
     notification_fingerprint = models.CharField(max_length=64, blank=True)
     # L'opérateur a accepté la demande (sans page à ouvrir, rien d'autre ne le dirait).
     initiated_at = models.DateTimeField(null=True, blank=True)
+    # Prochaine interrogation de secours ; nul tant qu'aucune n'a eu lieu.
+    next_check_at = models.DateTimeField(null=True, blank=True)
     provider_reference = models.CharField(max_length=100, blank=True)
     receipt_number = models.CharField(max_length=30, unique=True, null=True, blank=True)
     paid_late = models.BooleanField(default=False)
@@ -142,6 +144,13 @@ class PaymentOrder(models.Model):
                 fields=["expires_at"],
                 name="paymentorder_due_idx",
                 condition=models.Q(status__in=["created", "pending"]),
+            ),
+            models.Index(
+                fields=["next_check_at"],
+                name="paymentorder_check_idx",
+                condition=models.Q(
+                    status__in=["pending", "expired"], initiation_reference__isnull=False
+                ),
             ),
         ]
         constraints = [
@@ -249,3 +258,35 @@ class PaymentAnomaly(models.Model):
 
     def __str__(self) -> str:
         return f"Anomalie {self.pk}"
+
+
+class StatementImport(models.Model):
+    """Relevé d'un opérateur pour un jour, importé pour le rapprochement (BE-049)."""
+
+    operator = models.CharField(max_length=20, choices=Operator.choices)
+    day = models.DateField()
+    imported_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["operator", "day"], name="uniq_statement_per_day")
+        ]
+
+    def __str__(self) -> str:
+        return f"Relevé {self.operator} {self.day}"
+
+
+class StatementLine(models.Model):
+    statement = models.ForeignKey(StatementImport, on_delete=models.CASCADE, related_name="lines")
+    reference = models.CharField(max_length=100, db_index=True)
+    amount = models.BigIntegerField()  # GNF
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["statement", "reference"], name="uniq_statement_reference"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Ligne {self.pk}"

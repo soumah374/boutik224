@@ -12,3 +12,8 @@ ANOMALIES = Counter(
     "Confirmations refusées avec argent peut-être débité, par nature.",
     ["kind"],
 )
+CHECKS = Counter(
+    "boutik_payment_check_total",
+    "Interrogations de secours, par résultat (état de la commande ou code d'erreur).",
+    ["operator", "outcome"],
+)
