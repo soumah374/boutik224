@@ -12,6 +12,7 @@ from apps.accounts import services as account_services
 from apps.accounts.tests.factories import UserFactory
 from apps.core import redis_client
 from apps.core.events import handlers_for
+from apps.core.exceptions import DomainError
 from apps.core.models import Notification, OutboxEvent
 from apps.core.notifications import delivery, fcm, templates
 from apps.core.sms import SmsTemporaryError
@@ -117,7 +118,7 @@ def test_points_and_a_reward_to_collect(shop):
     with freeze_time("2027-01-01 10:00:00"):
         visits(shop, winner, count=3)
         run()
-    assert balances()[1][1].endswith("3 tampons sur 3. Une récompense vous attend jusqu'au 02/03.")
+    assert balances()[1][1].endswith("3 tampons sur 3. Récompense à prendre avant le 02/03.")
 
 
 # ----------------------------------------------------------------------------------- une fois
@@ -281,7 +282,7 @@ def test_the_deadline_is_the_one_of_the_reward_and_never_a_past_one(shop):
         visits(shop, client, count=1)
         run()
     texts = [text for _, text in balances()]
-    assert texts[1].endswith("4 tampons (objectif : 3). Une récompense vous attend jusqu'au 02/03.")
+    assert texts[1].endswith("4 tampons (objectif : 3). Récompense à prendre avant le 02/03.")
     assert texts[2].endswith("5 tampons (objectif : 3).")
 
 
@@ -341,3 +342,23 @@ def test_a_deleted_account_gets_nothing_even_if_the_number_could_not_be_erased(s
     for key, value in kept.items():
         redis_client.get_redis().set(key, value)
     assert trust_services.take_visit_phone(subject.pk) is None
+
+
+def test_the_number_is_erased_when_the_code_comes_too_late(shop):
+    with freeze_time("2027-01-04 10:00:00"):
+        _, late, code = pending(shop)
+    with freeze_time("2027-01-05 10:00:01"), pytest.raises(DomainError):
+        trust_services.confirm_by_code(shop.owner, shop.pk, late.pk, code)
+    assert stored() == {}
+
+
+def test_a_visit_cancelled_after_the_credit_erases_the_number(shop):
+    subject = confirmed(shop)
+    for event in OutboxEvent.objects.filter(event_type="transaction.confirmed"):
+        for handler in handlers_for(event.event_type):
+            handler(str(event.pk), event.payload)
+    assert (Card.objects.get().balance, len(stored())) == (1, 1)
+    subject.refresh_from_db()
+    cancel(subject)
+    run()
+    assert (stored(), balances()) == ({}, [])
