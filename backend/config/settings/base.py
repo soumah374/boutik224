@@ -150,7 +150,11 @@ CACHES = {
 OTP_HASH_KEY = env("OTP_HASH_KEY")
 OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=3)  # essais par code (vérification)
-OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=3)
+# Demandes sur un numéro (BE-012-c) : par adresse IP, puis toutes adresses ; quart d'heure et jour.
+OTP_PHONE_IP_LIMIT = env.int("OTP_PHONE_IP_LIMIT", default=3)
+OTP_PHONE_IP_DAILY_LIMIT = env.int("OTP_PHONE_IP_DAILY_LIMIT", default=10)
+OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=9)
+OTP_PHONE_DAILY_LIMIT = env.int("OTP_PHONE_DAILY_LIMIT", default=20)
 OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
 OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
 OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
