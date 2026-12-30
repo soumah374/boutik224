@@ -213,6 +213,13 @@ def test_the_shop_of_a_living_account_is_never_selected(status, active):
     assert kept.photos.exists() and kept.trades.exists()
 
 
+@pytest.mark.parametrize("change", [{"is_staff": True}, {"phone_verified_at": None}])
+def test_an_unusual_living_account_is_never_selected(change):
+    shop = ActiveShopFactory(name="Vivante")
+    User.objects.filter(pk=shop.owner_id).update(**change)
+    assert "0 vitrine(s) à effacer" in run("--dry-run")
+
+
 def test_the_shop_is_found_by_its_owner_not_by_an_equal_number(legacy):
     """L'identifiant de la vitrine à effacer est aussi celui d'un autre compte, vivant."""
     (gone,) = legacy()
