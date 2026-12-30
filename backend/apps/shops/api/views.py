@@ -29,6 +29,8 @@ _SHOP_EXAMPLE = {
     "phone": "+224622123456",
     "whatsapp_url": "https://wa.me/224622123456",
     "photos": [{"id": 3, "key": "shops/7/facade.jpg"}],
+    "rating_average": 4.6,
+    "rating_count": 12,
     "field_verified": False,
 }
 

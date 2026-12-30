@@ -95,3 +95,33 @@ class ModerationForbiddenError(DomainError):
     code = "permission_denied"
     message = "Décision réservée à la modération."
     status_code = 403
+
+
+class NoConfirmedTransactionError(DomainError):
+    code = "no_confirmed_transaction"
+    message = "Un avis demande une prestation confirmée dans cette boutique."
+    status_code = 403
+
+
+class ReviewExistsError(DomainError):
+    code = "review_exists"
+    message = "Vous avez déjà donné votre avis sur cette prestation."
+    status_code = 409
+
+
+class ReviewWindowClosedError(DomainError):
+    code = "review_window_closed"
+    message = "Le délai de 30 jours pour donner un avis est dépassé."
+    status_code = 409
+
+
+class ShopUnavailableError(DomainError):
+    code = "shop_unavailable"
+    message = "Cette boutique ne reçoit pas d'avis pour le moment."
+    status_code = 409
+
+
+class ReviewNotFoundError(DomainError):
+    code = "not_found"
+    message = "Ressource introuvable."
+    status_code = 404

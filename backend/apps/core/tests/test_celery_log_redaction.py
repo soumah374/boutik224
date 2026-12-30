@@ -16,7 +16,8 @@ from .log_helpers import console_capture, json_lines
 NAME = "Mamadou Diallo"
 ADDRESS = "Rue 12 Kaloum"
 TOKEN = "tok-secret-9f8e7d"  # noqa: S105 - valeur factice
-SENSITIVE = [NAME, ADDRESS, "621", TOKEN]
+# Assez long pour ne pas se trouver par hasard dans un identifiant de tâche ou une durée.
+SENSITIVE = [NAME, ADDRESS, "621 23", "6212345", TOKEN]
 LOGGERS = ("celery.worker.strategy", "celery.app.trace")
 
 

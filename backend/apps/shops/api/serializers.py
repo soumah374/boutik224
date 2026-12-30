@@ -180,6 +180,9 @@ class ShopSerializer(serializers.ModelSerializer):
         help_text="Vitrine vérifiée sur place par Boutik224 ou son ambassadeur."
     )
     photos = PhotoSerializer(many=True)
+    rating_average = serializers.FloatField(
+        read_only=True, allow_null=True, help_text="De 1 à 5 ; nulle sans avis."
+    )
 
     class Meta:
         model = Shop
@@ -196,8 +199,11 @@ class ShopSerializer(serializers.ModelSerializer):
             "phone",
             "whatsapp_url",
             "photos",
+            "rating_average",
+            "rating_count",
             "field_verified",
         ]
+        read_only_fields = ["rating_count"]
 
     def get_field_verified(self, obj: Shop) -> bool:
         return obj.field_verified_at is not None

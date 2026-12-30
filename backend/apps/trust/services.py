@@ -1,7 +1,7 @@
 """Logique métier des transactions : scan du QR (BE-032), code SMS et contestation (BE-033).
 
-Ordre des verrous, partout : compte client, puis transaction, puis contestation. La suppression
-d'un compte suit le même.
+Ordre des verrous, partout : compte client, transaction, puis contestation (et, pour les avis,
+vitrine puis avis). La suppression d'un compte suit le même.
 """
 
 import hmac
@@ -31,6 +31,7 @@ from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 from apps.shops import services as shop_services
 
+from . import review_services
 from .errors import (
     AccountUnavailableError,
     DailyTransactionExistsError,
@@ -462,6 +463,7 @@ def erase_client_data(user_id: int, phone_hash: str = "") -> None:
         _expire(rows)
         rows.exclude(client_phone_hash="").update(client_phone_hash="")
         Dispute.objects.filter(transaction__client_id=user_id).exclude(reason="").update(reason="")
+        review_services.erase_account_texts(user_id)
 
 
 # --------------------------------------------------------------------------- contestation
@@ -491,7 +493,8 @@ def open_dispute(client: User, transaction_id: int, reason: str) -> Dispute:
 
 def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispute:
     """Décision de modération (BE-063). Acceptée : la transaction est annulée et
-    `transaction.cancelled` publié, pour le retrait des points (BE-041) et de l'avis (BE-034)."""
+    `transaction.cancelled` publié, pour le retrait des points (BE-041) ; son avis est retiré
+    dans la même transaction."""
     if not (moderator.is_active and moderator.is_staff):
         raise ModerationForbiddenError()
     with transaction.atomic():
@@ -503,6 +506,7 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
         dispute.transition_to(target, moderator_id=moderator.pk)
         if accepted:
             subject.transition_to(Transaction.Status.CANCELLED)
+            review_services.withdraw_review(subject)
             _publish("transaction.cancelled", subject)
     return dispute
 

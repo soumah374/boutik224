@@ -3108,6 +3108,100 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/reviews/:
+    post:
+      operationId: reviews_create
+      description: Client d'une prestation confirmée, dans les 30 jours. Un seul avis
+        par prestation, publié tout de suite et non modifiable. `reviewable` dans
+        `GET /transactions/` indique les prestations concernées.
+      summary: Donner mon avis sur une prestation
+      tags:
+      - Avis
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewWriteRequest'
+            examples:
+              Avis:
+                value:
+                  transaction_id: 31
+                  rating: 5
+                  text: Très bon travail.
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+              examples:
+                Publié:
+                  value:
+                    id: 12
+                    rating: 5
+                    text: Très bon travail, livré à l'heure.
+                    created_at: '2026-12-30T10:00:00Z'
+                    reply: Merci, à bientôt !
+                    replied_at: '2026-12-30T12:00:00Z'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Note hors de 1 à 5 ou texte invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas de prestation confirmée à votre nom (`no_confirmed_transaction`),
+            ou `account_unavailable`.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`review_exists`, `review_window_closed` ou `shop_unavailable`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/search/:
     get:
       operationId: search_listings
@@ -3346,6 +3440,8 @@ paths:
                     photos:
                     - id: 3
                       key: shops/7/facade.jpg
+                    rating_average: 4.6
+                    rating_count: 12
                     field_verified: false
           description: ''
         '400':
@@ -5028,6 +5124,153 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/reviews/:
+    get:
+      operationId: shops_reviews_list
+      description: Public, du plus récent au plus ancien. L'auteur n'est jamais indiqué.
+      summary: Avis d'une vitrine
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20 par défaut, 100 au plus).
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Avis
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReviewList'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/reviews/{review_id}/reply/:
+    put:
+      operationId: shops_reviews_reply
+      description: Propriétaire de la vitrine. Une nouvelle réponse remplace la précédente.
+      summary: Répondre publiquement à un avis
+      parameters:
+      - in: path
+        name: review_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Avis
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyRequest'
+            examples:
+              Réponse:
+                value:
+                  text: Merci, à bientôt !
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+              examples:
+                Publiée:
+                  value:
+                    id: 12
+                    rating: 5
+                    text: Très bon travail, livré à l'heure.
+                    created_at: '2026-12-30T10:00:00Z'
+                    reply: Merci, à bientôt !
+                    replied_at: '2026-12-30T12:00:00Z'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Texte vide ou trop long (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`), ou `account_unavailable`.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine ou avis inconnu, ou avis retiré.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/stats/:
     get:
       operationId: shops_stats_retrieve
@@ -5515,6 +5758,7 @@ paths:
                         id: 7
                         name: Atelier Mariama
                       dispute_status: null
+                      reviewable: true
           description: ''
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
@@ -5597,6 +5841,7 @@ paths:
                       id: 7
                       name: Atelier Mariama
                     dispute_status: null
+                    reviewable: true
           description: ''
         '400':
           content:
@@ -5968,6 +6213,9 @@ components:
           oneOf:
           - $ref: '#/components/schemas/DisputeStatusEnum'
           - $ref: '#/components/schemas/NullEnum'
+        reviewable:
+          type: boolean
+          description: Un avis peut encore être donné.
       required:
       - confirmed_at
       - created_at
@@ -5975,6 +6223,7 @@ components:
       - dispute_status
       - id
       - method
+      - reviewable
       - shop
       - status
     Commission:
@@ -6825,6 +7074,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Registration'
+    PaginatedReviewList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/reviews/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/reviews/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
     PaginatedShopTransactionList:
       type: object
       required:
@@ -7604,6 +7872,65 @@ components:
       - field_verified
       - id
       - shop
+    Review:
+      type: object
+      description: 'Avis public : rien ne désigne son auteur.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        rating:
+          type: integer
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reply:
+          type: string
+          readOnly: true
+        replied_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - created_at
+      - id
+      - rating
+      - replied_at
+      - reply
+      - text
+    ReviewReplyRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - text
+    ReviewWriteRequest:
+      type: object
+      properties:
+        transaction_id:
+          type: integer
+          minimum: 1
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+        text:
+          type: string
+          default: ''
+          description: Texte brut ; les numéros de téléphone sont masqués.
+          maxLength: 1000
+      required:
+      - rating
+      - transaction_id
     SearchPage:
       type: object
       properties:
@@ -7768,6 +8095,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Photo'
+        rating_average:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+          description: De 1 à 5 ; nulle sans avis.
+        rating_count:
+          type: integer
+          readOnly: true
         field_verified:
           type: boolean
           readOnly: true
@@ -7780,6 +8116,8 @@ components:
       - location
       - photos
       - quartier
+      - rating_average
+      - rating_count
       - trades
       - whatsapp_url
     ShopStats:

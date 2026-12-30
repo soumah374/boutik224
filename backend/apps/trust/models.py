@@ -206,3 +206,35 @@ class Dispute(models.Model):
         self.decided_at = timezone.now()
         self.decided_by_id = moderator_id
         self.save(update_fields=["status", "decided_at", "decided_by"])
+
+
+class Review(models.Model):
+    """Avis d'un client sur une prestation confirmée (F-50, F-51). L'auteur se lit sur la
+    prestation et n'est jamais exposé."""
+
+    class Status(models.TextChoices):
+        PUBLISHED = "published", "Publié"
+        WITHDRAWN = "withdrawn", "Retiré (prestation annulée)"
+
+    transaction = models.OneToOneField(Transaction, on_delete=models.PROTECT, related_name="review")
+    # Copie de celle de la prestation, pour lister et compter sans jointure.
+    shop = models.ForeignKey(
+        "shops.Shop", on_delete=models.PROTECT, related_name="reviews", db_index=False
+    )
+    rating = models.PositiveSmallIntegerField()
+    text = models.TextField(max_length=1000, blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PUBLISHED)
+    created_at = models.DateTimeField(default=timezone.now)
+    reply = models.TextField(max_length=1000, blank=True, default="")
+    replied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["shop", "status", "-id"], name="trust_review_shop_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(rating__gte=1, rating__lte=5), name="trust_review_rating_range"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Avis {self.pk} ({self.status})"
