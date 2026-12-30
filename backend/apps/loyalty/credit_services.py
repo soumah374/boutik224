@@ -10,11 +10,14 @@ from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.core.outbox import publish_event
 from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 
 from . import cards, services
 from .models import Card, Credit
+
+EVENT_CREDITED = "loyalty.visit_credited"
 
 
 def _lock_client(visit: trust_services.VisitRef) -> User | None:
@@ -49,10 +52,11 @@ def credit_visit(transaction_id: int) -> None:
     if card is None:
         return
     amount = card.version.points_per_visit
-    Credit.objects.create(card=card, transaction_id=transaction_id, amount=amount)
+    credit = Credit.objects.create(card=card, transaction_id=transaction_id, amount=amount)
     card.balance += amount
     card.save(update_fields=["balance"])
     cards.unlock_reward(card)
+    publish_event(EVENT_CREDITED, {"version": 1, "credit_id": credit.pk})
 
 
 def _card_for(visit: trust_services.VisitRef, account: User | None) -> Card | None:

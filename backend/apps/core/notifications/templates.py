@@ -1,7 +1,7 @@
 """Modèles de messages : français, courts, lisibles sur un écran verrouillé.
 
-Ni nom, ni numéro, ni montant : le détail se lit dans l'application. Un SMS coûte : un modèle
-ne l'autorise que s'il le dit (`sms_allowed`). Les textes SMS restent dans l'alphabet GSM-7
+Ni nom de personne, ni numéro, ni montant : le détail se lit dans l'application. Un SMS coûte : un
+modèle ne l'autorise que s'il le dit (`sms_allowed`). Les textes SMS restent dans l'alphabet GSM-7
 (é, è, à, ù passent ; ê, â, ô, î et le ç minuscule non).
 """
 
@@ -28,6 +28,8 @@ class Template:
     body: Callable[[Mapping[str, Any]], str]
     params: frozenset[str] = frozenset()
     sms_allowed: bool = False
+    # Soumis au quota de `sms_quota` : un SMS par client et par jour.
+    sms_daily: bool = False
 
 
 def is_gsm7(text: str) -> bool:
@@ -41,6 +43,16 @@ def sms_text(body: str) -> str:
 def _listings(context: Mapping[str, Any], one: str, many: str) -> str:
     count = int(context["count"])
     return f"{count} de vos annonces {one if count == 1 else many}"
+
+
+def _balance(context: Mapping[str, Any]) -> str:
+    count, unit = int(context["balance"]), context["unit"]
+    text = f'Votre fidélité chez "{context["shop"]}" : {count} {unit}{"s" if count > 1 else ""}'
+    goal = int(context["goal"])
+    text += f" sur {goal}." if count <= goal else f" (objectif : {goal})."
+    if context["reward"]:
+        text += f" Récompense à prendre avant le {context['reward']}."
+    return text
 
 
 # Motifs de modération (`backoffice.ModerationAction.Reason`), tels que l'auteur les lit.
@@ -86,6 +98,15 @@ TEMPLATES: dict[str, Template] = {
             title="Annonces archivées",
             params=frozenset({"count"}),
             body=lambda c: _listings(c, "a été archivée.", "ont été archivées."),
+        ),
+        Template(
+            name="loyalty_balance",
+            category=SERVICE,
+            title="Votre fidélité",
+            params=frozenset({"shop", "balance", "goal", "unit", "reward"}),
+            body=_balance,
+            sms_allowed=True,
+            sms_daily=True,
         ),
         _fixed(
             "reward_unlocked",
