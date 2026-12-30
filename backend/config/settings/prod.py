@@ -10,6 +10,10 @@ from .base import (
     FCM_PROJECT_ID,
     FIELD_ENCRYPTION_KEYS,
     JWT_SIGNING_KEY,
+    MTN_MOMO_ALLOWED_IPS,
+    MTN_MOMO_CURRENCY,
+    MTN_MOMO_SANDBOX,
+    MTN_MOMO_TARGET_ENVIRONMENT,
     ORANGE_MONEY_ALLOWED_IPS,
     ORANGE_MONEY_COUNTRY,
     ORANGE_MONEY_CURRENCY,
@@ -141,4 +145,20 @@ validate_real_money(
     sandbox=ORANGE_MONEY_SANDBOX,
 )
 validate_networks("ORANGE_MONEY_ALLOWED_IPS", ORANGE_MONEY_ALLOWED_IPS)
+validate_payment_provider(
+    "MTN_MOMO",
+    {
+        name: env(f"MTN_MOMO_{name}", default="").strip()
+        for name in ("BASE_URL", "TARGET_ENVIRONMENT", "API_USER", "API_KEY", "SUBSCRIPTION_KEY")
+    },
+)
+validate_real_money(
+    "MTN_MOMO",
+    country=MTN_MOMO_TARGET_ENVIRONMENT.strip().lower(),
+    currency=MTN_MOMO_CURRENCY.strip() or "GNF",
+    sandbox=MTN_MOMO_SANDBOX,
+    country_setting="TARGET_ENVIRONMENT",
+    test_country="sandbox",
+)
+validate_networks("MTN_MOMO_ALLOWED_IPS", MTN_MOMO_ALLOWED_IPS)
 validate_return_url("PAYMENT_RETURN_URL", str(PAYMENT_RETURN_URL))

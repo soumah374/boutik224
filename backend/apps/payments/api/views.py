@@ -97,7 +97,9 @@ class OrderReceiptView(APIView):
 class OrderPayView(APIView):
     @schema.pay
     def post(self, request: Request, order_id: int) -> Response:
-        order = services.pay_order(_user(request).pk, order_id)
+        body = serializers.PayRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        order = services.pay_order(_user(request).pk, order_id, **body.validated_data)
         return Response(serializers.PaymentStartSerializer(order).data)
 
 
@@ -110,6 +112,13 @@ class WebhookView(APIView):
 
     @schema.webhook
     def post(self, request: Request, operator: str, reference: str) -> Response:
+        return self._receive(request, operator, reference)
+
+    @schema.webhook_put  # MTN MoMo annonce PUT et POST
+    def put(self, request: Request, operator: str, reference: str) -> Response:
+        return self._receive(request, operator, reference)
+
+    def _receive(self, request: Request, operator: str, reference: str) -> Response:
         # Corps brut, lecture bornée avant toute analyse.
         body = request._request.read(services.WEBHOOK_MAX_BYTES + 1)
         services.handle_webhook(operator, reference, body, request.headers, get_client_ip(request))

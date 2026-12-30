@@ -67,8 +67,19 @@ class OrderSerializer(serializers.ModelSerializer):
         return "GNF"
 
 
+class PayRequestSerializer(serializers.Serializer):
+    payer_phone = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=40,
+        help_text="Numéro qui paie, exigé pour `mtn_momo` ; transmis à l'opérateur, non conservé.",
+    )
+
+
 class PaymentStartSerializer(OrderSerializer):
-    payment_url = serializers.CharField(help_text="Page de paiement de l'opérateur à ouvrir.")
+    payment_url = serializers.CharField(
+        help_text="Page de paiement à ouvrir ; vide si la demande est à valider sur le téléphone."
+    )
 
     class Meta(OrderSerializer.Meta):
         fields = [*OrderSerializer.Meta.fields, "payment_url"]

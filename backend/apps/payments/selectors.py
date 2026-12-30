@@ -43,3 +43,11 @@ def order_by_id(order_id: int, *, operator: str | None = None) -> PaymentOrder |
     """Pour les services des opérateurs : sans filtre d'acheteur, jamais pour l'API."""
     orders = PaymentOrder.objects.filter(pk=order_id)
     return (orders.filter(operator=operator) if operator else orders).first()
+
+
+def order_by_initiation(operator: str, fingerprint: str) -> PaymentOrder | None:
+    if not fingerprint:
+        return None
+    return PaymentOrder.objects.filter(
+        operator=operator, initiation_fingerprint=fingerprint
+    ).first()
