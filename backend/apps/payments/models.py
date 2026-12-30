@@ -125,6 +125,8 @@ class PaymentOrder(models.Model):
     payment_url = EncryptedSecretField()
     initiation_fingerprint = models.CharField(max_length=64, blank=True)
     notification_fingerprint = models.CharField(max_length=64, blank=True)
+    # L'opérateur a accepté la demande (sans page à ouvrir, rien d'autre ne le dirait).
+    initiated_at = models.DateTimeField(null=True, blank=True)
     provider_reference = models.CharField(max_length=100, blank=True)
     receipt_number = models.CharField(max_length=30, unique=True, null=True, blank=True)
     paid_late = models.BooleanField(default=False)

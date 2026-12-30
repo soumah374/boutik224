@@ -81,7 +81,9 @@ class PaymentProvider(Protocol):
     allowed_networks: tuple[str, ...]  # sources des notifications ; vide : toutes
     # Vrai : une notification doit porter le jeton remis au lancement. Faux (MTN) : rappel
     # anonyme, qui ne peut que déclencher une interrogation sous quota.
+    # La commande est alors retrouvée par notre référence d'initiation, mise dans l'URL de rappel.
     uses_notification_token: bool
+    needs_payer_phone: bool  # demande poussée sur le téléphone : numéro exigé au lancement
 
     def new_initiation_reference(self) -> str:
         """Référence choisie par nous, enregistrée AVANT l'appel ; vide si l'opérateur la donne."""
@@ -98,14 +100,18 @@ class PaymentProvider(Protocol):
         """Lit la notification ; lève `WebhookUnreadableError`."""
 
 
-def post(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, Any]:
-    """POST sans nouvelle tentative ni redirection ni proxy d'environnement ; réponse JSON."""
+def send(
+    method: str, url: str, *, timeout: tuple[float, float], **kwargs: Any
+) -> requests.Response:
+    """Appel sans nouvelle tentative ni redirection ni proxy d'environnement ; réponse 2xx."""
     try:
         with requests.Session() as session:
             session.trust_env = False
             session.mount("https://", HTTPAdapter(max_retries=0))
             session.mount("http://", HTTPAdapter(max_retries=0))
-            response = session.post(url, timeout=timeout, allow_redirects=False, **kwargs)
+            response = session.request(
+                method, url, timeout=timeout, allow_redirects=False, **kwargs
+            )
     except requests.exceptions.ConnectTimeout:
         raise ProviderRejected("connect_timeout") from None
     except requests.RequestException as exc:
@@ -115,6 +121,10 @@ def post(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, 
         raise ProviderRejected(f"http_{code}")
     if not 200 <= code < 300:
         raise ProviderUncertain(f"http_{code}")
+    return response
+
+
+def _json(response: requests.Response) -> dict[str, Any]:
     try:
         data = response.json()
     except (ValueError, RecursionError):
@@ -122,3 +132,11 @@ def post(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, 
     if not isinstance(data, dict):
         raise ProviderUncertain("invalid_response")
     return data
+
+
+def post(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, Any]:
+    return _json(send("POST", url, timeout=timeout, **kwargs))
+
+
+def get(url: str, *, timeout: tuple[float, float], **kwargs: Any) -> dict[str, Any]:
+    return _json(send("GET", url, timeout=timeout, **kwargs))

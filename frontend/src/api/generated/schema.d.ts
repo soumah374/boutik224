@@ -673,7 +673,7 @@ export interface paths {
         put?: never;
         /**
          * Lancer le paiement d'une commande
-         * @description Sans corps : montant, références et adresses de retour sont fixés par le serveur. Ouvrir `payment_url`. Rappeler la route renvoie la même page, sans nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour du client ne vaut pas paiement : relire la commande jusqu'à `paid`.
+         * @description Montant, références et adresses de retour sont fixés par le serveur. Ouvrir `payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le téléphone de `payer_phone`. Rappeler la route ne lance pas de nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour du client ne vaut pas paiement : relire la commande jusqu'à `paid`.
          */
         post: operations["payments_orders_pay"];
         delete?: never;
@@ -710,10 +710,14 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
          * Notification d'un opérateur (serveur à serveur)
-         * @description Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est fournie au lancement du paiement. Authentification par le `notif_token` du corps. La notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de l'opérateur. Un doublon reçoit la même réponse.
+         * @description Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est fournie au lancement du paiement. Authentification par le `notif_token` du corps, ou par la référence aléatoire de l'URL (MTN MoMo). La notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de l'opérateur. Un doublon reçoit la même réponse.
+         */
+        put: operations["payments_webhook_put"];
+        /**
+         * Notification d'un opérateur (serveur à serveur)
+         * @description Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est fournie au lancement du paiement. Authentification par le `notif_token` du corps, ou par la référence aléatoire de l'URL (MTN MoMo). La notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de l'opérateur. Un doublon reçoit la même réponse.
          */
         post: operations["payments_webhook"];
         delete?: never;
@@ -2118,6 +2122,10 @@ export interface components {
             /** @description Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur. */
             whatsapp?: string | null;
         };
+        PayRequestRequest: {
+            /** @description Numéro qui paie, exigé pour `mtn_momo` ; transmis à l'opérateur, non conservé. */
+            payer_phone?: string;
+        };
         /**
          * @description * `created` - Créée
          *     * `pending` - En attente
@@ -2153,7 +2161,7 @@ export interface components {
             readonly expires_at: string;
             /** Format: date-time */
             readonly paid_at: string | null;
-            /** @description Page de paiement de l'opérateur à ouvrir. */
+            /** @description Page de paiement à ouvrir ; vide si la demande est à valider sur le téléphone. */
             payment_url: string;
         };
         PendingTransaction: {
@@ -5160,7 +5168,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PayRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PayRequestRequest"];
+                "multipart/form-data": components["schemas"]["PayRequestRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -5168,6 +5182,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentStart"];
+                };
+            };
+            /** @description Numéro du payeur absent ou invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
@@ -5206,7 +5229,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            /** @description Trop de demandes vers ce numéro (`rate_limited`). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5292,6 +5315,106 @@ export interface operations {
             };
             /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_webhook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description `unreadable_notification`, `amount_mismatch`, `currency_mismatch`, `unusable_confirmation`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jeton faux ou absent, commande inconnue (`invalid_notification_token`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Adresse source refusée (`forbidden_source`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Opérateur inconnu (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payment_reference_conflict`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payload_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop d'interrogations demandées (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description À renvoyer (`payment_unconfirmed`, `operator_unavailable`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

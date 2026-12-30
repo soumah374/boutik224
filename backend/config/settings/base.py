@@ -430,6 +430,31 @@ ORANGE_MONEY_CONNECT_TIMEOUT = validate_int_range(
 ORANGE_MONEY_READ_TIMEOUT = validate_int_range(
     "ORANGE_MONEY_READ_TIMEOUT", env("ORANGE_MONEY_READ_TIMEOUT", default="8"), 1, 9
 )
+# MTN MoMo (BE-047) : désactivé tant que les cinq premières valeurs ne sont pas toutes renseignées.
+# CURRENCY : « EUR » en bac à sable.
+MTN_MOMO_BASE_URL = env("MTN_MOMO_BASE_URL", default="")
+MTN_MOMO_TARGET_ENVIRONMENT = env("MTN_MOMO_TARGET_ENVIRONMENT", default="")
+MTN_MOMO_API_USER = env("MTN_MOMO_API_USER", default="")
+MTN_MOMO_API_KEY = env("MTN_MOMO_API_KEY", default="")
+MTN_MOMO_SUBSCRIPTION_KEY = env("MTN_MOMO_SUBSCRIPTION_KEY", default="")
+MTN_MOMO_CURRENCY = env("MTN_MOMO_CURRENCY", default="GNF")
+MTN_MOMO_SANDBOX = env.bool("MTN_MOMO_SANDBOX", default=False)
+MTN_MOMO_ALLOWED_IPS: list[str] = [
+    network.strip() for network in env.list("MTN_MOMO_ALLOWED_IPS", default=[]) if network.strip()
+]
+MTN_MOMO_CONNECT_TIMEOUT = validate_int_range(
+    "MTN_MOMO_CONNECT_TIMEOUT", env("MTN_MOMO_CONNECT_TIMEOUT", default="3"), 1, 5
+)
+MTN_MOMO_READ_TIMEOUT = validate_int_range(
+    "MTN_MOMO_READ_TIMEOUT", env("MTN_MOMO_READ_TIMEOUT", default="8"), 1, 9
+)
+# Demandes poussées sur un même téléphone, tous comptes confondus (refus si Redis tombe).
+PAYMENT_PAYER_LIMIT = validate_int_range(
+    "PAYMENT_PAYER_LIMIT", env("PAYMENT_PAYER_LIMIT", default="5"), 1, 1000
+)
+PAYMENT_PAYER_WINDOW_SECONDS = validate_int_range(
+    "PAYMENT_PAYER_WINDOW_SECONDS", env("PAYMENT_PAYER_WINDOW_SECONDS", default="3600"), 60, 86_400
+)
 # Interrogations déclenchées par les notifications : au plus N par commande et par adresse.
 PAYMENT_WEBHOOK_ORDER_LIMIT = env.int("PAYMENT_WEBHOOK_ORDER_LIMIT", default=5)
 PAYMENT_WEBHOOK_IP_LIMIT = env.int("PAYMENT_WEBHOOK_IP_LIMIT", default=120)

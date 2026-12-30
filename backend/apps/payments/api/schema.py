@@ -1,5 +1,7 @@
 """Documentation OpenAPI des paiements (BE-045), tenue à part pour garder les vues minces."""
 
+from typing import Any
+
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiExample,
@@ -157,14 +159,16 @@ pay = extend_schema(
     tags=[TAG],
     summary="Lancer le paiement d'une commande",
     description=(
-        "Sans corps : montant, références et adresses de retour sont fixés par le serveur. "
-        "Ouvrir `payment_url`. Rappeler la route renvoie la même page, sans nouveau paiement. "
+        "Montant, références et adresses de retour sont fixés par le serveur. Ouvrir "
+        "`payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le téléphone de "
+        "`payer_phone`. Rappeler la route ne lance pas de nouveau paiement. "
         "Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour "
         "du client ne vaut pas paiement : relire la commande jusqu'à `paid`."
     ),
-    request=None,
+    request=serializers.PayRequestSerializer,
     responses={
         200: serializers.PaymentStartSerializer,
+        400: _error("Numéro du payeur absent ou invalide (`validation_error`)."),
         401: _error("Non authentifié."),
         404: _NOT_FOUND,
         409: _error("Commande expirée (`order_expired`) ou close (`order_not_payable`)."),
@@ -172,6 +176,7 @@ pay = extend_schema(
             "Refus de l'opérateur, commande échouée (`payment_initiation_failed`), ou réponse "
             "inconnue (`payment_initiation_unknown`)."
         ),
+        429: _error("Trop de demandes vers ce numéro (`rate_limited`)."),
         503: _error("Opérateur non configuré (`operator_unavailable`)."),
     },
     examples=[
@@ -184,13 +189,13 @@ pay = extend_schema(
     ],
 )
 
-webhook = extend_schema(
-    operation_id="payments_webhook",
+_WEBHOOK: dict[str, Any] = dict(  # noqa: C408
     tags=[TAG],
     summary="Notification d'un opérateur (serveur à serveur)",
     description=(
         "Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est "
-        "fournie au lancement du paiement. Authentification par le `notif_token` du corps. La "
+        "fournie au lancement du paiement. Authentification par le `notif_token` du corps, ou "
+        "par la référence aléatoire de l'URL (MTN MoMo). La "
         "notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de "
         "l'opérateur. Un doublon reçoit la même réponse."
     ),
@@ -210,3 +215,5 @@ webhook = extend_schema(
         503: _error("À renvoyer (`payment_unconfirmed`, `operator_unavailable`)."),
     },
 )
+webhook = extend_schema(operation_id="payments_webhook", **_WEBHOOK)
+webhook_put = extend_schema(operation_id="payments_webhook_put", **_WEBHOOK)

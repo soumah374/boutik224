@@ -135,11 +135,22 @@ def validate_payment_provider(prefix: str, values: Mapping[str, str]) -> None:
         raise ImproperlyConfigured(f"{prefix}_COUNTRY doit être en lettres minuscules.")
 
 
-def validate_real_money(prefix: str, *, country: str, currency: str, sandbox: bool) -> None:
+def validate_real_money(
+    prefix: str,
+    *,
+    country: str,
+    currency: str,
+    sandbox: bool,
+    country_setting: str = "COUNTRY",
+    test_country: str = "dev",
+) -> None:
     """Des identifiants de test valideraient de vraies commandes sans argent reçu."""
     if sandbox:
         return
-    for name, is_test in (("COUNTRY", country == "dev"), ("CURRENCY", currency != "GNF")):
+    for name, is_test in (
+        (country_setting, country == test_country),
+        ("CURRENCY", currency != "GNF"),
+    ):
         if is_test:
             raise ImproperlyConfigured(
                 f"{prefix}_{name} désigne le bac à sable : refusé sans {prefix}_SANDBOX=true."

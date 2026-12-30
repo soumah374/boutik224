@@ -81,6 +81,7 @@ def _text(data: Mapping[str, Any], name: str) -> str:
 class OrangeMoneyProvider:
     operator = "orange_money"
     uses_notification_token = True
+    needs_payer_phone = False
 
     def __init__(self) -> None:
         self._base_url = _setting("BASE_URL").rstrip("/")

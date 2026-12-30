@@ -11,9 +11,13 @@ from .base import (
     ProviderUncertain,
     WebhookUnreadableError,
 )
+from .mtn_momo import MtnMomoProvider
 from .orange_money import OrangeMoneyProvider
 
-_PROVIDERS = {OrangeMoneyProvider.operator: OrangeMoneyProvider}
+_PROVIDERS: dict[str, type[OrangeMoneyProvider] | type[MtnMomoProvider]] = {
+    OrangeMoneyProvider.operator: OrangeMoneyProvider,
+    MtnMomoProvider.operator: MtnMomoProvider,
+}
 
 
 def get_provider(operator: str) -> PaymentProvider | None:

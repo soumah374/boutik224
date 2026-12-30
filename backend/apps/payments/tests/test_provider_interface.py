@@ -21,6 +21,7 @@ class PushProvider:
     operator = "mtn_momo"
     allowed_networks: tuple[str, ...] = ()
     uses_notification_token = False
+    needs_payer_phone = False
     answer = PaymentState.PENDING
     sent: list[str] = []
 
@@ -61,7 +62,7 @@ def order(momo):
 
 
 def _notify(order):
-    services.handle_webhook("mtn_momo", f"BTK-{order.pk}", b"{}", {}, "127.0.0.1")
+    services.handle_webhook("mtn_momo", PushProvider.sent[-1], b"{}", {}, "127.0.0.1")
 
 
 def test_our_reference_is_stored_before_the_call_so_an_unknown_result_stays_queryable(momo, order):
