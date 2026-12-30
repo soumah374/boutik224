@@ -49,20 +49,24 @@ def usable_rewards(
     return rows.select_related("version").annotate(last_visit_at=Subquery(last_visit))
 
 
+def _lock_reward(shop_id: int, reward_id: int) -> tuple[Card, Reward]:
+    """Carte verrouillée et sa récompense, relue ensuite. Une fusion simultanée peut déplacer la
+    récompense une fois : la carte du compte, elle, ne disparaît plus."""
+    rows = Reward.objects.filter(pk=reward_id, card__shop_id=shop_id)
+    for _ in range(2):
+        card_id = rows.values_list("card_id", flat=True).first()
+        card = None if card_id is None else cards.lock_card(card_id)
+        reward = None if card is None else rows.filter(card=card).first()
+        if card is not None and reward is not None:
+            return card, reward
+    raise RewardNotFoundError()
+
+
 @transaction.atomic
 def use_reward(actor: User, shop_id: int, reward_id: int) -> Reward:
     """Le professionnel remet la récompense : une seule fois, dans les 60 jours."""
     services.lock_managed_shop(actor, shop_id)
-    card_id = (
-        Reward.objects.filter(pk=reward_id, card__shop_id=shop_id)
-        .values_list("card_id", flat=True)
-        .first()
-    )
-    card = None if card_id is None else cards.lock_card(card_id)
-    # Relue sous le verrou de la carte ; une fusion a pu la déplacer entre-temps.
-    reward = None if card is None else Reward.objects.filter(pk=reward_id, card=card).first()
-    if card is None or reward is None:
-        raise RewardNotFoundError()
+    card, reward = _lock_reward(shop_id, reward_id)
     if reward.status != Reward.Status.UNLOCKED or reward.expires_at <= timezone.now():
         raise RewardUnavailableError()
     reward.used_at = timezone.now()

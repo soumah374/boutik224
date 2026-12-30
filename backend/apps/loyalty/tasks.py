@@ -13,5 +13,5 @@ def expire_rewards() -> int:
 
 @shared_task(name="apps.loyalty.tasks.close_inactive_cards")
 def close_inactive_cards() -> int:
-    """Passage quotidien (beat)."""
+    """Passage périodique (beat)."""
     return reward_services.close_inactive_cards()

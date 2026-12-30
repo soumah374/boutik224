@@ -498,3 +498,17 @@ def test_the_scheduled_tasks_run(shop, client):
     with freeze_time(timezone.now() + YEAR + timedelta(hours=1)):
         assert (tasks.expire_rewards(), tasks.close_inactive_cards()) == (1, 1)
     assert balance(shop, client=client) == 0
+
+
+def test_a_reward_cancelled_during_its_expiration_costs_nothing(shop, client):
+    first, *_ = visits(shop, client, count=3)
+    done: list[int] = []
+    with transaction.atomic():
+        cancel(first)
+        with freeze_time(timezone.now() + EXPIRY + timedelta(minutes=1)):
+            thread = in_thread(lambda: done.append(expire()))
+            thread.join(timeout=1)
+            assert thread.is_alive()
+    thread.join(timeout=10)
+    assert done == [0]
+    assert (balance(shop, client=client), rewards()) == (2, ["cancelled"])
