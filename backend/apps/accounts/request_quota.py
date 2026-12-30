@@ -18,6 +18,8 @@ from django.conf import settings
 
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
+from apps.core.rate_limit import refund
+from apps.core.redis_client import get_redis
 
 DAY_SECONDS = 86_400
 
@@ -30,8 +32,12 @@ class Quota:
     scope: str  # étiquette de métrique
 
 
-def number_quotas(phone_hash: str, client_ip: str) -> list[Quota]:
-    address = blind_index(ip_bucket(client_ip))
+def address_hash(client_ip: str) -> str:
+    return blind_index(ip_bucket(client_ip))
+
+
+def number_quotas(phone_hash: str, address: str) -> list[Quota]:
+    """`address` : empreinte rendue par `address_hash`."""
     window = int(settings.OTP_PHONE_WINDOW_SECONDS)
     return [
         Quota(
@@ -54,3 +60,17 @@ def number_quotas(phone_hash: str, client_ip: str) -> list[Quota]:
             "otp_phone_daily",
         ),
     ]
+
+
+def refund_day(phone_hash: str, address: str, challenge_id: str) -> None:
+    """Rend au numéro sa part de la journée quand le code n'a pas pu être envoyé : une panne de la
+    plateforme ne doit pas bloquer le titulaire jusqu'au lendemain. Une seule fois par demande.
+
+    À appeler après la suppression du code : plus rien n'est à deviner. Les quotas du quart
+    d'heure restent comptés, ce qui borne les envois si le fournisseur a menti sur son échec.
+    """
+    if not get_redis().set(f"otp:refunded:{challenge_id}", 1, nx=True, ex=DAY_SECONDS):
+        return
+    for quota in number_quotas(phone_hash, address):
+        if quota.window_seconds == DAY_SECONDS:
+            refund(quota.key, window_seconds=DAY_SECONDS)

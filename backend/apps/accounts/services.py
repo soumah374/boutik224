@@ -84,11 +84,11 @@ def _enforce_quota(key: str, *, limit: int, window_seconds: int, scope: str) -> 
         raise RateLimitedError(retry_after=result.retry_after)
 
 
-def _enforce_number_quotas(phone_hash: str, client_ip: str) -> None:
+def _enforce_number_quotas(phone_hash: str, address: str) -> None:
     """Applique les quotas du numéro. Un refus rend ce que les précédents avaient compté : une
     demande refusée à cause d'autrui n'entame ni le quota du titulaire ni celui du jour."""
     passed: list[request_quota.Quota] = []
-    for quota in request_quota.number_quotas(phone_hash, client_ip):
+    for quota in request_quota.number_quotas(phone_hash, address):
         try:
             _enforce_quota(
                 quota.key,
@@ -132,7 +132,8 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
             logger.warning("otp_sms_not_configured")
             raise OtpUnavailableError()
         phone_hash = blind_index(phone)
-        _enforce_number_quotas(phone_hash, client_ip)
+        address = request_quota.address_hash(client_ip)
+        _enforce_number_quotas(phone_hash, address)
         code = otp.generate_code()
         challenge_id = otp.new_challenge_id()
         otp.store_sms_code(phone_hash, challenge_id, code)
@@ -142,26 +143,27 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
         raise OtpUnavailableError() from None
 
     try:
-        _enqueue_otp_sms(phone, code, challenge_id)
+        _enqueue_otp_sms(phone, code, challenge_id, address)
     except Exception as exc:  # broker injoignable ou message refusé : jamais de détail journalisé
         logger.error("otp_enqueue_failed", extra={"error_type": type(exc).__name__})
         metrics.OTP_ENQUEUE_FAILED.inc()
-        _discard_quietly(phone_hash, challenge_id)
+        _discard_undelivered(phone_hash, challenge_id, address)
         raise OtpUnavailableError() from None
     return challenge_id
 
 
-def _enqueue_otp_sms(phone: str, code: str, challenge_id: str) -> None:
+def _enqueue_otp_sms(phone: str, code: str, challenge_id: str, address: str) -> None:
     """Publie le message d'envoi : la requête HTTP ne dépend plus du fournisseur SMS.
 
     Le code ne transite jamais en clair par le broker : le message porte un jeton Fernet (numéro,
-    code et identifiant de demande) qui n'est lisible qu'avec `FIELD_ENCRYPTION_KEYS`, et expire
-    avec le code (`OTP_TTL_SECONDS`). La publication est bornée (peu d'essais, courts) pour ne pas
-    bloquer la requête si le broker est lent ; son échec rend 503 et supprime le code.
+    code, identifiant de demande et empreinte de l'adresse) qui n'est lisible qu'avec
+    `FIELD_ENCRYPTION_KEYS`, et expire avec le code (`OTP_TTL_SECONDS`). La publication est bornée
+    (peu d'essais, courts) pour ne pas bloquer la requête si le broker est lent ; son échec rend
+    503 et supprime le code.
     """
     from . import tasks  # import différé : tasks importe ce module
 
-    token = encrypt(json.dumps({"p": phone, "c": code, "r": challenge_id}))
+    token = encrypt(json.dumps({"p": phone, "c": code, "r": challenge_id, "a": address}))
     tasks.send_otp_sms.apply_async(
         args=[str(uuid.uuid4()), token],
         expires=int(settings.OTP_TTL_SECONDS),
@@ -219,19 +221,26 @@ def deliver_otp_sms(delivery_id: str, token: str, *, redelivered: bool = False) 
 
 
 def abandon_otp_sms(token: str, *, error_type: str) -> None:
-    """Dernier essai raté : le code inutilisable est supprimé et l'échec signalé (sans secret)."""
+    """Dernier essai raté : le code inutilisable est supprimé, la demande rendue à la journée du
+    numéro et l'échec signalé (sans secret)."""
     metrics.OTP_SMS_FAILED.inc()
     logger.error("otp_sms_failed", extra={"error_type": error_type})
     try:
         data = json.loads(decrypt(token))
-        otp.discard_sms_code(blind_index(str(data["p"])), str(data["r"]))
-    except (ValueError, KeyError, TypeError, DecryptionError, redis.RedisError):
+        phone_hash, challenge_id = blind_index(str(data["p"])), str(data["r"])
+        address = data.get("a")  # absent des messages de la version précédente
+    except (ValueError, KeyError, TypeError, AttributeError, DecryptionError):
         logger.error("otp_discard_failed")
+        return
+    _discard_undelivered(phone_hash, challenge_id, None if address is None else str(address))
 
 
-def _discard_quietly(phone_hash: str, challenge_id: str) -> None:
+def _discard_undelivered(phone_hash: str, challenge_id: str, address: str | None) -> None:
+    """Supprime le code, puis rend la demande : jamais l'inverse (le code resterait à deviner)."""
     try:
         otp.discard_sms_code(phone_hash, challenge_id)
+        if address is not None:
+            request_quota.refund_day(phone_hash, address, challenge_id)
     except redis.RedisError:
         logger.error("otp_discard_failed")
 

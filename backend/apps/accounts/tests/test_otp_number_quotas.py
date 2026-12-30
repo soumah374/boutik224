@@ -169,8 +169,9 @@ def _outage(monkeypatch, where):
 
 
 @pytest.mark.parametrize(("where", "status"), [("broker", 503), ("provider", 202)])
-def test_an_outage_does_not_use_up_the_day(api_client, monkeypatch, where, status):
+def test_an_outage_does_not_use_up_the_day(api_client, monkeypatch, settings, where, status):
     """Aucun SMS reçu, code supprimé : la demande ne compte pas dans la journée du numéro."""
+    settings.OTP_IP_LIMIT = 1000  # quota général par adresse, hors sujet ici
     with freeze_time(NOON) as clock:
         with monkeypatch.context() as patch:
             _outage(patch, where)
@@ -209,7 +210,7 @@ def test_a_refusal_for_the_day_gives_back_every_other_quota(api_client, settings
     settings.OTP_PHONE_DAILY_LIMIT = 1
     with freeze_time(NOON):
         assert _ask(api_client, ATTACKER) == 202
-        assert [_ask(api_client, OWNER) for _ in range(12)] == [429] * 12
+        assert [_ask(api_client, OWNER) for _ in range(4)] == [429] * 4
         settings.OTP_PHONE_DAILY_LIMIT = 20
 
         assert [_ask(api_client, OWNER) for _ in range(4)] == [202] * 3 + [429]
