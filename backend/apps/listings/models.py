@@ -259,6 +259,8 @@ class Listing(models.Model):
         on_delete=models.PROTECT,
         related_name="boosted_listings",
     )
+    # Compteur du boost arrêté (suspension, vitrine masquée) depuis cette date.
+    boost_paused_at = models.DateTimeField(null=True, blank=True)
     search_vector = models.GeneratedField(
         expression=SearchVector(
             SearchText("title"), SearchText("description"), config=SEARCH_CONFIG
@@ -285,6 +287,16 @@ class Listing(models.Model):
                 fields=["status_changed_at"],
                 name="listing_archive_due_idx",
                 condition=models.Q(status="expired"),
+            ),
+            models.Index(
+                fields=["boosted_until"],
+                name="listing_boost_end_idx",
+                condition=models.Q(boosted_until__isnull=False),
+            ),
+            models.Index(
+                fields=["boost_paused_at"],
+                name="listing_boost_paused_idx",
+                condition=models.Q(boost_paused_at__isnull=False),
             ),
         ]
         constraints = [
@@ -334,6 +346,9 @@ class Listing(models.Model):
             title="",
             description="",
             publication_error="",
+            boosted_until=None,
+            boost_commune=None,
+            boost_paused_at=None,
             deleted_at=now,
             updated_at=now,
         )

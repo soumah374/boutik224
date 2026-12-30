@@ -24,6 +24,7 @@ from apps.core.public_text import clean_public_paragraphs, clean_public_text
 from apps.core.rate_limit import hit
 from apps.shops import services as shop_services
 
+from . import boost_services
 from . import listing_selectors as selectors
 from . import services as media_services
 from .errors import (
@@ -266,6 +267,7 @@ def _settle(listing: Listing) -> None:
             _abort_publication(listing, obstacle)
             return
         listing.transition_to(Listing.Status.PUBLISHED, Actor.SYSTEM)
+        boost_services.restore(listing)  # remise en vente avant la fin du boost
         publish_event(
             EVENT_PUBLISHED,
             {"version": EVENT_VERSION, "listing_id": listing.pk, "shop_id": listing.shop_id},
@@ -359,6 +361,10 @@ def _move_own(actor: User, listing_id: int, target: str) -> Listing:
     listing = _lock_own(actor, listing_id)
     if listing.status != target:
         listing.transition_to(target, Actor.OWNER)
+        if target == Listing.Status.SOLD:
+            boost_services.unpause(listing)  # perdu sauf remise en vente avant la date de fin
+        elif target == Listing.Status.ARCHIVED:
+            boost_services.forfeit(listing)
     return listing
 
 
@@ -400,6 +406,7 @@ def suspend_listing(listing_id: int) -> Listing:
     """Décision de modération (backoffice, BE-063) : publiée ou boostée -> suspendue."""
     listing = _lock(listing_id)
     listing.transition_to(Listing.Status.SUSPENDED, Actor.STAFF)
+    boost_services.pause(listing)
     return listing
 
 
@@ -408,6 +415,7 @@ def reinstate_listing(listing_id: int) -> Listing:
     """Levée de suspension : suspendue -> publiée."""
     listing = _lock(listing_id)
     listing.transition_to(Listing.Status.PUBLISHED, Actor.STAFF)
+    boost_services.restore(listing)
     return listing
 
 

@@ -1,7 +1,11 @@
 """Boost d'annonce (BE-048) : seule écriture de `boosted_until` et `boost_commune`.
 
-Un boost est « en cours » tant que sa date de fin n'est pas passée, même si l'annonce n'est plus
-boostée (vendue : il reprend si elle est remise en vente avant cette date).
+Un boost est « en cours » tant qu'il lui reste du temps, même si l'annonce n'est plus boostée
+(vendue : il reprend si elle est remise en vente avant la date de fin).
+
+Le compteur s'arrête (`boost_paused_at`) tant que l'annonce est suspendue ou sa vitrine masquée :
+`boosted_until - boost_paused_at` est le temps à rendre. Vente : perdu sauf remise en vente.
+Archivage et suppression : perdu.
 """
 
 from __future__ import annotations
@@ -47,21 +51,36 @@ class CurrentBoost:
     commune_id: int
     commune_code: str
     ends_at: datetime
+    paused: bool
+
+
+def end_of(listing: Listing) -> datetime | None:
+    """Fin du boost en cours (reportée d'autant tant que le compteur est arrêté), sinon nulle."""
+    end = listing.boosted_until
+    if end is None:
+        return None
+    now = timezone.now()
+    if listing.boost_paused_at is not None:
+        end = now + (end - listing.boost_paused_at)
+    return end if end > now else None
 
 
 def in_progress(listing: Listing) -> CurrentBoost | None:
     """Boost en cours d'une annonce (`listing.boost_commune` chargée de préférence)."""
-    if listing.boosted_until is None or listing.boosted_until <= timezone.now():
+    end = end_of(listing)
+    if end is None:
         return None
     commune = listing.boost_commune
     assert commune is not None  # noqa: S101 - contrainte listing_boost_date_and_zone
-    return CurrentBoost(commune.pk, commune.code, listing.boosted_until)
+    return CurrentBoost(commune.pk, commune.code, end, listing.boost_paused_at is not None)
 
 
 def current_boost(listing_id: int) -> CurrentBoost | None:
     """Service public (paiements)."""
     listing = selectors.get_listing(listing_id)
-    return None if listing is None else in_progress(listing)
+    if listing is None or _never_returns(listing):
+        return None
+    return in_progress(listing)
 
 
 @transaction.atomic
@@ -81,6 +100,7 @@ def start_boost(
         return BoostAttempt(BoostResult.TOO_LATE)
     if not selectors.is_public(listing):
         return BoostAttempt(BoostResult.UNAVAILABLE)
+    unpause(listing)
     begin = timezone.now() if running is None else running.ends_at
     listing.boosted_until = begin + duration
     listing.boost_commune_id = commune_id
@@ -95,6 +115,41 @@ def _never_returns(listing: Listing) -> bool:
     return (
         listing.status == Listing.Status.ARCHIVED
         or listing.shop.status == shop_services.STATE_CLOSED
+    )
+
+
+# ------------------------------------------------ à appeler avec la ligne annonce verrouillée
+def pause(listing: Listing) -> None:
+    """Arrête le compteur d'un boost en cours."""
+    if listing.boost_paused_at is None and end_of(listing) is not None:
+        listing.boost_paused_at = timezone.now()
+        listing.save(update_fields=["boost_paused_at", "updated_at"])
+
+
+def unpause(listing: Listing) -> None:
+    """Relance le compteur : la date de fin recule de la durée de l'arrêt."""
+    if listing.boost_paused_at is None:
+        return
+    assert listing.boosted_until is not None  # noqa: S101 - posé seulement sur un boost en cours
+    listing.boosted_until += timezone.now() - listing.boost_paused_at
+    listing.boost_paused_at = None
+    listing.save(update_fields=["boosted_until", "boost_paused_at", "updated_at"])
+
+
+def restore(listing: Listing) -> None:
+    """Annonce de nouveau publiée et visible : le temps restant lui est rendu."""
+    if not selectors.is_public(listing) or end_of(listing) is None:
+        return
+    unpause(listing)
+    if listing.status == Listing.Status.PUBLISHED:
+        listing.transition_to(Listing.Status.BOOSTED, Actor.SYSTEM)
+
+
+def forfeit(listing: Listing) -> None:
+    """Boost perdu (archivage)."""
+    listing.boosted_until = listing.boost_commune = listing.boost_paused_at = None
+    listing.save(
+        update_fields=["boosted_until", "boost_commune", "boost_paused_at", "updated_at"]
     )
 
 
@@ -128,6 +183,11 @@ def _end(listing: Listing) -> None:
 
 
 def sync_boosts() -> None:
-    """Termine les boosts arrivés à leur date de fin."""
+    """Arrête le compteur des vitrines masquées, le relance à leur retour, termine les boosts
+    arrivés à leur date de fin. La suspension d'une annonce, elle, est prise en compte à
+    l'instant (`listing_services`)."""
     deadline = monotonic() + SWEEP_MAX_SECONDS
-    _sweep(selectors.boosts_to_end(timezone.now()), _end, deadline)
+    now = timezone.now()
+    _sweep(selectors.boosts_to_pause(now), pause, deadline)
+    _sweep(selectors.boosts_to_restore(now), restore, deadline)
+    _sweep(selectors.boosts_to_end(now), _end, deadline)

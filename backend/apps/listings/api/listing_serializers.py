@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -19,6 +18,7 @@ from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.referentials import selectors as ref_selectors
 from apps.shops import services as shop_services
 
+from .. import boost_services
 from .. import services as media_services
 from ..lifecycle_services import lifecycle_dates
 from ..models import (
@@ -144,7 +144,7 @@ class ListingSerializer(serializers.ModelSerializer):
     def to_representation(self, instance: Listing) -> dict[str, Any]:
         data = super().to_representation(instance)
         # Boost fini mais pas encore balayé : jamais présenté comme sponsorisé.
-        ended = instance.boosted_until is not None and instance.boosted_until <= timezone.now()
+        ended = instance.boosted_until is not None and boost_services.end_of(instance) is None
         if instance.status == Listing.Status.BOOSTED and ended:
             data["status"] = Listing.Status.PUBLISHED.value
         return data
