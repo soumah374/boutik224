@@ -98,3 +98,17 @@ Entre le rouge et le vert, `test_credit.py` change seulement l'aide `visit` (dat
 - Suite complète, `pip-audit`, schemathesis, recette sur la pile avec RabbitMQ et un vrai worker (la chaîne a été jouée par `dispatch_event.apply`, les reprises interceptées puis exécutées à la main).
 - Ordre de déploiement (worker avant l'API) et migration sur une base remplie.
 - Interblocages : relecture et salves ciblées, pas de preuve exhaustive.
+
+## Validation finale (2026-12-30)
+**Commit examiné :** 87de58f. **VERDICT : APPROUVÉ** – 0 BLOQUANT · 0 MAJEUR · 4 MINEUR restants. Remplace le décompte de tête.
+
+- **Corrigés :** MAJEUR 1 à 3, MINEUR 1, 2, 4 et 5. La reproduction du MAJEUR 1 garde la récompense (`unlocked`). Rouge rejoué sur 6d0e308 : 3 échecs, 100 réussites ; vert : `apps/loyalty` 103 passés ; ruff, mypy et `makemigrations --check` sans erreur.
+- **Vraie chaîne :** 150 entrelacements et 40 salves concurrentes rejoués, même état final, aucun échec conservé. 220 tirages de fusion (tampons et points, changement de programme, annulations avant et après) : solde toujours égal aux crédits vivants, aucune récompense débloquée au-delà du solde, aucune perdue à la fusion elle-même.
+- **Mutations :** M1, M2, M4, M5, M6, M7, M8 et M15 détectées, ainsi que quatre mutants sur le coût (non converti, source toujours gardée, seuil `>=`, seuil sur l'objectif).
+- **MINEUR restants :**
+  - MINEUR 3 ci-dessus (carte par numéro reprise au passage suivant, empreinte sans durée de conservation).
+  - MINEUR 6 (`cards.py`, `_merge`) : quand les deux cartes ont une récompense, celle de la source est abandonnée même si elle coûtait moins. Reproduit : objectif 3 puis 8, fusion, 4 annulations des passages du compte : solde 7, plus aucune récompense, alors que les 3 passages qui avaient gagné la première restent valides. Suppose un compte au numéro non vérifié et les deux cartes à l'objectif.
+  - MINEUR 7 (`cards.py`, `cancel_unearned_reward`) : après une fusion, si la récompense reprise coûte plus que l'objectif de la carte, son annulation peut laisser un solde au moins égal à l'objectif sans récompense ; elle ne revient qu'au passage suivant (3 tirages sur 220).
+  - MINEUR 8 (`cards.py`, `_merge`) : remplacer `ceil` par une division entière laisse les 103 tests verts. Ajouter un cas dont l'objectif n'est pas un multiple des points par passage.
+- **Pour BE-042 :** à l'utilisation, retirer `Reward.cost` (dans l'unité de la carte), pas `version.goal` ; traiter les MINEUR 6 et 7.
+- **Non vérifié :** suite complète (en cours chez le développeur), RabbitMQ et worker réel.
