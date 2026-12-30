@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from time import monotonic
 
 from django.conf import settings
 from django.db import transaction
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 class CleanupReport:
     purged: int = 0
     failed: int = 0  # à reprendre au prochain passage
+    interrupted: bool = False  # budget de temps épuisé : le reste attend le prochain passage
 
 
 def media_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
@@ -47,12 +49,23 @@ def refresh_unused_dates() -> None:
     rows = list(media.values_list("pk", "unused_since")[:size])
     while rows:
         used = media_in_use([pk for pk, _ in rows])
-        newly_unused = [pk for pk, since in rows if since is None and pk not in used]
-        services.mark_used([pk for pk, since in rows if since is not None and pk in used])
-        Media.objects.filter(pk__in=newly_unused, unused_since__isnull=True).update(
-            unused_since=timezone.now()
-        )
+        changed = [pk for pk, since in rows if (since is None) == (pk not in used)]
+        if changed:
+            _update_dates(changed)
         rows = list(media.filter(pk__gt=rows[-1][0]).values_list("pk", "unused_since")[:size])
+
+
+@transaction.atomic
+def _update_dates(media_ids: Sequence[uuid.UUID]) -> None:
+    """Revoit l'usage sous verrou. Une photo tenue par une requête est laissée au prochain passage :
+    ne jamais attendre exclut tout interblocage."""
+    rows = Media.objects.filter(pk__in=media_ids).select_for_update(skip_locked=True)
+    locked = list(rows.order_by("pk").values_list("pk", flat=True))
+    used = media_in_use(locked)
+    services.mark_used(list(used))
+    Media.objects.filter(pk__in=set(locked) - used, unused_since__isnull=True).update(
+        unused_since=timezone.now()
+    )
 
 
 def purge_unused(media_id: uuid.UUID, *, before: datetime) -> bool:
@@ -74,6 +87,7 @@ def purge_unused(media_id: uuid.UUID, *, before: datetime) -> bool:
 
 def cleanup_unused_media() -> CleanupReport:
     """Un passage : dates à jour, puis un lot de suppressions, chacune isolée des autres."""
+    deadline = monotonic() + int(settings.MEDIA_CLEANUP_MAX_SECONDS)
     refresh_unused_dates()
     before = timezone.now() - timedelta(days=int(settings.MEDIA_UNUSED_RETENTION_DAYS))
     due = Media.objects.filter(unused_since__lte=before, purged_at__isnull=True)
@@ -102,6 +116,9 @@ def _purge_batch(due: QuerySet[Media], purge: Callable[[uuid.UUID], bool]) -> Cl
     batch = due.order_by("updated_at", "pk").values_list("pk", flat=True)
     report = CleanupReport()
     for media_id in list(batch[: int(settings.MEDIA_CLEANUP_BATCH_SIZE)]):
+        if monotonic() >= deadline:
+            report.interrupted = True
+            break
         try:
             report.purged += purge(media_id)
         except Exception as error:

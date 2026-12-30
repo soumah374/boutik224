@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { ApiError, messageFor, parseErrorResponse } from './errors';
+import { ApiError, messageFor, parseErrorResponse, waitText } from './errors';
 
 const json = (body: unknown, status: number, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -79,6 +79,16 @@ describe('messageFor', () => {
     expect(messageFor(short)).toBe('Trop de tentatives. Réessayez dans 20 secondes.');
     const none = new ApiError({ status: 429, code: 'rate_limited', message: 'x' });
     expect(messageFor(none)).toBe('Trop de tentatives. Réessayez dans quelques instants.');
+  });
+
+  it.each([
+    [59, '59 secondes'],
+    [3600, '60 minutes'],
+    [3601, '2 heures'],
+    [82796, '23 heures'],
+    [86400, '24 heures'],
+  ])('durée d’attente lisible : %i s', (seconds, text) => {
+    expect(waitText(seconds)).toBe(text);
   });
 
   it('reprend le message du serveur pour un code inconnu, sinon un message neutre', () => {

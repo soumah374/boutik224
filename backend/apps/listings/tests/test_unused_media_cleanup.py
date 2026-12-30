@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.apps import apps as django_apps
-from django.db import connection, transaction
+from django.db import connection, models, transaction
 from freezegun import freeze_time
 
 from apps.accounts.services import anonymize_account
@@ -292,16 +292,114 @@ def test_a_photo_being_deleted_cannot_be_reused():
     assert not ShopRealization.objects.exists()
 
 
+@pytest.mark.django_db(transaction=True)
+def test_the_gallery_and_a_listing_can_take_the_same_photo_together():
+    """L'annonce tient la photo puis, au commit, lit la vitrine (clé étrangère) ; la galerie tient
+    la vitrine puis attend la photo. Aucune des deux requêtes ne doit être annulée."""
+    shop = ActiveShopFactory()
+    photo = media_with_objects(shop.owner, 0)
+    with transaction.atomic():
+        listing_services.create_listing(
+            shop.owner, kind="service", title="Coiffure", photos=[photo.pk]
+        )
+        thread = in_thread(lambda: add_to_gallery(shop, photo))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+
+    assert ShopRealization.objects.filter(media_id=photo.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dating_the_photos_never_waits_for_a_request():
+    """Sans attente, pas d'interblocage avec une requête qui tient plusieurs photos."""
+    shop = ActiveShopFactory()
+    busy, free = (media_with_objects(shop.owner, 0) for _ in range(2))
+    with transaction.atomic():
+        Media.objects.select_for_update().get(pk=busy.pk)
+        thread = in_thread(cleanup_services.refresh_unused_dates)
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+    busy.refresh_from_db()
+    free.refresh_from_db()
+
+    assert busy.unused_since is None  # au prochain passage
+    assert free.unused_since is not None
+
+
 # --------------------------------------------------------------------------- garde
-def test_every_model_that_uses_a_media_is_known_to_the_cleanup():
-    """Un nouveau modèle qui désigne un média doit être ajouté à `cleanup_services.media_in_use`,
-    sinon ses photos seraient supprimées au bout de 7 jours."""
-    users = {
-        model._meta.label
+def test_the_use_is_checked_again_just_before_deleting(shop, photo):
+    """Dernier rempart : échue sur le papier, mais utilisée."""
+    run()
+    ShopRealization.objects.create(shop=shop, media_id=photo.pk, position=0)
+
+    assert not cleanup_services.purge_unused(photo.pk, before=START + timedelta(days=8))
+
+    assert not purged(photo)
+    photo.refresh_from_db()
+    assert photo.unused_since is None
+
+
+def test_the_delay_is_checked_again_just_before_deleting(photo):
+    run()
+    assert not cleanup_services.purge_unused(photo.pk, before=START - timedelta(seconds=1))
+    assert not purged(photo)
+
+
+def test_a_photo_that_always_fails_lets_the_newer_ones_through(shop, settings):
+    settings.MEDIA_CLEANUP_BATCH_SIZE = 1
+    with at(days=0):
+        broken = media_with_objects(shop.owner, 0)
+    with StorageProbe({f"media/{broken.pk}/"}):
+        run()
+        run(days=8)
+        with at(days=8, hours=23):
+            newer = media_with_objects(shop.owner, 0)
+        run(days=9)
+        run(days=16, hours=1)
+
+    assert purged(newer)
+
+
+def test_a_slow_storage_does_not_hold_the_worker(shop, settings, monkeypatch, caplog):
+    """Budget de temps épuisé : le reste attend le passage suivant."""
+    photos = [media_with_objects(shop.owner, 0) for _ in range(3)]
+    run()
+    clock = iter([0, 1, settings.MEDIA_CLEANUP_MAX_SECONDS + 1])
+    with at(days=8), caplog.at_level(logging.INFO, logger="apps.listings"):
+        # Une fois l'horloge figée : freezegun remplace lui aussi `monotonic`.
+        monkeypatch.setattr(cleanup_services, "monotonic", lambda: next(clock))
+        cleanup_unused_media()
+
+    assert sum(purged(photo) for photo in photos) == 1
+    assert "interrupted=True" in caplog.text
+
+
+# Champs UUID qui ne désignent pas une photo.
+OTHER_UUIDS = {
+    ("accounts.Device", "device_id"),
+    ("core.FailedEvent", "event_id"),
+    ("core.OutboxEvent", "uid"),
+    ("core.ProcessedEvent", "event_id"),
+    ("listings.Media", "id"),
+    ("payments.PaymentOrder", "idempotency_key"),
+}
+MEDIA_FIELDS = {("listings.ListingPhoto", "media_id"), ("shops.ShopRealization", "media_id")}
+
+
+def test_every_field_that_may_designate_a_media_is_known_to_the_cleanup():
+    """Un nouveau champ qui désigne une photo va dans `cleanup_services.media_in_use`, sinon ses
+    photos seraient supprimées au bout de 7 jours. Un UUID sans rapport va dans `OTHER_UUIDS`."""
+    fields = {
+        (model._meta.label, field.name)
         for model in django_apps.get_models()
         for field in model._meta.get_fields()
         if getattr(field, "concrete", False)
-        and ("media" in field.name or field.related_model is Media)
+        and (
+            "media" in field.name
+            or field.related_model is Media
+            or isinstance(field, models.UUIDField)
+        )
     }
 
-    assert users == {"listings.ListingPhoto", "shops.ShopRealization"}
+    assert fields == MEDIA_FIELDS | OTHER_UUIDS

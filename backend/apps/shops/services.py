@@ -254,8 +254,12 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
 
 # ------------------------------------------------------------- galerie de réalisations (F-11)
 def _lock_gallery(actor: User, shop: Shop) -> Shop:
-    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées."""
-    locked = _lock(shop)
+    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées.
+
+    `no_key` : une annonce qui tient la même photo peut encore désigner la vitrine (clé étrangère) ;
+    un verrou complet provoquerait un interblocage."""
+    rows = Shop.objects.select_for_update(of=("self",), no_key=True).select_related("owner")
+    locked = rows.get(pk=shop.pk)
     ensure_can_manage(actor, locked)
     return locked
 
