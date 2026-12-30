@@ -282,3 +282,24 @@ def test_a_closed_shop_gets_no_rating_back(visit):
     before = rating_of(visit.shop)
     shop_services.set_rating(visit.shop_id, average=5.0, count=9)
     assert rating_of(visit.shop) == before
+
+
+def test_no_review_while_a_dispute_is_open():
+    """Décision du 2026-12-30 : un passage contesté ne se note pas avant la décision."""
+    from apps.accounts.tests.factories import UserFactory
+    from apps.trust import review_services, services
+    from apps.trust.errors import DisputeOpenError
+
+    visit = ConfirmedTransactionFactory()
+    dispute = services.open_dispute(visit.client, visit.pk, "")
+    visit.refresh_from_db()
+    assert review_services.is_reviewable(visit) is False
+    with pytest.raises(DisputeOpenError):
+        review_services.create_review(visit.client, visit.pk, 1)
+
+    services.decide_dispute(
+        dispute.pk, accepted=False, moderator=UserFactory(role="moderator", is_staff=True)
+    )
+    visit = type(visit).objects.get(pk=visit.pk)
+    assert review_services.is_reviewable(visit) is True
+    assert review_services.create_review(visit.client, visit.pk, 1).rating == 1
