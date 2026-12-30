@@ -19,7 +19,6 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.core.outbox import publish_event
-from apps.shops import services as shop_services
 
 from . import listing_selectors as selectors
 from .lifecycle_rules import lifecycle_rules
@@ -36,7 +35,7 @@ def lifecycle_dates(listing: Listing) -> tuple[datetime | None, datetime | None]
     """(expiration, archivage) prévus : à partir de ces dates, à la prochaine exécution de la
     tâche. Rien pour un état sans échéance ou une vitrine masquée (délai gelé).
     `listing.shop` doit être chargée."""
-    if listing.shop.status != shop_services.STATE_ACTIVE:
+    if not listing.shop.is_public:
         return None, None
     rules = lifecycle_rules()
     if listing.status in selectors.PUBLIC_STATES:

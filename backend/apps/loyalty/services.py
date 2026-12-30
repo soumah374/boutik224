@@ -64,7 +64,7 @@ def _lock_managed_shop(actor: User, shop_id: int) -> shop_services.ShopRef:
     if shop is None:
         raise ShopNotFoundError()
     if shop.owner_id != actor.pk:
-        if shop.status != shop_services.STATE_ACTIVE:
+        if not shop.is_public:
             raise ShopNotFoundError()
         raise NotShopOwnerError()
     return shop

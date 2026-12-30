@@ -282,7 +282,7 @@ export interface paths {
         head?: never;
         /**
          * Modifier mon annonce (partiel)
-         * @description Champs absents inchangés ; `kind` et l'état ne se modifient pas. `photos` remplace la liste dans l'ordre donné (`[]` les retire). Sur une annonce `published`, `boosted` ou `suspended`, les changements sont immédiats et les photos doivent être `ready`. En `processing`, la publication est réévaluée.
+         * @description Champs absents inchangés ; `kind` et l'état ne se modifient pas. `photos` remplace la liste dans l'ordre donné (`[]` les retire). Sur une annonce `published` ou `boosted`, les changements sont immédiats et les photos doivent être `ready`. En `processing`, la publication est réévaluée. Une annonce `suspended` ne se modifie pas.
          */
         patch: operations["listings_partial_update"];
         trace?: never;
@@ -298,7 +298,7 @@ export interface paths {
         put?: never;
         /**
          * Archiver mon annonce
-         * @description Depuis tout état. Définitif : une annonce archivée ne se modifie ni ne se republie. Redemander dans l'état atteint est sans effet (200).
+         * @description Depuis tout état sauf `suspended`. Définitif : une annonce archivée ne se modifie ni ne se republie. Redemander dans l'état atteint est sans effet (200).
          */
         post: operations["listings_archive"];
         delete?: never;
@@ -338,7 +338,7 @@ export interface paths {
         put?: never;
         /**
          * Publier ou remettre en vente
-         * @description Depuis `draft`, `sold` ou `expired`. Réponse `published` si les photos sont prêtes (ou absentes), sinon `processing` : relire l'annonce jusqu'à `published`, ou `draft` avec `publication_error`. Exige une vitrine `active`. Redemander dans l'état atteint est sans effet (200).
+         * @description Depuis `draft`, `sold` ou `expired`. Réponse `published` si les photos sont prêtes (ou absentes), sinon `processing` : relire l'annonce jusqu'à `published`, ou `draft` avec `publication_error`. Exige une vitrine `active`. 20 publications par vitrine et par jour. Redemander dans l'état atteint est sans effet (200).
          */
         post: operations["listings_publish"];
         delete?: never;
@@ -2862,7 +2862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`) ou photo pas encore confirmée (`media_not_ready`). */
+            /** @description Pas de vitrine (`shop_required`), vitrine fermée (`shop_closed`), plafond d'annonces atteint (`listing_limit`, 100 non supprimées) ou photo pas encore confirmée (`media_not_ready`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3047,7 +3047,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Annonce archivée (`invalid_transition`) ou photo pas prête. */
+            /** @description Annonce archivée (`invalid_transition`), suspendue (`listing_suspended`) ou photo pas prête. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3122,7 +3122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Transition interdite (`invalid_transition`). */
+            /** @description Annonce suspendue (`listing_suspended`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3263,7 +3263,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            /** @description Trop de publications aujourd'hui (`rate_limited`, en-tête `Retry-After`). */
             429: {
                 headers: {
                     [name: string]: unknown;

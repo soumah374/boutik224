@@ -115,7 +115,7 @@ def _lock_live_account(user: User) -> None:
 def ensure_can_manage(actor: User, shop: Shop) -> None:
     """Propriétaire seul. Un tiers n'apprend rien d'une vitrine qui n'est pas publique (404)."""
     if shop.owner_id != actor.pk:
-        if shop.status != Shop.Status.ACTIVE:
+        if not shop.is_public:
             raise ShopHiddenError()
         raise NotShopOwnerError()
 
@@ -405,6 +405,7 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
 # ------------------------------------------------------- service public pour les autres modules
 STATE_ACTIVE = str(Shop.Status.ACTIVE)
 STATE_CLOSED = str(Shop.Status.CLOSED)
+OWNER_DEFERRED = Shop.OWNER_DEFERRED
 
 
 @dataclass(frozen=True)
@@ -412,6 +413,7 @@ class ShopRef:
     id: int
     status: str
     owner_id: int
+    is_public: bool  # active, compte du propriétaire non désactivé
 
 
 @dataclass(frozen=True)
@@ -440,9 +442,14 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
     return selectors.matching_shop_ids(query)
 
 
+def _to_ref(shop: Shop) -> ShopRef:
+    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id, is_public=shop.is_public)
+
+
 def _ref(**lookup: int) -> ShopRef | None:
-    row = Shop.objects.filter(**lookup).values_list("pk", "status", "owner_id").first()
-    return None if row is None else ShopRef(id=row[0], status=row[1], owner_id=row[2])
+    rows = Shop.objects.select_related("owner").defer(*Shop.OWNER_DEFERRED)
+    shop = rows.filter(**lookup).first()
+    return None if shop is None else _to_ref(shop)
 
 
 def owner_shop(owner_id: int) -> ShopRef | None:
@@ -468,7 +475,7 @@ def lock_owner_shop(owner_id: int) -> tuple[ShopRef, bool] | None:
         Shop.Status.REGISTERED,
         Shop.Status.PHONE_VERIFIED,
     )
-    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id), never_active
+    return _to_ref(shop), never_active
 
 
 def activation_date(shop_id: int) -> datetime | None:
@@ -654,27 +661,27 @@ def rotate_qr(actor: User, shop: Shop) -> QrLinks:
 
 
 def verify_qr_token(token: str) -> Shop:
-    """Vitrine désignée par un jeton de QR valide (signature, version courante, vitrine active).
+    """Vitrine désignée par un jeton de QR valide (signature, version courante, vitrine publique).
 
     Point d'entrée de la confirmation des prestations (BE-032). Toute cause de refus (falsifié,
-    révoqué, vitrine inconnue ou non active) lève la même `InvalidQrTokenError`.
+    révoqué, vitrine inconnue ou masquée) lève la même `InvalidQrTokenError`.
     """
     parsed = qr.read_token(token)
     if parsed is None:
         raise InvalidQrTokenError()
     shop_id, version = parsed
-    shop = Shop.objects.filter(pk=shop_id).first()
-    if shop is None or shop.qr_version != version or shop.status != Shop.Status.ACTIVE:
+    shop = selectors.get_shop_row(shop_id)
+    if shop is None or shop.qr_version != version or not shop.is_public:
         raise InvalidQrTokenError()
     return shop
 
 
 def resolve_short_code(code: str) -> Shop | None:
-    """Vitrine ACTIVE de ce lien court (insensible à la casse), sinon None (rien n'est révélé)."""
+    """Vitrine publique de ce lien court (insensible à la casse), sinon None (rien n'est révélé)."""
     normalized = qr.normalize_short_code(code)
     if normalized is None:
         return None
-    return Shop.objects.filter(short_code=normalized, status=Shop.Status.ACTIVE).first()
+    return selectors.public_shops().filter(short_code=normalized).first()
 
 
 def enforce_public_link_quota(client_ip: str) -> None:

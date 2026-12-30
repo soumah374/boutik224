@@ -28,9 +28,7 @@ class LoyaltyProgramView(APIView):
     def get(self, request: Request, shop_id: int) -> Response:
         shop = shop_services.shop_ref(shop_id)
         # Public si la vitrine l'est ; le propriétaire voit toujours le sien.
-        if shop is None or (
-            shop.status != shop_services.STATE_ACTIVE and shop.owner_id != request.user.pk
-        ):
+        if shop is None or (not shop.is_public and shop.owner_id != request.user.pk):
             raise ShopNotFoundError()
         version = selectors.active_terms(shop_id)
         if version is None:

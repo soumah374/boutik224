@@ -192,7 +192,7 @@ def _own_active_shop(actor: User, shop_id: int) -> None:
     shop = shop_services.shop_ref(shop_id)
     if shop is None:
         raise TransactionNotFoundError()
-    active = shop.status == shop_services.STATE_ACTIVE
+    active = shop.is_public
     if shop.owner_id != actor.pk:
         # Un tiers n'apprend rien d'une vitrine non publique.
         if not active:

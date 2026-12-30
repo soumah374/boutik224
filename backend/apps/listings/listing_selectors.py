@@ -12,6 +12,7 @@ from apps.shops import services as shop_services
 
 from .models import Listing, ListingPhoto
 
+OWNER_DEFERRED = [f"shop__{name}" for name in shop_services.OWNER_DEFERRED]
 PUBLIC_STATES = (Listing.Status.PUBLISHED, Listing.Status.BOOSTED)
 
 
@@ -19,7 +20,8 @@ def listings() -> QuerySet[Listing]:
     """Annonces avec leurs relations d'affichage (pas de N+1)."""
     return (
         Listing.objects.filter(deleted_at__isnull=True)
-        .select_related("shop", "category")
+        .select_related("shop__owner", "category")
+        .defer(*OWNER_DEFERRED)
         .prefetch_related("photos")
     )
 
@@ -32,19 +34,15 @@ def locked_listing(listing_id: int) -> Listing | None:
     """À appeler dans une transaction : verrouille la seule ligne de l'annonce (`of=self`)."""
     return (
         Listing.objects.select_for_update(of=("self",))
-        .select_related("shop")
+        .select_related("shop__owner")
         .filter(pk=listing_id, deleted_at__isnull=True)
         .first()
     )
 
 
 def is_public(listing: Listing) -> bool:
-    """Publiée ou boostée, dans une vitrine active. `listing.shop` doit être chargée."""
-    return (
-        listing.status in PUBLIC_STATES
-        and listing.deleted_at is None
-        and listing.shop.status == shop_services.STATE_ACTIVE
-    )
+    """Publiée ou boostée, dans une vitrine publique. `listing.shop.owner` doit être chargé."""
+    return listing.status in PUBLIC_STATES and listing.deleted_at is None and listing.shop.is_public
 
 
 def public_listings() -> QuerySet[Listing]:
@@ -53,12 +51,18 @@ def public_listings() -> QuerySet[Listing]:
         deleted_at__isnull=True,
         status__in=PUBLIC_STATES,
         shop__status=shop_services.STATE_ACTIVE,
+        shop__owner__is_active=True,
     )
 
 
 def public_state_listings(shop_id: int) -> QuerySet[Listing]:
     """Annonces publiées ou boostées d'une vitrine (l'appelant contrôle l'accès à la vitrine)."""
     return listings().filter(shop_id=shop_id, status__in=PUBLIC_STATES)
+
+
+def count_of_shop(shop_id: int) -> int:
+    """Annonces non supprimées, archives comprises (plafond par vitrine)."""
+    return Listing.objects.filter(shop_id=shop_id, deleted_at__isnull=True).count()
 
 
 def listings_of_owner(owner_id: int, status: str | None = None) -> QuerySet[Listing]:
@@ -113,6 +117,7 @@ def due_to_expire(limit: datetime) -> QuerySet[Listing]:
         deleted_at__isnull=True,
         shop__status=shop_services.STATE_ACTIVE,
         shop__owner__anonymized_at__isnull=True,
+        shop__owner__is_active=True,
     )
 
 

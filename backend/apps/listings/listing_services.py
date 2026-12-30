@@ -10,15 +10,18 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+import redis
 from django.conf import settings
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_phone_numbers
 from apps.core.outbox import publish_event
 from apps.core.public_text import clean_public_paragraphs, clean_public_text
+from apps.core.rate_limit import hit
 from apps.shops import services as shop_services
 
 from . import listing_selectors as selectors
@@ -27,6 +30,7 @@ from .errors import (
     InvalidListingError,
     ListingAccountDeletedError,
     ListingHiddenError,
+    ListingLimitError,
     ListingMediaFailedError,
     ListingMediaNotReadyError,
     ListingMediaUnknownError,
@@ -34,6 +38,7 @@ from .errors import (
     ListingNotModifiableError,
     ListingNotProfessionalError,
     ListingPhotoLimitError,
+    ListingSuspendedError,
     NotListingOwnerError,
     ShopClosedError,
     ShopNotActiveError,
@@ -52,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 EVENT_PUBLISHED = "listing.published"
 EVENT_VERSION = 1
+DAY_SECONDS = 86_400
 # Demander la publication d'une annonce déjà là est sans effet (rejeu sur réseau instable).
 ALREADY_PUBLISHING = frozenset(
     {Listing.Status.PROCESSING, Listing.Status.PUBLISHED, Listing.Status.BOOSTED}
@@ -186,6 +192,10 @@ def create_listing(
         raise ShopRequiredError()
     if shop.status == shop_services.STATE_CLOSED:
         raise ShopClosedError()
+    # Le verrou du compte sérialise les créations : le plafond tient sous concurrence.
+    maximum = int(settings.LISTING_MAX_PER_SHOP)
+    if selectors.count_of_shop(shop.id) >= maximum:
+        raise ListingLimitError(details={"max": maximum})
     fields["title"] = title
     _clean_texts(fields)
     listing = Listing(shop_id=shop.id, kind=kind, **fields)
@@ -202,6 +212,8 @@ def update_listing(actor: User, listing_id: int, **changes: Any) -> Listing:
     _require_professional(actor)
     if listing.status == Listing.Status.ARCHIVED:
         raise ListingNotModifiableError()
+    if listing.status == Listing.Status.SUSPENDED:
+        raise ListingSuspendedError()
     _clean_texts(changes)
     for name in EDITABLE_FIELDS:
         if name in changes:
@@ -260,6 +272,22 @@ def _settle(listing: Listing) -> None:
         )
 
 
+def _enforce_publish_quota(shop_id: int) -> None:
+    """Publications par jour et par vitrine : vendre et republier en boucle ne remonte pas une
+    annonce sans fin. Ouvert si Redis est indisponible."""
+    try:
+        result = hit(
+            f"listings:publish:quota:shop:{shop_id}",
+            limit=int(settings.LISTING_PUBLISH_DAILY_LIMIT),
+            window_seconds=DAY_SECONDS,
+        )
+    except redis.RedisError:
+        logger.error("listing_publish_quota_unavailable")
+        return
+    if not result.allowed:
+        raise RateLimitedError(retry_after=result.retry_after)
+
+
 @transaction.atomic
 def publish_listing(actor: User, listing_id: int) -> Listing:
     """Demande de publication : « en traitement », puis publiée dès que les photos sont prêtes
@@ -272,6 +300,7 @@ def publish_listing(actor: User, listing_id: int) -> Listing:
     shop = shop_services.owner_shop(actor.pk)
     if shop is None or shop.status != shop_services.STATE_ACTIVE:
         raise ShopNotActiveError(details={"status": None if shop is None else shop.status})
+    _enforce_publish_quota(shop.id)  # en dernier : une demande refusée ne compte pas
     _record_publication_error(listing, Listing.PublicationError.NONE)
     _settle(listing)
     return listing
@@ -346,6 +375,9 @@ def cancel_publication(actor: User, listing_id: int) -> Listing:
 
 @transaction.atomic
 def archive_listing(actor: User, listing_id: int) -> Listing:
+    """Une annonce suspendue ne s'archive pas : son propriétaire peut seulement la supprimer."""
+    if _lock_own(actor, listing_id).status == Listing.Status.SUSPENDED:
+        raise ListingSuspendedError()
     return _move_own(actor, listing_id, Listing.Status.ARCHIVED)
 
 
