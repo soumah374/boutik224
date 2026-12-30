@@ -215,13 +215,11 @@ class ListingSerializer(serializers.ModelSerializer):
         running = boost_services.in_progress(obj)
         if running is None:
             return None
-        commune = obj.boost_commune
-        assert commune is not None  # noqa: S101 - contrainte listing_boost_date_and_zone
         left = running.ends_at - timezone.now()
         return dict(
             ListingBoostSerializer(
                 {
-                    "commune": commune,
+                    "commune": {"code": running.commune_code, "name": running.commune_name},
                     "ends_at": None if running.paused else running.ends_at,
                     "paused": running.paused,
                     "remaining_seconds": round(left.total_seconds()) if running.paused else None,

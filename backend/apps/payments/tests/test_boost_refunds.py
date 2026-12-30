@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from apps.accounts.tests.factories import ModeratorFactory, UserFactory
 from apps.listings import listing_services
-from apps.payments import services
+from apps.payments import boosts
 from apps.payments.errors import RefundForbiddenError, RefundNotDueError
 from apps.referentials.tests.factories import CommuneFactory
 
@@ -78,9 +78,9 @@ def test_an_order_that_is_not_due_is_never_marked_refunded(admin_user):
 
 
 def test_marking_twice_is_without_effect(admin_user, due):
-    services.mark_refunded(admin_user, due.pk)
+    boosts.mark_refunded(admin_user, due.pk)
 
-    assert services.mark_refunded(admin_user, due.pk).status == "refunded"
+    assert boosts.mark_refunded(admin_user, due.pk).status == "refunded"
 
 
 @pytest.mark.parametrize("codenames", [["view_paymentorder"], ["change_paymentorder"]])
@@ -92,7 +92,7 @@ def test_only_an_administrator_marks_a_refund(due, codenames):
 
     assert reload_order(due).status == "paid"
     with pytest.raises(RefundForbiddenError):
-        services.mark_refunded(moderator, due.pk)
+        boosts.mark_refunded(moderator, due.pk)
 
 
 def test_orders_are_neither_added_edited_nor_deleted(admin_user, due):

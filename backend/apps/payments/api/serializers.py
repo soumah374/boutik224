@@ -5,7 +5,7 @@ from typing import Any
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .. import services
+from .. import boosts
 from ..models import BoostState, Operator, PaymentOrder, Product
 
 
@@ -82,13 +82,13 @@ class OrderSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.ChoiceField(choices=BoostState.choices, allow_null=True))
     def get_boost_state(self, order: PaymentOrder) -> str | None:
-        return services.boost_state(order)
+        return boosts.boost_state(order)
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))
     def get_activate_before(self, order: PaymentOrder) -> str | None:
-        if services.boost_state(order) != BoostState.WAITING:
+        if boosts.boost_state(order) != BoostState.WAITING:
             return None
-        return serializers.DateTimeField().to_representation(services.activation_deadline(order))
+        return serializers.DateTimeField().to_representation(boosts.activation_deadline(order))
 
 
 class PayRequestSerializer(serializers.Serializer):

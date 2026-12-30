@@ -10,7 +10,7 @@ from django.http import HttpRequest
 from apps.accounts.models import User
 from apps.core.exceptions import DomainError
 
-from . import services
+from . import boosts
 from .models import PaymentAnomaly, PaymentOrder
 
 
@@ -104,7 +104,7 @@ class PaymentOrderAdmin(admin.ModelAdmin):
         for order in queryset:
             try:
                 with transaction.atomic():
-                    services.mark_refunded(cast(User, request.user), order.pk)
+                    boosts.mark_refunded(cast(User, request.user), order.pk)
                     if order.status != PaymentOrder.Status.REFUNDED:
                         self.log_change(request, order, "Marquée remboursée.")
                         done += 1

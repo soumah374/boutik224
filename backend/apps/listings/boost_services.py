@@ -50,6 +50,7 @@ class BoostAttempt:
 class CurrentBoost:
     commune_id: int
     commune_code: str
+    commune_name: str
     ends_at: datetime
     paused: bool
 
@@ -68,11 +69,11 @@ def end_of(listing: Listing) -> datetime | None:
 def in_progress(listing: Listing) -> CurrentBoost | None:
     """Boost en cours d'une annonce (`listing.boost_commune` chargée de préférence)."""
     end = end_of(listing)
-    if end is None:
+    commune = listing.boost_commune  # présente avec la date (listing_boost_date_and_zone)
+    if end is None or commune is None:
         return None
-    commune = listing.boost_commune
-    assert commune is not None  # noqa: S101 - contrainte listing_boost_date_and_zone
-    return CurrentBoost(commune.pk, commune.code, end, listing.boost_paused_at is not None)
+    paused = listing.boost_paused_at is not None
+    return CurrentBoost(commune.pk, commune.code, commune.name, end, paused)
 
 
 def current_boost(listing_id: int) -> CurrentBoost | None:
@@ -130,9 +131,8 @@ def pause(listing: Listing) -> None:
 
 def unpause(listing: Listing) -> None:
     """Relance le compteur : la date de fin recule de la durée de l'arrêt."""
-    if listing.boost_paused_at is None:
+    if listing.boost_paused_at is None or listing.boosted_until is None:
         return
-    assert listing.boosted_until is not None  # noqa: S101 - posé seulement sur un boost en cours
     listing.boosted_until += timezone.now() - listing.boost_paused_at
     listing.boost_paused_at = None
     listing.save(update_fields=["boosted_until", "boost_paused_at", "updated_at"])
@@ -150,9 +150,7 @@ def restore(listing: Listing) -> None:
 def forfeit(listing: Listing) -> None:
     """Boost perdu (archivage)."""
     listing.boosted_until = listing.boost_commune = listing.boost_paused_at = None
-    listing.save(
-        update_fields=["boosted_until", "boost_commune", "boost_paused_at", "updated_at"]
-    )
+    listing.save(update_fields=["boosted_until", "boost_commune", "boost_paused_at", "updated_at"])
 
 
 # ------------------------------------------------------------------------ balayage (beat)

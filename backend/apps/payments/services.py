@@ -10,14 +10,13 @@ import re
 import uuid
 from collections.abc import Mapping
 from contextlib import suppress
-from datetime import datetime, timedelta
-from time import monotonic
+from datetime import timedelta
 from typing import NoReturn
 
 import redis
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -27,7 +26,6 @@ from apps.accounts.phone import PhoneNumberError, normalize_phone
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import DomainError, RateLimitedError
-from apps.core.notifications import services as notification_services
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
@@ -56,26 +54,20 @@ from .errors import (
     PaymentStatusRefusedError,
     PaymentUnconfirmedError,
     PriceUnavailableError,
-    RefundForbiddenError,
-    RefundNotDueError,
     UnreadableNotificationError,
     UnusableConfirmationError,
 )
-from .models import BoostState, Operator, PaymentAnomaly, PaymentOrder, Product
+from .models import Operator, PaymentAnomaly, PaymentOrder, Product
 
 logger = logging.getLogger(__name__)
 
 EVENT_ORDER_PAID = "payment.order_paid"
-EVENT_BOOST_ACTIVATED = "payment.boost_activated"
-EVENT_BOOST_REFUND_DUE = "payment.boost_refund_due"
 EVENT_VERSION = 1
 CURRENCY = "GNF"
 MERCHANT_PREFIX = "BTK-"
 _MERCHANT_REFERENCE = re.compile(rf"{MERCHANT_PREFIX}([0-9]{{1,18}})")
 WEBHOOK_MAX_BYTES = 16 * 1024
 EXPIRY_BATCH_SIZE = 500
-BOOST_BATCH_SIZE = 200
-BOOST_SWEEP_MAX_SECONDS = 45  # sous la période de beat
 MAX_ANOMALIES_PER_ORDER = 20  # et par nature
 _PROVIDER_REFERENCE = re.compile(r"[A-Za-z0-9._:-]{1,100}")
 _MAX_AMOUNT = 2**63 - 1
@@ -292,134 +284,10 @@ def _claim_initiation(
     return order, provider, None
 
 
-# ------------------------------------------------------------- boost (BE-048)
-def activation_deadline(order: PaymentOrder) -> datetime:
-    """Au-delà, un boost qui n'a pas pu démarrer est à rembourser."""
-    assert order.paid_at is not None  # noqa: S101 - contrainte paymentorder_paid_has_receipt
-    window = timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
-    return order.activation_deadline or order.paid_at + window
-
-
-def boost_state(order: PaymentOrder) -> str | None:
-    """Où en est le service d'une commande payée, tel que l'acheteur le lit ; nul avant."""
-    if order.status == _Status.PAID:
-        return BoostState.WAITING if order.refund_due_at is None else BoostState.TO_REFUND
-    states: dict[str, str] = {
-        _Status.SERVICE_ACTIVATED: BoostState.ACTIVE,
-        _Status.COMPLETED: BoostState.COMPLETED,
-        _Status.REFUNDED: BoostState.REFUNDED,
-    }
-    return states.get(order.status)
-
-
-@transaction.atomic
-def activate_boost(order_id: int) -> None:
-    """Applique le boost d'une commande payée, une seule fois : la commande et l'annonce changent
-    dans la même transaction, sous le verrou de la commande (puis de l'annonce). Sans effet dans
-    tout autre état (événement rejoué) ; annonce non boostable : la commande reste payée, jusqu'à
-    son échéance, puis à rembourser à la main."""
-    order = _lock(order_id)
-    if order.status != _Status.PAID or order.product != Product.LISTING_BOOST:
-        return
-    if order.refund_due_at is not None:
-        return
-    assert order.target_id is not None and order.commune_id is not None  # noqa: S101 - contrainte
-    deadline = activation_deadline(order)
-    attempt = boost_services.start_boost(
-        order.target_id,
-        commune_id=order.commune_id,
-        duration=timedelta(days=order.duration_days),
-        not_after=deadline,
-    )
-    if attempt.result == boost_services.BoostResult.STARTED:
-        order.transition_to(_Status.SERVICE_ACTIVATED)
-        publish_event(EVENT_BOOST_ACTIVATED, {"version": EVENT_VERSION, "order_id": order.pk})
-    elif attempt.result == boost_services.BoostResult.OTHER_ZONE:
-        _postpone_deadline(order, deadline, attempt.ends_at)
-    elif attempt.result != boost_services.BoostResult.UNAVAILABLE:
-        order.refund_due_at = timezone.now()
-        order.save(update_fields=["refund_due_at"])
-        publish_event(EVENT_BOOST_REFUND_DUE, {"version": EVENT_VERSION, "order_id": order.pk})
-        logger.warning("payment_boost_refund_due order=%s", order.pk)
-
-
-def _postpone_deadline(order: PaymentOrder, deadline: datetime, blocked_until: datetime | None) -> None:
-    """L'attente d'un boost d'une autre commune ne condamne pas la commande : l'échéance repart
-    de la fin de ce boost."""
-    assert blocked_until is not None  # noqa: S101 - toujours fournie pour OTHER_ZONE
-    later = blocked_until + timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
-    if later > deadline:
-        order.activation_deadline = later
-        order.save(update_fields=["activation_deadline"])
-
-
-def mark_refunded(actor: User, order_id: int) -> PaymentOrder:
-    """Constate un remboursement fait à la main chez l'opérateur (aucun appel ici), pour une
-    commande de la liste « à rembourser ». Administrateurs seuls ; rejouable."""
-    if not (actor.is_active and (actor.is_superuser or actor.role == User.Role.ADMIN)):
-        raise RefundForbiddenError()
-    with transaction.atomic():
-        order = _lock(order_id)
-        if order.status == _Status.REFUNDED:
-            return order
-        if order.status != _Status.PAID or order.refund_due_at is None:
-            raise RefundNotDueError()
-        order.transition_to(_Status.REFUNDED)
-    logger.info("payment_order_refunded order=%s by=%s", order.pk, actor.pk)
-    return order
-
-
-def notify_buyer(order_id: int, template: str) -> None:
-    """Une notification par commande et par modèle, sans donnée personnelle ni montant."""
-    order = selectors.order_by_id(order_id)
-    if order is not None:
-        notification_services.notify(order.buyer_id, template, {}, f"{template}:{order.pk}")
-
-
-def process_boosts() -> None:
-    """Passage périodique : termine les commandes dont le boost est fini, et reprend les commandes
-    payées en attente. Une commande par transaction, les plus anciennement vues d'abord."""
-    now = timezone.now()
-    due = PaymentOrder.objects.filter(
-        Q(boost_checked_at__isnull=True) | Q(boost_checked_at__lt=now),
-        product=Product.LISTING_BOOST,
-        status__in=(_Status.PAID, _Status.SERVICE_ACTIVATED),
-        refund_due_at__isnull=True,
-    ).order_by(F("boost_checked_at").asc(nulls_first=True), "pk")
-    deadline = monotonic() + BOOST_SWEEP_MAX_SECONDS
-    while monotonic() < deadline:
-        ids = list(due.values_list("pk", flat=True)[:BOOST_BATCH_SIZE])
-        for order_id in ids:
-            _process_boost(order_id)
-        if len(ids) < BOOST_BATCH_SIZE:
-            return
-
-
-def _process_boost(order_id: int) -> None:
-    try:
-        with transaction.atomic():
-            activate_boost(order_id)
-            _complete_boost(order_id)
-    except Exception as error:
-        # Identifiant et type seuls ; la commande est notée vue : elle ne bloque pas les autres.
-        logger.error("payment_boost_failed order=%s error=%s", order_id, type(error).__name__)
-    PaymentOrder.objects.filter(pk=order_id).update(boost_checked_at=timezone.now())
-
-
-def _complete_boost(order_id: int) -> None:
-    order = _lock(order_id)
-    if order.status != _Status.SERVICE_ACTIVATED:
-        return
-    assert order.target_id is not None and order.commune_id is not None  # noqa: S101 - contrainte
-    running = boost_services.current_boost(order.target_id)
-    if running is None or running.commune_id != order.commune_id:
-        order.transition_to(_Status.COMPLETED)
-
-
 # ------------------------------------------------------- service des adaptateurs (BE-046/047)
 # Appelés hors de toute transaction (`durable`) : une expiration ou une anomalie constatée reste
 # enregistrée même quand l'appel est ensuite refusé.
-def _lock(order_id: int) -> PaymentOrder:
+def lock_order(order_id: int) -> PaymentOrder:
     order = PaymentOrder.objects.select_for_update().filter(pk=order_id).first()
     if order is None:
         raise OrderNotFoundError()
@@ -465,7 +333,7 @@ def _record_initiation(
     order_id: int, reference: str, payment_url: str, token: str
 ) -> tuple[PaymentOrder, Exception | None]:
     with transaction.atomic(durable=True):
-        order = _lock(order_id)
+        order = lock_order(order_id)
         _store_initiation(order, reference, payment_url, token)
         if order.initiated_at is None:
             order.initiated_at = timezone.now()
@@ -562,7 +430,7 @@ def _settle(order_id: int, amount: int, reference: str) -> tuple[PaymentOrder, s
     in_range = 0 <= amount <= _MAX_AMOUNT
     usable = in_range and is_reference(reference)
     with transaction.atomic(durable=True):
-        order = _lock(order_id)
+        order = lock_order(order_id)
         kind = (
             _paid_anomaly(order, amount, reference)
             if usable
@@ -589,7 +457,7 @@ def record_anomaly(order: PaymentOrder, kind: str, reference: str, amount: int) 
 def mark_failed(order_id: int) -> PaymentOrder:
     """Paiement refusé ou abandonné. Sans effet si la commande a déjà échoué ou expiré."""
     with transaction.atomic(durable=True):
-        order = _lock(order_id)
+        order = lock_order(order_id)
         if order.is_due():
             order.transition_to(_Status.EXPIRED)
         elif order.status not in (_Status.FAILED, _Status.EXPIRED):
@@ -827,7 +695,7 @@ def refresh_order_status(order_id: int) -> PaymentOrder:
 def _settle_failure(order_id: int) -> None:
     """Refus confirmé : la commande en attente échoue ; expirée, elle oublie son jeton."""
     with transaction.atomic():
-        order = _lock(order_id)
+        order = lock_order(order_id)
         if order.status == _Status.PENDING:
             order.transition_to(_Status.FAILED)
         elif order.status == _Status.EXPIRED:

@@ -7,7 +7,7 @@ from django.utils import timezone
 from freezegun import freeze_time
 
 from apps.listings import listing_services
-from apps.payments import services
+from apps.payments import boosts, services
 from apps.referentials.tests.factories import CommuneFactory
 
 from .boost_helpers import T0, confirm, day, deliver_paid, order_for, reload, reload_order
@@ -39,7 +39,7 @@ def test_a_suspension_during_the_activation_never_leaves_a_running_clock(monkeyp
     monkeypatch.setattr(selectors, "locked_listing", meeting(selectors.locked_listing))
 
     outcomes = together(
-        lambda: services.activate_boost(order.pk),
+        lambda: boosts.activate_boost(order.pk),
         lambda: listing_services.suspend_listing(listing.pk),
     )
 

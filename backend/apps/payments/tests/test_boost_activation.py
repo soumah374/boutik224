@@ -4,7 +4,7 @@ import pytest
 from freezegun import freeze_time
 
 from apps.listings import listing_services
-from apps.payments import services
+from apps.payments import boosts
 from apps.referentials.tests.factories import CommuneFactory
 from apps.shops import services as shop_services
 
@@ -105,7 +105,7 @@ def test_two_workers_activate_only_once(monkeypatch):
     )
 
     outcomes = together(
-        lambda: services.activate_boost(order.pk), lambda: services.activate_boost(order.pk)
+        lambda: boosts.activate_boost(order.pk), lambda: boosts.activate_boost(order.pk)
     )
 
     assert [o for o in outcomes if isinstance(o, Exception)] == []
