@@ -218,6 +218,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backoffice/moderation/actions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trace des décisions
+         * @description La plus récente d'abord. Une décision n'est ni modifiable ni supprimable.
+         */
+        get: operations["moderation_actions_list"];
+        put?: never;
+        /**
+         * Décider d'un avis, d'une annonce ou d'une vitrine
+         * @description `hide` : avis seulement ; `suspend` : annonce ou vitrine ; `restore` annule l'un ou l'autre ; `keep` rejette les signalements ouverts. L'auteur est prévenu, sauf pour `keep`.
+         */
+        post: operations["moderation_actions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/moderation/contents/{target}/{target_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un contenu, ses signalements et les décisions déjà prises
+         * @description Contenu suspendu ou masqué compris. L'auteur d'un signalement n'est jamais indiqué.
+         */
+        get: operations["moderation_contents_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/moderation/disputes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contestations à traiter
+         * @description La plus ancienne d'abord. Le client n'est pas identifié.
+         */
+        get: operations["moderation_disputes_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/moderation/disputes/{dispute_id}/decision/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accepter ou rejeter une contestation
+         * @description Définitif. Acceptée : le passage est annulé, son avis et son crédit de fidélité sont retirés. Le client est prévenu.
+         */
+        post: operations["moderation_disputes_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/moderation/reports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * File des contenus signalés
+         * @description Une ligne par contenu, le plus anciennement signalé d'abord.
+         */
+        get: operations["moderation_reports_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -1347,6 +1451,24 @@ export interface components {
              */
             marketing_updated_at: string | null;
         };
+        Content: {
+            /** @description État du contenu dans son module. */
+            status: string;
+            /** @description Vitrine concernée. */
+            shop_id: number;
+            /** @description Titre de l'annonce, nom de la vitrine, ou vide. */
+            title: string;
+            text: string;
+            /** @description Réponse du professionnel à un avis. */
+            reply: string;
+            /** @description Note d'un avis. */
+            rating: number | null;
+            /**
+             * Format: uri
+             * @description Première photo d'une annonce.
+             */
+            readonly image_url: string | null;
+        };
         /**
          * @description * `image/jpeg` - image/jpeg
          *     * `image/png` - image/png
@@ -1393,9 +1515,20 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        DisputeDecisionRequest: {
+            /** @description Vrai : le passage est annulé. */
+            accepted: boolean;
+            /** @description Motif interne, lu par l'équipe seule. Pas de numéro ni de nom de client. */
+            note: string;
+        };
         DisputeRequestRequest: {
             /** @description Motif, lu par la modération seule. */
             reason: string;
+        };
+        DisputeShop: {
+            id: number;
+            name: string;
         };
         /**
          * @description * `open` - Ouverte
@@ -1561,6 +1694,84 @@ export interface components {
          * @enum {string}
          */
         MediaStatusEnum: "pending" | "uploaded" | "ready" | "failed" | "deleted";
+        ModeratedContent: {
+            content: components["schemas"]["Content"];
+            /** @description Les 50 plus récents. */
+            reports: components["schemas"]["ModerationReport"][];
+            /** @description Les 50 plus récentes. */
+            actions: components["schemas"]["ModerationAction"][];
+        };
+        ModerationAction: {
+            readonly id: number;
+            readonly target: components["schemas"]["ModerationTargetEnum"];
+            readonly target_id: number;
+            readonly action: components["schemas"]["ModerationActionEnum"];
+            readonly reason: components["schemas"]["ReasonEnum"];
+            readonly note: string;
+            readonly moderator_id: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /**
+         * @description * `hide` - Masquer
+         *     * `suspend` - Suspendre
+         *     * `restore` - Rétablir
+         *     * `keep` - Garder
+         *     * `accept` - Accepter
+         *     * `reject` - Rejeter
+         * @enum {string}
+         */
+        ModerationActionEnum: "hide" | "suspend" | "restore" | "keep" | "accept" | "reject";
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        ModerationActionWriteRequest: {
+            target: components["schemas"]["TargetEnum"];
+            /** Format: int64 */
+            target_id: number;
+            action: components["schemas"]["ModerationActionEnum"];
+            /**
+             * @description Obligatoire pour masquer ou suspendre ; repris dans le message à l'auteur.
+             *
+             *     * `spam` - Publicité ou contenu répété
+             *     * `fake` - Faux ou trompeur
+             *     * `offensive` - Injurieux ou choquant
+             *     * `illegal` - Interdit par la loi
+             *     * `privacy` - Donnée personnelle
+             *     * `other` - Autre
+             */
+            reason?: components["schemas"]["ReasonEnum"];
+            /** @description Motif interne, lu par l'équipe seule. Pas de numéro ni de nom de client. */
+            note: string;
+        };
+        ModerationDispute: {
+            readonly id: number;
+            readonly transaction_id: number;
+            readonly shop: components["schemas"]["DisputeShop"];
+            method: string;
+            /** Format: date-time */
+            confirmed_at: string | null;
+            readonly reason: string;
+            readonly status: components["schemas"]["DisputeStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        ModerationReport: {
+            readonly id: number;
+            readonly reason: components["schemas"]["ReasonEnum"];
+            readonly details: string;
+            readonly status: components["schemas"]["ReportStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly decided_at: string | null;
+        };
+        /**
+         * @description * `review` - Avis
+         *     * `listing` - Annonce
+         *     * `shop` - Vitrine
+         *     * `dispute` - Contestation
+         * @enum {string}
+         */
+        ModerationTargetEnum: "review" | "listing" | "shop" | "dispute";
         /** @enum {unknown} */
         NullEnum: null;
         /**
@@ -1677,6 +1888,32 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Listing"][];
         };
+        PaginatedModerationActionList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/moderation/actions/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/moderation/actions/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["ModerationAction"][];
+        };
+        PaginatedModerationDisputeList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/moderation/disputes/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/moderation/disputes/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["ModerationDispute"][];
+        };
         PaginatedOrderList: {
             /**
              * Format: uri
@@ -1715,6 +1952,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Registration"][];
+        };
+        PaginatedReportedContentList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/moderation/reports/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/moderation/reports/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["ReportedContent"][];
         };
         PaginatedReviewList: {
             /**
@@ -2048,6 +2298,14 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        /**
+         * @description * `open` - À traiter
+         *     * `upheld` - Retenu
+         *     * `dismissed` - Rejeté
+         *     * `obsolete` - Sans objet
+         * @enum {string}
+         */
+        ReportStatusEnum: "open" | "upheld" | "dismissed" | "obsolete";
         ReportWriteRequest: {
             target: components["schemas"]["TargetEnum"];
             target_id: number;
@@ -2057,6 +2315,16 @@ export interface components {
              * @default
              */
             details: string;
+        };
+        ReportedContent: {
+            target: components["schemas"]["TargetEnum"];
+            target_id: number;
+            /** Format: date-time */
+            first_reported_at: string;
+            report_count: number;
+            reasons: components["schemas"]["ReasonEnum"][];
+            /** @description Nul si le contenu n'existe plus : `keep` clôt alors ses signalements. */
+            readonly content: components["schemas"]["Content"] | null;
         };
         /** @description Avis public : rien ne désigne son auteur. */
         Review: {
@@ -2987,6 +3255,404 @@ export interface operations {
             };
             /** @description Vérification impossible pour le moment (`otp_unavailable`), réessayer. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moderation_actions_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+                /**
+                 * @description * `review` - Avis
+                 *     * `listing` - Annonce
+                 *     * `shop` - Vitrine
+                 *     * `dispute` - Contestation
+                 */
+                target?: "review" | "listing" | "shop" | "dispute";
+                target_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedModerationActionList"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moderation_actions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModerationActionWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ModerationActionWriteRequest"];
+                "multipart/form-data": components["schemas"]["ModerationActionWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationAction"];
+                };
+            };
+            /** @description Action, motif ou note invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe, ou votre propre contenu (`own_content`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Contenu inconnu, supprimé ou jamais publié. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description État incompatible, ou aucun signalement (`nothing_to_decide`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moderation_contents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target: "listing" | "review" | "shop";
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModeratedContent"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Contenu inconnu, supprimé ou jamais publié. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moderation_disputes_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedModerationDisputeList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moderation_disputes_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dispute_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeDecisionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DisputeDecisionRequest"];
+                "multipart/form-data": components["schemas"]["DisputeDecisionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationDispute"];
+                };
+            };
+            /** @description Décision ou note invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe, ou votre propre passage (`own_content`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Contestation inconnue. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Déjà décidée. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moderation_reports_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+                target?: "listing" | "review" | "shop";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReportedContentList"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

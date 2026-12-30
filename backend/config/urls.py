@@ -28,6 +28,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/reports/", include("apps.trust.api.report_urls")),
     path("api/v1/reviews/", include("apps.trust.api.review_urls")),
     path("api/v1/ambassadors/", include("apps.ambassadors.api.urls")),
+    path("api/v1/backoffice/", include("apps.backoffice.api.urls")),
     path("api/v1/transactions/", include("apps.trust.api.urls")),
     path("api/v1/shops/", include("apps.trust.api.shop_urls")),
     path("api/v1/shops/", include("apps.loyalty.api.urls")),

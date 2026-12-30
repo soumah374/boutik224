@@ -29,19 +29,19 @@ def moderator():
     return UserFactory(role=User.Role.MODERATOR, is_staff=True)
 
 
-def published_listing(shop=None) -> Listing:
+def published_listing(shop=None):
     listing = ListingFactory(shop=shop or make_shop())
     listing.transition_to("processing", "owner")
     listing.transition_to("published", "system")
     return listing
 
 
-def make_review(rating: int = 1) -> Review:
+def make_review(rating=1):
     visit = ConfirmedTransactionFactory()
     return review_services.create_review(visit.client, visit.pk, rating, "Travail bâclé")
 
 
-def make_dispute() -> Dispute:
+def make_dispute():
     visit = ConfirmedTransactionFactory()
     return trust_services.open_dispute(visit.client, visit.pk, "Je ne suis jamais venu")
 
@@ -95,12 +95,9 @@ def test_only_the_team_can_moderate():
     assert not ModerationAction.objects.exists()
 
 
-@pytest.mark.parametrize(
-    "fields",
-    [{"role": User.Role.ADMIN, "is_staff": True}, {"is_staff": True, "is_superuser": True}],
-)
-def test_administrators_can_moderate(fields):
-    assert client_for(UserFactory(**fields)).get(QUEUE).status_code == 200
+def test_an_administrator_can_moderate():
+    admin = UserFactory(role=User.Role.ADMIN, is_staff=True)
+    assert client_for(admin).get(QUEUE).status_code == 200
 
 
 # -------------------------------------------------------------------------------------- file

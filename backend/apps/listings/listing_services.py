@@ -443,6 +443,53 @@ def public_listings() -> QuerySet[Listing]:
     return selectors.public_listings()
 
 
+@dataclass(frozen=True)
+class ModeratedListing:
+    id: int
+    shop_id: int
+    owner_id: int
+    status: str
+    title: str
+    description: str
+    images: dict[str, media_services.PublicImage]
+
+
+def moderated_listings(listing_ids: Sequence[int]) -> list[ModeratedListing]:
+    """Annonces déjà publiées et non supprimées, telles que la modération les voit. Un brouillon
+    jamais publié n'est pas montré."""
+    rows = list(
+        Listing.objects.filter(
+            pk__in=listing_ids, published_at__isnull=False, deleted_at__isnull=True
+        )
+        .select_related("shop")
+        .prefetch_related("photos")
+        .defer("search_vector")
+    )
+    images = _first_images(rows)
+    return [
+        ModeratedListing(
+            id=row.pk,
+            shop_id=row.shop_id,
+            owner_id=row.shop.owner_id,
+            status=row.status,
+            title=row.title,
+            description=row.description,
+            images=images[row.pk],
+        )
+        for row in rows
+    ]
+
+
+def _first_images(rows: Sequence[Listing]) -> dict[int, dict[str, media_services.PublicImage]]:
+    """Première photo prête de chaque annonce (`photos` déjà chargées), vide sinon."""
+    media_ids = [photo.media_id for row in rows for photo in row.photos.all()]
+    images = media_services.public_images(media_ids)
+    return {
+        row.pk: next((images[p.media_id] for p in row.photos.all() if p.media_id in images), {})
+        for row in rows
+    }
+
+
 def public_cards(listing_ids: Sequence[int]) -> dict[int, ListingCard]:
     """Cartes des annonces encore publiques parmi `listing_ids`, en trois requêtes."""
     rows = list(
@@ -452,8 +499,7 @@ def public_cards(listing_ids: Sequence[int]) -> dict[int, ListingCard]:
         .prefetch_related("photos")
         .defer("search_vector")
     )
-    media_ids = [photo.media_id for row in rows for photo in row.photos.all()]
-    images = media_services.public_images(media_ids)
+    images = _first_images(rows)
     return {
         row.pk: ListingCard(
             id=row.pk,
@@ -463,7 +509,7 @@ def public_cards(listing_ids: Sequence[int]) -> dict[int, ListingCard]:
             price=row.price,
             category=None if row.category is None else (row.category.code, row.category.name),
             published_at=row.published_at,
-            images=next((images[p.media_id] for p in row.photos.all() if p.media_id in images), {}),
+            images=images[row.pk],
         )
         for row in rows
     }

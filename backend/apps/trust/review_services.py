@@ -4,6 +4,7 @@ Ordre des verrous : compte, prestation, vitrine, avis. Celui de la vitrine séri
 change sa note : deux avis simultanés comptent tous les deux.
 """
 
+from collections.abc import Sequence
 from datetime import timedelta
 
 from django.db import transaction
@@ -16,6 +17,7 @@ from apps.shops import services as shop_services
 
 from .errors import (
     AccountUnavailableError,
+    DisputeOpenError,
     NoConfirmedTransactionError,
     NotShopOwnerError,
     ReviewExistsError,
@@ -23,7 +25,7 @@ from .errors import (
     ReviewWindowClosedError,
     ShopUnavailableError,
 )
-from .models import Report, Review, Transaction
+from .models import Dispute, Report, Review, Transaction
 
 REVIEW_WINDOW = timedelta(days=30)
 TEXT_MAX_LENGTH = 1000
@@ -43,12 +45,14 @@ def lock_live_account(user: User) -> None:
 
 
 def is_reviewable(subject: Transaction) -> bool:
-    """Le client peut encore donner son avis (`review` chargé par l'appelant)."""
+    """Le client peut encore donner son avis (`review` et `dispute` chargés par
+    l'appelant). Pas pendant une contestation (décision du 2026-12-30)."""
     return (
         subject.status == Transaction.Status.CONFIRMED
         and subject.confirmed_at is not None
         and timezone.now() <= subject.confirmed_at + REVIEW_WINDOW
         and getattr(subject, "review", None) is None
+        and getattr(getattr(subject, "dispute", None), "status", None) != Dispute.Status.OPEN
     )
 
 
@@ -64,6 +68,8 @@ def create_review(client: User, transaction_id: int, rating: int, text: str = ""
         raise NoConfirmedTransactionError()
     if Review.objects.filter(transaction=subject).exists():
         raise ReviewExistsError()
+    if Dispute.objects.filter(transaction=subject, status=Dispute.Status.OPEN).exists():
+        raise DisputeOpenError()
     if timezone.now() > subject.confirmed_at + REVIEW_WINDOW:
         raise ReviewWindowClosedError()
     if not shop_services.lock_for_rating(subject.shop_id).is_public:
@@ -87,6 +93,11 @@ def withdraw_review(subject: Transaction) -> None:
         target=Report.Target.REVIEW, target_id=review.pk, status=Report.Status.OPEN
     ).update(status=Report.Status.OBSOLETE, decided_at=timezone.now())
     refresh_rating(subject.shop_id)
+
+
+def moderated_reviews(review_ids: Sequence[int]) -> list[Review]:
+    """Avis tels que la modération les voit, dans tous leurs états."""
+    return list(Review.objects.filter(pk__in=review_ids).select_related("transaction"))
 
 
 def refresh_rating(shop_id: int) -> None:

@@ -864,6 +864,489 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vérification impossible pour le moment (`otp_unavailable`),
             réessayer.
+  /api/v1/backoffice/moderation/actions/:
+    get:
+      operationId: moderation_actions_list
+      description: La plus récente d'abord. Une décision n'est ni modifiable ni supprimable.
+      summary: Trace des décisions
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: query
+        name: target
+        schema:
+          enum:
+          - review
+          - listing
+          - shop
+          - dispute
+          type: string
+          minLength: 1
+        description: |-
+          * `review` - Avis
+          * `listing` - Annonce
+          * `shop` - Vitrine
+          * `dispute` - Contestation
+      - in: query
+        name: target_id
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+      tags:
+      - Modération
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedModerationActionList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: moderation_actions_create
+      description: '`hide` : avis seulement ; `suspend` : annonce ou vitrine ; `restore`
+        annule l''un ou l''autre ; `keep` rejette les signalements ouverts. L''auteur
+        est prévenu, sauf pour `keep`.'
+      summary: Décider d'un avis, d'une annonce ou d'une vitrine
+      tags:
+      - Modération
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationActionWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModerationActionWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModerationActionWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationAction'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Action, motif ou note invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe, ou votre propre contenu (`own_content`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Contenu inconnu, supprimé ou jamais publié.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: État incompatible, ou aucun signalement (`nothing_to_decide`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/moderation/contents/{target}/{target_id}/:
+    get:
+      operationId: moderation_contents_retrieve
+      description: Contenu suspendu ou masqué compris. L'auteur d'un signalement n'est
+        jamais indiqué.
+      summary: Un contenu, ses signalements et les décisions déjà prises
+      parameters:
+      - in: path
+        name: target
+        schema:
+          type: string
+          enum:
+          - listing
+          - review
+          - shop
+        required: true
+      - in: path
+        name: target_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Modération
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModeratedContent'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Contenu inconnu, supprimé ou jamais publié.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/moderation/disputes/:
+    get:
+      operationId: moderation_disputes_list
+      description: La plus ancienne d'abord. Le client n'est pas identifié.
+      summary: Contestations à traiter
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - Modération
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedModerationDisputeList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/moderation/disputes/{dispute_id}/decision/:
+    post:
+      operationId: moderation_disputes_decide
+      description: 'Définitif. Acceptée : le passage est annulé, son avis et son crédit
+        de fidélité sont retirés. Le client est prévenu.'
+      summary: Accepter ou rejeter une contestation
+      parameters:
+      - in: path
+        name: dispute_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Modération
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisputeDecisionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DisputeDecisionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DisputeDecisionRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationDispute'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Décision ou note invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe, ou votre propre passage (`own_content`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Contestation inconnue.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Déjà décidée.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/moderation/reports/:
+    get:
+      operationId: moderation_reports_list
+      description: Une ligne par contenu, le plus anciennement signalé d'abord.
+      summary: File des contenus signalés
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: query
+        name: target
+        schema:
+          type: string
+          enum:
+          - listing
+          - review
+          - shop
+      tags:
+      - Modération
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReportedContentList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/health/:
     get:
       operationId: health
@@ -6402,6 +6885,41 @@ components:
       required:
       - marketing
       - marketing_updated_at
+    Content:
+      type: object
+      properties:
+        status:
+          type: string
+          description: État du contenu dans son module.
+        shop_id:
+          type: integer
+          description: Vitrine concernée.
+        title:
+          type: string
+          description: Titre de l'annonce, nom de la vitrine, ou vide.
+        text:
+          type: string
+        reply:
+          type: string
+          description: Réponse du professionnel à un avis.
+        rating:
+          type: integer
+          nullable: true
+          description: Note d'un avis.
+        image_url:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          description: Première photo d'une annonce.
+      required:
+      - image_url
+      - rating
+      - reply
+      - shop_id
+      - status
+      - text
+      - title
     ContentTypeEnum:
       enum:
       - image/jpeg
@@ -6487,6 +7005,22 @@ components:
       - created_at
       - status
       - transaction_id
+    DisputeDecisionRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        accepted:
+          type: boolean
+          description: 'Vrai : le passage est annulé.'
+        note:
+          type: string
+          minLength: 1
+          description: Motif interne, lu par l'équipe seule. Pas de numéro ni de nom
+            de client.
+          maxLength: 500
+      required:
+      - accepted
+      - note
     DisputeRequestRequest:
       type: object
       properties:
@@ -6497,6 +7031,16 @@ components:
           maxLength: 500
       required:
       - reason
+    DisputeShop:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     DisputeStatusEnum:
       enum:
       - open
@@ -6866,6 +7410,201 @@ components:
         * `ready` - Prêt
         * `failed` - Échec
         * `deleted` - Supprimé
+    ModeratedContent:
+      type: object
+      properties:
+        content:
+          $ref: '#/components/schemas/Content'
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationReport'
+          description: Les 50 plus récents.
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationAction'
+          description: Les 50 plus récentes.
+      required:
+      - actions
+      - content
+      - reports
+    ModerationAction:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        target:
+          allOf:
+          - $ref: '#/components/schemas/ModerationTargetEnum'
+          readOnly: true
+        target_id:
+          type: integer
+          readOnly: true
+        action:
+          allOf:
+          - $ref: '#/components/schemas/ModerationActionEnum'
+          readOnly: true
+        reason:
+          allOf:
+          - $ref: '#/components/schemas/ReasonEnum'
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        moderator_id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action
+      - created_at
+      - id
+      - moderator_id
+      - note
+      - reason
+      - target
+      - target_id
+    ModerationActionEnum:
+      enum:
+      - hide
+      - suspend
+      - restore
+      - keep
+      - accept
+      - reject
+      type: string
+      description: |-
+        * `hide` - Masquer
+        * `suspend` - Suspendre
+        * `restore` - Rétablir
+        * `keep` - Garder
+        * `accept` - Accepter
+        * `reject` - Rejeter
+    ModerationActionWriteRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        target:
+          $ref: '#/components/schemas/TargetEnum'
+        target_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        action:
+          $ref: '#/components/schemas/ModerationActionEnum'
+        reason:
+          allOf:
+          - $ref: '#/components/schemas/ReasonEnum'
+          description: |-
+            Obligatoire pour masquer ou suspendre ; repris dans le message à l'auteur.
+
+            * `spam` - Publicité ou contenu répété
+            * `fake` - Faux ou trompeur
+            * `offensive` - Injurieux ou choquant
+            * `illegal` - Interdit par la loi
+            * `privacy` - Donnée personnelle
+            * `other` - Autre
+        note:
+          type: string
+          minLength: 1
+          description: Motif interne, lu par l'équipe seule. Pas de numéro ni de nom
+            de client.
+          maxLength: 500
+      required:
+      - action
+      - note
+      - target
+      - target_id
+    ModerationDispute:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        transaction_id:
+          type: integer
+          readOnly: true
+        shop:
+          allOf:
+          - $ref: '#/components/schemas/DisputeShop'
+          readOnly: true
+        method:
+          type: string
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        reason:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DisputeStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - confirmed_at
+      - created_at
+      - id
+      - method
+      - reason
+      - shop
+      - status
+      - transaction_id
+    ModerationReport:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reason:
+          allOf:
+          - $ref: '#/components/schemas/ReasonEnum'
+          readOnly: true
+        details:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReportStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - created_at
+      - decided_at
+      - details
+      - id
+      - reason
+      - status
+    ModerationTargetEnum:
+      enum:
+      - review
+      - listing
+      - shop
+      - dispute
+      type: string
+      description: |-
+        * `review` - Avis
+        * `listing` - Annonce
+        * `shop` - Vitrine
+        * `dispute` - Contestation
     NullEnum:
       enum:
       - null
@@ -7107,6 +7846,44 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Listing'
+    PaginatedModerationActionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/moderation/actions/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/moderation/actions/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationAction'
+    PaginatedModerationDisputeList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/moderation/disputes/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/moderation/disputes/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationDispute'
     PaginatedOrderList:
       type: object
       required:
@@ -7164,6 +7941,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Registration'
+    PaginatedReportedContentList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/moderation/reports/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/moderation/reports/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportedContent'
     PaginatedReviewList:
       type: object
       required:
@@ -8005,6 +8801,18 @@ components:
       - reason
       - target
       - target_id
+    ReportStatusEnum:
+      enum:
+      - open
+      - upheld
+      - dismissed
+      - obsolete
+      type: string
+      description: |-
+        * `open` - À traiter
+        * `upheld` - Retenu
+        * `dismissed` - Rejeté
+        * `obsolete` - Sans objet
     ReportWriteRequest:
       type: object
       properties:
@@ -8022,6 +8830,35 @@ components:
           maxLength: 500
       required:
       - reason
+      - target
+      - target_id
+    ReportedContent:
+      type: object
+      properties:
+        target:
+          $ref: '#/components/schemas/TargetEnum'
+        target_id:
+          type: integer
+        first_reported_at:
+          type: string
+          format: date-time
+        report_count:
+          type: integer
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReasonEnum'
+        content:
+          allOf:
+          - $ref: '#/components/schemas/Content'
+          nullable: true
+          readOnly: true
+          description: 'Nul si le contenu n''existe plus : `keep` clôt alors ses signalements.'
+      required:
+      - content
+      - first_reported_at
+      - reasons
+      - report_count
       - target
       - target_id
     Review:
