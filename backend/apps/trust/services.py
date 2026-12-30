@@ -388,8 +388,10 @@ def _settle(subject: Transaction, account: User | None) -> DomainError | None:
 # ------------------------------------------------- expiration, rattachement et effacement
 def _expire(rows: QuerySet[Transaction]) -> None:
     """Expire les lignes en attente de la sélection ; à appeler dans une transaction."""
-    for row in rows.filter(status=Transaction.Status.PENDING).select_for_update():
+    pending = list(rows.filter(status=Transaction.Status.PENDING).select_for_update())
+    for row in pending:
         row.transition_to(Transaction.Status.EXPIRED)
+    visit_phones.forget([row.pk for row in pending])
 
 
 def expire_transactions() -> int:
@@ -408,6 +410,7 @@ def expire_transactions() -> int:
             )
             for row in batch:
                 row.transition_to(Transaction.Status.EXPIRED)
+        visit_phones.forget([row.pk for row in batch])
         expired += len(batch)
         if len(batch) < size:
             break
@@ -517,8 +520,13 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
 
 # ------------------------------------------------------- service public pour les autres modules
 def take_visit_phone(transaction_id: int) -> str | None:
-    """Numéro saisi pour ce passage, effacé en le lisant ; None s'il n'est plus gardé (BE-043)."""
-    return visit_phones.take(transaction_id)
+    """Numéro saisi pour ce passage, effacé en le lisant (BE-043) ; None s'il n'est plus gardé, ou
+    si l'empreinte du passage a été effacée (compte supprimé pendant une panne de Redis)."""
+    phone = visit_phones.take(transaction_id)
+    if phone is None:
+        return None
+    known = Transaction.objects.filter(pk=transaction_id, client_phone_hash=blind_index(phone))
+    return phone if known.exists() else None
 
 
 def forget_visit_phone(transaction_id: int) -> None:

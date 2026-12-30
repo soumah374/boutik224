@@ -48,9 +48,10 @@ def _listings(context: Mapping[str, Any], one: str, many: str) -> str:
 def _balance(context: Mapping[str, Any]) -> str:
     count, unit = int(context["balance"]), context["unit"]
     text = f'Votre fidélité chez "{context["shop"]}" : {count} {unit}{"s" if count > 1 else ""}'
-    text += f" sur {context['goal']}."
+    goal = int(context["goal"])
+    text += f" sur {goal}." if count <= goal else f" (objectif : {goal})."
     if context["reward"]:
-        text += " Une récompense vous attend, valable 60 jours."
+        text += f" Une récompense vous attend jusqu'au {context['reward']}."
     return text
 
 

@@ -17,7 +17,7 @@ from apps.core.notifications import delivery, fcm, templates
 from apps.core.sms import SmsTemporaryError
 from apps.core.sms_providers import InMemorySmsSender
 from apps.core.tests.notification_helpers import fcm_token, session
-from apps.loyalty import tasks
+from apps.loyalty import reward_services, tasks
 from apps.loyalty.models import Card
 from apps.trust import services as trust_services
 from apps.trust.tests.sms_helpers import PHONE, pending
@@ -290,11 +290,11 @@ def test_a_used_reward_is_no_longer_announced(shop):
     with freeze_time("2027-01-01 10:00:00"):
         visits(shop, client, count=3)
         run()
-    Card.objects.get().rewards.update(status="used", used_at=timezone.now())
+        reward_services.use_reward(shop.owner, shop.pk, Card.objects.get().rewards.get().pk)
     with freeze_time("2027-01-02 10:00:00"):
         visits(shop, client, count=1)
         run()
-    assert "récompense" not in balances()[-1][1]
+    assert balances()[-1][1].endswith("1 tampon sur 3.")
 
 
 def test_the_number_is_erased_when_the_shop_has_no_program():

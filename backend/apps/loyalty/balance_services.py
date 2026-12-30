@@ -6,6 +6,7 @@ que le professionnel a saisi, gardé chiffré au plus 25 h (décision du 2026-12
 
 import logging
 
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.core.notifications import templates
@@ -17,7 +18,7 @@ from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 from apps.trust.sms_codes import sms_safe_name
 
-from .models import Credit, Program, Reward
+from .models import REWARD_VALIDITY, Card, Credit, Program, Reward
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ TEMPLATE = "loyalty_balance"
 
 
 def message_context(
-    shop_name: str, *, balance: int, goal: int, kind: str, reward: bool
+    shop_name: str, *, balance: int, goal: int, kind: str, reward: str
 ) -> dict[str, int | str]:
     """Nom de vitrine nettoyé comme dans le SMS du code : ni lien, ni numéro, ni autre alphabet."""
     return {
@@ -33,7 +34,7 @@ def message_context(
         "balance": balance,
         "goal": goal,
         "unit": "tampon" if kind == Program.Kind.STAMPS else "point",
-        "reward": int(reward),
+        "reward": reward,  # date limite, ou vide
     }
 
 
@@ -43,6 +44,15 @@ def _live_credit(credit_id: int) -> Credit | None:
     return rows.filter(pk=credit_id, withdrawn_at=None).first()
 
 
+def _deadline(card: Card) -> str:
+    """Date limite de la récompense à retirer ; vide s'il n'y en a pas ou si elle est passée."""
+    usable = card.rewards.filter(
+        status=Reward.Status.UNLOCKED, unlocked_at__gt=timezone.now() - REWARD_VALIDITY
+    )
+    reward = usable.order_by("unlocked_at").first()
+    return f"{reward.expires_at:%d/%m}" if reward else ""
+
+
 def _context(credit: Credit) -> dict[str, int | str]:
     card = credit.card
     return message_context(
@@ -50,8 +60,15 @@ def _context(credit: Credit) -> dict[str, int | str]:
         balance=card.balance,
         goal=card.version.goal,
         kind=card.version.program.kind,
-        reward=card.rewards.filter(status=Reward.Status.UNLOCKED).exists(),
+        reward=_deadline(card),
     )
+
+
+def forget_unless_credited(transaction_id: int) -> None:
+    """Aucun solde à annoncer (pas de programme, vitrine fermée, passage annulé) : le numéro
+    n'a plus de raison d'être gardé."""
+    if not Credit.objects.filter(transaction_id=transaction_id, withdrawn_at=None).exists():
+        trust_services.forget_visit_phone(transaction_id)
 
 
 def announce(credit_id: int) -> bool:
