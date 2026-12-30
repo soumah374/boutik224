@@ -43,6 +43,30 @@ def _listings(context: Mapping[str, Any], one: str, many: str) -> str:
     return f"{count} de vos annonces {one if count == 1 else many}"
 
 
+# Motifs de modération (`backoffice.ModerationAction.Reason`), tels que l'auteur les lit.
+_REASONS = {
+    "spam": "publicité ou contenu répété",
+    "fake": "contenu faux ou trompeur",
+    "offensive": "contenu injurieux ou choquant",
+    "illegal": "contenu interdit par la loi",
+    "privacy": "donnée personnelle publiée",
+}
+
+
+def _because(text: str) -> Callable[[Mapping[str, Any]], str]:
+    return lambda c: f"{text} Motif : {_REASONS.get(c['reason'], 'non-respect des règles')}."
+
+
+def _fixed(name: str, title: str, text: str) -> Template:
+    return Template(name=name, category=SERVICE, title=title, body=lambda c: text)
+
+
+def _removal(name: str, title: str, text: str) -> Template:
+    return Template(
+        name=name, category=SERVICE, title=title, body=_because(text), params=frozenset({"reason"})
+    )
+
+
 TEMPLATES: dict[str, Template] = {
     template.name: template
     for template in (
@@ -63,17 +87,31 @@ TEMPLATES: dict[str, Template] = {
             params=frozenset({"count"}),
             body=lambda c: _listings(c, "a été archivée.", "ont été archivées."),
         ),
-        Template(
-            name="reward_unlocked",
-            category=SERVICE,
-            title="Récompense gagnée",
-            body=lambda c: "Une récompense vous attend en boutique, valable 60 jours.",
+        _fixed(
+            "reward_unlocked",
+            "Récompense gagnée",
+            "Une récompense vous attend en boutique, valable 60 jours.",
         ),
-        Template(
-            name="reward_used",
-            category=SERVICE,
-            title="Récompense utilisée",
-            body=lambda c: "Votre récompense de fidélité vient d'être utilisée en boutique.",
+        _fixed(
+            "reward_used",
+            "Récompense utilisée",
+            "Votre récompense de fidélité vient d'être utilisée en boutique.",
+        ),
+        _removal("review_hidden", "Avis masqué", "Votre avis n'est plus affiché."),
+        _fixed("review_restored", "Avis rétabli", "Votre avis est de nouveau affiché."),
+        _removal("listing_suspended", "Annonce suspendue", "Une de vos annonces est suspendue."),
+        _fixed("listing_restored", "Annonce rétablie", "Votre annonce est de nouveau en ligne."),
+        _removal("shop_suspended", "Vitrine suspendue", "Votre vitrine est suspendue."),
+        _fixed("shop_restored", "Vitrine rétablie", "Votre vitrine est de nouveau en ligne."),
+        _fixed(
+            "dispute_accepted",
+            "Contestation acceptée",
+            "Votre contestation est acceptée : le passage est annulé.",
+        ),
+        _fixed(
+            "dispute_rejected",
+            "Contestation rejetée",
+            "Votre contestation est rejetée : le passage est maintenu.",
         ),
     )
 }

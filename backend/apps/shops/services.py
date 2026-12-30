@@ -541,6 +541,12 @@ def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
     return result
 
 
+def moderated_shops(shop_ids: Sequence[int]) -> list[Shop]:
+    """Vitrines en ligne ou suspendues, telles que la modération les voit."""
+    visible = [Shop.Status.ACTIVE, Shop.Status.SUSPENDED]
+    return list(Shop.objects.filter(pk__in=shop_ids, status__in=visible))
+
+
 def lock_for_rating(shop_id: int) -> ShopRef:
     """Verrouille la vitrine : les changements de sa note se suivent (dans une transaction)."""
     shop = _locked_shops().get(pk=shop_id)
