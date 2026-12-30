@@ -4,11 +4,13 @@ import uuid
 from typing import cast
 
 from rest_framework import status
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.client_ip import get_client_ip
 from apps.core.pagination import DefaultCursorPagination
 
 from .. import selectors, services
@@ -90,3 +92,25 @@ class OrderReceiptView(APIView):
         if order.receipt_number is None:
             raise ReceiptUnavailableError()
         return Response(serializers.ReceiptSerializer(order).data)
+
+
+class OrderPayView(APIView):
+    @schema.pay
+    def post(self, request: Request, order_id: int) -> Response:
+        order = services.pay_order(_user(request).pk, order_id)
+        return Response(serializers.PaymentStartSerializer(order).data)
+
+
+class WebhookView(APIView):
+    """Notifications des opérateurs : publiques, authentifiées par leur jeton."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes: list = []  # l'opérateur ne doit pas être freiné par la limite anonyme
+
+    @schema.webhook
+    def post(self, request: Request, operator: str, reference: str) -> Response:
+        # Corps brut, lecture bornée avant toute analyse.
+        body = request._request.read(services.WEBHOOK_MAX_BYTES + 1)
+        services.handle_webhook(operator, reference, body, request.headers, get_client_ip(request))
+        return Response({"status": "ok"})

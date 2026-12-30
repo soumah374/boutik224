@@ -169,12 +169,14 @@ def test_a_hidden_shop_freezes_the_delays(shop):
 def test_a_disabled_account_neither_expires_nor_archives(shop):
     """BE-024-a : annonces masquées, délai gelé, pour les retrouver à la réactivation."""
     listing_id = published_at_time(shop)
+    expired_id = published_at_time(shop)
+    Listing.objects.filter(pk=expired_id).update(status="expired", status_changed_at=T0)
     User.objects.filter(pk=shop.owner.pk).update(is_active=False)
 
     run_at(day(60))
     run_at(day(400))
 
-    assert status_of(listing_id) == "published"
+    assert (status_of(listing_id), status_of(expired_id)) == ("published", "expired")
 
 
 def test_an_anonymised_account_gets_nothing(shop):

@@ -4,6 +4,368 @@ info:
   version: 1.0.0
   description: API de la plateforme Boutik224 (annonces, métiers, fidélisation).
 paths:
+  /api/v1/ambassadors/me/:
+    get:
+      operationId: ambassadors_me
+      summary: Mon code d'ambassadeur
+      tags:
+      - Ambassadeurs
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbassadorProfile'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte sans profil d'ambassadeur (`not_ambassador`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/ambassadors/me/commissions/:
+    get:
+      operationId: ambassadors_commissions_list
+      summary: Mes commissions
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20, 100 au plus).
+      tags:
+      - Ambassadeurs
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCommissionList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte sans profil d'ambassadeur (`not_ambassador`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/ambassadors/me/registrations/:
+    get:
+      operationId: ambassadors_registrations_list
+      description: 'Les plus récentes d''abord, avec leur état et la commission éventuelle
+        : due quand la vitrine est active et que vous l''avez visitée.'
+      summary: Les vitrines que j'ai inscrites
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Curseur de page.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Taille de page (20, 100 au plus).
+      tags:
+      - Ambassadeurs
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistrationList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte sans profil d'ambassadeur (`not_ambassador`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/ambassadors/me/registrations/{registration_id}/visits/:
+    post:
+      operationId: ambassadors_visit_create
+      description: 'Ambassadeur actif, sur ses propres inscriptions. Pose le badge
+        public « vérifié terrain » de la vitrine (`field_verified`), sauf si l''équipe
+        l''a retiré : elle seule peut alors le rendre. Une visite par jour ; la rejouer
+        répond 200 et ne change rien. La position n''est jamais publiée.'
+      summary: Enregistrer une visite sur place
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Ambassadeurs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VisitWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VisitWriteRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Position invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_ambassador` ou `ambassador_inactive`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Inscription inconnue ou d'un autre ambassadeur.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/ambassadors/referral/:
+    post:
+      operationId: ambassadors_referral_create
+      description: Réservé au professionnel, pour SA vitrine, avant sa première activation.
+        En le saisissant, il accepte que l'ambassadeur voie le nom, les métiers, le
+        quartier et l'état de sa vitrine (jamais son numéro). Une seule fois par vitrine
+        ; rejouer le même code répond 200.
+      summary: Saisir le code de mon ambassadeur
+      tags:
+      - Ambassadeurs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferralWriteRequest'
+            examples:
+              Requête:
+                value:
+                  code: K7M2QX
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReferralWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReferralWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Referral'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Referral'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Code inconnu ou désactivé (`invalid_ambassador_code`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Sans vitrine (`shop_required`), déjà rattachée (`already_referred`),
+            déjà activée ou fermée (`referral_too_late`), ou son propre code (`self_referral`).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop d'essais (`rate_limited`).
   /api/v1/auth/devices/:
     get:
       operationId: auth_devices_list
@@ -229,12 +591,13 @@ paths:
         Le code est valable `expires_in` secondes. La réponse porte un `challenge_id`
         propre à la demande, à renvoyer avec le code ; chaque demande a son code,
         une nouvelle n''annule pas les précédentes (la première connexion réussie
-        les annule tous). Quotas : 3 demandes / 15 min par numéro et 10 demandes /
-        heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`). 202 : la
-        demande est acceptée et le SMS part en arrière-plan (quelques secondes ; la
-        réponse ne dépend pas du fournisseur SMS) ; son envoi et sa réception ne sont
-        pas garantis : en cas d''échec, le code est supprimé et l''utilisateur peut
-        redemander (dans la limite des quotas).'
+        les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10 / jour
+        par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues ; et 10
+        demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
+        jusqu''à 24 h). 202 : la demande est acceptée et le SMS part en arrière-plan
+        (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi
+        et sa réception ne sont pas garantis : en cas d''échec, le code est supprimé
+        et l''utilisateur peut redemander (dans la limite des quotas).'
       summary: Demander un code OTP par SMS
       tags:
       - Authentification
@@ -900,8 +1263,8 @@ paths:
     delete:
       operationId: listings_delete
       description: 'Définitif, depuis tout état : l''annonce disparaît de toutes les
-        lectures, son texte et ses photos sont retirés. Les médias eux-mêmes ne sont
-        pas effacés ici.'
+        lectures, son texte et ses photos sont retirés. Une photo qui ne sert plus
+        nulle part est supprimée 7 jours après.'
       summary: Supprimer mon annonce
       parameters:
       - in: path
@@ -2140,8 +2503,8 @@ paths:
       description: 'Le montant est fixé par le serveur d''après le tarif en vigueur
         : tout champ non prévu (`amount` compris) est refusé. L''en-tête `Idempotency-Key`
         (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande
-        (200). La commande expire 15 minutes après sa création. Le paiement chez l''opérateur
-        n''est pas encore disponible : la commande reste `created`.'
+        (200). La commande expire 15 minutes après sa création. Le paiement se lance
+        ensuite par `POST /payments/orders/{id}/pay/`.'
       summary: Créer une commande de paiement
       parameters:
       - in: header
@@ -2356,6 +2719,112 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/orders/{order_id}/pay/:
+    post:
+      operationId: payments_orders_pay
+      description: 'Sans corps : montant, références et adresses de retour sont fixés
+        par le serveur. Ouvrir `payment_url`. Rappeler la route renvoie la même page,
+        sans nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt
+        une autre commande. Le retour du client ne vaut pas paiement : relire la commande
+        jusqu''à `paid`.'
+      summary: Lancer le paiement d'une commande
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Paiements
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentStart'
+              examples:
+                PaiementLancé:
+                  value:
+                    id: 12
+                    product: listing_boost
+                    listing_id: 42
+                    duration_days: 7
+                    commune:
+                      code: kaloum
+                      name: Kaloum
+                    amount: 1000
+                    currency: GNF
+                    operator: orange_money
+                    status: pending
+                    created_at: '2026-12-28T10:00:00Z'
+                    expires_at: '2026-12-28T10:15:00Z'
+                    paid_at: null
+                    payment_url: https://pay.example/p/1
+                  summary: Paiement lancé
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande inconnue ou d'un autre compte (`not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commande expirée (`order_expired`) ou close (`order_not_payable`).
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Refus de l'opérateur, commande échouée (`payment_initiation_failed`),
+            ou réponse inconnue (`payment_initiation_unknown`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Opérateur non configuré (`operator_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/orders/{order_id}/receipt/:
     get:
       operationId: payments_orders_receipt
@@ -2440,6 +2909,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/webhooks/{operator}/{reference}/:
+    post:
+      operationId: payments_webhook
+      description: 'Réservé à l''opérateur, jamais appelé par les applications. L''URL
+        (notre référence) est fournie au lancement du paiement. Authentification par
+        le `notif_token` du corps. La notification n''est qu''un signal : le paiement
+        n''est acquis qu''après interrogation de l''opérateur. Un doublon reçoit la
+        même réponse.'
+      summary: Notification d'un opérateur (serveur à serveur)
+      parameters:
+      - in: path
+        name: operator
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - Paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAck'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`unreadable_notification`, `amount_mismatch`, `currency_mismatch`,
+            `unusable_confirmation`.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Jeton faux ou absent, commande inconnue (`invalid_notification_token`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Adresse source refusée (`forbidden_source`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Opérateur inconnu (`not_found`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`payment_reference_conflict`.'
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`payload_too_large`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop d'interrogations demandées (`rate_limited`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: À renvoyer (`payment_unconfirmed`, `operator_unavailable`).
   /api/v1/ref/categories/:
     get:
       operationId: ref_categories_list
@@ -2977,6 +3532,7 @@ paths:
                       key: shops/7/facade.jpg
                     rating_average: 4.6
                     rating_count: 12
+                    field_verified: false
           description: ''
         '400':
           content:
@@ -3259,7 +3815,8 @@ paths:
       description: À appeler à l'affichage d'une vitrine (`view`) et au clic sur «
         Appeler » (`call`) ou « WhatsApp » (`whatsapp`). Un visiteur compte une fois
         par jour, par vitrine et par type ; le propriétaire ne compte pas. Répéter
-        est sans effet. Ne jamais bloquer l'écran sur cette réponse.
+        est sans effet. 202 ne garantit pas que la visite est comptée (plafond par
+        adresse). Ne jamais bloquer l'écran sur cette réponse.
       summary: Signaler une vue ou un clic de contact
       parameters:
       - in: path
@@ -3297,6 +3854,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Type inconnu (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Jeton présent mais invalide ou expiré.
         '404':
           content:
             application/json:
@@ -4458,8 +5021,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       operationId: shops_realizations_delete
-      description: 'Les positions suivantes sont resserrées. Le média n''est pas effacé
-        : il peut être rajouté. Possible même sur une vitrine fermée.'
+      description: Les positions suivantes sont resserrées. Le média peut être rajouté
+        pendant 7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé. Possible
+        même sur une vitrine fermée.
       summary: Retirer une réalisation de ma galerie
       parameters:
       - in: path
@@ -4803,14 +5367,18 @@ paths:
       description: 'Propriétaire uniquement. Visiteurs différents par jour et par
         type, jusqu''à aujourd''hui compris ; `days` ne contient que les jours avec
         au moins une interaction. Les totaux additionnent les jours : un visiteur
-        revenu un autre jour compte de nouveau. Mise à jour en quelques secondes.'
+        revenu un autre jour compte de nouveau. Chiffres indicatifs, mis à jour en
+        une à deux minutes.'
       summary: Fréquentation de ma vitrine
       parameters:
       - in: query
         name: days
         schema:
           type: integer
-        description: Durée en jours, de 1 à 90 (30 par défaut).
+          minimum: 1
+          maximum: 90
+          default: 30
+        description: Durée en jours, aujourd'hui compris.
       - in: path
         name: shop_id
         schema:
@@ -5658,6 +6226,17 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
+    AmbassadorProfile:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Code à communiquer aux professionnels.
+        is_active:
+          type: boolean
+      required:
+      - code
+      - is_active
     Category:
       type: object
       properties:
@@ -5737,6 +6316,43 @@ components:
       - reviewable
       - shop
       - status
+    Commission:
+      type: object
+      properties:
+        id:
+          type: integer
+        registration_id:
+          type: integer
+        status:
+          $ref: '#/components/schemas/CommissionStatusEnum'
+        amount:
+          type: integer
+          nullable: true
+          description: 'GNF ; nul : montant en attente de barème.'
+        earned_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - amount
+      - earned_at
+      - id
+      - paid_at
+      - registration_id
+      - status
+    CommissionStatusEnum:
+      enum:
+      - due
+      - paid
+      - cancelled
+      type: string
+      description: |-
+        * `due` - Due
+        * `paid` - Payée
+        * `cancelled` - Annulée
     Commune:
       type: object
       properties:
@@ -6434,6 +7050,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ClientTransaction'
+    PaginatedCommissionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/ambassadors/me/commissions/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/ambassadors/me/commissions/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Commission'
     PaginatedDeviceList:
       type: object
       required:
@@ -6510,6 +7145,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Realization'
+    PaginatedRegistrationList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/ambassadors/me/registrations/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/ambassadors/me/registrations/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Registration'
     PaginatedReviewList:
       type: object
       required:
@@ -6796,6 +7450,70 @@ components:
         * `listing_boost` - Boost d'annonce
         * `subscription` - Abonnement
         * `sms_credits` - Crédits SMS
+    PaymentStart:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product:
+          allOf:
+          - $ref: '#/components/schemas/PaymentProductEnum'
+          readOnly: true
+        listing_id:
+          type: integer
+          nullable: true
+        duration_days:
+          type: integer
+          readOnly: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/CommuneRef'
+          nullable: true
+        amount:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        operator:
+          allOf:
+          - $ref: '#/components/schemas/OperatorEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentOrderStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        payment_url:
+          type: string
+          description: Page de paiement de l'opérateur à ouvrir.
+      required:
+      - amount
+      - commune
+      - created_at
+      - currency
+      - duration_days
+      - expires_at
+      - id
+      - listing_id
+      - operator
+      - paid_at
+      - payment_url
+      - product
+      - status
     PendingTransaction:
       type: object
       properties:
@@ -7150,6 +7868,58 @@ components:
       - provider_reference
       - receipt_number
       - status
+    Referral:
+      type: object
+      properties:
+        code:
+          type: string
+        attached_at:
+          type: string
+          format: date-time
+      required:
+      - attached_at
+      - code
+    ReferralWriteRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: Code de l'ambassadeur (6 caractères ; casse et tirets ignorés).
+          maxLength: 20
+      required:
+      - code
+    ReferredShop:
+      type: object
+      description: 'Vitrine inscrite : ni contact, ni propriétaire, ni position.'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        status:
+          type: string
+          description: '`registered`, `phone_verified`, `active`, `suspended`, `closed`.'
+        trades:
+          type: array
+          items:
+            type: string
+        quartier:
+          allOf:
+          - $ref: '#/components/schemas/_Place'
+          nullable: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/_Place'
+          nullable: true
+      required:
+      - commune
+      - id
+      - name
+      - quartier
+      - status
+      - trades
     RefreshRequestRequest:
       type: object
       properties:
@@ -7182,6 +7952,32 @@ components:
       - access_expires_in
       - refresh
       - refresh_expires_in
+    Registration:
+      type: object
+      properties:
+        id:
+          type: integer
+        attached_at:
+          type: string
+          format: date-time
+        shop:
+          allOf:
+          - $ref: '#/components/schemas/ReferredShop'
+          readOnly: true
+        field_verified:
+          type: boolean
+          readOnly: true
+        commission:
+          allOf:
+          - $ref: '#/components/schemas/Commission'
+          nullable: true
+          readOnly: true
+      required:
+      - attached_at
+      - commission
+      - field_verified
+      - id
+      - shop
     Report:
       type: object
       properties:
@@ -7460,9 +8256,14 @@ components:
         rating_count:
           type: integer
           readOnly: true
+        field_verified:
+          type: boolean
+          readOnly: true
+          description: Vitrine vérifiée sur place par Boutik224 ou son ambassadeur.
       required:
       - commune
       - description
+      - field_verified
       - id
       - location
       - photos
@@ -7851,6 +8652,43 @@ components:
       - max_bytes
       - media_id
       - upload
+    Visit:
+      type: object
+      properties:
+        visited_at:
+          type: string
+          format: date-time
+      required:
+      - visited_at
+    VisitWriteRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        location:
+          type: object
+          required:
+          - lat
+          - lng
+          properties:
+            lat:
+              type: number
+              minimum: 7.0
+              maximum: 12.8
+            lng:
+              type: number
+              minimum: -15.2
+              maximum: -7.5
+          additionalProperties: false
+          nullable: true
+          description: Position `{"lat", "lng"}` de la visite (facultative, jamais
+            publiée).
+    WebhookAck:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
     _Images:
       type: object
       properties:
@@ -7860,6 +8698,16 @@ components:
           $ref: '#/components/schemas/Thumbnail'
         '1200':
           $ref: '#/components/schemas/Thumbnail'
+    _Place:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
     _Ref:
       type: object
       properties:

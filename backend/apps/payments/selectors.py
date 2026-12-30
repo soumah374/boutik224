@@ -37,3 +37,9 @@ def tariff_in_force(
         .order_by(F("commune").asc(nulls_last=True), "-effective_from")
         .first()
     )
+
+
+def order_by_id(order_id: int, *, operator: str | None = None) -> PaymentOrder | None:
+    """Pour les services des opérateurs : sans filtre d'acheteur, jamais pour l'API."""
+    orders = PaymentOrder.objects.filter(pk=order_id)
+    return (orders.filter(operator=operator) if operator else orders).first()

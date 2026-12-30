@@ -4,7 +4,8 @@ Machine d'états de `Media`, UNE seule méthode de transition (`Media.transition
 
     en attente (URL présignée émise) -> envoyé (fichier présent et contrôlé) -> prêt (miniatures)
     (en attente | envoyé) -> échec (fichier refusé ou illisible)
-    (tout état) -> supprimé (état final : compte anonymisé, objets effacés du stockage)
+    (tout état) -> supprimé (état final : compte anonymisé ou photo inutilisée depuis 7 jours,
+        objets effacés du stockage)
 
 `prêt` n'a pas d'autre sortie que `supprimé` ; `échec` aussi, sauf la reprise d'un échec
 « storage_error » (panne ou mauvaise configuration du stockage) : échec -> envoyé.
@@ -96,11 +97,20 @@ class Media(models.Model):
     failure_reason = models.CharField(max_length=30, blank=True)
     # Posé une fois les objets du média supprimé (RGPD) effacés ; nul = purge à (re)faire.
     purged_at = models.DateTimeField(null=True, blank=True)
+    # Début d'inutilisation constaté par le nettoyage ; effacé à chaque rattachement (BE-021-d).
+    unused_since = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        indexes = [models.Index(fields=["owner", "-created_at"], name="media_owner_created_idx")]
+        indexes = [
+            models.Index(fields=["owner", "-created_at"], name="media_owner_created_idx"),
+            models.Index(
+                fields=["unused_since"],
+                condition=models.Q(purged_at__isnull=True, unused_since__isnull=False),
+                name="media_to_clean_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Média {self.pk}"

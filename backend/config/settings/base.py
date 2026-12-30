@@ -38,10 +38,15 @@ METRICS_ALLOWED_NETWORKS: list[str] = env.list(
 # jamais déduite de l'en-tête Host. Quota par IP des liens publics (fail-open si Redis tombe).
 SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
-# Vues et clics signalés par une même adresse, par heure (BE-031) : au-delà, non comptés.
+# Fréquentation (BE-031), au-delà : non compté. Nouvelles vues et nouveaux clics par adresse et par
+# heure ; visiteurs anonymes par adresse, par jour, pour un même compteur d'une même vitrine.
 SHOP_AUDIENCE_IP_LIMIT = env.int("SHOP_AUDIENCE_IP_LIMIT", default=300)
+SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT = env.int("SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT", default=50)
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
+# Ambassadeurs (BE-064) : essais de saisie d'un code, par compte et par IP.
+AMBASSADOR_CODE_LIMIT = env.int("AMBASSADOR_CODE_LIMIT", default=10)
+AMBASSADOR_CODE_WINDOW_SECONDS = env.int("AMBASSADOR_CODE_WINDOW_SECONDS", default=3600)
 
 # Dossiers de métriques d'AUTRES services lus par /metrics (ex. celui du worker Celery, monté en
 # lecture seule). Utile seulement en mode multiprocess (PROMETHEUS_MULTIPROC_DIR défini).
@@ -152,7 +157,11 @@ CACHES = {
 OTP_HASH_KEY = env("OTP_HASH_KEY")
 OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=3)  # essais par code (vérification)
-OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=3)
+# Demandes sur un numéro (BE-012-c) : par adresse IP, puis toutes adresses ; quart d'heure et jour.
+OTP_PHONE_IP_LIMIT = env.int("OTP_PHONE_IP_LIMIT", default=3)
+OTP_PHONE_IP_DAILY_LIMIT = env.int("OTP_PHONE_IP_DAILY_LIMIT", default=10)
+OTP_PHONE_LIMIT = env.int("OTP_PHONE_LIMIT", default=9)
+OTP_PHONE_DAILY_LIMIT = env.int("OTP_PHONE_DAILY_LIMIT", default=20)
 OTP_PHONE_WINDOW_SECONDS = env.int("OTP_PHONE_WINDOW_SECONDS", default=900)
 OTP_IP_LIMIT = env.int("OTP_IP_LIMIT", default=10)
 OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
@@ -247,6 +256,18 @@ MEDIA_PROCESS_MAX_RETRIES = env.int("MEDIA_PROCESS_MAX_RETRIES", default=5)
 # Reprise des échecs « storage_error » : l'original doit exister encore (règle de cycle de vie de
 # `uploads/` à 24 h), d'où une fenêtre plus courte.
 MEDIA_RETRY_WINDOW_HOURS = env.int("MEDIA_RETRY_WINDOW_HOURS", default=20)
+# Photos qui ne servent plus nulle part : suppression définitive après ce délai (BE-021-d). Au
+# moins un jour : la photo d'une annonce en cours de rédaction n'est rattachée qu'à la fin.
+MEDIA_UNUSED_RETENTION_DAYS = validate_int_range(
+    "MEDIA_UNUSED_RETENTION_DAYS", env("MEDIA_UNUSED_RETENTION_DAYS", default="7"), 1, 365
+)
+# Un stockage lent ne retient pas le worker : au-delà, le reste attend le passage suivant.
+MEDIA_CLEANUP_MAX_SECONDS = validate_int_range(
+    "MEDIA_CLEANUP_MAX_SECONDS", env("MEDIA_CLEANUP_MAX_SECONDS", default="600"), 10, 1500
+)
+MEDIA_CLEANUP_BATCH_SIZE = validate_int_range(
+    "MEDIA_CLEANUP_BATCH_SIZE", env("MEDIA_CLEANUP_BATCH_SIZE", default="500"), 1, 5000
+)
 MEDIA_UPLOAD_LIMIT = env.int("MEDIA_UPLOAD_LIMIT", default=60)
 MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=3600)
 
@@ -387,6 +408,35 @@ PAYMENT_ORDER_TTL_SECONDS = env.int("PAYMENT_ORDER_TTL_SECONDS", default=900)
 PAYMENT_ORDER_LIMIT = env.int("PAYMENT_ORDER_LIMIT", default=20)
 PAYMENT_ORDER_WINDOW_SECONDS = env.int("PAYMENT_ORDER_WINDOW_SECONDS", default=3600)
 
+# Orange Money (BE-046) : désactivé tant que les six premières valeurs ne sont pas toutes
+# renseignées. Secrets sans valeur par défaut utilisable. CURRENCY : « OUV » en bac à sable.
+ORANGE_MONEY_BASE_URL = env("ORANGE_MONEY_BASE_URL", default="")
+ORANGE_MONEY_COUNTRY = env("ORANGE_MONEY_COUNTRY", default="")
+ORANGE_MONEY_CLIENT_ID = env("ORANGE_MONEY_CLIENT_ID", default="")
+ORANGE_MONEY_CLIENT_SECRET = env("ORANGE_MONEY_CLIENT_SECRET", default="")
+ORANGE_MONEY_MERCHANT_KEY = env("ORANGE_MONEY_MERCHANT_KEY", default="")
+ORANGE_MONEY_CURRENCY = env("ORANGE_MONEY_CURRENCY", default="GNF")
+# Bac à sable de l'opérateur : refusé en production sans cet accord explicite (préproduction).
+ORANGE_MONEY_SANDBOX = env.bool("ORANGE_MONEY_SANDBOX", default=False)
+ORANGE_MONEY_ALLOWED_IPS: list[str] = [
+    network.strip()
+    for network in env.list("ORANGE_MONEY_ALLOWED_IPS", default=[])
+    if network.strip()
+]
+# Bornés : une notification enchaîne deux appels dans la requête (délai gunicorn : 30 s).
+ORANGE_MONEY_CONNECT_TIMEOUT = validate_int_range(
+    "ORANGE_MONEY_CONNECT_TIMEOUT", env("ORANGE_MONEY_CONNECT_TIMEOUT", default="3"), 1, 5
+)
+ORANGE_MONEY_READ_TIMEOUT = validate_int_range(
+    "ORANGE_MONEY_READ_TIMEOUT", env("ORANGE_MONEY_READ_TIMEOUT", default="8"), 1, 9
+)
+# Interrogations déclenchées par les notifications : au plus N par commande et par adresse.
+PAYMENT_WEBHOOK_ORDER_LIMIT = env.int("PAYMENT_WEBHOOK_ORDER_LIMIT", default=5)
+PAYMENT_WEBHOOK_IP_LIMIT = env.int("PAYMENT_WEBHOOK_IP_LIMIT", default=120)
+PAYMENT_WEBHOOK_WINDOW_SECONDS = env.int("PAYMENT_WEBHOOK_WINDOW_SECONDS", default=60)
+# Page du client après le paiement ou l'abandon (jamais déduite de la requête).
+PAYMENT_RETURN_URL = env("PAYMENT_RETURN_URL", default=f"{PUBLIC_BASE_URL}/paiements/retour")
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Boutik224 API",
     "DESCRIPTION": "API de la plateforme Boutik224 (annonces, métiers, fidélisation).",
@@ -402,6 +452,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "CommissionStatusEnum": "apps.ambassadors.models.Commission.Status",
         "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
@@ -469,6 +520,19 @@ CELERY_BEAT_SCHEDULE = {
     "listings-lifecycle": {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
+    },
+    # Purges de comptes supprimés abandonnées après les réessais de la tâche (stockage en panne).
+    "listings-account-purge-resume": {
+        "task": "apps.listings.tasks.resume_account_purges",
+        "schedule": crontab(minute=40),
+    },
+    "listings-media-cleanup": {
+        "task": "apps.listings.tasks.cleanup_unused_media",
+        "schedule": crontab(minute=20),
+    },
+    "shops-publish-audience": {
+        "task": "apps.shops.tasks.publish_audience",
+        "schedule": 60.0,
     },
     "trust-expire-transactions": {
         "task": "apps.trust.tasks.expire_transactions",

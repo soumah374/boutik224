@@ -267,6 +267,15 @@ class PurgeIncompleteError(ObjectDeletionError):
         self.args = (f"Purge incomplète : {remaining_media} média(s) restant(s).",)
 
 
+def purge_account_media(media_id: uuid.UUID) -> bool:
+    """Purge un média d'un compte supprimé ; faux si le compte est vivant. La suppression d'un
+    compte est définitive : le contrôle n'a pas besoin de verrou."""
+    if not selectors.unpurged_account_media().filter(pk=media_id).exists():
+        return False
+    _purge_one(media_id)
+    return True
+
+
 def _purge_one(media_id: uuid.UUID) -> None:
     """Purge un média : état `deleted` sous verrou, puis objets effacés, puis marqueur posé."""
     with transaction.atomic():
@@ -275,8 +284,13 @@ def _purge_one(media_id: uuid.UUID) -> None:
             return
         if locked.status != Media.Status.DELETED:
             locked.transition_to(Media.Status.DELETED)
-    _delete_objects(locked)
-    Media.objects.filter(pk=media_id).update(purged_at=timezone.now())
+    erase_deleted(locked)
+
+
+def erase_deleted(media: Media) -> None:
+    """Efface les objets d'un média déjà `deleted`, puis pose le marqueur (hors transaction)."""
+    _delete_objects(media)
+    Media.objects.filter(pk=media.pk).update(purged_at=timezone.now())
 
 
 def purge_user_media(user_id: int) -> None:
@@ -408,6 +422,12 @@ def media_states(
     ne peut pas faire changer un état tant que l'appelant n'a pas validé.
     """
     return dict(selectors.media_states(media_ids, owner_id=owner_id, lock=lock))
+
+
+def mark_used(media_ids: Sequence[uuid.UUID]) -> None:
+    """À appeler à chaque rattachement, lignes verrouillées (`media_states(lock=True)`) : le délai
+    avant suppression repartira du prochain retrait."""
+    Media.objects.filter(pk__in=media_ids, unused_since__isnull=False).update(unused_since=None)
 
 
 def public_images(media_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[str, PublicImage]]:

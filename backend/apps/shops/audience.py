@@ -1,8 +1,15 @@
 """Fréquentation des vitrines (BE-031) : vues, clics « appeler » et « WhatsApp ».
 
-La requête ne fait que reconnaître un visiteur déjà compté dans la journée (Redis) et publier un
-événement ; le worker incrémente. Aucun visiteur n'est enregistré : l'événement et la base ne
-portent que la vitrine, le type et le jour, et Redis une empreinte qui disparaît en 24 heures.
+1. La requête range l'empreinte du visiteur dans un ensemble Redis propre au jour, à la vitrine et
+   au type : un visiteur déjà présent ne compte pas deux fois. Elle n'écrit rien en base.
+2. Chaque minute, `publish_totals` publie dans l'outbox le TOTAL du jour des ensembles modifiés, en
+   un événement groupé. Un total rejoué ou en retard est sans effet, et une publication manquée est
+   rattrapée par la suivante.
+3. Le worker enregistre ces totaux (`record_totals`).
+
+Aucun visiteur n'est enregistré : l'événement et la base ne portent que la vitrine, le type, le
+jour et le total. Les empreintes disparaissent en 48 heures et ne permettent pas de rapprocher deux
+visites (jour, vitrine et type entrent dans leur calcul).
 """
 
 from __future__ import annotations
@@ -16,7 +23,6 @@ from datetime import date, timedelta
 import redis
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -31,9 +37,13 @@ from .models import Shop, ShopDailyStat
 
 logger = logging.getLogger(__name__)
 
-EVENT_INTERACTION = "shop.interaction"
-DAY_SECONDS = 86_400
+EVENT_COUNTED = "shop.audience_counted"
 HOUR_SECONDS = 3_600
+KEEP_SECONDS = 2 * 86_400  # le jour même, plus la marge d'une publication en retard
+PENDING_KEY = "shop:audience:pending"  # ensembles modifiés depuis la dernière publication
+BATCH_SIZE = 200  # compteurs par événement
+
+Total = tuple[int, str, str, int]  # vitrine, type, jour, visiteurs
 
 
 @dataclass(frozen=True)
@@ -44,20 +54,35 @@ class Visitor:
     client_ip: str
     user_agent: str
 
-    def fingerprint(self) -> str:
+    @property
+    def address(self) -> str:
+        return ip_bucket(self.client_ip)
+
+    def identity(self) -> str:
         if self.user_id is not None:
-            return blind_index(f"user:{self.user_id}")
-        return blind_index(f"anonymous:{ip_bucket(self.client_ip)}:{self.user_agent}")
+            return f"user:{self.user_id}"
+        return f"anonymous:{self.address}:{self.user_agent}"
 
 
-def _first_today(shop_id: int, kind: str, day: date, visitor: Visitor) -> bool:
-    key = f"shop:audience:{day.isoformat()}:{shop_id}:{kind}:{visitor.fingerprint()}"
-    return bool(get_redis().set(key, 1, nx=True, ex=DAY_SECONDS))
+def _visitors_key(counter: str) -> str:
+    return f"shop:audience:visitors:{counter}"
 
 
-def _enforce_quota(client_ip: str) -> None:
+def _within_address_cap(counter: str, visitor: Visitor) -> bool:
+    """Plafond de visiteurs anonymes par adresse : changer de navigateur suffirait sinon à gonfler
+    un compteur."""
+    if visitor.user_id is not None:
+        return True
+    return hit(
+        f"shop:audience:address:{blind_index(f'audience:{counter}:address:{visitor.address}')}",
+        limit=int(settings.SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT),
+        window_seconds=KEEP_SECONDS,
+    ).allowed
+
+
+def _enforce_quota(visitor: Visitor) -> None:
     result = hit(
-        f"shop:audience:quota:ip:{blind_index(ip_bucket(client_ip))}",
+        f"shop:audience:quota:ip:{blind_index(visitor.address)}",
         limit=int(settings.SHOP_AUDIENCE_IP_LIMIT),
         window_seconds=HOUR_SECONDS,
     )
@@ -71,25 +96,78 @@ def record_interaction(shop: Shop, kind: str, visitor: Visitor) -> None:
     if visitor.user_id == shop.owner_id:
         return
     day = timezone.now().date()  # Conakry est à l'heure UTC
+    counter = f"{day.isoformat()}:{shop.pk}:{kind}"
+    key = _visitors_key(counter)
+    fingerprint = blind_index(f"audience:{counter}:{visitor.identity()}")
     try:
-        _enforce_quota(visitor.client_ip)
-        if not _first_today(shop.pk, kind, day, visitor):
+        if get_redis().sismember(key, fingerprint):
             return
+        _enforce_quota(visitor)
+        if not _within_address_cap(counter, visitor):
+            return
+        pipe = get_redis().pipeline(transaction=True)
+        pipe.sadd(key, fingerprint)
+        pipe.expire(key, KEEP_SECONDS)
+        pipe.sadd(PENDING_KEY, counter)
+        pipe.expire(PENDING_KEY, KEEP_SECONDS)
+        pipe.execute()
     except redis.RedisError:
         logger.error("shop_audience_unavailable")
-        return
-    publish_event(EVENT_INTERACTION, {"shop_id": shop.pk, "kind": kind, "day": day.isoformat()})
+
+
+def _total_of(counter: str) -> Total:
+    day, shop_id, kind = counter.split(":")
+    return int(shop_id), kind, day, int(get_redis().scard(_visitors_key(counter)))
+
+
+def _take_pending() -> list[str]:
+    return [str(item) for item in get_redis().spop(PENDING_KEY, BATCH_SIZE) or ()]
+
+
+def publish_totals() -> int:
+    """Publie les totaux modifiés. Un compteur quitte la liste AVANT la lecture de son total : une
+    visite simultanée l'y remet. Il y revient aussi si la publication échoue."""
+    published = 0
+    while counters := _take_pending():
+        try:
+            totals = sorted(_total_of(counter) for counter in counters)
+            with transaction.atomic():
+                publish_event(EVENT_COUNTED, {"counts": [list(total) for total in totals]})
+        except Exception:
+            get_redis().sadd(PENDING_KEY, *counters)
+            raise
+        published += len(counters)
+    return published
 
 
 @transaction.atomic
-def count_interaction(shop_id: int, kind: str, day: date) -> None:
-    """Appelée par le consommateur, une fois par événement. Le verrou de la vitrine fait attendre
-    la suppression du compte, qui efface ces chiffres."""
-    shop = Shop.objects.select_for_update().filter(pk=shop_id).first()
-    if shop is None or shop.status == Shop.Status.CLOSED:
-        return
-    stat, _ = ShopDailyStat.objects.get_or_create(shop=shop, day=day, kind=kind)
-    ShopDailyStat.objects.filter(pk=stat.pk).update(count=F("count") + 1)
+def record_totals(counts: Sequence[Sequence[int | str]]) -> None:
+    """Appelée par le consommateur. Le verrou des vitrines (toujours dans le même ordre) fait
+    attendre la suppression du compte, qui efface ces chiffres, et les autres lots."""
+    totals = {
+        (int(shop_id), str(kind), date.fromisoformat(str(day))): int(count)
+        for shop_id, kind, day, count in counts
+    }
+    shops = Shop.objects.select_for_update(no_key=True).exclude(status=Shop.Status.CLOSED)
+    open_ids = set(
+        shops.filter(pk__in={key[0] for key in totals}).order_by("pk").values_list("pk", flat=True)
+    )
+    known = {
+        (row.shop_id, row.kind, row.day): row.count
+        for row in ShopDailyStat.objects.filter(
+            shop_id__in=open_ids, day__in={key[2] for key in totals}
+        )
+    }
+    ShopDailyStat.objects.bulk_create(
+        [
+            ShopDailyStat(shop_id=key[0], kind=key[1], day=key[2], count=count)
+            for key, count in totals.items()
+            if key[0] in open_ids and count > known.get(key, 0)  # jamais à la baisse
+        ],
+        update_conflicts=True,
+        unique_fields=["shop", "day", "kind"],
+        update_fields=["count"],
+    )
 
 
 @dataclass(frozen=True)
