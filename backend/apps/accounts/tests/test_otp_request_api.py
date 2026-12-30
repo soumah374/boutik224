@@ -157,15 +157,9 @@ def test_same_number_in_different_formats_shares_quota(api_client):
 
 
 def test_phone_quota_is_set_by_setting(api_client, settings):
-    settings.OTP_PHONE_LIMIT = 1
+    settings.OTP_PHONE_IP_LIMIT = 1
     assert request_otp(api_client).status_code == 202
     assert request_otp(api_client).status_code == 429
-
-
-def test_phone_quota_applies_regardless_of_ip(api_client):
-    for index in range(3):
-        request_otp(api_client, ip=f"10.2.2.{index}")
-    assert request_otp(api_client, ip="10.2.2.99").status_code == 429
 
 
 # ---------------------------------------------------------------- quota par IP
