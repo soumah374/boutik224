@@ -180,3 +180,16 @@ Le MAJEUR 1 est corrigé pour les deux cas relevés (broker en panne, fournisseu
 
 ### Non vérifié
 Suite complète, couverture, 1447 tests frontend, lint et typage sur la tête fusionnée (non relancés), Playwright, build, fournisseurs SMS réels, déploiement progressif réel avec broker.
+
+## Validation finale (2026-12-30)
+
+**Commit examiné :** 12eda63 (`git diff 8286750..HEAD` ; d389416 `test` avant 12eda63 `fix`)
+**VERDICT : APPROUVÉ**
+Ouverts : BLOQUANT 0 · MAJEUR 0 · MINEUR 10
+
+- **MAJEUR 2 corrigé.** Fournisseur dégradé rejoué sur 24 h, adresses variées : 40 codes, 120 SMS, 120 essais (864, 2 592 et 2 592 avant). Sans le plafond, le nouveau test échoue.
+- **MAJEUR 3 corrigé.** Sans le marqueur, `test_an_undelivered_code_is_given_back_only_once` échoue.
+- **MINEUR 6 :** `passed[:1]` est désormais détecté ; l'ordre des quotas reste sans test. **MINEUR 10 clos** (identifiant haché).
+- **Pas de régression :** `apps/accounts` 780 passés. Lint, typage : résultats du développeur, non relancés ; suite complète non relancée.
+- **MINEUR 12, nouveau :** « au pire 40 codes par jour » vaut quand la période des remboursements et celle du plafond journalier commencent ensemble. Ce sont deux périodes de 24 h indépendantes : décalées, **58 codes** ont été obtenus dans une même période (59 au maximum en théorie). Il faut un fournisseur dégradé à deux moments bien placés ; la borne reste fixe. À corriger dans le handoff, ou aligner la durée de `otp:refunds` sur celle de `phone-day`.
+- Toujours ouverts : MINEURS 2, 3, 4, 5, 6 (ordre), 7, 8, 9, 11 et 12.
