@@ -1,9 +1,12 @@
 # Rapport QA BE-047 – backend
 
 **Date :** 2026-12-30
-**Commit examiné :** d4d19db (diff `f7119a7..d4d19db`)
-**VERDICT : REJETÉ**
-BLOQUANT : 1 · MAJEUR : 1 · MINEUR : 5
+**Commit examiné :** 8181c81 (contre-revue ; première revue sur d4d19db)
+**VERDICT FINAL : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 2
+
+La contre-revue est en section 8. Les sections 1 à 7 décrivent la première revue (REJETÉ : 1 BLOQUANT,
+1 MAJEUR, 5 MINEUR).
 
 Revue de sécurité comprise. L'adaptateur n'a jamais été essayé contre MTN (le handoff le dit) : tout est vérifié
 contre des réponses simulées.
@@ -105,3 +108,55 @@ les totaux. `test_provider_interface.py` est modifié dans le commit `feat` (adr
 ## 7. Tâches de suivi proposées
 - BE-049 avant toute mise en production (rappel unique).
 - Limite sur les notifications refusées (déjà m4 de BE-046).
+
+## 8. Contre-revue (8181c81, diff `d4d19db..8181c81`)
+
+### Vérifications rejouées
+| Vérification | Résultat |
+|--------------|----------|
+| TDD : 8c53a85 (test) avant 8181c81 (fix) ; rouge sur 8c53a85 | 7 échecs sur 70, comme annoncé ; `test_provider_interface.py` modifié dans le commit de test |
+| `pytest apps/payments apps/core/tests` | 3159 verts, 2 sautés (limite déclarée du masquage, sans lien) |
+| ruff, format, mypy, bandit, migrations | propres |
+| `schema.yml`, `schema.d.ts` | identiques au généré (`minLength` retiré : assouplissement compatible) |
+| Mutations | 8 : 7 tuées, 1 survivante (M2) |
+
+### Suites des constats
+| Constat | État | Preuve |
+|---------|------|--------|
+| B1 référence journalisée | corrigé | Requêtes réelles avec le filtre et le format de production : absente sans barre finale, avec chaîne de requête, tirets ou « webhooks » percent-encodés, GET, DELETE, OPTIONS, opérateur inconnu, corps trop grand, 500 avec traceback, champ `request`, chemin `requesttopay` |
+| M1 succès après échec | corrigé | `FAILED` confirmé, 403 au lancement, commande expirée puis échouée : anomalie `unusable_confirmation` ; autre transaction sur commande payée : 409 et `second_payment` ; même transaction en chaîne ou en nombre : 200 sans anomalie |
+| m1 identifiant numérique | corrigé | mutation tuée |
+| m2 quota consommé par un tiers | accepté | handoff §5 |
+| m3 numéro et Orange Money | corrigé | `""` et `abc` acceptés |
+| m4, m5 tests | corrigés | tests ajoutés ou précisés |
+
+- **Numéro du payeur, validé dans le service :** `abc`, vide, absent, étranger, trop long : 400, commande
+  `created`, quota non consommé, saisie absente de la réponse et des journaux. Dix écritures d'un même numéro
+  partagent le quota et un seul envoi part en E.164.
+- **Orange Money :** `BTK-<n>` reste lisible dans les journaux (avec ou sans barre finale, avec chaîne de
+  requête) ; ses tests restent verts. Le seul changement de comportement attendu est que `payer_phone` est
+  désormais ignoré.
+- **409 rendu à MTN :** l'anomalie est enregistrée avant le refus ; la commande et sa référence de transaction
+  ne changent pas. Un nouvel envoi par MTN ne créerait pas de doublon.
+
+### [MAJEUR] M2. Rien ne teste que le quota porte sur le numéro normalisé
+- **Où :** `services.py`, `_refuse_payer` ; `test_mtn_momo.py`.
+- **Observé :** en remplaçant `payer_phone = normalize_phone(payer_phone)` par un appel dont le résultat est
+  ignoré, tous les tests de paiement restent verts. Le quota porterait alors sur la saisie brute et se
+  contournerait en changeant l'écriture du numéro. Le code actuel est correct.
+- **Attendu :** un test avec `PAYMENT_PAYER_LIMIT=1` et deux écritures du même numéro (`+224664900111`, puis
+  `664 90 01 11`) : la seconde reçoit 429.
+
+### [MINEUR]
+- **m2** (accepté) : voir ci-dessus.
+- **m6** `core/log_filters.py` : la référence reste lisible dans le 404 d'une adresse fabriquée (`/WEBHOOKS/…`
+  ou `webhooks/mtn_momo//<référence>`). Seul qui connaît déjà la référence peut l'écrire ainsi, et nous ne
+  donnons jamais ces formes à MTN. Aucune action urgente.
+
+### Non vérifié
+- Aucun échange avec MTN, dont l'égalité du `financialTransactionId` entre rappel et interrogation : un écart
+  créerait de fausses anomalies `second_payment`.
+- Suite complète (relancée par l'appelant), `pip-audit`, schemathesis, lint et typage du frontend, production
+  réelle, journaux d'un mandataire frontal (à régler au déploiement, handoff §5).
+- La ligne `urllib3` en DEBUG a été simulée avec son format, les appels n'étant pas réels.
+- Les anomalies restent non bornées pour qui détient la référence (déjà m4 de BE-046).
