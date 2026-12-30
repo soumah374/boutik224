@@ -175,3 +175,28 @@ def test_customers_seen_at_the_same_moment_are_all_listed(shop):
         seen += [row["name"] for row in page["results"]]
         link = page["next"]
     assert sorted(seen) == [f"Client {index}" for index in range(5)]
+
+
+# --------------------------------------------------------------------- suites de la revue QA
+@pytest.mark.parametrize("written", ["Mariama +224 664 90 01 11", "Mariama 664900111"])
+def test_a_number_written_in_the_name_is_masked_and_not_searchable(shop, written):
+    visits(shop, named(written), count=1)
+    response = client_for(shop.owner).get(url(shop))
+    assert "Mariama" in response.json()["results"][0]["name"]
+    assert "90 01 11" not in response.content.decode()
+    assert "664900111" not in response.content.decode()
+    for guess in ("664 90", "664900", "0111", "٦٦٤"):
+        assert names(shop, q=guess) == []
+
+
+def test_a_client_whose_only_visit_was_cancelled_is_not_a_customer(shop):
+    """Le client a contesté ce passage : son nom n'est plus montré."""
+    subject = visits(shop, named("Mariama"), count=1)[0]
+    cancel(subject)
+    assert customers(shop) == []
+
+
+def test_a_used_reward_is_no_longer_to_collect(shop):
+    visits(shop, named("Mariama"), count=3)
+    Card.objects.get().rewards.update(status="used", used_at=timezone.now())
+    assert customers(shop)[0]["has_reward"] is False
