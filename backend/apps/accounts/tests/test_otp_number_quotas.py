@@ -1,5 +1,6 @@
 """BE-012-c : ni blocage d'un numéro par un tiers, ni force brute au long cours."""
 
+import json
 from datetime import timedelta
 from unittest import mock
 
@@ -7,7 +8,10 @@ import pytest
 import redis
 from freezegun import freeze_time
 
+from apps.accounts import otp, services
 from apps.accounts.tests.test_otp_quota_alert import reached
+from apps.core.crypto import encrypt
+from apps.core.sms import SmsPermanentError
 
 from .otp_helpers import OTHER_PHONE, PHONE, code_in, request_otp, verify_otp, wrong_code
 
@@ -153,3 +157,59 @@ def test_redis_failing_between_two_quotas_sends_nothing(api_client, sms_outbox, 
     assert _ask(api_client, OWNER) == 503
     assert sms_outbox == []
     assert not any("622123456" in key or OWNER in key for key in keys)
+
+
+# ------------------------------------------------------- pannes de la plateforme (revue QA)
+def _outage(monkeypatch, where):
+    def fail(*args, **kwargs):
+        raise SmsPermanentError("panne") if where == "provider" else OSError("panne")
+
+    name = {"broker": "_enqueue_otp_sms", "provider": "send_sms"}[where]
+    monkeypatch.setattr(services, name, fail)
+
+
+@pytest.mark.parametrize(("where", "status"), [("broker", 503), ("provider", 202)])
+def test_an_outage_does_not_use_up_the_day(api_client, monkeypatch, where, status):
+    """Aucun SMS reçu, code supprimé : la demande ne compte pas dans la journée du numéro."""
+    with freeze_time(NOON) as clock:
+        with monkeypatch.context() as patch:
+            _outage(patch, where)
+            for _ in range(8):  # 24 demandes : plus que les deux plafonds du jour
+                assert [_ask(api_client, OWNER) for _ in range(4)] == [status] * 3 + [429]
+                clock.tick(WINDOW)
+
+        assert _ask(api_client, OWNER) == 202
+
+
+def test_an_undelivered_code_is_given_back_only_once(api_client, monkeypatch, settings):
+    settings.OTP_PHONE_IP_DAILY_LIMIT = 2
+    tokens = []
+    monkeypatch.setattr(
+        "apps.accounts.tasks.send_otp_sms.apply_async",
+        lambda args, **options: tokens.append(args[1]),
+    )
+    with freeze_time(NOON):
+        assert _ask(api_client, OWNER) == 202
+        for _ in range(3):  # message redélivré après son abandon
+            services.abandon_otp_sms(tokens[0], error_type="Test")
+
+        assert [_ask(api_client, OWNER) for _ in range(3)] == [202, 202, 429]
+
+
+def test_a_message_from_the_previous_version_is_still_abandoned(api_client, caplog):
+    """Déploiement progressif : le message n'indique pas l'adresse, rien n'est rendu."""
+    token = encrypt(json.dumps({"p": PHONE, "c": "123456", "r": otp.new_challenge_id()}))
+
+    services.abandon_otp_sms(token, error_type="Test")
+
+    assert "otp_discard_failed" not in caplog.text
+
+
+def test_a_refusal_for_the_day_gives_back_every_other_quota(api_client, settings):
+    settings.OTP_PHONE_DAILY_LIMIT = 1
+    with freeze_time(NOON):
+        assert _ask(api_client, ATTACKER) == 202
+        assert [_ask(api_client, OWNER) for _ in range(12)] == [429] * 12
+        settings.OTP_PHONE_DAILY_LIMIT = 20
+
+        assert [_ask(api_client, OWNER) for _ in range(4)] == [202] * 3 + [429]
