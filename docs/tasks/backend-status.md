@@ -75,8 +75,8 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-031 | Vitrine publique et compteurs | En revue QA | — | — | `docs/handoffs/BE-031.md` |
 | BE-032 | Transaction confirmée par scan du QR | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-28 | `docs/handoffs/BE-032.md` · `docs/qa/BE-032-backend.md` ; suivi en BE-033 : test du verrou contre la suppression de compte, jour occupé par une transaction en attente ou expirée |
 | BE-033 | Transaction confirmée par code SMS | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-28 | `docs/handoffs/BE-033.md` · `docs/qa/BE-033-backend.md` ; mettre à jour les workers avant l’API au déploiement |
-| BE-034 | Avis vérifiés | En revue QA | — | — | `docs/handoffs/BE-034.md` ; photo de l’avis en attente d’une décision |
-| BE-035 | Signalements et modération des avis | À faire | — | — | — |
+| BE-034 | Avis vérifiés | En revue QA | — | — | `docs/handoffs/BE-034.md` ; sans photo (décision du 2026-12-30) |
+| BE-035 | Signalements et modération des avis | En revue QA | — | — | `docs/handoffs/BE-035.md` ; traitement par l’équipe : BE-063 |
 
 ## S4 – Fidélité et paiements
 
