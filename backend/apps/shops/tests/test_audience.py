@@ -307,6 +307,8 @@ def test_a_publication_ends_even_when_visits_keep_coming(shop, monkeypatch):
     deliver()
 
     assert len(calls) == 2
+    assert counts(shop) == {"view": 2}  # la visite arrivée entre-temps attend encore
+    deliver()
     assert counts(shop) == {"view": 3}
 
 
