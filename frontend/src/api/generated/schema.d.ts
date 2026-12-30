@@ -436,6 +436,30 @@ export interface paths {
         patch: operations["me_consents_update"];
         trace?: never;
     };
+    "/api/v1/me/push-token/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Enregistrer le jeton push de l'appareil connecté
+         * @description Rattache le jeton FCM à l'appareil de la session courante et remplace le précédent. À appeler après chaque connexion et à chaque changement de jeton (idempotent). Un jeton déjà enregistré par un autre compte lui est retiré. Le nombre d'appareils notifiés par compte est borné : les plus anciens sont oubliés. La déconnexion et la suppression du compte retirent le jeton.
+         */
+        put: operations["me_push_token_register"];
+        post?: never;
+        /**
+         * Ne plus notifier l'appareil connecté
+         * @description Retire le jeton de l'appareil de la session courante. Idempotent.
+         */
+        delete: operations["me_push_token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{media_id}/": {
         parameters: {
             query?: never;
@@ -508,7 +532,7 @@ export interface paths {
         put?: never;
         /**
          * Créer une commande de paiement
-         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement chez l'opérateur n'est pas encore disponible : la commande reste `created`.
+         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement se lance ensuite par `POST /payments/orders/{id}/pay/`.
          */
         post: operations["payments_orders_create"];
         delete?: never;
@@ -534,6 +558,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/orders/{order_id}/pay/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lancer le paiement d'une commande
+         * @description Sans corps : montant, références et adresses de retour sont fixés par le serveur. Ouvrir `payment_url`. Rappeler la route renvoie la même page, sans nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour du client ne vaut pas paiement : relire la commande jusqu'à `paid`.
+         */
+        post: operations["payments_orders_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/orders/{order_id}/receipt/": {
         parameters: {
             query?: never;
@@ -548,6 +592,26 @@ export interface paths {
         get: operations["payments_orders_receipt"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/webhooks/{operator}/{reference}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Notification d'un opérateur (serveur à serveur)
+         * @description Réservé à l'opérateur, jamais appelé par les applications. L'URL (notre référence) est fournie au lancement du paiement. Authentification par le `notif_token` du corps. La notification n'est qu'un signal : le paiement n'est acquis qu'après interrogation de l'opérateur. Un doublon reçoit la même réponse.
+         */
+        post: operations["payments_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1613,6 +1677,25 @@ export interface components {
          * @enum {string}
          */
         PaymentProductEnum: "listing_boost" | "subscription" | "sms_credits";
+        PaymentStart: {
+            readonly id: number;
+            readonly product: components["schemas"]["PaymentProductEnum"];
+            listing_id: number | null;
+            readonly duration_days: number;
+            commune: components["schemas"]["CommuneRef"] | null;
+            readonly amount: number;
+            readonly currency: string;
+            readonly operator: components["schemas"]["OperatorEnum"];
+            readonly status: components["schemas"]["PaymentOrderStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+            /** Format: date-time */
+            readonly paid_at: string | null;
+            /** @description Page de paiement de l'opérateur à ouvrir. */
+            payment_url: string;
+        };
         PendingTransaction: {
             readonly id: number;
             readonly method: components["schemas"]["TransactionMethodEnum"];
@@ -1681,6 +1764,10 @@ export interface components {
          * @enum {string}
          */
         PublicationErrorEnum: "media_failed" | "media_timeout" | "shop_not_active" | "not_professional";
+        PushTokenRequest: {
+            /** @description Jeton FCM de l'application ou du navigateur. */
+            token: string;
+        };
         QrLinks: {
             short_code: string;
             /** Format: uri */
@@ -1989,6 +2076,9 @@ export interface components {
                 lat: number;
                 lng: number;
             } | null;
+        };
+        WebhookAck: {
+            status: string;
         };
         _Images: {
             200?: components["schemas"]["Thumbnail"];
@@ -3571,6 +3661,111 @@ export interface operations {
             };
         };
     };
+    me_push_token_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushTokenRequest"];
+                "multipart/form-data": components["schemas"]["PushTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Jeton enregistré. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Jeton vide ou mal formé (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    me_push_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jeton retiré. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     media_detail: {
         parameters: {
             query?: never;
@@ -3971,6 +4166,90 @@ export interface operations {
             };
         };
     };
+    payments_orders_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentStart"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Accès refusé. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande inconnue ou d'un autre compte (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Commande expirée (`order_expired`) ou close (`order_not_payable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Refus de l'opérateur, commande échouée (`payment_initiation_failed`), ou réponse inconnue (`payment_initiation_unknown`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Opérateur non configuré (`operator_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     payments_orders_receipt: {
         parameters: {
             query?: never;
@@ -4028,6 +4307,106 @@ export interface operations {
             };
             /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_webhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description `unreadable_notification`, `amount_mismatch`, `currency_mismatch`, `unusable_confirmation`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jeton faux ou absent, commande inconnue (`invalid_notification_token`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Adresse source refusée (`forbidden_source`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Opérateur inconnu (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payment_reference_conflict`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payload_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop d'interrogations demandées (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description À renvoyer (`payment_unconfirmed`, `operator_unavailable`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

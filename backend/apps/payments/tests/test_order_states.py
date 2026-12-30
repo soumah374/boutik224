@@ -45,7 +45,10 @@ ALLOWED = {
 
 def _order_in(state: str) -> PaymentOrder:
     order = cast(PaymentOrder, PaymentOrderFactory())
-    PaymentOrder.objects.filter(pk=order.pk).update(status=state)
+    paid = {}
+    if state in ("paid", "service_activated", "completed", "refunded"):
+        paid = {"paid_at": timezone.now(), "receipt_number": f"TEST-{order.pk}"}
+    PaymentOrder.objects.filter(pk=order.pk).update(status=state, **paid)
     order.refresh_from_db()
     return order
 
@@ -131,3 +134,19 @@ def test_database_refuses_incoherent_orders(fields):
             expires_at=timezone.now() + timedelta(minutes=15),
             **fields,
         )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": "inconnu"},
+        {"status": "paid"},
+        {"status": "completed", "paid_at": timezone.now()},
+        {"status": "refunded", "receipt_number": "REC-X"},
+    ],
+)
+def test_database_refuses_an_incoherent_status(fields):
+    order = PaymentOrderFactory()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        PaymentOrder.objects.filter(pk=order.pk).update(**fields)

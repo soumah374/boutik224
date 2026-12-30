@@ -88,7 +88,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-043 | Solde de fidélité par SMS | À faire | — | — | — |
 | BE-044 | Fichier clients du professionnel | À faire | — | — | — |
 | BE-045 | Commandes de paiement | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-28 | `docs/handoffs/BE-045.md` · `docs/qa/BE-045-backend.md` ; suivi en BE-046 : tests des verrous (M1), référence d’initiation distincte de celle du paiement (M2), mineurs ; tarifs à saisir (BE-065) |
-| BE-046 | Adaptateur Orange Money | En revue QA | — | — | branche `feat/BE-046-orange-money` ; confirmation par interrogation de l’opérateur, jamais par la seule notification |
+| BE-046 | Adaptateur Orange Money | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-29 | `docs/handoffs/BE-046.md` · `docs/qa/BE-046-backend.md` ; protocole à confirmer avant toute configuration réelle ; avant la production : BE-049 et limite sur les notifications refusées (m4) |
 | BE-047 | Adaptateur MTN MoMo | À faire | — | — | — |
 | BE-048 | Activation et expiration du boost | À faire | — | — | — |
 | BE-049 | Interrogation de secours et rapprochement | À faire | — | — | — |
@@ -98,7 +98,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-060 | Tableau de bord du professionnel | À faire | — | — | — |
-| BE-061 | Notifications push et repli SMS | En cours | APPROUVÉ (0 BLOQUANT · 4 MAJEUR · 7 MINEUR) | 2026-12-28 | branche `feat/BE-061-notifications` : majeurs à corriger avant fusion |
+| BE-061 | Notifications push et repli SMS | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-29 | branche `feat/BE-061-notifications` (`docs/qa/BE-061-backend.md`) ; en production : worker dédié à la file `notifications` ; dette : purge des jetons de sessions expirées, plafond SMS avant tout SMS |
 | BE-062 | API back-office : référentiels | À faire | — | — | — |
 | BE-063 | Modération | À faire | — | — | — |
 | BE-064 | Ambassadeurs et inscription assistée | En cours | REJETÉ (1 BLOQUANT · 5 MAJEUR · 3 MINEUR) | 2026-12-29 | branche `feat/BE-064-ambassadeurs` ; `docs/handoffs/BE-064.md` · `docs/qa/BE-064-backend.md` |

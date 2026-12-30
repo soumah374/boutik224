@@ -2,46 +2,70 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import ipaddress
 import logging
 import re
 import uuid
+from collections.abc import Mapping
+from contextlib import suppress
 from datetime import timedelta
+from typing import NoReturn
 
 import redis
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.core.exceptions import RateLimitedError
+from apps.core.client_ip import ip_bucket
+from apps.core.exceptions import DomainError, RateLimitedError
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.listings import listing_services
 from apps.referentials import selectors as referential_selectors
 
-from . import selectors
+from . import metrics, providers, selectors
 from .errors import (
+    CurrencyMismatchError,
+    ForbiddenSourceError,
     IdempotencyConflictError,
+    InvalidNotificationTokenError,
     InvalidOrderError,
+    InvalidOrderTransitionError,
+    OperatorUnavailableError,
     OrderAccountDeletedError,
     OrderExpiredError,
     OrderNotFoundError,
+    OrderNotPayableError,
+    PayloadTooLargeError,
     PaymentAmountMismatchError,
+    PaymentInitiationFailedError,
+    PaymentInitiationUnknownError,
     PaymentReferenceConflictError,
+    PaymentUnconfirmedError,
     PriceUnavailableError,
+    UnreadableNotificationError,
+    UnusableConfirmationError,
 )
-from .models import PaymentAnomaly, PaymentOrder, Product
+from .models import Operator, PaymentAnomaly, PaymentOrder, Product
 
 logger = logging.getLogger(__name__)
 
 EVENT_ORDER_PAID = "payment.order_paid"
 EVENT_VERSION = 1
+CURRENCY = "GNF"
+MERCHANT_PREFIX = "BTK-"
+_MERCHANT_REFERENCE = re.compile(rf"{MERCHANT_PREFIX}([0-9]{{1,18}})")
+WEBHOOK_MAX_BYTES = 16 * 1024
 EXPIRY_BATCH_SIZE = 500
 _PROVIDER_REFERENCE = re.compile(r"[A-Za-z0-9._:-]{1,100}")
+_MAX_AMOUNT = 2**63 - 1
 _Status = PaymentOrder.Status
-_PAID_STATES = frozenset(
-    {_Status.PAID, _Status.SERVICE_ACTIVATED, _Status.COMPLETED, _Status.REFUNDED}
-)
+_PAID_STATES = PaymentOrder.PAID_STATES
 
 
 def _enforce_quota(user_id: int) -> None:
@@ -141,6 +165,84 @@ def expire_due_orders(
             return total
 
 
+# ------------------------------------------------------------- lancement du paiement (BE-046)
+def merchant_reference(order: PaymentOrder) -> str:
+    return f"{MERCHANT_PREFIX}{order.pk}"
+
+
+def _initiation_request(order: PaymentOrder) -> providers.InitiationRequest:
+    """Tout vient du serveur et de la configuration, rien de la requête."""
+    back = f"{settings.PAYMENT_RETURN_URL}?order={order.pk}"
+    webhook = reverse("payment-webhook", args=[order.operator, merchant_reference(order)])
+    return providers.InitiationRequest(
+        merchant_reference=merchant_reference(order),
+        amount=order.amount,
+        currency=CURRENCY,
+        return_url=back,
+        cancel_url=f"{back}&cancelled=1",
+        notification_url=f"{settings.PUBLIC_BASE_URL}{webhook}",
+        reference=order.initiation_reference,
+    )
+
+
+def pay_order(buyer_id: int, order_id: int) -> PaymentOrder:
+    """Lance le paiement, une seule fois par commande, hors de toute transaction. La commande est
+    mise en attente AVANT l'appel : un résultat inconnu reste interrogeable et jamais renvoyé."""
+    order, provider, refusal = _claim_initiation(buyer_id, order_id)
+    if refusal is not None:  # levée hors transaction : l'expiration reste enregistrée
+        raise refusal
+    if provider is None:  # déjà lancé : même page de paiement
+        return order
+    try:
+        result = provider.initiate(_initiation_request(order))
+    except providers.ProviderRejected as exc:
+        logger.error("payment_initiation_refused order=%s reason=%s", order.pk, exc)
+        with suppress(InvalidOrderTransitionError):  # confirmée entre-temps
+            mark_failed(order.pk)
+        raise PaymentInitiationFailedError() from None
+    except providers.ProviderUncertain as exc:
+        logger.error("payment_initiation_unknown order=%s reason=%s", order.pk, exc)
+        raise PaymentInitiationUnknownError() from None
+    try:
+        return mark_pending(
+            order.pk,
+            initiation_reference=result.reference,
+            payment_url=result.payment_url,
+            notification_token=result.notification_token,
+        )
+    except InvalidOrderTransitionError:  # échec constaté avant la réponse d'initiation
+        raise OrderNotPayableError() from None
+
+
+def _claim_initiation(
+    buyer_id: int, order_id: int
+) -> tuple[PaymentOrder, providers.PaymentProvider | None, Exception | None]:
+    """Réserve le droit d'appeler l'opérateur : le fournisseur n'est rendu qu'à un seul appel."""
+    with transaction.atomic(durable=True):
+        order = (
+            PaymentOrder.objects.select_for_update().filter(pk=order_id, buyer_id=buyer_id).first()
+        )
+        if order is None:
+            raise OrderNotFoundError()
+        if order.is_due():
+            order.transition_to(_Status.EXPIRED)
+        if order.status == _Status.EXPIRED:
+            return order, None, OrderExpiredError()
+        if order.status == _Status.PENDING:
+            unknown = None if order.payment_url else PaymentInitiationUnknownError()
+            return order, None, unknown
+        if order.status != _Status.CREATED:
+            return order, None, OrderNotPayableError()
+        provider = providers.get_provider(order.operator)
+        if provider is None:
+            return order, None, OperatorUnavailableError()
+        order.transition_to(_Status.PENDING)
+        reference = provider.new_initiation_reference()
+        if reference:  # enregistrée avant l'appel : un résultat inconnu reste interrogeable
+            _store_initiation(order, reference, "", "")
+    return order, provider, None
+
+
 # ------------------------------------------------------- service des adaptateurs (BE-046/047)
 # Appelés hors de toute transaction (`durable`) : une expiration ou une anomalie constatée reste
 # enregistrée même quand l'appel est ensuite refusé.
@@ -151,46 +253,93 @@ def _lock(order_id: int) -> PaymentOrder:
     return order
 
 
-def _check_reference(reference: str) -> None:
-    if not _PROVIDER_REFERENCE.fullmatch(reference):
-        raise ValueError("Référence opérateur inutilisable.")
+def is_reference(reference: str) -> bool:
+    return bool(_PROVIDER_REFERENCE.fullmatch(reference))
+
+
+def _fingerprint(value: str) -> str:
+    """SHA-256 : les valeurs de l'opérateur sont longues et aléatoires, pas de clé à gérer."""
+    return hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest() if value else ""
 
 
 def _reference_taken(order: PaymentOrder, reference: str) -> bool:
-    others = PaymentOrder.objects.exclude(pk=order.pk)
-    return others.filter(operator=order.operator, provider_reference=reference).exists()
+    others = PaymentOrder.objects.exclude(pk=order.pk).filter(operator=order.operator)
+    return others.filter(
+        Q(provider_reference=reference) | Q(initiation_fingerprint=_fingerprint(reference))
+    ).exists()
 
 
-def mark_pending(order_id: int, *, provider_reference: str = "") -> PaymentOrder:
-    """Paiement lancé chez l'opérateur. Sans effet s'il est déjà lancé ou confirmé."""
-    if provider_reference:
-        _check_reference(provider_reference)
+def mark_pending(
+    order_id: int,
+    *,
+    initiation_reference: str = "",
+    payment_url: str = "",
+    notification_token: str = "",
+) -> PaymentOrder:
+    """Paiement lancé chez l'opérateur. Ses références sont enregistrées même arrivées tard
+    (commande déjà en attente, payée ou expirée) ; elles ne changent jamais ensuite."""
+    given = (initiation_reference, payment_url, notification_token)
+    try:
+        order, refusal = _record_initiation(order_id, *given)
+    except IntegrityError:  # référence prise entre-temps : visible au second passage
+        order, refusal = _record_initiation(order_id, *given)
+    if refusal is not None:  # levée hors transaction : l'expiration et les références restent
+        raise refusal
+    return order
+
+
+def _record_initiation(
+    order_id: int, reference: str, payment_url: str, token: str
+) -> tuple[PaymentOrder, Exception | None]:
     with transaction.atomic(durable=True):
         order = _lock(order_id)
+        _store_initiation(order, reference, payment_url, token)
         if order.is_due():
             order.transition_to(_Status.EXPIRED)
-        if order.status in _PAID_STATES:  # confirmation arrivée avant la réponse d'initiation
-            return order
-        if order.status == _Status.PENDING and provider_reference in (
-            "",
-            order.provider_reference,
-        ):
-            return order
-        if order.status != _Status.EXPIRED:
-            if provider_reference and _reference_taken(order, provider_reference):
-                raise PaymentReferenceConflictError()
+        if order.status == _Status.CREATED:
             order.transition_to(_Status.PENDING)
-            order.provider_reference = provider_reference
-            order.save(update_fields=["provider_reference"])
-            return order
-    raise OrderExpiredError()  # hors transaction : l'expiration reste enregistrée
+        if order.status == _Status.EXPIRED:
+            return order, OrderExpiredError()
+        if order.status == _Status.FAILED:
+            details = {"from": str(order.status), "to": str(_Status.PENDING)}
+            return order, InvalidOrderTransitionError(details=details)
+    return order, None
+
+
+def _store_initiation(order: PaymentOrder, reference: str, payment_url: str, token: str) -> None:
+    """Sur une commande close (payée, échouée), seules les empreintes sont gardées."""
+    closed = order.status in _PAID_STATES or order.status == _Status.FAILED
+    fields = ["initiation_fingerprint", "notification_fingerprint"]
+    if reference:
+        known = order.initiation_fingerprint
+        if known not in ("", _fingerprint(reference)) or _reference_taken(order, reference):
+            raise PaymentReferenceConflictError()
+        order.initiation_fingerprint = _fingerprint(reference)
+    if token:
+        digest = _fingerprint(token)
+        others = PaymentOrder.objects.exclude(pk=order.pk).filter(operator=order.operator)
+        if order.notification_fingerprint not in ("", digest) or (
+            others.filter(notification_fingerprint=digest).exists()
+        ):
+            raise PaymentReferenceConflictError()
+        order.notification_fingerprint = digest
+    if reference and not closed:
+        order.initiation_reference = reference
+        fields.append("initiation_reference")
+    if payment_url and not closed:
+        order.payment_url = payment_url
+        fields.append("payment_url")
+    order.save(update_fields=fields)
 
 
 def _paid_anomaly(order: PaymentOrder, amount: int, reference: str) -> str | None:
     if amount != order.amount:
         return PaymentAnomaly.Kind.AMOUNT_MISMATCH
     if order.status in _PAID_STATES:
-        same = order.provider_reference == reference
+        same = (
+            reference == order.provider_reference
+            or _fingerprint(reference) == order.initiation_fingerprint
+        )
         return None if same else PaymentAnomaly.Kind.SECOND_PAYMENT
     if _reference_taken(order, reference):
         return PaymentAnomaly.Kind.REFERENCE_REUSED
@@ -213,23 +362,48 @@ def _confirm(order: PaymentOrder, reference: str) -> None:
 
 def mark_paid(order_id: int, *, amount: int, provider_reference: str) -> PaymentOrder:
     """Confirmation de l'opérateur, montant contrôlé. Rejouable avec la même référence. Une
-    confirmation incohérente est enregistrée (`PaymentAnomaly`) puis refusée."""
-    _check_reference(provider_reference)
-    with transaction.atomic(durable=True):
-        order = _lock(order_id)
-        kind = _paid_anomaly(order, amount, provider_reference)
-        if kind is not None:
-            PaymentAnomaly.objects.get_or_create(
-                order=order, kind=kind, provider_reference=provider_reference, amount=amount
-            )
-        elif order.status not in _PAID_STATES:
-            _confirm(order, provider_reference)
+    confirmation incohérente ou inexploitable est enregistrée (`PaymentAnomaly`) puis refusée."""
+    try:
+        order, kind = _settle(order_id, amount, provider_reference)
+    except IntegrityError:  # même référence confirmée en même temps sur une autre commande
+        order, kind = _settle(order_id, amount, provider_reference)
     if kind is None:
         return order
-    logger.error("payment_anomaly order=%s kind=%s", order_id, kind)
+    _alert_anomaly(order_id, kind)
     if kind == PaymentAnomaly.Kind.AMOUNT_MISMATCH:
         raise PaymentAmountMismatchError()
+    if kind == PaymentAnomaly.Kind.UNUSABLE_CONFIRMATION:
+        raise UnusableConfirmationError()
     raise PaymentReferenceConflictError()
+
+
+def _alert_anomaly(order_id: int, kind: str) -> None:
+    metrics.ANOMALIES.labels(kind=kind).inc()
+    logger.error("payment_anomaly order=%s kind=%s", order_id, kind)
+
+
+def _settle(order_id: int, amount: int, reference: str) -> tuple[PaymentOrder, str | None]:
+    in_range = 0 <= amount <= _MAX_AMOUNT
+    usable = in_range and is_reference(reference)
+    with transaction.atomic(durable=True):
+        order = _lock(order_id)
+        kind = (
+            _paid_anomaly(order, amount, reference)
+            if usable
+            else PaymentAnomaly.Kind.UNUSABLE_CONFIRMATION
+        )
+        if kind is not None:
+            # Une référence hors format n'est pas conservée : elle pourrait contenir un numéro.
+            record_anomaly(order, kind, reference if usable else "", amount if in_range else 0)
+        elif order.status not in _PAID_STATES:
+            _confirm(order, reference)
+    return order, kind
+
+
+def record_anomaly(order: PaymentOrder, kind: str, reference: str, amount: int) -> None:
+    PaymentAnomaly.objects.get_or_create(
+        order=order, kind=kind, provider_reference=reference, amount=amount
+    )
 
 
 def mark_failed(order_id: int) -> PaymentOrder:
@@ -241,3 +415,204 @@ def mark_failed(order_id: int) -> PaymentOrder:
         elif order.status not in (_Status.FAILED, _Status.EXPIRED):
             order.transition_to(_Status.FAILED)
     return order
+
+
+# ------------------------------------------------- notifications et interrogation (BE-046/049)
+def handle_webhook(
+    operator: str, reference: str, body: bytes, headers: Mapping[str, str], source_ip: str
+) -> None:
+    """Notification d'un opérateur : un SIGNAL, jamais une preuve de paiement. Rejouable ; tout
+    refus est compté et journalisé (sans le contenu reçu)."""
+    if operator not in Operator.values:  # jamais une étiquette de métrique venue de l'URL
+        raise OrderNotFoundError()
+    try:
+        _process_notification(operator, reference, body, headers, source_ip)
+    except DomainError as exc:
+        metrics.WEBHOOKS.labels(operator=operator, outcome=exc.code).inc()
+        logger.error("payment_webhook_refused operator=%s reason=%s", operator, exc.code)
+        raise
+    metrics.WEBHOOKS.labels(operator=operator, outcome="accepted").inc()
+
+
+def _process_notification(
+    operator: str, reference: str, body: bytes, headers: Mapping[str, str], source_ip: str
+) -> None:
+    provider = providers.get_provider(operator)
+    if provider is None:
+        raise OperatorUnavailableError()
+    if not _source_allowed(source_ip, provider.allowed_networks):
+        raise ForbiddenSourceError()
+    if len(body) > WEBHOOK_MAX_BYTES:
+        raise PayloadTooLargeError()
+    try:
+        report = provider.read_webhook(body, headers)
+    except providers.WebhookUnreadableError:
+        raise UnreadableNotificationError() from None
+    order = _notified_order(provider, reference, report)
+    _check_announced_payment(order, report)
+    if order.status in _PAID_STATES:
+        _signal_on_paid_order(provider, order, report)
+    elif report.state != providers.PaymentState.PENDING:  # statut inconnu : l'opérateur tranche
+        _keep_unverifiable_success(provider, order, report)
+        _verify_signal(order, report.state, source_ip)
+
+
+def _keep_unverifiable_success(
+    provider: providers.PaymentProvider, order: PaymentOrder, report: providers.PaymentReport
+) -> None:
+    """Succès annoncé, jeton valide, alors que la référence d'interrogation a été effacée
+    (échec confirmé) : rien n'est payé, mais le rapprochement doit le voir."""
+    erased = order.initiation_fingerprint and not order.initiation_reference
+    if erased and provider.uses_notification_token and report.state == providers.PaymentState.PAID:
+        kind = PaymentAnomaly.Kind.UNUSABLE_CONFIRMATION
+        _record_refusal(order, kind, report.transaction_reference, report.amount or order.amount)
+
+
+def _notified_order(
+    provider: providers.PaymentProvider, reference: str, report: providers.PaymentReport
+) -> PaymentOrder:
+    """La commande désignée par l'URL de notification, jeton vérifié en temps constant."""
+    match = _MERCHANT_REFERENCE.fullmatch(reference)
+    order = selectors.order_by_id(int(match[1]), operator=provider.operator) if match else None
+    if provider.uses_notification_token:
+        stored = order.notification_fingerprint if order else ""
+        received = _fingerprint(report.notification_token)
+        if not hmac.compare_digest(received, stored) or not stored:
+            raise InvalidNotificationTokenError()
+    if order is None:
+        raise OrderNotFoundError()
+    if report.merchant_reference not in ("", reference):
+        raise UnreadableNotificationError()
+    return order
+
+
+def _check_announced_payment(order: PaymentOrder, report: providers.PaymentReport) -> None:
+    """Montant et devise sont facultatifs dans une notification ; présents et faux : anomalie."""
+    if report.currency not in ("", CURRENCY):
+        _refuse_currency(order, report)
+    if report.amount is not None and report.amount != order.amount:
+        kind = PaymentAnomaly.Kind.AMOUNT_MISMATCH
+        _record_refusal(order, kind, report.transaction_reference, report.amount)
+        raise PaymentAmountMismatchError()
+
+
+def _signal_on_paid_order(
+    provider: providers.PaymentProvider, order: PaymentOrder, report: providers.PaymentReport
+) -> None:
+    """Rien à vérifier ; seule une notification authentifiée d'une AUTRE transaction est gardée."""
+    reference = report.transaction_reference
+    if (
+        provider.uses_notification_token
+        and report.state == providers.PaymentState.PAID
+        and is_reference(reference)
+    ):
+        mark_paid(order.pk, amount=order.amount, provider_reference=reference)
+
+
+def _verify_signal(order: PaymentOrder, announced: str, source_ip: str) -> None:
+    """Interroge l'opérateur ; non concluant : rien ne change et la notification est refusée."""
+    closed = order.status in (_Status.FAILED, _Status.EXPIRED)
+    if announced != providers.PaymentState.PAID and closed and not order.initiation_reference:
+        return  # échec déjà acté, jeton effacé : un doublon réussit de même
+    if not order.initiation_reference:
+        raise PaymentUnconfirmedError()
+    _enforce_webhook_quota(order.pk, source_ip)
+    status = refresh_order_status(order.pk).status
+    unsettled = (
+        status not in _PAID_STATES
+        if announced == providers.PaymentState.PAID
+        else status == _Status.PENDING
+    )
+    if unsettled:
+        raise PaymentUnconfirmedError()
+
+
+def _enforce_webhook_quota(order_id: int, source_ip: str) -> None:
+    """Une notification ne doit pas permettre de marteler l'opérateur. Sans Redis, pas
+    d'interrogation ici : BE-049 reprendra la commande."""
+    window = int(settings.PAYMENT_WEBHOOK_WINDOW_SECONDS)
+    quotas = (
+        (f"ip:{ip_bucket(source_ip)}", int(settings.PAYMENT_WEBHOOK_IP_LIMIT)),
+        (f"order:{order_id}", int(settings.PAYMENT_WEBHOOK_ORDER_LIMIT)),
+    )
+    for subject, limit in quotas:
+        try:
+            result = hit(f"payments:webhook:{subject}", limit=limit, window_seconds=window)
+        except redis.RedisError:
+            raise PaymentUnconfirmedError() from None
+        if not result.allowed:
+            raise RateLimitedError(retry_after=result.retry_after)
+
+
+def _source_allowed(source_ip: str, networks: tuple[str, ...]) -> bool:
+    if not networks:
+        return True
+    try:
+        address = ipaddress.ip_address(source_ip)
+        return any(address in ipaddress.ip_network(n, strict=False) for n in networks)
+    except ValueError:  # adresse ou réseau illisible : refus
+        return False
+
+
+def _query(provider: providers.PaymentProvider, order: PaymentOrder) -> providers.PaymentReport:
+    try:
+        return provider.query_status(
+            merchant_reference=merchant_reference(order),
+            amount=order.amount,
+            initiation_reference=order.initiation_reference,
+        )
+    except providers.ProviderError:
+        raise PaymentUnconfirmedError() from None
+
+
+def _record_refusal(order: PaymentOrder, kind: str, reference: str, amount: int) -> None:
+    record_anomaly(
+        order,
+        kind,
+        reference if is_reference(reference) else "",
+        amount if 0 <= amount <= _MAX_AMOUNT else 0,
+    )
+    _alert_anomaly(order.pk, kind)
+
+
+def _refuse_currency(order: PaymentOrder, report: providers.PaymentReport) -> NoReturn:
+    kind = PaymentAnomaly.Kind.CURRENCY_MISMATCH
+    _record_refusal(order, kind, report.transaction_reference, report.amount or 0)
+    raise CurrencyMismatchError()
+
+
+def refresh_order_status(order_id: int) -> PaymentOrder:
+    """Interroge l'opérateur et applique sa réponse : SEULE voie d'un paiement venu de lui
+    (webhook, BE-049). Sans appel si la commande est payée ou sans référence à présenter."""
+    order = selectors.order_by_id(order_id)
+    if order is None:
+        raise OrderNotFoundError()
+    if order.status in _PAID_STATES:
+        return order
+    provider = providers.get_provider(order.operator)
+    if provider is None:
+        raise OperatorUnavailableError()
+    if not order.initiation_reference:
+        return order
+    report = _query(provider, order)
+    if report.state == providers.PaymentState.PAID:
+        if report.currency not in ("", CURRENCY):
+            _refuse_currency(order, report)
+        # Montant non renvoyé : l'interrogation portait sur celui de la commande.
+        amount = order.amount if report.amount is None else report.amount
+        return mark_paid(order.pk, amount=amount, provider_reference=report.transaction_reference)
+    if report.state == providers.PaymentState.FAILED:
+        _settle_failure(order.pk)
+        order.refresh_from_db()
+    return order
+
+
+def _settle_failure(order_id: int) -> None:
+    """Refus confirmé : la commande en attente échoue ; expirée, elle oublie son jeton."""
+    with transaction.atomic():
+        order = _lock(order_id)
+        if order.status == _Status.PENDING:
+            order.transition_to(_Status.FAILED)
+        elif order.status == _Status.EXPIRED:
+            order.initiation_reference = order.payment_url = ""
+            order.save(update_fields=["initiation_reference", "payment_url"])
