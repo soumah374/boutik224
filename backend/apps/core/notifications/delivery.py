@@ -21,6 +21,7 @@ from apps.core.sms_service import send_sms
 
 from . import fcm, selectors, templates
 from .models import DeviceToken, Notification
+from .sms_quota import allow_balance_sms
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,8 @@ def _send_sms(row: Notification, template: templates.Template, body: str) -> int
         template.category == templates.MARKETING and not recipient.marketing_consent
     ):
         return _finish(row, State.SKIPPED, reason="no_consent" if recipient else "no_account")
+    if template.sms_daily and not allow_balance_sms(recipient.phone):
+        return _finish(row, State.SKIPPED, reason="sms_quota")
     if not _held(row).update(channel=Channel.SMS):
         return None  # bail perdu : un autre traitement a repris la ligne
     try:

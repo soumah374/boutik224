@@ -32,7 +32,7 @@ from apps.core.sms import sms_is_configured
 from apps.core.sms_service import send_sms
 from apps.shops import services as shop_services
 
-from . import report_services, review_services
+from . import report_services, review_services, visit_phones
 from .errors import (
     AccountUnavailableError,
     DailyTransactionExistsError,
@@ -187,6 +187,7 @@ def initiate_by_sms(actor: User, shop_id: int, raw_phone: str) -> Transaction:
         with transaction.atomic():
             _expire(Transaction.objects.filter(pk=subject.pk))
         raise SmsUnavailableError() from None
+    visit_phones.remember(subject.pk, phone)
     return subject
 
 
@@ -341,6 +342,8 @@ def confirm_by_code(actor: User, shop_id: int, transaction_id: int, code: str) -
             )
         subject = Transaction.objects.select_for_update().get(pk=transaction_id)
         refusal = _check_code(subject, code) or _settle(subject, account)
+    if subject.status == Transaction.Status.EXPIRED:  # aucun solde ne sera à envoyer
+        visit_phones.forget([subject.pk])
     if refusal is not None:
         raise refusal
     return subject
@@ -387,8 +390,10 @@ def _settle(subject: Transaction, account: User | None) -> DomainError | None:
 # ------------------------------------------------- expiration, rattachement et effacement
 def _expire(rows: QuerySet[Transaction]) -> None:
     """Expire les lignes en attente de la sélection ; à appeler dans une transaction."""
-    for row in rows.filter(status=Transaction.Status.PENDING).select_for_update():
+    pending = list(rows.filter(status=Transaction.Status.PENDING).select_for_update())
+    for row in pending:
         row.transition_to(Transaction.Status.EXPIRED)
+    visit_phones.forget([row.pk for row in pending])
 
 
 def expire_transactions() -> int:
@@ -407,6 +412,7 @@ def expire_transactions() -> int:
             )
             for row in batch:
                 row.transition_to(Transaction.Status.EXPIRED)
+        visit_phones.forget([row.pk for row in batch])
         expired += len(batch)
         if len(batch) < size:
             break
@@ -461,6 +467,7 @@ def erase_client_data(user_id: int, phone_hash: str = "") -> None:
         match |= Q(client_phone_hash=phone_hash)
     with transaction.atomic():
         rows = Transaction.objects.filter(match)
+        visit_phones.forget(list(rows.values_list("pk", flat=True)))
         _expire(rows)
         rows.exclude(client_phone_hash="").update(client_phone_hash="")
         Dispute.objects.filter(transaction__client_id=user_id).exclude(reason="").update(reason="")
@@ -514,6 +521,20 @@ def decide_dispute(dispute_id: int, *, accepted: bool, moderator: User) -> Dispu
 
 
 # ------------------------------------------------------- service public pour les autres modules
+def take_visit_phone(transaction_id: int) -> str | None:
+    """Numéro saisi pour ce passage, effacé en le lisant (BE-043) ; None s'il n'est plus gardé, ou
+    si l'empreinte du passage a été effacée (compte supprimé pendant une panne de Redis)."""
+    phone = visit_phones.take(transaction_id)
+    if phone is None:
+        return None
+    known = Transaction.objects.filter(pk=transaction_id, client_phone_hash=blind_index(phone))
+    return phone if known.exists() else None
+
+
+def forget_visit_phone(transaction_id: int) -> None:
+    visit_phones.forget([transaction_id])
+
+
 @dataclass(frozen=True)
 class VisitRef:
     shop_id: int
