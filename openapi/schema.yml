@@ -8512,7 +8512,6 @@ components:
       properties:
         payer_phone:
           type: string
-          minLength: 1
           description: Numéro qui paie, exigé pour `mtn_momo` ; transmis à l'opérateur,
             non conservé.
           maxLength: 40

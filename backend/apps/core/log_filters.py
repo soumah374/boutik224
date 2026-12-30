@@ -145,6 +145,11 @@ _KEY_VALUE = re.compile(
 _URL_CREDENTIALS = re.compile(r"(://[^\s:/@]*):([^\s@/]+)@")
 # Jeton de QR dans le chemin d'une URL (/q/<jeton>/) : secret, jamais journalisé (BE-023).
 _QR_TOKEN_PATH = re.compile(r"(/q/)[^\s/?#\"']+")
+# Référence aléatoire d'un paiement MTN MoMo, qui authentifie son rappel (BE-047). Celle d'une
+# commande (`BTK-12`) n'est pas un secret et reste lisible.
+_PAYMENT_REFERENCE_PATH = re.compile(
+    r"(/webhooks/[\w-]+/|/requesttopay/)(?!BTK-\d+(?![\w-]))[^\s/?#\"']+"
+)
 _SENSITIVE_KEY = re.compile(rf"(?i)^{_KEY}$")
 _PHONE_KEY = re.compile(r"(?i)phone|msisdn|telephone|mobile|^tel$|^gsm$")
 
@@ -274,6 +279,7 @@ def _inside(spans: list[Span], length: int) -> bytearray:
 def _redact_secrets(text: str) -> str:
     text = _URL_CREDENTIALS.sub(rf"\1:{REDACTED}@", text)
     text = _QR_TOKEN_PATH.sub(rf"\1{REDACTED}", text)
+    text = _PAYMENT_REFERENCE_PATH.sub(rf"\1{REDACTED}", text)
     text = _JWT.sub(rf"\1{REDACTED}", text)
     text = _BEARER.sub(f"Bearer {REDACTED}", text)
     return _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)

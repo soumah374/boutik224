@@ -4,8 +4,6 @@ from typing import Any
 
 from rest_framework import serializers
 
-from apps.accounts.phone import normalize_phone
-
 from ..models import Operator, PaymentOrder, Product
 
 
@@ -72,12 +70,10 @@ class OrderSerializer(serializers.ModelSerializer):
 class PayRequestSerializer(serializers.Serializer):
     payer_phone = serializers.CharField(
         required=False,
+        allow_blank=True,
         max_length=40,
         help_text="Numéro qui paie, exigé pour `mtn_momo` ; transmis à l'opérateur, non conservé.",
     )
-
-    def validate_payer_phone(self, value: str) -> str:
-        return normalize_phone(value)
 
 
 class PaymentStartSerializer(OrderSerializer):

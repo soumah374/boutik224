@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.models import User
+from apps.accounts.phone import PhoneNumberError, normalize_phone
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import DomainError, RateLimitedError
@@ -191,11 +192,14 @@ def _initiation_request(order: PaymentOrder, payer_phone: str) -> providers.Init
     )
 
 
+@sensitive_variables("payer_phone")
 def _refuse_payer(payer_phone: str) -> Exception | None:
     """Une demande dérange la personne sur son téléphone : numéro exigé, et limité par numéro,
     tous comptes confondus. Sans Redis, aucune demande n'est envoyée."""
-    if not payer_phone:
-        return InvalidOrderError(details={"payer_phone": ["Ce numéro est obligatoire."]})
+    try:
+        payer_phone = normalize_phone(payer_phone)
+    except PhoneNumberError as exc:
+        return InvalidOrderError(details={"payer_phone": exc.messages})
     try:
         result = hit(
             f"payments:payer:{blind_index(payer_phone)}",
@@ -208,7 +212,7 @@ def _refuse_payer(payer_phone: str) -> Exception | None:
     return None if result.allowed else RateLimitedError(retry_after=result.retry_after)
 
 
-@sensitive_variables("payer_phone")
+@sensitive_variables("payer_phone", "payer")
 def pay_order(buyer_id: int, order_id: int, *, payer_phone: str = "") -> PaymentOrder:
     """Lance le paiement, une seule fois par commande, hors de toute transaction. La commande est
     mise en attente AVANT l'appel : un résultat inconnu reste interrogeable et jamais renvoyé."""
@@ -217,8 +221,9 @@ def pay_order(buyer_id: int, order_id: int, *, payer_phone: str = "") -> Payment
         raise refusal
     if provider is None:  # déjà lancé : même page de paiement, ou demande déjà sur le téléphone
         return order
+    payer = normalize_phone(payer_phone) if provider.needs_payer_phone else ""  # déjà contrôlé
     try:
-        result = provider.initiate(_initiation_request(order, payer_phone))
+        result = provider.initiate(_initiation_request(order, payer))
     except providers.ProviderRejected as exc:
         logger.error("payment_initiation_refused order=%s reason=%s", order.pk, exc)
         with suppress(InvalidOrderTransitionError):  # confirmée entre-temps
@@ -483,19 +488,17 @@ def _process_notification(
     order = _notified_order(provider, reference, report)
     _check_announced_payment(order, report)
     if order.status in _PAID_STATES:
-        _signal_on_paid_order(provider, order, report)
+        _signal_on_paid_order(order, report)
     elif report.state != providers.PaymentState.PENDING:  # statut inconnu : l'opérateur tranche
-        _keep_unverifiable_success(provider, order, report)
+        _keep_unverifiable_success(order, report)
         _verify_signal(order, report.state, source_ip)
 
 
-def _keep_unverifiable_success(
-    provider: providers.PaymentProvider, order: PaymentOrder, report: providers.PaymentReport
-) -> None:
-    """Succès annoncé, jeton valide, alors que la référence d'interrogation a été effacée
-    (échec confirmé) : rien n'est payé, mais le rapprochement doit le voir."""
+def _keep_unverifiable_success(order: PaymentOrder, report: providers.PaymentReport) -> None:
+    """Succès annoncé par une notification authentifiée, alors que la référence d'interrogation a
+    été effacée (échec confirmé) : rien n'est payé, mais le rapprochement doit le voir."""
     erased = order.initiation_fingerprint and not order.initiation_reference
-    if erased and provider.uses_notification_token and report.state == providers.PaymentState.PAID:
+    if erased and report.state == providers.PaymentState.PAID:
         kind = PaymentAnomaly.Kind.UNUSABLE_CONFIRMATION
         _record_refusal(order, kind, report.transaction_reference, report.amount or order.amount)
 
@@ -533,16 +536,10 @@ def _check_announced_payment(order: PaymentOrder, report: providers.PaymentRepor
         raise PaymentAmountMismatchError()
 
 
-def _signal_on_paid_order(
-    provider: providers.PaymentProvider, order: PaymentOrder, report: providers.PaymentReport
-) -> None:
-    """Rien à vérifier ; seule une notification authentifiée d'une AUTRE transaction est gardée."""
+def _signal_on_paid_order(order: PaymentOrder, report: providers.PaymentReport) -> None:
+    """Rien à vérifier ; seule la notification d'une AUTRE transaction est gardée."""
     reference = report.transaction_reference
-    if (
-        provider.uses_notification_token
-        and report.state == providers.PaymentState.PAID
-        and is_reference(reference)
-    ):
+    if report.state == providers.PaymentState.PAID and is_reference(reference):
         mark_paid(order.pk, amount=order.amount, provider_reference=reference)
 
 

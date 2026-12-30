@@ -150,9 +150,10 @@ class MtnMomoProvider:
         # Le numéro du payeur, présent dans la réponse, n'est jamais lu. Montant et devise sont
         # toujours donnés par l'opérateur : absents, ils sont faux.
         currency = _text(data, "currency") or "?"
+        reference = data.get("financialTransactionId")
         return PaymentReport(
             state=STATES.get(data["status"].upper(), PaymentState.UNKNOWN),
-            transaction_reference=_text(data, "financialTransactionId"),
+            transaction_reference=str(reference) if type(reference) in (str, int) else "",
             amount=_amount(data.get("amount")),
             currency="GNF" if currency == self._currency else currency,
             merchant_reference=_text(data, "externalId"),

@@ -89,7 +89,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-044 | Fichier clients du professionnel | À faire | — | — | — |
 | BE-045 | Commandes de paiement | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-28 | `docs/handoffs/BE-045.md` · `docs/qa/BE-045-backend.md` ; suivi en BE-046 : tests des verrous (M1), référence d’initiation distincte de celle du paiement (M2), mineurs ; tarifs à saisir (BE-065) |
 | BE-046 | Adaptateur Orange Money | Terminé | APPROUVÉ (contre-revue : 0 BLOQUANT · 0 MAJEUR · 4 MINEUR) | 2026-12-29 | `docs/handoffs/BE-046.md` · `docs/qa/BE-046-backend.md` ; protocole à confirmer avant toute configuration réelle ; avant la production : BE-049 et limite sur les notifications refusées (m4) |
-| BE-047 | Adaptateur MTN MoMo | Rejeté QA | REJETÉ (1 BLOQUANT · 1 MAJEUR · 5 MINEUR) | 2026-12-30 | `docs/handoffs/BE-047.md` · `docs/qa/BE-047-backend.md` ; à corriger : référence du rappel écrite dans les journaux (B1), succès après échec sans anomalie (M1) |
+| BE-047 | Adaptateur MTN MoMo | En revue QA | REJETÉ (1 BLOQUANT · 1 MAJEUR · 5 MINEUR) | 2026-12-30 | `docs/handoffs/BE-047.md` · `docs/qa/BE-047-backend.md` ; corrigé, contre-revue en cours |
 | BE-048 | Activation et expiration du boost | À faire | — | — | — |
 | BE-049 | Interrogation de secours et rapprochement | À faire | — | — | — |
 
