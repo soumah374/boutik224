@@ -10,17 +10,19 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Min, QuerySet
 from django.utils import timezone
 
+from apps.core.backlog_metrics import age_seconds
 from apps.shops import services as shop_services
 
-from . import listing_selectors, services
+from . import listing_selectors, selectors, services
 from .models import Media
 
 logger = logging.getLogger(__name__)
@@ -75,12 +77,33 @@ def cleanup_unused_media() -> CleanupReport:
     refresh_unused_dates()
     before = timezone.now() - timedelta(days=int(settings.MEDIA_UNUSED_RETENTION_DAYS))
     due = Media.objects.filter(unused_since__lte=before, purged_at__isnull=True)
+    return _purge_batch(due, lambda media_id: purge_unused(media_id, before=before))
+
+
+def resume_account_purges() -> CleanupReport:
+    """Reprend la purge des comptes supprimés que `purge_user_media` a abandonnée (BE-021-e)."""
+    return _purge_batch(selectors.unpurged_account_media(), services.purge_account_media)
+
+
+def account_purge_backlog() -> dict[str, float]:
+    """Mesures : médias de comptes supprimés encore à effacer, et retard du plus ancien."""
+    found = selectors.unpurged_account_media().aggregate(
+        count=Count("pk"), oldest=Min("owner__anonymized_at")
+    )
+    return {
+        "boutik_account_media_unpurged": found["count"],
+        "boutik_account_media_unpurged_age_seconds": age_seconds(found["oldest"]),
+    }
+
+
+def _purge_batch(due: QuerySet[Media], purge: Callable[[uuid.UUID], bool]) -> CleanupReport:
+    """Un lot, chaque média isolé des autres."""
     # Les échecs, dont `updated_at` vient de bouger, passent derrière les autres.
     batch = due.order_by("updated_at", "pk").values_list("pk", flat=True)
     report = CleanupReport()
     for media_id in list(batch[: int(settings.MEDIA_CLEANUP_BATCH_SIZE)]):
         try:
-            report.purged += purge_unused(media_id, before=before)
+            report.purged += purge(media_id)
         except Exception as error:
             report.failed += 1
             Media.objects.filter(pk=media_id).update(updated_at=timezone.now())

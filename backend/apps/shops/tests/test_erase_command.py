@@ -8,6 +8,7 @@ from django.core.management import CommandError, call_command
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
+from apps.accounts.tests.factories import ProUserFactory
 from apps.referentials.tests.factories import QuartierFactory, TradeFactory
 from apps.shops import services
 from apps.shops.models import Shop, ShopPhoto
@@ -216,7 +217,7 @@ def test_the_shop_is_found_by_its_owner_not_by_an_equal_number(legacy):
     """L'identifiant de la vitrine à effacer est aussi celui d'un autre compte, vivant."""
     (gone,) = legacy()
     Shop.objects.filter(pk=gone.pk).delete()
-    neighbour = ActiveShopFactory(name="Voisine")
+    neighbour = ActiveShopFactory(name="Voisine", owner=ProUserFactory(pk=900_000, verified=True))
     # Même vitrine à effacer, sous l'identifiant du compte voisin.
     erased = ShopFactory(pk=neighbour.owner_id, owner=gone.owner, name="Atelier Sylla")
     assert erased.pk != erased.owner_id

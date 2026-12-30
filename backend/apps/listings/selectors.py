@@ -18,6 +18,11 @@ def get_media_of(owner_id: int, media_id: uuid.UUID) -> Media | None:
     )
 
 
+def unpurged_account_media() -> QuerySet[Media]:
+    """Médias de comptes supprimés dont les fichiers ne sont pas encore effacés."""
+    return Media.objects.filter(purged_at__isnull=True, owner__anonymized_at__isnull=False)
+
+
 def ready_media(media_ids: Sequence[uuid.UUID]) -> QuerySet[Media]:
     return Media.objects.filter(pk__in=media_ids, status=Media.Status.READY)
 

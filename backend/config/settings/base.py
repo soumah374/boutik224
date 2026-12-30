@@ -501,6 +501,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
     },
+    # Purges de comptes supprimés abandonnées après les réessais de la tâche (stockage en panne).
+    "listings-account-purge-resume": {
+        "task": "apps.listings.tasks.resume_account_purges",
+        "schedule": crontab(minute=40),
+    },
     "listings-media-cleanup": {
         "task": "apps.listings.tasks.cleanup_unused_media",
         "schedule": crontab(minute=20),

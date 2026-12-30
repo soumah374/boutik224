@@ -1,0 +1,27 @@
+# Règles d'alerte Prometheus (BE-021-e). Seuils validés le 2026-12-30 par le responsable du projet.
+# Destinataire : adresse e-mail d'équipe, réglée dans Alertmanager au déploiement, jamais ici.
+# Marche à suivre pour chaque alerte : docs/handoffs/BE-021-e.md, §4.
+groups:
+  - name: boutik224-arrieres
+    rules:
+      - alert: PurgeCompteSupprimeEnRetard
+        expr: boutik_account_media_unpurged_age_seconds > 86400
+        labels: {severity: critical}
+        annotations:
+          summary: Des photos d'un compte supprimé ne sont pas effacées après 24 heures.
+      - alert: EvenementsEnAttente
+        expr: boutik_outbox_oldest_pending_age_seconds > 900
+        labels: {severity: critical}
+        annotations:
+          summary: Des événements attendent depuis plus de 15 minutes.
+      - alert: EvenementsEnEchec
+        expr: boutik_failed_events > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Un événement a échoué définitivement et doit être rejoué.
+      - alert: MesuresIndisponibles
+        expr: absent(boutik_backlog_up) or boutik_backlog_up == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Les arriérés ne sont plus mesurés, les autres alertes sont aveugles.
