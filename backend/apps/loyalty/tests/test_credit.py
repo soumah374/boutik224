@@ -318,7 +318,7 @@ def test_two_unlocked_cards_merge_into_a_single_reward(shop):
     # Carte du compte alimentée sans passer par le crédit, qui aurait déjà fusionné.
     card = services().open_card(shop.pk, client_id=client.pk)
     Card.objects.filter(pk=card.pk).update(balance=3)
-    Reward.objects.create(card=card, version=card.version)
+    Reward.objects.create(card=card, version=card.version, cost=3)
     Transaction.objects.filter(pk=by_phone.pk).update(client=client)
     link(by_phone)
     assert balance(shop, client=client) == 6
@@ -439,7 +439,7 @@ def test_a_credit_waits_for_a_withdrawal_on_the_same_card(shop, client):
 
 
 # --------------------------------------------------------------- suites de la revue QA
-def linked_account(subject: Transaction) -> User:
+def linked_account(subject):
     """Compte au même numéro, avec sa propre carte, rattaché à la prestation `subject`."""
     client = UserFactory(phone=PHONE, verified=True)
     services().open_card(subject.shop_id, client_id=client.pk)

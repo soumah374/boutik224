@@ -1,5 +1,8 @@
 """Solde, récompense et fusion des cartes. À appeler dans une transaction."""
 
+from math import ceil
+
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.core.outbox import publish_event
@@ -15,16 +18,17 @@ def lock_card(card_id: int) -> Card | None:
     return cards.filter(pk=card_id).first()
 
 
-def refresh_reward(card: Card) -> None:
-    """Accorde la récompense au solde : débloquée et annoncée à l'objectif, annulée en dessous.
-    Une seule à la fois ; la carte est verrouillée par l'appelant."""
-    unlocked = Reward.objects.filter(card=card, status=Reward.Status.UNLOCKED)
-    if card.balance < card.version.goal:
-        _cancel(card)
+def _unlocked(card: Card) -> QuerySet[Reward]:
+    return Reward.objects.filter(card=card, status=Reward.Status.UNLOCKED)
+
+
+def unlock_reward(card: Card) -> None:
+    """À l'objectif, débloque et annonce une récompense, une seule à la fois. La carte est
+    verrouillée par l'appelant."""
+    goal = card.version.goal
+    if card.balance < goal or _unlocked(card).exists():
         return
-    if unlocked.exists():
-        return
-    reward = Reward.objects.create(card=card, version=card.version)
+    reward = Reward.objects.create(card=card, version=card.version, cost=goal)
     publish_event(
         EVENT_UNLOCKED,
         {
@@ -37,16 +41,19 @@ def refresh_reward(card: Card) -> None:
     )
 
 
-def _cancel(card: Card) -> None:
-    Reward.objects.filter(card=card, status=Reward.Status.UNLOCKED).update(
-        status=Reward.Status.CANCELLED, cancelled_at=timezone.now()
-    )
+def cancel_unearned_reward(card: Card) -> None:
+    """Après un retrait : annule la récompense que le solde ne couvre plus."""
+    _cancel(_unlocked(card).filter(cost__gt=card.balance))
+
+
+def _cancel(rewards: QuerySet[Reward]) -> None:
+    rewards.update(status=Reward.Status.CANCELLED, cancelled_at=timezone.now())
 
 
 def adopt_phone_cards(user_id: int, phone_hash: str, *, shop_id: int | None = None) -> list[Card]:
     """Rattache au compte les cartes ouvertes avec son numéro ; fusionne avec la sienne s'il en a
     déjà une dans la vitrine. L'appelant verrouille le compte. Renvoie les cartes modifiées, dont
-    la récompense reste à accorder au solde."""
+    l'objectif est peut-être atteint."""
     if not phone_hash:
         return []
     found = Card.objects.filter(phone_hash=phone_hash)
@@ -71,11 +78,17 @@ def adopt_phone_cards(user_id: int, phone_hash: str, *, shop_id: int | None = No
 
 def _merge(source: Card, target: Card) -> None:
     """Les conditions du compte s'appliquent : chaque passage repris vaut un passage de sa carte
-    (tampons et points ne s'additionnent pas)."""
+    (tampons et points ne s'additionnent pas). Une récompense débloquée reste due, à son coût en
+    passages ; si les deux cartes en ont une, celle du compte est gardée."""
     per_visit = target.version.points_per_visit
-    target.balance += source.balance // source.version.points_per_visit * per_visit
+    source_per_visit = source.version.points_per_visit
+    target.balance += source.balance // source_per_visit * per_visit
     target.save(update_fields=["balance"])
     source.credits.update(card=target, amount=per_visit)
-    _cancel(source)
-    source.rewards.update(card=target)
+    if _unlocked(target).exists():
+        _cancel(_unlocked(source))
+    for reward in source.rewards.all():
+        reward.card = target
+        reward.cost = ceil(reward.cost / source_per_visit) * per_visit
+        reward.save(update_fields=["card", "cost"])
     source.delete()

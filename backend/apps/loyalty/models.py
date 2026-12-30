@@ -186,6 +186,8 @@ class Reward(models.Model):
 
     card = models.ForeignKey(Card, on_delete=models.PROTECT, related_name="rewards")
     version = models.ForeignKey(ProgramVersion, on_delete=models.PROTECT, related_name="rewards")
+    # Part du solde que la récompense représente, dans l'unité de la carte.
+    cost = models.PositiveIntegerField()
     status = models.CharField(max_length=9, choices=Status.choices, default=Status.UNLOCKED)
     unlocked_at = models.DateTimeField(default=timezone.now)
     cancelled_at = models.DateTimeField(null=True, blank=True)

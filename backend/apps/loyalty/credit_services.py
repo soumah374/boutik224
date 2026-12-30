@@ -52,7 +52,7 @@ def credit_visit(transaction_id: int) -> None:
     Credit.objects.create(card=card, transaction_id=transaction_id, amount=amount)
     card.balance += amount
     card.save(update_fields=["balance"])
-    cards.refresh_reward(card)
+    cards.unlock_reward(card)
 
 
 def _card_for(visit: trust_services.VisitRef, account: User | None) -> Card | None:
@@ -86,7 +86,7 @@ def withdraw_visit(transaction_id: int) -> None:
     current.save(update_fields=["withdrawn_at"])
     Card.objects.filter(pk=card.pk).update(balance=Greatest(F("balance") - current.amount, 0))
     card.refresh_from_db(fields=["balance"])
-    cards.refresh_reward(card)
+    cards.cancel_unearned_reward(card)
 
 
 @transaction.atomic
@@ -99,4 +99,4 @@ def link_client(transaction_id: int) -> None:
     if account is None or account.is_anonymized or not account.is_phone_verified:
         return
     for card in cards.adopt_phone_cards(account.pk, account.phone_hash, shop_id=visit.shop_id):
-        cards.refresh_reward(card)
+        cards.unlock_reward(card)
