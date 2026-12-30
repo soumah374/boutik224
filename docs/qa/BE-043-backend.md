@@ -1,9 +1,11 @@
 # Rapport QA BE-043 – backend
 
 **Date :** 2026-12-30
-**Commit examiné :** 4a8b43e (diff `f7119a7..HEAD`)
-**VERDICT : REJETÉ**
-BLOQUANT : 1 · MAJEUR : 2 · MINEUR : 4
+**Commit examiné :** 4a8b43e (revue), puis 947eac2 (contre-revue, section 7)
+**VERDICT FINAL : APPROUVÉ** (sur 947eac2)
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 3
+
+Les sections 1 à 6 sont celles de la première revue (REJETÉ sur 4a8b43e : 1 BLOQUANT, 2 MAJEUR, 4 MINEUR).
 
 La protection du numéro, l'unicité de l'envoi et les quotas tiennent. Le rejet porte sur le texte du SMS, qui annonce au client une validité de récompense fausse.
 
@@ -94,3 +96,54 @@ Preuve d'échec initiale : oui, rejouée sur 61827c3 (19 erreurs sur 19). Toutes
 - Worker et broker réels (enregistrement et routage vérifiés par l'application Celery, pas par un worker en marche).
 - Redis réel (panne simulée par substitution du client).
 - Fournisseur SMS réel : aucun SMS envoyé.
+
+## 7. Contre-revue sur 947eac2 (`git diff 4a8b43e..947eac2`)
+
+### Suites des constats
+| Constat | État | Vérification |
+|---------|------|--------------|
+| B1 validité annoncée fausse | corrigé | date de la récompense utilisable ; expirée ou utilisée jamais annoncée (tests et mutations) ; voir N1 pour le dernier jour |
+| M1 numéro gardé sans SMS à venir | corrigé pour les cas signalés | pas de programme, annulation, expiration par lots ; reste N3 |
+| M2 garanties sans test | corrigé | les 3 mutations survivantes sont tuées |
+| m1 compte supprimé pendant une panne Redis | corrigé | empreinte du passage relue avant d'envoyer |
+| m2 ancien solde après annulation | non traité, documenté au handoff | reste N2 |
+| m3 « 4 tampons sur 3 » | corrigé | « 4 tampons (objectif : 3) » |
+| m4 phase rouge | levé | rejouée sur f0dfcdf : 9 échecs sur 26, chacun sur son comportement |
+
+TDD : `test` f0dfcdf avant `fix` 947eac2. Le commit `fix` retouche 6 lignes d'un test (récompense utilisée par `use_reward` au lieu d'une écriture directe, assertion plus stricte) : justifié.
+
+### Résultats
+| Vérification | Résultat |
+|--------------|----------|
+| `pytest apps/loyalty apps/trust` | 424 réussis |
+| `ruff check`, `ruff format --check`, `mypy`, `bandit` | OK |
+| Migrations, contrat OpenAPI | aucun changement |
+| Mutations (`test_balance_sms.py`) | 8 tuées sur 12 (voir N4) |
+
+### Points demandés
+- `transaction.confirmed` rejoué après le crédit et avant l'envoi : numéro gardé, un seul SMS, puis effacé.
+- Annulation traitée avant la confirmation : numéro effacé, 0 crédit, 0 SMS. Annulation après le crédit et avant l'envoi : effacé, 0 SMS.
+- Transaction annulée (rollback) après la confirmation d'un passage crédité : numéro gardé, SMS envoyé.
+- Effacement dans une transaction ensuite annulée : l'effacement Redis, lui, reste (reproduit en forçant le rollback de `_expire`). Par les chemins réels (`_open_pending`, `confirm_by_qr`, suppression de compte), les numéros concernés sont ceux de codes expirés ou de clients avec compte, ou la conséquence est au pire un SMS de solde perdu. Aucun envoi en trop.
+- Longueur au pire cas (nom de 200 caractères, solde de 10 chiffres, objectif 100 000, date) : 149 caractères GSM-7.
+- Plusieurs récompenses : la date de la plus ancienne encore valable est donnée ; celle-ci expirée, la date passe à la suivante.
+
+### [MAJEUR] N1 – « jusqu'au 02/04 », alors que la récompense expire ce jour-là à l'heure du déblocage
+- **Où :** `backend/apps/loyalty/balance_services.py:53` ; `templates.py:54`.
+- **Observé :** expiration le 2027-04-02 à 10:00 UTC, message « jusqu'au 02/04 ». Un client qui vient le 02/04 après 10:00 est refusé par `use_reward`.
+- **Attendu :** « avant le 02/04 », ou la date de la veille avec « jusqu'au ».
+- **Reproduire :** débloquer une récompense à 10:00, lire le SMS, puis `use_reward` à la date annoncée après 10:00 (`reward_services.py`, `expires_at <= now`).
+
+### [MINEUR] N2 – Ancien solde après une annulation immédiate (ex-m2)
+Chemin avec compte : contexte figé à la demande de notification.
+
+### [MINEUR] N3 – Deux fins de demande qui gardent encore le numéro
+- **Où :** `backend/apps/trust/services.py`, `_check_code` et `_settle` passent à `EXPIRED` sans `_expire`.
+- **Observé :** code saisi après échéance : la clé subsiste (1 h au plus). Refus « déjà un passage aujourd'hui » : jusqu'à 25 h (lu dans le code). La borne décidée est respectée.
+
+### [MINEUR] N4 – Quatre mutations survivantes
+Date de la récompense la plus récente au lieu de la plus ancienne ; pas d'effacement au traitement de l'annulation ; crédit retiré compté comme crédité (les deux : le test annule avant que la confirmation soit traitée, jamais après le crédit) ; `_expire` sans effacement. Le comportement actuel est correct pour l'annulation (vérifié).
+
+### Non vérifié
+- Suite complète et couverture globale (lancées par le demandeur), `pip-audit`.
+- Worker, broker et Redis réels ; fournisseur SMS réel (aucun SMS envoyé).
