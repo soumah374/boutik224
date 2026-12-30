@@ -1,16 +1,19 @@
 """Modération (BE-063) : file, décisions, trace, message à l'auteur, droits."""
 
 import pytest
+from django.db import transaction
 
 from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
-from apps.backoffice import events
+from apps.backoffice import services
 from apps.backoffice.models import ModerationAction
+from apps.core.events import handlers_for
 from apps.core.models import OutboxEvent
 from apps.core.notifications.models import Notification
 from apps.listings.models import Listing
 from apps.listings.tests.factories import ListingFactory
 from apps.shops.models import Shop
+from apps.shops.tests.test_realizations_concurrency import in_thread
 from apps.trust import report_services, review_services
 from apps.trust import services as trust_services
 from apps.trust.models import Dispute, Report, Review, Transaction
@@ -67,8 +70,9 @@ def decide(user, dispute: Dispute, accepted: bool, **extra):
 
 
 def deliver() -> None:
-    for event in OutboxEvent.objects.filter(event_type=events.ACTION_TAKEN):
-        events.on_action_taken(str(event.pk), event.payload)
+    for event in OutboxEvent.objects.filter(event_type=services.ACTION_TAKEN):
+        for handler in handlers_for(event.event_type):  # par le registre, comme le worker
+            handler(str(event.pk), event.payload)
 
 
 def results(response) -> list[dict]:
@@ -100,7 +104,22 @@ def test_an_administrator_can_moderate():
     assert client_for(admin).get(QUEUE).status_code == 200
 
 
+@pytest.mark.parametrize("fields", [{"is_staff": False}, {"is_staff": True, "is_active": False}])
+def test_a_role_alone_or_a_disabled_account_is_not_enough(fields):
+    user = UserFactory(role=User.Role.MODERATOR, is_staff=True)
+    User.objects.filter(pk=user.pk).update(**fields)
+    user.refresh_from_db()
+    assert client_for(user).get(QUEUE).status_code == 403
+
+
 # -------------------------------------------------------------------------------------- file
+@pytest.mark.parametrize("url", [QUEUE, ACTIONS, DISPUTES])
+@pytest.mark.parametrize("cursor", ["cD1hYmM=", "illisible"])
+def test_an_unusable_cursor_is_not_an_error_500(moderator, url, cursor):
+    flag("shop", make_shop().pk)
+    assert client_for(moderator).get(url, {"cursor": cursor}).status_code == 404
+
+
 def test_the_queue_groups_open_reports_by_content(moderator):
     review, listing, shop = make_review(), published_listing(), make_shop()
     flag("review", review.pk, "offensive", "Il m'insulte")
@@ -225,6 +244,30 @@ def test_reports_on_a_vanished_content_are_closed_as_obsolete(moderator):
     assert Report.objects.get().status == "obsolete"
 
 
+def test_keeping_a_content_of_a_suspended_shop_dismisses_its_reports(moderator):
+    """« Sans objet » est réservé à un contenu disparu, pas à un contenu hors ligne un temps."""
+    listing = published_listing()
+    flag("listing", listing.pk)
+    act(moderator, "shop", listing.shop_id, "suspend")
+    act(moderator, "listing", listing.pk, "keep")
+    assert Report.objects.get().status == "dismissed"
+
+
+def test_keeping_waits_for_a_suspension_in_progress(moderator):
+    shop = make_shop()
+    flag("shop", shop.pk)
+    other = UserFactory(role=User.Role.MODERATOR, is_staff=True)
+    codes: list[int] = []
+    with transaction.atomic():
+        services.moderate(moderator, "shop", shop.pk, "suspend", note=NOTE, reason="spam")
+        thread = in_thread(lambda: codes.append(act(other, "shop", shop.pk, "keep").status_code))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert codes == [409]
+    assert Report.objects.get().status == "upheld"
+
+
 @pytest.mark.parametrize(
     ("target", "action"),
     [("review", "suspend"), ("listing", "hide"), ("shop", "hide"), ("review", "accept")],
@@ -248,7 +291,7 @@ def test_a_refused_transition_leaves_no_trace(moderator):
     assert act(moderator, "shop", 999_999, "suspend").status_code == 404
     assert act(moderator, "review", 999_999, "hide").status_code == 404
     assert not ModerationAction.objects.exists()
-    assert not OutboxEvent.objects.filter(event_type=events.ACTION_TAKEN).exists()
+    assert not OutboxEvent.objects.filter(event_type=services.ACTION_TAKEN).exists()
 
 
 def test_nobody_moderates_their_own_content():
@@ -392,7 +435,7 @@ def test_messages_have_a_text_for_every_reason():
 def test_the_event_carries_identifiers_only(moderator):
     shop = make_shop()
     act(moderator, "shop", shop.pk, "suspend")
-    payload = OutboxEvent.objects.get(event_type=events.ACTION_TAKEN).payload
+    payload = OutboxEvent.objects.get(event_type=services.ACTION_TAKEN).payload
     assert payload == {
         "version": 1,
         "action_id": ModerationAction.objects.get().pk,
