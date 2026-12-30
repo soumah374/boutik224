@@ -250,6 +250,10 @@ MEDIA_RETRY_WINDOW_HOURS = env.int("MEDIA_RETRY_WINDOW_HOURS", default=20)
 MEDIA_UNUSED_RETENTION_DAYS = validate_int_range(
     "MEDIA_UNUSED_RETENTION_DAYS", env("MEDIA_UNUSED_RETENTION_DAYS", default="7"), 1, 365
 )
+# Un stockage lent ne retient pas le worker : au-delà, le reste attend le passage suivant.
+MEDIA_CLEANUP_MAX_SECONDS = validate_int_range(
+    "MEDIA_CLEANUP_MAX_SECONDS", env("MEDIA_CLEANUP_MAX_SECONDS", default="600"), 10, 1500
+)
 MEDIA_CLEANUP_BATCH_SIZE = validate_int_range(
     "MEDIA_CLEANUP_BATCH_SIZE", env("MEDIA_CLEANUP_BATCH_SIZE", default="500"), 1, 5000
 )

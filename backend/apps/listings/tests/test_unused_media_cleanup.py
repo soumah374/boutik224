@@ -366,16 +366,24 @@ def test_a_slow_storage_does_not_hold_the_worker(shop, settings, monkeypatch, ca
     photos = [media_with_objects(shop.owner, 0) for _ in range(3)]
     run()
     clock = iter([0, 1, settings.MEDIA_CLEANUP_MAX_SECONDS + 1])
-    monkeypatch.setattr(cleanup_services, "monotonic", lambda: next(clock))
-    with caplog.at_level(logging.INFO, logger="apps.listings"):
-        run(days=8)
+    with at(days=8), caplog.at_level(logging.INFO, logger="apps.listings"):
+        # Une fois l'horloge figée : freezegun remplace lui aussi `monotonic`.
+        monkeypatch.setattr(cleanup_services, "monotonic", lambda: next(clock))
+        cleanup_unused_media()
 
     assert sum(purged(photo) for photo in photos) == 1
     assert "interrupted=True" in caplog.text
 
 
 # Champs UUID qui ne désignent pas une photo.
-OTHER_UUIDS: set[tuple[str, str]] = set()
+OTHER_UUIDS = {
+    ("accounts.Device", "device_id"),
+    ("core.FailedEvent", "event_id"),
+    ("core.OutboxEvent", "uid"),
+    ("core.ProcessedEvent", "event_id"),
+    ("listings.Media", "id"),
+    ("payments.PaymentOrder", "idempotency_key"),
+}
 MEDIA_FIELDS = {("listings.ListingPhoto", "media_id"), ("shops.ShopRealization", "media_id")}
 
 

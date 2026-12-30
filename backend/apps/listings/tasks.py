@@ -98,4 +98,9 @@ def apply_listing_lifecycle() -> None:
 def cleanup_unused_media() -> None:
     """Suppression des photos inutilisées (beat, toutes les heures) ; rejouable."""
     report = cleanup_services.cleanup_unused_media()
-    logger.info("media_cleanup purged=%s failed=%s", report.purged, report.failed)
+    logger.info(
+        "media_cleanup purged=%s failed=%s interrupted=%s",
+        report.purged,
+        report.failed,
+        report.interrupted,
+    )
