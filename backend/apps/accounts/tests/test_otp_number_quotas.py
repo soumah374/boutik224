@@ -199,9 +199,7 @@ def test_an_undelivered_code_is_given_back_only_once(api_client, monkeypatch, se
         assert [_ask(api_client, OWNER) for _ in range(2)] == [202, 429]
 
 
-def test_a_degraded_provider_does_not_lift_the_limit_of_the_day(
-    api_client, monkeypatch, settings
-):
+def test_a_degraded_provider_does_not_lift_the_limit_of_the_day(api_client, monkeypatch, settings):
     """Un fournisseur qui livre puis signale un échec : les demandes rendues sont plafonnées."""
     settings.OTP_IP_LIMIT = settings.OTP_PHONE_IP_LIMIT = settings.OTP_PHONE_LIMIT = 1000
     settings.OTP_PHONE_IP_DAILY_LIMIT = 1000

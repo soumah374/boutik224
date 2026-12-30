@@ -18,7 +18,7 @@ from django.conf import settings
 
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
-from apps.core.rate_limit import refund
+from apps.core.rate_limit import hit, refund
 from apps.core.redis_client import get_redis
 
 DAY_SECONDS = 86_400
@@ -69,7 +69,17 @@ def refund_day(phone_hash: str, address: str, challenge_id: str) -> None:
     À appeler après la suppression du code : plus rien n'est à deviner. Les quotas du quart
     d'heure restent comptés, ce qui borne les envois si le fournisseur a menti sur son échec.
     """
-    if not get_redis().set(f"otp:refunded:{challenge_id}", 1, nx=True, ex=DAY_SECONDS):
+    marker = f"otp:refunded:{blind_index(challenge_id)}"
+    if not get_redis().set(marker, 1, nx=True, ex=DAY_SECONDS):
+        return
+    # Un fournisseur dégradé peut livrer le SMS puis signaler un échec : sans plafond, plus rien ne
+    # bornerait les codes d'un numéro sur la journée. Au pire, ils doublent.
+    refunds = hit(
+        f"otp:refunds:{phone_hash}",
+        limit=int(settings.OTP_PHONE_DAILY_LIMIT),
+        window_seconds=DAY_SECONDS,
+    )
+    if not refunds.allowed:
         return
     for quota in number_quotas(phone_hash, address):
         if quota.window_seconds == DAY_SECONDS:
