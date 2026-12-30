@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from django.db.models import Q, QuerySet
+from django.utils import timezone
 
 from apps.shops import services as shop_services
 
@@ -110,8 +111,10 @@ def media_ids_of(listing_ids: Sequence[int]) -> list[uuid.UUID]:
 # ------------------------------------------------------------- expiration et archivage (BE-025)
 def due_to_expire(limit: datetime) -> QuerySet[Listing]:
     """Publiées ou boostées sans mise à jour depuis `limit`. Une vitrine masquée gèle le délai :
-    son propriétaire ne pourrait pas remettre en vente."""
-    return Listing.objects.filter(
+    son propriétaire ne pourrait pas remettre en vente. Un boost en cours repousse l'expiration à
+    sa fin (BE-048)."""
+    boosting = Q(boost_paused_at__isnull=False) | Q(boosted_until__gt=timezone.now())
+    return Listing.objects.exclude(boosting).filter(
         status__in=PUBLIC_STATES,
         refreshed_at__lte=limit,
         deleted_at__isnull=True,
