@@ -87,6 +87,16 @@ TEMPLATES: dict[str, Template] = {
             params=frozenset({"count"}),
             body=lambda c: _listings(c, "a été archivée.", "ont été archivées."),
         ),
+        _fixed(
+            "reward_unlocked",
+            "Récompense gagnée",
+            "Une récompense vous attend en boutique, valable 60 jours.",
+        ),
+        _fixed(
+            "reward_used",
+            "Récompense utilisée",
+            "Votre récompense de fidélité vient d'être utilisée en boutique.",
+        ),
         _removal("review_hidden", "Avis masqué", "Votre avis n'est plus affiché."),
         _fixed("review_restored", "Avis rétabli", "Votre avis est de nouveau affiché."),
         _removal("listing_suspended", "Annonce suspendue", "Une de vos annonces est suspendue."),

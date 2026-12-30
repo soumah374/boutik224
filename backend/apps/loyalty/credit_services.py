@@ -66,7 +66,12 @@ def _card_for(visit: trust_services.VisitRef, account: User | None) -> Card | No
         found = services.open_card(visit.shop_id, phone_hash=visit.phone_hash)
     else:  # empreinte effacée : compte supprimé, ou doublon du jour
         return None
-    return None if found is None else cards.lock_card(found.pk)
+    if found is None:
+        return None
+    card = cards.lock_card(found.pk)
+    if card is None:
+        raise RuntimeError("Carte supprimée entre-temps : à rejouer.")  # repris par le bus
+    return card
 
 
 @transaction.atomic
@@ -87,6 +92,7 @@ def withdraw_visit(transaction_id: int) -> None:
     Card.objects.filter(pk=card.pk).update(balance=Greatest(F("balance") - current.amount, 0))
     card.refresh_from_db(fields=["balance"])
     cards.cancel_unearned_reward(card)
+    cards.unlock_reward(card)  # une récompense trop chère, venue d'une fusion, a pu céder sa place
 
 
 @transaction.atomic

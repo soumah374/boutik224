@@ -4,6 +4,7 @@ Un programme (tampons ou points) est actif ou arrêté. Ses conditions sont dans
 immuables : les modifier ajoute une version, une carte garde celle sous laquelle elle a commencé.
 """
 
+from datetime import datetime, timedelta
 from typing import Any, ClassVar
 
 from django.conf import settings
@@ -23,6 +24,7 @@ __all__ = [
 ]
 
 REWARD_MAX_LENGTH = 200
+REWARD_VALIDITY = timedelta(days=60)
 MIN_GOAL = 2
 MAX_STAMP_GOAL = 50
 MAX_POINT_GOAL = 100_000
@@ -178,10 +180,14 @@ class Credit(models.Model):
 
 class Reward(models.Model):
     """Récompense débloquée à l'objectif, sous les conditions de `version` (BE-041).
-    Utilisation et expiration : BE-042."""
+
+    Utilisée ou expirée (BE-042), elle retire son coût du solde ; le reste est gardé. Une carte
+    n'en porte plusieurs à la fois qu'après une fusion."""
 
     class Status(models.TextChoices):
         UNLOCKED = "unlocked", "Débloquée"
+        USED = "used", "Utilisée"
+        EXPIRED = "expired", "Expirée"
         CANCELLED = "cancelled", "Annulée"
 
     card = models.ForeignKey(Card, on_delete=models.PROTECT, related_name="rewards")
@@ -190,20 +196,32 @@ class Reward(models.Model):
     cost = models.PositiveIntegerField()
     status = models.CharField(max_length=9, choices=Status.choices, default=Status.UNLOCKED)
     unlocked_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["card"],
+        indexes = [
+            models.Index(
+                fields=["unlocked_at"],
                 condition=Q(status="unlocked"),
-                name="loyalty_one_unlocked_reward",
+                name="loyalty_reward_expiry_idx",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=["unlocked", "used", "expired", "cancelled"]),
+                name="loyalty_reward_status_valid",
             ),
             models.CheckConstraint(
-                condition=Q(status__in=["unlocked", "cancelled"]),
-                name="loyalty_reward_status_valid",
+                condition=Q(status="used", used_at__isnull=False)
+                | (~Q(status="used") & Q(used_at__isnull=True)),
+                name="loyalty_reward_use_dated",
             ),
         ]
 
     def __str__(self) -> str:
         return f"Récompense {self.pk} ({self.status})"
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.unlocked_at + REWARD_VALIDITY

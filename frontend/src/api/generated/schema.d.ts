@@ -1203,6 +1203,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/rewards/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Récompenses à remettre
+         * @description Propriétaire seul. Récompenses débloquées et encore valables. Pour servir le client présent, confirmer son passage puis filtrer par `transaction_id` (le crédit suit de quelques secondes). Aucun client n'est nommé.
+         */
+        get: operations["shops_rewards_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/rewards/{reward_id}/use/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remettre une récompense
+         * @description Propriétaire seul, une seule fois, dans les 60 jours. Le coût de la récompense est retiré de la carte ; les tampons en plus restent. Le client est prévenu.
+         */
+        post: operations["shops_rewards_use"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/{shop_id}/stats/": {
         parameters: {
             query?: never;
@@ -1992,6 +2032,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["ShopTransaction"][];
         };
+        PaginatedUsableRewardList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/rewards/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/shops/7/rewards/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["UsableReward"][];
+        };
         PatchedConsentsUpdateRequest: {
             /** @description `true` pour consentir, `false` pour retirer. */
             marketing?: boolean;
@@ -2349,6 +2402,26 @@ export interface components {
              */
             text: string;
         };
+        Reward: {
+            readonly id: number;
+            /** @description Ce qui est offert. */
+            reward: string;
+            readonly status: components["schemas"]["RewardStatusEnum"];
+            /** Format: date-time */
+            readonly unlocked_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+            /** Format: date-time */
+            readonly used_at: string | null;
+        };
+        /**
+         * @description * `unlocked` - Débloquée
+         *     * `used` - Utilisée
+         *     * `expired` - Expirée
+         *     * `cancelled` - Annulée
+         * @enum {string}
+         */
+        RewardStatusEnum: "unlocked" | "used" | "expired" | "cancelled";
         SearchPage: {
             /**
              * Format: uri
@@ -2561,6 +2634,23 @@ export interface components {
             /** @description Validité de l'URL, en secondes. */
             expires_in: number;
             max_bytes: number;
+        };
+        UsableReward: {
+            readonly id: number;
+            /** @description Ce qui est offert. */
+            reward: string;
+            readonly status: components["schemas"]["RewardStatusEnum"];
+            /** Format: date-time */
+            readonly unlocked_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+            /** Format: date-time */
+            readonly used_at: string | null;
+            /**
+             * Format: date-time
+             * @description Dernier passage de ce client.
+             */
+            readonly last_visit_at: string | null;
         };
         Visit: {
             /** Format: date-time */
@@ -7152,6 +7242,146 @@ export interface operations {
             };
             /** @description Vitrine ou avis inconnu, ou avis retiré. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_rewards_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+                /** @description Passage confirmé : seulement les récompenses de ce client. */
+                transaction_id?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedUsableRewardList"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_rewards_use: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reward_id: number;
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reward"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible, ou récompense inconnue dans cette vitrine. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Déjà utilisée, expirée ou annulée (`reward_unavailable`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

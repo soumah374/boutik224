@@ -3,8 +3,9 @@
 from typing import Any
 
 from apps.core.events import register_handler
+from apps.core.notifications.services import notify
 
-from . import credit_services, services
+from . import cards, credit_services, reward_services, services
 
 
 @register_handler("account.anonymized")
@@ -26,3 +27,19 @@ def on_transaction_cancelled(event_id: str, payload: dict[str, Any]) -> None:
 @register_handler("transaction.client_linked")
 def on_client_linked(event_id: str, payload: dict[str, Any]) -> None:
     credit_services.link_client(int(payload["transaction_id"]))
+
+
+def _tell_client(payload: dict[str, Any], template: str) -> None:
+    """Une fois par récompense et par message ; rien sans compte."""
+    if payload["client_id"] is not None:
+        notify(int(payload["client_id"]), template, {}, f"{template}:{payload['reward_id']}")
+
+
+@register_handler(cards.EVENT_UNLOCKED)
+def on_reward_unlocked(event_id: str, payload: dict[str, Any]) -> None:
+    _tell_client(payload, "reward_unlocked")
+
+
+@register_handler(reward_services.EVENT_USED)
+def on_reward_used(event_id: str, payload: dict[str, Any]) -> None:
+    _tell_client(payload, "reward_used")

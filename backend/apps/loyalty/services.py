@@ -54,12 +54,17 @@ def _check_terms(kind: str, goal: int, points_per_visit: int, *, ratio_field: st
         )
 
 
-def _lock_managed_shop(actor: User, shop_id: int) -> shop_services.ShopRef:
+def lock_managed_shop(actor: User, shop_id: int) -> shop_services.ShopRef:
     """Verrou du compte puis contrôle d'accès. Un tiers n'apprend rien d'une vitrine non
     publique."""
     live = User.objects.select_for_update().filter(pk=actor.pk, anonymized_at__isnull=True)
     if live.first() is None:
         raise AccountUnavailableError()
+    return check_managed_shop(actor, shop_id)
+
+
+def check_managed_shop(actor: User, shop_id: int) -> shop_services.ShopRef:
+    """Contrôle d'accès seul, pour une lecture."""
     shop = shop_services.shop_ref(shop_id)
     if shop is None:
         raise ShopNotFoundError()
@@ -88,7 +93,7 @@ def create_program(
     reward: str,
     points_per_visit: int | None = None,
 ) -> ProgramVersion:
-    shop = _lock_managed_shop(actor, shop_id)
+    shop = lock_managed_shop(actor, shop_id)
     if shop.status == shop_services.STATE_CLOSED:
         raise ShopClosedError()
     if points_per_visit is None and kind == Program.Kind.STAMPS:
@@ -123,7 +128,7 @@ def update_program(
     points_per_visit: int | None = None,
 ) -> ProgramVersion:
     """Nouvelle version des conditions si elles changent ; les cartes existantes gardent la leur."""
-    _lock_managed_shop(actor, shop_id)
+    lock_managed_shop(actor, shop_id)
     program = _lock_active_program(shop_id)
     if program is None:
         raise NoActiveProgramError()
@@ -156,7 +161,7 @@ def update_program(
 @transaction.atomic
 def stop_program(actor: User, shop_id: int) -> None:
     """Plus aucune nouvelle carte ; les cartes existantes restent honorées."""
-    _lock_managed_shop(actor, shop_id)
+    lock_managed_shop(actor, shop_id)
     program = _lock_active_program(shop_id)
     if program is None:
         raise NoActiveProgramError()

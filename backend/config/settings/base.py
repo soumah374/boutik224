@@ -459,6 +459,7 @@ SPECTACULAR_SETTINGS = {
         "ModerationTargetEnum": "apps.backoffice.models.ModerationAction.Target",
         "ModerationActionEnum": "apps.backoffice.models.ModerationAction.Action",
         "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
+        "RewardStatusEnum": "apps.loyalty.models.Reward.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
@@ -538,6 +539,14 @@ CELERY_BEAT_SCHEDULE = {
     "shops-publish-audience": {
         "task": "apps.shops.tasks.publish_audience",
         "schedule": 60.0,
+    },
+    "loyalty-expire-rewards": {
+        "task": "apps.loyalty.tasks.expire_rewards",
+        "schedule": crontab(minute=50),
+    },
+    "loyalty-close-inactive-cards": {
+        "task": "apps.loyalty.tasks.close_inactive_cards",
+        "schedule": crontab(minute=5),
     },
     "trust-expire-transactions": {
         "task": "apps.trust.tasks.expire_transactions",
