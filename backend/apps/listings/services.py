@@ -267,6 +267,15 @@ class PurgeIncompleteError(ObjectDeletionError):
         self.args = (f"Purge incomplète : {remaining_media} média(s) restant(s).",)
 
 
+def purge_account_media(media_id: uuid.UUID) -> bool:
+    """Purge un média d'un compte supprimé ; faux si le compte est vivant. La suppression d'un
+    compte est définitive : le contrôle n'a pas besoin de verrou."""
+    if not selectors.unpurged_account_media().filter(pk=media_id).exists():
+        return False
+    _purge_one(media_id)
+    return True
+
+
 def _purge_one(media_id: uuid.UUID) -> None:
     """Purge un média : état `deleted` sous verrou, puis objets effacés, puis marqueur posé."""
     with transaction.atomic():

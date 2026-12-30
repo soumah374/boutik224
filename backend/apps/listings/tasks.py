@@ -104,3 +104,16 @@ def cleanup_unused_media() -> None:
         report.failed,
         report.interrupted,
     )
+
+
+@shared_task(name="apps.listings.tasks.resume_account_purges")
+def resume_account_purges() -> None:
+    """Reprise des purges de comptes supprimés (beat, toutes les heures) ; rejouable."""
+    report = cleanup_services.resume_account_purges()
+    if report.purged or report.failed or report.interrupted:
+        logger.warning(
+            "account_media_purge purged=%s failed=%s interrupted=%s",
+            report.purged,
+            report.failed,
+            report.interrupted,
+        )
