@@ -22,6 +22,7 @@ def signup(ambassador, *, active: bool = False):
     shop.save(update_fields=["phone"])
     refer(ambassador, shop)
     if active:
+        services.record_field_visit(ambassador.user, shop.pk)
         activate(shop)
         services.record_activation(shop.pk)
     return shop
@@ -66,7 +67,7 @@ def test_a_registration_shows_only_what_is_needed(client, ambassador):
     assert (item["shop"]["id"], item["shop"]["status"]) == (shop.pk, "active")
     assert item["commission"]["status"] == "due"
     assert item["commission"]["amount"] == 1000
-    assert item["field_verified"] is False
+    assert item["field_verified"] is True
     assert "+224" not in str(item)
 
 

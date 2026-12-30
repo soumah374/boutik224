@@ -8,10 +8,12 @@ import pytest
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from freezegun import freeze_time
 
+from apps.accounts.services import anonymize_account
 from apps.ambassadors import events, services
 from apps.ambassadors.errors import CommissionUnpricedError, InvalidCommissionTransitionError
-from apps.ambassadors.models import Commission, CommissionRate
+from apps.ambassadors.models import Commission, CommissionRate, FieldVisit
 from apps.core.models import OutboxEvent
 from apps.shops import services as shop_services
 
@@ -34,10 +36,18 @@ def rate(amount: int, days_ago: int = 1) -> CommissionRate:
     )
 
 
-def referred():
+def referred(visited: bool = True):
     shop = make_shop()
-    refer(make_ambassador(), shop)
+    ambassador = make_ambassador()
+    refer(ambassador, shop)
+    if visited:
+        services.record_field_visit(ambassador.user, shop.pk)
     return shop
+
+
+def visit(shop, visitor=None) -> None:
+    owner = shop.ambassador_registration.ambassador.user
+    services.record_field_visit(visitor or owner, shop.pk)
 
 
 def earned(amount: int | None = 1000) -> Commission:
@@ -70,6 +80,101 @@ def test_activation_makes_the_commission_due_once():
     assert (commission.status, commission.amount) == (Status.DUE, 2000)
     shop.refresh_from_db()
     assert commission.earned_at == shop.activated_at
+
+
+# ---------------------------------------- visite exigée (décision du 2026-12-30)
+def test_nothing_is_due_without_a_visit_of_the_ambassador():
+    rate(1000)
+    shop = referred(visited=False)
+    activate(shop)
+    deliver()
+    visit(shop, make_admin())  # l'équipe vérifie, mais ce n'est pas le travail de l'ambassadeur
+    deliver()
+    assert not Commission.objects.exists()
+
+
+def test_a_visit_after_the_activation_makes_the_commission_due_once():
+    rate(1000, days_ago=10)
+    shop = referred(visited=False)
+    with freeze_time(timezone.now() - timedelta(days=5)):
+        activate(shop)
+        deliver()
+    rate(2000, days_ago=1)
+
+    visit(shop)
+    visit(shop)
+    deliver()
+
+    commission = Commission.objects.get()
+    assert commission.amount == 2000  # barème du jour où les deux conditions sont réunies
+    assert commission.earned_at == FieldVisit.objects.get().visited_at
+
+
+def test_the_first_visit_counts_not_the_last():
+    shop = referred(visited=False)
+    with freeze_time(timezone.now() - timedelta(days=5)):
+        visit(shop)
+        first = timezone.now()
+    with freeze_time(timezone.now() - timedelta(days=3)):
+        activate(shop)
+        activated = timezone.now()
+    visit(shop)
+    deliver()
+
+    assert first < activated
+    assert Commission.objects.get().earned_at == activated
+
+
+def test_visiting_a_suspended_shop_waits_for_its_return():
+    shop = referred(visited=False)
+    activate(shop)
+    deliver()
+    shop_services.suspend_shop(shop.pk)
+    visit(shop)
+    assert not Commission.objects.exists()
+
+    shop_services.reinstate_shop(shop.pk)
+    deliver()
+
+    assert Commission.objects.count() == 1
+
+
+def test_a_badge_removed_by_the_team_blocks_the_commission():
+    """Visite de complaisance constatée avant l'activation : elle ne rapporte rien."""
+    shop = referred()
+    services.revoke_field_verification(make_admin(), shop.pk)
+    activate(shop)
+    deliver()
+    assert not Commission.objects.exists()
+
+    visit(shop, make_admin())  # l'équipe rétablit la confiance
+
+    assert Commission.objects.count() == 1
+
+
+# ------------------------------------ compte de l'ambassadeur supprimé (décision du 2026-12-30)
+def test_an_ambassador_who_left_earns_nothing_more():
+    before, after = referred(), referred()
+    activate(before)
+    deliver()
+    for shop in (before, after):
+        anonymize_account(shop.ambassador_registration.ambassador.user)
+
+    activate(after)
+    deliver()
+    visit(after, make_admin())
+
+    assert Commission.objects.get().registration.shop_id == before.pk  # l'ancienne reste due
+    assert Commission.objects.get().status == Status.DUE
+
+
+def test_a_disabled_code_keeps_what_was_started():
+    shop = referred()
+    profile = shop.ambassador_registration.ambassador
+    services.set_ambassador_active(make_admin(), profile.pk, False)
+    activate(shop)
+    deliver()
+    assert Commission.objects.count() == 1
 
 
 def test_a_shop_without_ambassador_earns_nothing():
