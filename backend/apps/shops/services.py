@@ -604,6 +604,7 @@ def _erase(shop: Shop) -> None:
     shop.trades.clear()
     shop.photos.all().delete()
     shop.realizations.all().delete()
+    shop.daily_stats.all().delete()
 
 
 # ------------------------------------------------------------------ QR code et lien court (F-12)

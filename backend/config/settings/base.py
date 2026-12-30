@@ -38,6 +38,10 @@ METRICS_ALLOWED_NETWORKS: list[str] = env.list(
 # jamais déduite de l'en-tête Host. Quota par IP des liens publics (fail-open si Redis tombe).
 SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
+# Fréquentation (BE-031), au-delà : non compté. Nouvelles vues et nouveaux clics par adresse et par
+# heure ; visiteurs anonymes par adresse, par jour, pour un même compteur d'une même vitrine.
+SHOP_AUDIENCE_IP_LIMIT = env.int("SHOP_AUDIENCE_IP_LIMIT", default=300)
+SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT = env.int("SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT", default=50)
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
 # Ambassadeurs (BE-064) : essais de saisie d'un code, par compte et par IP.
@@ -523,6 +527,10 @@ CELERY_BEAT_SCHEDULE = {
     "listings-media-cleanup": {
         "task": "apps.listings.tasks.cleanup_unused_media",
         "schedule": crontab(minute=20),
+    },
+    "shops-publish-audience": {
+        "task": "apps.shops.tasks.publish_audience",
+        "schedule": 60.0,
     },
     "trust-expire-transactions": {
         "task": "apps.trust.tasks.expire_transactions",

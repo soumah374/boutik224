@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .audience_views import ShopInteractionView, ShopStatsView
 from .qr_views import ShopQrPngView, ShopQrRotateView, ShopQrSvgView, ShopQrView
 from .realization_views import (
     ShopRealizationDetailView,
@@ -34,6 +35,8 @@ urlpatterns = [
         ShopRealizationDetailView.as_view(),
         name="shops-realization",
     ),
+    path("<int:shop_id>/interactions/", ShopInteractionView.as_view(), name="shops-interactions"),
+    path("<int:shop_id>/stats/", ShopStatsView.as_view(), name="shops-stats"),
     path("<int:shop_id>/activate/", ShopActivateView.as_view(), name="shops-activate"),
     path("<int:shop_id>/qr/", ShopQrView.as_view(), name="shops-qr"),
     path("<int:shop_id>/qr/rotate/", ShopQrRotateView.as_view(), name="shops-qr-rotate"),

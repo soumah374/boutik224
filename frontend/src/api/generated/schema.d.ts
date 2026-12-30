@@ -762,6 +762,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/interactions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signaler une vue ou un clic de contact
+         * @description À appeler à l'affichage d'une vitrine (`view`) et au clic sur « Appeler » (`call`) ou « WhatsApp » (`whatsapp`). Un visiteur compte une fois par jour, par vitrine et par type ; le propriétaire ne compte pas. Répéter est sans effet. 202 ne garantit pas que la visite est comptée (plafond par adresse). Ne jamais bloquer l'écran sur cette réponse.
+         */
+        post: operations["shops_interactions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/{shop_id}/listings/": {
         parameters: {
             query?: never;
@@ -992,6 +1012,26 @@ export interface paths {
          * @description `ids` contient TOUTES les réalisations, une fois chacune, dans le nouvel ordre. Sinon 400 `invalid_order` (`details` : `missing`, `unknown`, `duplicates`) et rien ne change : relire la galerie puis recommencer.
          */
         put: operations["shops_realizations_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/stats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fréquentation de ma vitrine
+         * @description Propriétaire uniquement. Visiteurs différents par jour et par type, jusqu'à aujourd'hui compris ; `days` ne contient que les jours avec au moins une interaction. Les totaux additionnent les jours : un visiteur revenu un autre jour compte de nouveau. Chiffres indicatifs, mis à jour en une à deux minutes.
+         */
+        get: operations["shops_stats_retrieve"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1232,6 +1272,13 @@ export interface components {
          * @enum {string}
          */
         ContentTypeEnum: "image/jpeg" | "image/png" | "image/webp";
+        DayCounts: {
+            view: number;
+            call: number;
+            whatsapp: number;
+            /** Format: date */
+            day: string;
+        };
         Device: {
             /**
              * Format: uuid
@@ -1287,6 +1334,21 @@ export interface components {
          * @enum {string}
          */
         HealthStatusEnum: "ok" | "degraded";
+        InteractionCounts: {
+            view: number;
+            call: number;
+            whatsapp: number;
+        };
+        /**
+         * @description * `view` - Vue
+         *     * `call` - Clic « Appeler »
+         *     * `whatsapp` - Clic « WhatsApp »
+         * @enum {string}
+         */
+        InteractionKindEnum: "view" | "call" | "whatsapp";
+        InteractionRequest: {
+            kind: components["schemas"]["InteractionKindEnum"];
+        };
         /**
          * @description * `product` - Produit
          *     * `service` - Service
@@ -1936,6 +1998,14 @@ export interface components {
             photos: components["schemas"]["Photo"][];
             /** @description Vitrine vérifiée sur place par Boutik224 ou son ambassadeur. */
             readonly field_verified: boolean;
+        };
+        ShopStats: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            totals: components["schemas"]["InteractionCounts"];
+            days: components["schemas"]["DayCounts"][];
         };
         /**
          * @description * `registered` - Inscrite
@@ -4882,6 +4952,68 @@ export interface operations {
             };
         };
     };
+    shops_interactions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InteractionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["InteractionRequest"];
+                "multipart/form-data": components["schemas"]["InteractionRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Type inconnu (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jeton présent mais invalide ou expiré. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine inconnue ou non publique. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop de demandes depuis cette adresse (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     shops_listings_list: {
         parameters: {
             query?: {
@@ -5929,6 +6061,75 @@ export interface operations {
             };
             /** @description Vitrine fermée (`invalid_transition`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_stats_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Durée en jours, aujourd'hui compris. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopStats"];
+                };
+            };
+            /** @description Durée hors limites (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
