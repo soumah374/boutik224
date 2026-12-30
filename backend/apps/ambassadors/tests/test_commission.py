@@ -139,6 +139,19 @@ def test_visiting_a_suspended_shop_waits_for_its_return():
     assert Commission.objects.count() == 1
 
 
+def test_a_late_activation_event_opens_nothing_on_a_suspended_shop():
+    shop = referred()
+    activate(shop)
+    shop_services.suspend_shop(shop.pk)
+    deliver()  # l'activation n'est livrée qu'après la suspension
+    assert not Commission.objects.exists()
+
+    shop_services.reinstate_shop(shop.pk)
+    deliver()
+
+    assert Commission.objects.count() == 1
+
+
 def test_a_badge_removed_by_the_team_blocks_the_commission():
     """Visite de complaisance constatée avant l'activation : elle ne rapporte rien."""
     shop = referred()
