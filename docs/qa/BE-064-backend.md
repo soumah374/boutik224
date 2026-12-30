@@ -2,7 +2,7 @@
 
 **Date :** 2026-12-29
 **Commit examiné :** 6e8d0cc (diff `origin/main...HEAD`)
-**VERDICT : REJETÉ**
+**VERDICT : REJETÉ** (première revue ; la contre-revue en fin de rapport conclut APPROUVÉ)
 BLOQUANT : 1 · MAJEUR : 5 · MINEUR : 3
 
 Périmètre : revue fonctionnelle et de sécurité (droits, données personnelles, commissions). `docs/specs/` est absent : revue faite sur la fiche BE-064, le handoff et le code.
@@ -118,3 +118,78 @@ Panne Redis : le quota s'ouvre (30 essais sans 429). Avec 31^6 codes et des comp
 
 ## 7. Non vérifié
 Cahier des charges et diagrammes (absents) ; suite complète, mypy, ruff, bandit (repris de l'appelant) ; schemathesis, pip-audit, npm audit, Playwright, Lighthouse, mutmut ; couverture globale de la CI ; relais réel des événements par beat et worker.
+
+---
+
+## Contre-revue (2026-12-30)
+
+**Commit examiné :** 0e386e1 (diff depuis 6e8d0cc, hors apport de `main`)
+
+### Les points du rejet
+| Point | Constat après rejeu des sondes | État |
+|-------|--------------------------------|------|
+| Bloquant : badge remis par rejeu | rejeu 200 et visite du lendemain 201 après retrait : badge absent | corrigé |
+| Majeur 1 : badge sans lien avec le lieu | comparaison au lieu vérifié (100 m), petits pas et changement de quartier retirent le badge, visite refusée sans quartier | corrigé (voir mineur B) |
+| Majeur 2 : 500 du modérateur | 403 pour le profil et le barème ; POST de modification sans effet | corrigé |
+| Majeur 3 : actions sans auteur | une ligne `LogEntry` par action réussie, sans donnée personnelle | corrigé |
+| Majeur 4 : tests manquants | voir mutations ci-dessous | corrigé |
+| Majeur 5 : quota par IP | 25 saisies justes depuis une IP : 25 × 201 ; les échecs restent limités à 10 | corrigé |
+| Mineur 1 : barème hors droits | réservé aux administrateurs ; une date passée reste acceptée d'un administrateur | corrigé |
+| Mineur 3 : rôle changé dans l'admin des comptes | non traité, renvoyé à BE-067 | ouvert |
+
+### Commission : ordre, concurrence, date
+Exécuté avec de vrais threads sur PostgreSQL, sans aucun interblocage :
+- visite contre activation et événement (60 tours, départs décalés) : toujours une commission, jamais deux ;
+- deux visites et deux livraisons simultanées (25 tours) : une commission ;
+- retrait du badge contre visite et événement (25 tours) : jamais de badge après un retrait ;
+- suppression du compte du pro contre visite (25 tours) : vitrine fermée, badge et lieu vérifié effacés ;
+- déménagement contre visite (25 tours) : aucune erreur.
+
+Date et barème : visite postérieure à l'activation, `earned_at` et montant sont ceux de la visite. Visite de l'équipe seule : rien.
+
+### Problèmes restants
+
+#### [MAJEUR] Une visite en cours pendant la suppression du compte crée encore une commission
+- **Où :** `backend/apps/ambassadors/services.py` (`_settle_commission`, lecture de `ambassador.is_anonymized` sans verrou).
+- **Observé :** la suppression du compte de l'ambassadeur est ouverte mais non validée ; `record_field_visit` lit un compte encore non anonymisé, attend la fin de la suppression, puis valide la visite et la commission. Après coup : 1 commission due à un compte supprimé. En concurrence libre, 12 tours sur 40 donnent une commission datée après `anonymized_at` (cet indicateur seul ne prouve pas l'ordre des validations ; le test déterministe, si).
+- **Attendu (décision du 2026-12-30) :** plus aucune commission validée après la suppression.
+- **Gravité :** il faut que l'ambassadeur supprime son compte pendant qu'il envoie sa visite ; rien n'est versé automatiquement et la commission reste annulable. Suivi, pas de blocage.
+- **Reproduire :** `scratchpad/qa-064/r2/backend/apps/ambassadors/tests/test_qa3.py`, cas `visit`. Correction probable : verrouiller (ou relire sous verrou) le compte dans `_settle_commission`.
+
+#### [MINEUR A] Événement d'activation tardif : commission ouverte sur une vitrine suspendue
+Activation, suspension puis visite avant le traitement de l'événement `active` (retard ou nouvelle livraison) : la commission s'ouvre pendant la suspension, contrairement au handoff §10 (« s'ouvre à son rétablissement »). `record_activation` ne vérifie pas l'état courant.
+
+#### [MINEUR B] La position de la visite ne prouve rien
+- Une visite déclarée à environ 500 km d'une vitrine qui a une position pose le badge et compte pour la commission.
+- Sans aucune position, la première saisie ensuite devient la référence, où qu'elle soit.
+- Une visite suivie d'un déménagement avant l'activation : badge retiré, mais la commission s'ouvre quand même.
+
+La visite exigée reste donc déclarative. À faire trancher par le responsable du projet (contrôle de proximité, position obligatoire).
+
+#### [MINEUR C] Rôle modifiable dans l'admin des comptes
+Repris de la première revue, non traité, renvoyé à BE-067.
+
+### Choix du développeur (handoff §8 et §10)
+| Choix | Avis |
+|-------|------|
+| Badge retiré avant l'ouverture : pas de commission tant que l'équipe ne l'a pas remis ; une commission ouverte reste | Cohérent. À savoir : après remise par l'équipe, la commission prend la date et le barème de la visite d'origine, pas ceux de la remise (vérifié : remise 19 jours plus tard, ancien barème). |
+| Vitrine suspendue à la visite : ouverture au rétablissement | Cohérent, sous réserve du mineur A. |
+| Code désactivé : une inscription déjà visitée rapporte encore | Acceptable (un ambassadeur désactivé ne peut plus visiter). En cas de fraude, rien ne bloque ces commissions à venir sinon le retrait du badge, inscription par inscription. À confirmer ; vaut aussi pour un compte seulement suspendu. |
+| L'équipe remet un badge le jour même | Cohérent. |
+| Visite acceptée sur une vitrine suspendue | Cohérent. |
+| Première position comme référence | Faible, voir mineur B. |
+
+### Vérifications
+| Vérification | Résultat |
+|--------------|----------|
+| TDD | 3fa15fd avant 85561f1, 17e8db5 avant d3ce76f ; rouge rejoué : 15 échecs sur 100, puis 5 sur 107, comme annoncé. Les tests modifiés suivent la décision « visite exigée ». `errors.py` (classe d'erreur) ajouté dans un commit de test. |
+| Tests | `apps/ambassadors` : 107 passés, couverture 98 % |
+| Mutations | 26, 25 tuées ; la survivante (verrou de l'inscription à la visite) ne change pas le résultat observé |
+| Contrat | schéma identique à la génération, ajouts seulement ; client TypeScript à jour, typage vert ; `makemigrations --check` sans changement |
+
+Migrations `ambassadors/0001` et `shops/0006` modifiées sur place (jamais fusionnées) : une base locale qui les avait appliquées est à refaire.
+
+Non vérifié : suite complète, lint, mypy, bandit (repris du développeur ; `shops` et `search` encore en cours à la demande de revue), CI, schemathesis, relais réel par beat et worker.
+
+### VERDICT de la contre-revue : APPROUVÉ
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 3

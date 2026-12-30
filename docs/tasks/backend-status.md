@@ -101,7 +101,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-061 | Notifications push et repli SMS | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-29 | branche `feat/BE-061-notifications` (`docs/qa/BE-061-backend.md`) ; en production : worker dédié à la file `notifications` ; dette : purge des jetons de sessions expirées, plafond SMS avant tout SMS |
 | BE-062 | API back-office : référentiels | À faire | — | — | — |
 | BE-063 | Modération | À faire | — | — | — |
-| BE-064 | Ambassadeurs et inscription assistée | En revue QA | REJETÉ (1 BLOQUANT · 5 MAJEUR · 3 MINEUR) | 2026-12-29 | branche `feat/BE-064-ambassadeurs` ; `docs/handoffs/BE-064.md` · `docs/qa/BE-064-backend.md` |
+| BE-064 | Ambassadeurs et inscription assistée | Terminé | APPROUVÉ (0 BLOQUANT · 1 MAJEUR · 3 MINEUR) | 2026-12-30 | `docs/handoffs/BE-064.md` · `docs/qa/BE-064-backend.md` ; suivi : commission créée par une visite pendant la suppression du compte, événement tardif sur vitrine suspendue, proximité de la visite |
 | BE-065 | Paramétrage des tarifs et durées | À faire | — | — | — |
 | BE-066 | Tableaux de bord administrateur | À faire | — | — | — |
 | BE-067 | Comptes internes, suspension et audit | À faire | — | — | — |
