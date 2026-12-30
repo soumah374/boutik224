@@ -312,7 +312,7 @@ def test_a_merge_between_stamps_and_points_counts_visits(shop):
     assert balance(shop, client=client) == 50
 
 
-def test_two_unlocked_cards_merge_into_a_single_reward(shop):
+def test_two_unlocked_cards_merge_and_keep_both_rewards(shop):
     by_phone, *_ = visits(shop, count=3, phone_hash=HASH)
     client = UserFactory(phone=PHONE, verified=True)
     # Carte du compte alimentée sans passer par le crédit, qui aurait déjà fusionné.
@@ -322,7 +322,7 @@ def test_two_unlocked_cards_merge_into_a_single_reward(shop):
     Transaction.objects.filter(pk=by_phone.pk).update(client=client)
     link(by_phone)
     assert balance(shop, client=client) == 6
-    assert sorted(rewards()) == ["cancelled", "unlocked"]
+    assert rewards() == ["unlocked", "unlocked"]
 
 
 def test_a_scan_finds_the_card_opened_by_phone(shop):

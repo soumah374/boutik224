@@ -37,6 +37,18 @@ class ProgramExistsError(DomainError):
     status_code = 409
 
 
+class RewardNotFoundError(DomainError):
+    code = "not_found"
+    message = "Ressource introuvable."
+    status_code = 404
+
+
+class RewardUnavailableError(DomainError):
+    code = "reward_unavailable"
+    message = "Cette récompense a déjà été utilisée, a expiré ou a été annulée."
+    status_code = 409
+
+
 class NoActiveProgramError(DomainError):
     code = "no_loyalty_program"
     message = "Aucun programme de fidélité actif."

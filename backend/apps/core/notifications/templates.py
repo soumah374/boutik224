@@ -63,5 +63,17 @@ TEMPLATES: dict[str, Template] = {
             params=frozenset({"count"}),
             body=lambda c: _listings(c, "a été archivée.", "ont été archivées."),
         ),
+        Template(
+            name="reward_unlocked",
+            category=SERVICE,
+            title="Récompense gagnée",
+            body=lambda c: "Une récompense vous attend en boutique, valable 60 jours.",
+        ),
+        Template(
+            name="reward_used",
+            category=SERVICE,
+            title="Récompense utilisée",
+            body=lambda c: "Votre récompense de fidélité vient d'être utilisée en boutique.",
+        ),
     )
 }

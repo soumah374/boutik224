@@ -5361,6 +5361,176 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/rewards/:
+    get:
+      operationId: shops_rewards_list
+      description: Propriétaire seul. Récompenses débloquées et encore valables. Pour
+        servir le client présent, confirmer son passage puis filtrer par `transaction_id`
+        (le crédit suit de quelques secondes). Aucun client n'est nommé.
+      summary: Récompenses à remettre
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: transaction_id
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        description: 'Passage confirmé : seulement les récompenses de ce client.'
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUsableRewardList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+  /api/v1/shops/{shop_id}/rewards/{reward_id}/use/:
+    post:
+      operationId: shops_rewards_use
+      description: Propriétaire seul, une seule fois, dans les 60 jours. Le coût de
+        la récompense est retiré de la carte ; les tampons en plus restent. Le client
+        est prévenu.
+      summary: Remettre une récompense
+      parameters:
+      - in: path
+        name: reward_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Fidélité
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reward'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible, ou récompense
+            inconnue dans cette vitrine.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Déjà utilisée, expirée ou annulée (`reward_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /api/v1/shops/{shop_id}/stats/:
     get:
       operationId: shops_stats_retrieve
@@ -7202,6 +7372,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ShopTransaction'
+    PaginatedUsableRewardList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/rewards/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/shops/7/rewards/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsableReward'
     PatchedConsentsUpdateRequest:
       type: object
       properties:
@@ -8083,6 +8272,51 @@ components:
       required:
       - rating
       - transaction_id
+    Reward:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reward:
+          type: string
+          description: Ce qui est offert.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RewardStatusEnum'
+          readOnly: true
+        unlocked_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - expires_at
+      - id
+      - reward
+      - status
+      - unlocked_at
+      - used_at
+    RewardStatusEnum:
+      enum:
+      - unlocked
+      - used
+      - expired
+      - cancelled
+      type: string
+      description: |-
+        * `unlocked` - Débloquée
+        * `used` - Utilisée
+        * `expired` - Expirée
+        * `cancelled` - Annulée
     SearchPage:
       type: object
       properties:
@@ -8652,6 +8886,46 @@ components:
       - max_bytes
       - media_id
       - upload
+    UsableReward:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reward:
+          type: string
+          description: Ce qui est offert.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RewardStatusEnum'
+          readOnly: true
+        unlocked_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_visit_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Dernier passage de ce client.
+      required:
+      - expires_at
+      - id
+      - last_visit_at
+      - reward
+      - status
+      - unlocked_at
+      - used_at
     Visit:
       type: object
       properties:

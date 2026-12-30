@@ -87,6 +87,7 @@ def withdraw_visit(transaction_id: int) -> None:
     Card.objects.filter(pk=card.pk).update(balance=Greatest(F("balance") - current.amount, 0))
     card.refresh_from_db(fields=["balance"])
     cards.cancel_unearned_reward(card)
+    cards.unlock_reward(card)  # une récompense trop chère, venue d'une fusion, a pu céder sa place
 
 
 @transaction.atomic

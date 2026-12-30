@@ -5,6 +5,7 @@ from math import ceil
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.core.outbox import publish_event
 
 from .models import Card, Reward
@@ -23,10 +24,13 @@ def _unlocked(card: Card) -> QuerySet[Reward]:
 
 
 def unlock_reward(card: Card) -> None:
-    """À l'objectif, débloque et annonce une récompense, une seule à la fois. La carte est
-    verrouillée par l'appelant."""
+    """À l'objectif, débloque et annonce une récompense, une seule à la fois ; jamais pour un
+    compte supprimé. La carte est verrouillée par l'appelant."""
     goal = card.version.goal
     if card.balance < goal or _unlocked(card).exists():
+        return
+    deleted = User.objects.filter(anonymized_at__isnull=False)
+    if card.client_id is not None and deleted.filter(pk=card.client_id).exists():
         return
     reward = Reward.objects.create(card=card, version=card.version, cost=goal)
     publish_event(
@@ -42,12 +46,15 @@ def unlock_reward(card: Card) -> None:
 
 
 def cancel_unearned_reward(card: Card) -> None:
-    """Après un retrait : annule la récompense que le solde ne couvre plus."""
-    _cancel(_unlocked(card).filter(cost__gt=card.balance))
-
-
-def _cancel(rewards: QuerySet[Reward]) -> None:
-    rewards.update(status=Reward.Status.CANCELLED, cancelled_at=timezone.now())
+    """Après un retrait : annule les récompenses que le solde ne couvre plus, la plus chère
+    d'abord, pour en garder le plus possible."""
+    covered = 0
+    for reward in _unlocked(card).order_by("cost", "pk"):
+        if covered + reward.cost <= card.balance:
+            covered += reward.cost
+            continue
+        reward.status, reward.cancelled_at = Reward.Status.CANCELLED, timezone.now()
+        reward.save(update_fields=["status", "cancelled_at"])
 
 
 def adopt_phone_cards(user_id: int, phone_hash: str, *, shop_id: int | None = None) -> list[Card]:
@@ -78,15 +85,13 @@ def adopt_phone_cards(user_id: int, phone_hash: str, *, shop_id: int | None = No
 
 def _merge(source: Card, target: Card) -> None:
     """Les conditions du compte s'appliquent : chaque passage repris vaut un passage de sa carte
-    (tampons et points ne s'additionnent pas). Une récompense débloquée reste due, à son coût en
-    passages ; si les deux cartes en ont une, celle du compte est gardée."""
+    (tampons et points ne s'additionnent pas). Les récompenses débloquées des deux
+    cartes restent dues, à leur coût en passages."""
     per_visit = target.version.points_per_visit
     source_per_visit = source.version.points_per_visit
     target.balance += source.balance // source_per_visit * per_visit
     target.save(update_fields=["balance"])
     source.credits.update(card=target, amount=per_visit)
-    if _unlocked(target).exists():
-        _cancel(_unlocked(source))
     for reward in source.rewards.all():
         reward.card = target
         reward.cost = ceil(reward.cost / source_per_visit) * per_visit
