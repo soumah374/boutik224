@@ -342,6 +342,8 @@ def confirm_by_code(actor: User, shop_id: int, transaction_id: int, code: str) -
             )
         subject = Transaction.objects.select_for_update().get(pk=transaction_id)
         refusal = _check_code(subject, code) or _settle(subject, account)
+    if subject.status == Transaction.Status.EXPIRED:  # aucun solde ne sera à envoyer
+        visit_phones.forget([subject.pk])
     if refusal is not None:
         raise refusal
     return subject

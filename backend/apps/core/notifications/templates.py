@@ -51,7 +51,7 @@ def _balance(context: Mapping[str, Any]) -> str:
     goal = int(context["goal"])
     text += f" sur {goal}." if count <= goal else f" (objectif : {goal})."
     if context["reward"]:
-        text += f" Une récompense vous attend jusqu'au {context['reward']}."
+        text += f" Récompense à prendre avant le {context['reward']}."
     return text
 
 
