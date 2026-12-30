@@ -86,3 +86,33 @@ Elle revient `published` avec `boosted_until` et `boost_commune` conservés ; le
 ## 5. Tâches de suivi proposées
 - MINEUR 3 à 5 (le 5 avec BE-048).
 - Test transversal : tout module `apps/*/events.py` est bien enregistré au démarrage.
+
+## Contre-revue
+
+**Date :** 2026-12-30
+**Commit examiné :** cacfc7f (depuis 78c5641)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 2
+
+### Constats du premier passage
+| Constat | État | Preuve |
+|---------|------|--------|
+| BLOQUANT 1, auteur jamais prévenu | **levé** | `dispatch_event` dans un processus qui n'importe pas `events` : 4 décisions, 4 notifications, aucune en double après une seconde livraison ; `notification.requested` a son consommateur. Retirer l'import de `ready()` fait échouer 3 tests, dont le nouveau test en processus neuf |
+| MAJEUR 1, 500 sur la file | **levé** | curseurs inutilisables sur les trois listes : 200 ou 404, aucune 500 ; pages suivantes et précédente de la file correctes ; `-k "cursor or pagin"` sur tout `apps` : 111 réussis |
+| MAJEUR 2, `dispute_open` hors contrat | **levé** | schéma identique à une régénération, client identique, code présent |
+| MINEUR 1, preuve ROUGE | clos (documenté, handoff §5) | rouge des corrections reproduit à cc52699 : 5 échecs, 43 réussites, comme annoncé ; `test:` avant `fix:` |
+| MINEUR 2, droits non testés | **levé** | mutations `is_staff` et `is_active` désormais tuées |
+| MINEUR 3, « sans objet » | **levé** | réservé au contenu disparu (mutation tuée). Une annonce archivée non supprimée est « rejetée », conforme au handoff |
+| MINEUR 4, `suspend` et `keep` simultanés | retiré | lecture partagée : `keep` puis `suspend` égale l'exécution en série ; dans l'autre ordre `keep` reçoit 409 (testé, 6 passages stables) |
+| MINEUR 5, boost perdu | **ouvert**, reporté à BE-048 | inchangé |
+
+### Nouveau constat
+- **[MINEUR]** `backend/apps/backoffice/tests/factories.py:11` : `ModerationActionFactory` n'est utilisée par aucun test. À utiliser ou retirer.
+
+### Régressions recherchées
+- `pytest apps/core apps/backoffice` : 2765 réussis, 2 ignorés ; le registre des consommateurs est bien restauré après les tests qui le vident.
+- `ruff check`, `ruff format --check`, `mypy`, `makemigrations --check` : sans erreur.
+
+### Non vérifié
+- Suite complète et seuil de couverture de 90 % : lancés par l'appelant ; le verdict suppose qu'ils sont verts.
+- `bandit` non relancé sur cette tête, `pip-audit`, `schemathesis`, `mutmut` ; typage, lint et tests frontend ; envoi réel push ou SMS.
