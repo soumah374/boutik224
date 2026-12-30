@@ -6,16 +6,19 @@ groups:
     rules:
       - alert: PurgeCompteSupprimeEnRetard
         expr: boutik_account_media_unpurged_age_seconds > 86400
+        keep_firing_for: 15m
         labels: {severity: critical}
         annotations:
           summary: Des photos d'un compte supprimé ne sont pas effacées après 24 heures.
       - alert: EvenementsEnAttente
         expr: boutik_outbox_oldest_pending_age_seconds > 900
+        keep_firing_for: 15m
         labels: {severity: critical}
         annotations:
           summary: Des événements attendent depuis plus de 15 minutes.
       - alert: EvenementsEnEchec
         expr: boutik_failed_events > 0
+        keep_firing_for: 15m
         labels: {severity: warning}
         annotations:
           summary: Un événement a échoué définitivement et doit être rejoué.

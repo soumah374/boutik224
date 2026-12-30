@@ -84,7 +84,7 @@ def test_a_database_failure_keeps_the_page_and_is_visible(api_client, monkeypatc
 
 @pytest.mark.django_db(transaction=True)
 def test_a_locked_table_does_not_hold_the_page(api_client):
-    """Prometheus abandonne un relevé après 10 s : sans borne, toutes les mesures seraient perdues."""
+    """Prometheus abandonne un relevé après 10 s : sans borne, toutes les mesures manqueraient."""
     release, locked = threading.Event(), threading.Event()
 
     def hold():

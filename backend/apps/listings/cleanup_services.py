@@ -87,7 +87,6 @@ def purge_unused(media_id: uuid.UUID, *, before: datetime) -> bool:
 
 def cleanup_unused_media() -> CleanupReport:
     """Un passage : dates à jour, puis un lot de suppressions, chacune isolée des autres."""
-    deadline = monotonic() + int(settings.MEDIA_CLEANUP_MAX_SECONDS)
     refresh_unused_dates()
     before = timezone.now() - timedelta(days=int(settings.MEDIA_UNUSED_RETENTION_DAYS))
     due = Media.objects.filter(unused_since__lte=before, purged_at__isnull=True)
@@ -111,7 +110,8 @@ def account_purge_backlog() -> dict[str, float]:
 
 
 def _purge_batch(due: QuerySet[Media], purge: Callable[[uuid.UUID], bool]) -> CleanupReport:
-    """Un lot, chaque média isolé des autres."""
+    """Un lot, chaque média isolé des autres, dans la limite du budget de temps."""
+    deadline = monotonic() + int(settings.MEDIA_CLEANUP_MAX_SECONDS)
     # Les échecs, dont `updated_at` vient de bouger, passent derrière les autres.
     batch = due.order_by("updated_at", "pk").values_list("pk", flat=True)
     report = CleanupReport()
