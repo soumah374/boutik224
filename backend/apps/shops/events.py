@@ -1,6 +1,5 @@
 """Consommateurs d'événements de la vitrine."""
 
-from datetime import date
 from typing import Any
 
 from apps.core.events import register_handler
@@ -15,7 +14,6 @@ def on_account_anonymized(event_id: str, payload: dict[str, Any]) -> None:
     services.erase_owner_shop(int(payload["user_id"]))
 
 
-@register_handler("shop.interaction")
-def on_shop_interaction(event_id: str, payload: dict[str, Any]) -> None:
-    day = date.fromisoformat(str(payload["day"]))
-    audience.count_interaction(int(payload["shop_id"]), str(payload["kind"]), day)
+@register_handler("shop.audience_counted")
+def on_audience_counted(event_id: str, payload: dict[str, Any]) -> None:
+    audience.record_totals(payload["counts"])

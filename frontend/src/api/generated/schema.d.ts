@@ -773,7 +773,7 @@ export interface paths {
         put?: never;
         /**
          * Signaler une vue ou un clic de contact
-         * @description À appeler à l'affichage d'une vitrine (`view`) et au clic sur « Appeler » (`call`) ou « WhatsApp » (`whatsapp`). Un visiteur compte une fois par jour, par vitrine et par type ; le propriétaire ne compte pas. Répéter est sans effet. Ne jamais bloquer l'écran sur cette réponse.
+         * @description À appeler à l'affichage d'une vitrine (`view`) et au clic sur « Appeler » (`call`) ou « WhatsApp » (`whatsapp`). Un visiteur compte une fois par jour, par vitrine et par type ; le propriétaire ne compte pas. Répéter est sans effet. 202 ne garantit pas que la visite est comptée (plafond par adresse). Ne jamais bloquer l'écran sur cette réponse.
          */
         post: operations["shops_interactions_create"];
         delete?: never;
@@ -1028,7 +1028,7 @@ export interface paths {
         };
         /**
          * Fréquentation de ma vitrine
-         * @description Propriétaire uniquement. Visiteurs différents par jour et par type, jusqu'à aujourd'hui compris ; `days` ne contient que les jours avec au moins une interaction. Les totaux additionnent les jours : un visiteur revenu un autre jour compte de nouveau. Mise à jour en quelques secondes.
+         * @description Propriétaire uniquement. Visiteurs différents par jour et par type, jusqu'à aujourd'hui compris ; `days` ne contient que les jours avec au moins une interaction. Les totaux additionnent les jours : un visiteur revenu un autre jour compte de nouveau. Chiffres indicatifs, mis à jour en une à deux minutes.
          */
         get: operations["shops_stats_retrieve"];
         put?: never;
@@ -4985,6 +4985,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Jeton présent mais invalide ou expiré. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Vitrine inconnue ou non publique. */
             404: {
                 headers: {
@@ -6073,7 +6082,7 @@ export interface operations {
     shops_stats_retrieve: {
         parameters: {
             query?: {
-                /** @description Durée en jours, de 1 à 90 (30 par défaut). */
+                /** @description Durée en jours, aujourd'hui compris. */
                 days?: number;
             };
             header?: never;

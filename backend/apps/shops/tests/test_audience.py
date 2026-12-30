@@ -76,6 +76,7 @@ def test_the_public_page_exposes_only_public_fields(shop):
         "phone",
         "whatsapp_url",
         "photos",
+        "field_verified",
     }
     assert shop.owner.phone not in json.dumps(body)
 
@@ -172,7 +173,7 @@ def test_an_unknown_kind_is_refused(shop, body):
 
 def _visitor_sets() -> dict[str, set[str]]:
     keys = [str(key) for key in get_redis().keys("shop:audience:visitors:*")]
-    return {key: set(get_redis().smembers(key)) for key in keys}
+    return {key: {str(item) for item in get_redis().smembers(key)} for key in keys}
 
 
 def test_nothing_identifies_the_visitor(shop):
