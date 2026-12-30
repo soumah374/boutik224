@@ -183,11 +183,15 @@ def record_activation(shop_id: int) -> None:
 
 def _settle_commission(registration: Registration) -> None:
     """Ouvre la commission quand la vitrine a été activée ET visitée par son ambassadeur, à la date
-    où les deux sont réunies. Rien si l'équipe a retiré le badge (visite contestée) ni si
-    l'ambassadeur a supprimé son compte. À appeler avec l'inscription verrouillée."""
-    if registration.badge_revoked_at is not None:
+    où les deux sont réunies. Rien si l'équipe a retiré le badge (visite contestée), si la vitrine
+    est suspendue (ce sera à son rétablissement) ni si l'ambassadeur a supprimé son compte.
+    À appeler avec l'inscription verrouillée."""
+    if registration.badge_revoked_at is not None or not shop_services.is_active(
+        registration.shop_id
+    ):
         return
-    ambassador = registration.ambassador.user
+    # Relu sous verrou : une suppression du compte en cours est attendue, puis respectée.
+    ambassador = User.objects.select_for_update(no_key=True).get(pk=registration.ambassador.user_id)
     if ambassador.is_anonymized:
         return
     activated_at = shop_services.activation_date(registration.shop_id)
@@ -304,8 +308,8 @@ def record_field_visit(
         shop_services.mark_field_verified(shop_id, now, visited=location)
     elif created and registration is not None and registration.badge_revoked_at is None:
         shop_services.mark_field_verified(shop_id, now, visited=location)
-    if registration is not None and shop_services.is_active(shop_id):
-        _settle_commission(registration)  # vitrine suspendue : à son rétablissement
+    if registration is not None:
+        _settle_commission(registration)
     return visit, created
 
 
