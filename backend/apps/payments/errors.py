@@ -23,6 +23,18 @@ class BoostZoneConflictError(DomainError):
     status_code = 409
 
 
+class RefundForbiddenError(DomainError):
+    code = "permission_denied"
+    message = "Réservé aux administrateurs."
+    status_code = 403
+
+
+class RefundNotDueError(DomainError):
+    code = "refund_not_due"
+    message = "Cette commande n'est pas à rembourser."
+    status_code = 409
+
+
 class IdempotencyConflictError(DomainError):
     code = "idempotency_conflict"
     message = "Cette clé d'idempotence a déjà servi pour une autre demande."

@@ -55,6 +55,8 @@ from .errors import (
     PaymentStatusRefusedError,
     PaymentUnconfirmedError,
     PriceUnavailableError,
+    RefundForbiddenError,
+    RefundNotDueError,
     UnreadableNotificationError,
     UnusableConfirmationError,
 )
@@ -332,6 +334,22 @@ def _postpone_deadline(order: PaymentOrder, deadline: datetime, blocked_until: d
     if later > deadline:
         order.activation_deadline = later
         order.save(update_fields=["activation_deadline"])
+
+
+def mark_refunded(actor: User, order_id: int) -> PaymentOrder:
+    """Constate un remboursement fait à la main chez l'opérateur (aucun appel ici), pour une
+    commande de la liste « à rembourser ». Administrateurs seuls ; rejouable."""
+    if not (actor.is_active and (actor.is_superuser or actor.role == User.Role.ADMIN)):
+        raise RefundForbiddenError()
+    with transaction.atomic():
+        order = _lock(order_id)
+        if order.status == _Status.REFUNDED:
+            return order
+        if order.status != _Status.PAID or order.refund_due_at is None:
+            raise RefundNotDueError()
+        order.transition_to(_Status.REFUNDED)
+    logger.info("payment_order_refunded order=%s by=%s", order.pk, actor.pk)
+    return order
 
 
 def process_boosts() -> None:
