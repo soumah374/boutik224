@@ -10,6 +10,7 @@ from freezegun import freeze_time
 
 from apps.accounts.models import User
 from apps.accounts.services import anonymize_account
+from apps.shops import services as shop_services
 from apps.shops.models import Shop
 from apps.trust import services
 from apps.trust.models import Review, Transaction
@@ -259,3 +260,25 @@ def test_deleting_the_owner_erases_what_is_written_about_the_shop(visit):
     review = Review.objects.get()
     assert (review.text, review.reply) == ("", "")
     assert rating_of(visit.shop) == (None, 0)
+
+
+# ------------------------------------------------------------ gardes relevées par la QA
+def test_a_withdrawn_review_cannot_be_answered(visit):
+    review_id = post(visit.client, visit.pk).json()["id"]
+    Review.objects.filter(pk=review_id).update(status=Review.Status.WITHDRAWN)
+    assert refusal(reply(visit.shop.owner, visit.shop, review_id)) == (404, "not_found")
+
+
+def test_a_stranger_learns_nothing_of_a_hidden_shop(visit):
+    review_id = post(visit.client, visit.pk).json()["id"]
+    assert reply(make_client(), visit.shop, review_id).status_code == 403
+    Shop.objects.filter(pk=visit.shop_id).update(status="suspended")
+    assert refusal(reply(make_client(), visit.shop, review_id)) == (404, "not_found")
+
+
+def test_a_closed_shop_gets_no_rating_back(visit):
+    post(visit.client, visit.pk)
+    anonymize_account(visit.shop.owner)
+    before = rating_of(visit.shop)
+    shop_services.set_rating(visit.shop_id, average=5.0, count=9)
+    assert rating_of(visit.shop) == before

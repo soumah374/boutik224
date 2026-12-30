@@ -7,10 +7,13 @@ from threading import Barrier, Thread
 import pytest
 from django.db import connection, transaction
 
+from apps.accounts.models import User
+from apps.accounts.services import anonymize_account
+from apps.core.exceptions import DomainError
 from apps.shops.models import Shop
 from apps.trust import review_services
 from apps.trust.errors import NoConfirmedTransactionError, ReviewExistsError
-from apps.trust.models import Transaction
+from apps.trust.models import Review, Transaction
 
 from .factories import ConfirmedTransactionFactory
 from .helpers import make_shop
@@ -85,3 +88,69 @@ def test_a_review_waits_for_a_cancellation_in_progress():
 
     assert outcome == ["no_confirmed_transaction"]
     assert Shop.objects.get(pk=visit.shop_id).rating_count == 0
+
+
+def _start(action) -> tuple[Thread, list]:
+    outcome: list = []
+
+    def run():
+        try:
+            action()
+            outcome.append("ok")
+        except DomainError as error:
+            outcome.append(error.code)
+        finally:
+            connection.close()
+
+    thread = Thread(target=run)
+    thread.start()
+    thread.join(timeout=1)
+    return thread, outcome
+
+
+def test_a_review_waits_for_the_deletion_of_its_author():
+    visit = ConfirmedTransactionFactory()
+    with transaction.atomic():
+        anonymize_account(User.objects.get(pk=visit.client_id))
+        thread, outcome = _start(
+            lambda: review_services.create_review(visit.client, visit.pk, 5, "Nom de Kadiatou")
+        )
+        assert thread.is_alive(), "l'avis n'a pas attendu la suppression du compte"
+    thread.join(timeout=10)
+
+    assert outcome == ["account_unavailable"]
+    assert not Review.objects.exists()
+
+
+def test_a_withdrawal_waits_for_another_review_of_the_shop():
+    """Sans verrou de la vitrine, chacun calcule la note sans voir l'écriture de l'autre."""
+    shop = make_shop()
+    first, second = (ConfirmedTransactionFactory(shop=shop) for _ in range(2))
+    review_services.create_review(first.client, first.pk, 1)
+
+    def withdraw():
+        with transaction.atomic():
+            review_services.withdraw_review(Transaction.objects.get(pk=first.pk))
+
+    with transaction.atomic():
+        review_services.create_review(second.client, second.pk, 5)
+        thread, outcome = _start(withdraw)
+        assert thread.is_alive(), "le retrait n'a pas attendu l'avis en cours"
+    thread.join(timeout=10)
+
+    assert outcome == ["ok"]
+    shop = Shop.objects.get(pk=shop.pk)
+    assert (shop.rating_average, shop.rating_count) == (Decimal("5.00"), 1)
+
+
+def test_a_reply_in_progress_is_erased_with_the_account_of_the_client():
+    visit = ConfirmedTransactionFactory()
+    review = review_services.create_review(visit.client, visit.pk, 5)  # sans texte
+    with transaction.atomic():
+        review_services.reply_to_review(visit.shop.owner, visit.shop_id, review.pk, "Merci Awa")
+        thread, outcome = _start(lambda: anonymize_account(User.objects.get(pk=visit.client_id)))
+        assert thread.is_alive(), "la suppression n'a pas attendu la réponse en cours"
+    thread.join(timeout=10)
+
+    assert outcome == ["ok"]
+    assert Review.objects.get(pk=review.pk).reply == ""
