@@ -1,9 +1,12 @@
 # Rapport QA BE-049 – backend
 
 **Date :** 2026-12-30
-**Commit examiné :** 5db85da (diff `ce318f4..HEAD`)
-**VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 4 · MINEUR : 8
+**Commit examiné :** 02f3a32 (contre-revue, diff `5db85da..HEAD`) ; première revue sur 5db85da
+**VERDICT FINAL : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 7
+
+La contre-revue est en section 7. Les sections 1 à 6 décrivent la première revue (0 BLOQUANT, 4 MAJEUR,
+8 MINEUR).
 
 Revue de sécurité comprise. Aucun relevé réel ni opérateur réel n'a été vu : tout est vérifié contre des
 réponses simulées et un format CSV choisi par l'équipe (le handoff le dit). Les quatre MAJEUR sont à traiter
@@ -159,3 +162,60 @@ de la retrouver.
 - Contournement de la limite des refus par rafale simultanée (lecture puis comptage non atomiques : par
   lecture du code, une rafale peut passer avant le premier comptage).
 - Présence d'une limite de débit ou d'un masquage sur le mandataire frontal.
+
+## 7. Contre-revue (02f3a32, 2026-12-30)
+
+### TDD et vérifications
+`c576f5b` (tests seuls) précède `02f3a32`. Rouge rejoué sur `c576f5b` : 13 échecs sur 65, comme au handoff.
+Le `fix` modifie un test existant (`test_an_old_order_is_given_up…` pose `next_check_at`), conforme à la
+nouvelle règle « au moins une question avant l'abandon ».
+
+| Vérification | Résultat |
+|--------------|----------|
+| `pytest apps/payments --cov` | 503 verts, 98 % |
+| `ruff check`, `ruff format --check`, `mypy .`, `bandit` (paiements) | propres |
+| `makemigrations --check`, schéma régénéré | aucune dérive, identique |
+
+### Correction de la mesure de M1
+En première revue, mon faux opérateur ne répondait pas aux commandes « en 404 » : il levait une erreur de
+connexion. Rejoué avec de vrais 404 sur 5db85da : mêmes chiffres (minute 10 pour 30 commandes, minute 40 pour
+120, fausses alertes), le constat tient. Sur 02f3a32 : commande saine payée à la minute 0 (12, 30 et 120
+commandes en 404), aucune alerte.
+
+### Suites des points relevés
+| Point | Vérification | État |
+|-------|--------------|------|
+| M1 panne / commande refusée | les deux adaptateurs, 20 réponses à l'étape jeton et à l'étape statut : jeton toujours « panne » ; statut 400, 404, 422 et 200 JSON sans la commande « commande » ; 401, 403, 408, 409, 429, 5xx, HTML, délais « panne » | soldé, voir n1 et n2 |
+| M2 statut de relevé | statut inconnu ou vide refusé avec le numéro de ligne ; les six statuts non payés sont écartés ; colonne nommée autrement : toutes les lignes comptées, donc débit visible | soldé |
+| M3 limite des refus | seuls les refus sans authentification comptent, par opérateur et adresse ; réponses des notifications inchangées (`test_webhook.py` non modifié et vert) | soldé ; l'adresse partagée reste (handoff §3) : après 31 faux envois, un second débit reçoit 429 |
+| M4 tests | 33 mutations rejouées, 29 détectées ; survivantes : `skip_locked`, 422 retiré, jeton refusé classé « commande » (Orange et MTN) | soldé, voir n2 |
+| m1 alertes répétées | une question par jour ; montant faux puis correct : payée à +25 h, un seul événement | soldé, voir n4 |
+| m2 rapport de 9 h | inchangé, documenté | gardé (MINEUR) |
+| m3 borne d'anomalies | 20 par nature ; un second débit reste enregistré | soldé |
+| m4 référence numérique | règle fixée par un test et documentée | gardé (MINEUR) |
+| m5 rouge partiel | historique ; le rouge des corrections est complet | clos |
+| m6 imports simultanés | 5 essais : `StatementError` « déjà en cours d'import » | soldé |
+| m7 abandon sans question | commande de 30 jours jamais demandée : une question, puis abandon | soldé, voir n3 |
+| m8 handoff | 429 et statuts corrigés | partiel (MINEUR) : §3 dit encore « vu que par le relevé » ; `django.request` écrit aussi un WARNING sur un 429 |
+
+Aucun débit masqué trouvé dans le relevé. Limite à garder en tête avec le vrai format : une ligne `PENDING` ou
+`INITIATED` est écartée ; si l'opérateur la débite ensuite, il faut réimporter le jour.
+
+### Restent ouverts (7 MINEUR : m2, m4, m8 et les quatre suivants)
+- **[MINEUR] n1 – Refus général sans aucune trace.** `status_checks.py`, `_ask`. Une mauvaise adresse de
+  statut (404 pour tout) ou un format changé (200 sans `order_id`) : 5 questions, 0 ligne de log ; seule la
+  métrique `refused` bouge, et aucune règle d'alerte n'existe. Les commandes sont abandonnées à 7 jours.
+  Attendu : un log par passage quand l'opérateur ne reconnaît aucune commande.
+- **[MINEUR] n2 – Classement partiellement testé.** `providers/orange_money.py` et `mtn_momo.py`, branche
+  `token_unavailable` : un jeton refusé classé « commande » laisse les tests verts, alors que des identifiants
+  faux ne déclencheraient plus l'alerte de panne. Le 422 n'est pas testé non plus.
+- **[MINEUR] n3 – Très ancienne commande : un seul essai.** Si cette unique question tombe sur un 503 ou un
+  404, le jeton est effacé 6 h plus tard.
+- **[MINEUR] n4 – Report d'un jour pour toute anomalie.** Y compris `unusable_confirmation`, qui peut être
+  passagère (par exemple `txnid` pas encore attribué, non vérifié) : sans notification, l'activation attend
+  jusqu'à 24 h. Une anomalie au sixième jour n'est plus redemandée.
+
+### Non vérifié
+Les éléments de la section 6 restent valables. En particulier : codes réellement renvoyés par Orange Money et
+MTN pour une commande inconnue (le classement de M1 en dépend), statuts réels des relevés, suite complète
+(à la charge du demandeur).
