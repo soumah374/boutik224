@@ -269,6 +269,17 @@ def test_nobody_moderates_their_own_content():
     assert not ModerationAction.objects.exists()
 
 
+def test_a_moderator_who_is_also_a_client_decides_nothing_about_their_visits():
+    moderator = UserFactory(role=User.Role.MODERATOR, is_staff=True, verified=True)
+    visit = ConfirmedTransactionFactory(client=moderator)
+    review = review_services.create_review(moderator, visit.pk, 1)
+    dispute = trust_services.open_dispute(moderator, visit.pk, "")
+    for response in (act(moderator, "review", review.pk, "hide"), decide(moderator, dispute, True)):
+        assert (response.status_code, response.json()["code"]) == (403, "own_content")
+    dispute.refresh_from_db()
+    assert dispute.status == "open"
+
+
 # ------------------------------------------------------------------------------ contestations
 def test_open_disputes_are_listed_oldest_first(moderator):
     first, second = make_dispute(), make_dispute()

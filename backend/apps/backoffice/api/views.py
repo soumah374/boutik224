@@ -77,7 +77,7 @@ class ReportQueueView(ModerationView):
         query.is_valid(raise_exception=True)
         paginator = self.pagination_class()
         rows = report_services.reported_contents(query.validated_data.get("target"))
-        page = paginator.paginate_queryset(cast(Any, rows), request, view=self)
+        page = paginator.paginate_queryset(rows, request, view=self) or []
         found = selectors.contents((row["target"], row["target_id"]) for row in page)
         body = serializers.ReportedContentSerializer(page, many=True, context={"contents": found})
         return paginator.get_paginated_response(body.data)
@@ -184,7 +184,8 @@ class DisputeQueueView(ModerationView):
     )
     def get(self, request: Request) -> Response:
         paginator = self.pagination_class()
-        page = paginator.paginate_queryset(trust_selectors.open_disputes(), request, view=self)
+        rows = trust_selectors.open_disputes()
+        page = paginator.paginate_queryset(rows, request, view=self) or []
         return paginator.get_paginated_response(serializers.dispute_representation(page))
 
 

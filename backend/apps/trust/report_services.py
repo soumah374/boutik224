@@ -118,7 +118,7 @@ def open_reports() -> QuerySet[Report]:
     return Report.objects.filter(status=Report.Status.OPEN).order_by("pk")
 
 
-def reported_contents(target: str | None = None) -> QuerySet[Report, dict[str, Any]]:
+def reported_contents(target: str | None = None) -> QuerySet[Any, Any]:
     """File regroupée par contenu : une ligne par cible, la plus anciennement signalée d'abord."""
     rows = open_reports().order_by()
     if target is not None:
