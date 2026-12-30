@@ -1,0 +1,291 @@
+"""Utilisation et expiration des récompenses (BE-042)."""
+
+import threading
+from datetime import timedelta
+
+import pytest
+from django.db import transaction
+from django.utils import timezone
+from freezegun import freeze_time
+
+from apps.accounts import services as account_services
+from apps.accounts.tests.factories import UserFactory
+from apps.core.models import OutboxEvent
+from apps.core.notifications.models import Notification
+from apps.loyalty import cards, events
+from apps.loyalty.models import Card, Reward
+from apps.trust.tests.helpers import client_for
+
+from .helpers import POINTS, make_client, make_program, make_shop, services
+from .test_credit import (
+    HASH,
+    balance,
+    cancel,
+    confirm,
+    link,
+    linked_account,
+    rewards,
+    unlocked_events,
+    visit,
+    visits,
+)
+
+pytestmark = pytest.mark.django_db(transaction=True)
+EXPIRY = timedelta(days=60)
+
+
+@pytest.fixture
+def shop():
+    shop = make_shop()
+    make_program(shop, goal=3)
+    return shop
+
+
+@pytest.fixture
+def client():
+    return make_client()
+
+
+def url(shop, reward_id=None) -> str:
+    base = f"/api/v1/shops/{shop.pk}/rewards/"
+    return base if reward_id is None else f"{base}{reward_id}/use/"
+
+
+def use(shop, reward=None, user=None):
+    reward = reward or Reward.objects.filter(status="unlocked").earliest("pk")
+    return client_for(user or shop.owner).post(url(shop, reward.pk))
+
+
+def expire() -> int:
+    from apps.loyalty import reward_services
+
+    return reward_services.expire_rewards()
+
+
+# ------------------------------------------------------------------------------- utilisation
+def test_using_a_reward_removes_only_its_cost(shop, client):
+    visits(shop, client, count=5)
+    response = use(shop)
+    assert response.status_code == 200
+    assert response.json()["status"] == "used"
+    assert (balance(shop, client=client), rewards()) == (2, ["used"])
+    assert Reward.objects.get().used_at is not None
+
+
+def test_a_reward_is_used_once(shop, client):
+    visits(shop, client, count=5)
+    reward = Reward.objects.get()
+    use(shop, reward)
+    again = use(shop, reward)
+    assert (again.status_code, again.json()["code"]) == (409, "reward_unavailable")
+    assert balance(shop, client=client) == 2
+
+
+def test_two_simultaneous_uses_count_once(shop, client):
+    visits(shop, client, count=5)
+    reward = Reward.objects.get()
+    codes: list[int] = []
+    barrier = threading.Barrier(2)
+
+    def run():
+        from django.db import connection
+
+        barrier.wait()
+        codes.append(use(shop, reward).status_code)
+        connection.close()
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert sorted(codes) == [200, 409]
+    assert balance(shop, client=client) == 2
+
+
+def test_enough_stamps_left_unlock_the_next_reward(shop, client):
+    visits(shop, client, count=7)
+    use(shop)
+    assert (balance(shop, client=client), rewards()) == (4, ["used", "unlocked"])
+    assert len(unlocked_events()) == 2
+
+
+def test_points_are_removed_in_points(client):
+    shop = make_shop()
+    make_program(shop, **POINTS)
+    needed = -(-POINTS["goal"] // POINTS["points_per_visit"])
+    visits(shop, client, count=needed + 1)
+    before = balance(shop, client=client)
+    use(shop)
+    assert balance(shop, client=client) == before - POINTS["goal"]
+
+
+def test_a_cancelled_reward_cannot_be_used(shop, client):
+    first, *_ = visits(shop, client, count=3)
+    reward = Reward.objects.get()
+    cancel(first)
+    assert use(shop, reward).status_code == 409
+
+
+def test_a_visit_cancelled_after_the_use_does_not_go_below_zero(shop, client):
+    first, *_ = visits(shop, client, count=3)
+    use(shop)
+    cancel(first)
+    assert (balance(shop, client=client), rewards()) == (0, ["used"])
+
+
+# ------------------------------------------------------------------------------------- droits
+def test_only_the_owner_uses_and_lists_rewards(shop, client):
+    visits(shop, client, count=3)
+    reward = Reward.objects.get()
+    other = make_shop()
+    assert use(shop, reward, user=client).status_code == 403
+    assert client_for(client).get(url(shop)).status_code == 403
+    assert client_for().post(url(shop, reward.pk)).status_code == 401
+    assert client_for().get(url(shop)).status_code == 401
+    assert client_for(other.owner).post(url(other, reward.pk)).status_code == 404
+    assert rewards() == ["unlocked"]
+
+
+def test_the_list_shows_the_rewards_to_give_without_naming_anyone(shop, client):
+    subject = visits(shop, client, count=3)[0]
+    visits(shop, make_client(), count=3)
+    listed = client_for(shop.owner).get(url(shop)).json()["results"]
+    assert len(listed) == 2
+    row = next(r for r in listed if r["id"] == Reward.objects.earliest("pk").pk)
+    assert set(row) == {
+        "id",
+        "reward",
+        "status",
+        "unlocked_at",
+        "expires_at",
+        "used_at",
+        "last_visit_at",
+    }
+    one = client_for(shop.owner).get(url(shop), {"transaction_id": subject.pk}).json()["results"]
+    assert [r["id"] for r in one] == [row["id"]]
+    assert client_for(shop.owner).get(url(shop), {"transaction_id": "x"}).status_code == 400
+
+    use(shop, Reward.objects.earliest("pk"))
+    assert len(client_for(shop.owner).get(url(shop)).json()["results"]) == 1
+
+
+# --------------------------------------------------------------------------------- expiration
+def test_a_reward_expires_after_60_days_with_its_stamps(shop, client):
+    visits(shop, client, count=4)
+    unlocked_at = Reward.objects.get().unlocked_at
+    with freeze_time(unlocked_at + EXPIRY - timedelta(minutes=1)):
+        assert expire() == 0
+    with freeze_time(unlocked_at + EXPIRY + timedelta(minutes=1)):
+        assert expire() == 1
+        assert expire() == 0
+    assert (balance(shop, client=client), rewards()) == (1, ["expired"])
+
+
+def test_an_expired_reward_is_refused_even_before_the_task_runs(shop, client):
+    visits(shop, client, count=3)
+    reward = Reward.objects.get()
+    with freeze_time(reward.unlocked_at + EXPIRY + timedelta(minutes=1)):
+        response = use(shop, reward)
+        assert client_for(shop.owner).get(url(shop)).json()["results"] == []
+    assert (response.status_code, response.json()["code"]) == (409, "reward_unavailable")
+    assert balance(shop, client=client) == 3
+
+
+def test_a_failure_does_not_block_the_other_expirations(shop, monkeypatch):
+    for _ in range(3):
+        visits(shop, make_client(), count=3)
+    broken = Card.objects.earliest("pk").pk
+    original = cards.lock_card
+
+    def failing(card_id):
+        if card_id == broken:
+            raise RuntimeError("panne")
+        return original(card_id)
+
+    monkeypatch.setattr(cards, "lock_card", failing)
+    with freeze_time(timezone.now() + EXPIRY + timedelta(minutes=1)):
+        assert expire() == 2
+
+
+def test_the_expiration_is_scheduled(settings):
+    tasks = {entry["task"] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
+    assert "apps.loyalty.tasks.expire_rewards" in tasks
+
+
+# --------------------------------------------------------------------------- fusion des cartes
+def test_a_merge_keeps_both_rewards(shop):
+    """m6 : objectif 3 par numéro, puis 8 avec le compte ; chaque récompense gagnée reste due."""
+    by_phone = visits(shop, count=3, phone_hash=HASH)
+    services().update_program(shop.owner, shop.pk, goal=8)
+    client = linked_account(by_phone[0])
+    own = [visit(shop, client, ago=ago) for ago in range(10, 18)]
+    Card.objects.filter(client=client).update(balance=8)
+    with transaction.atomic():
+        cards.unlock_reward(cards.lock_card(Card.objects.get(client=client).pk))
+    link(by_phone[0])
+    assert balance(shop, client=client) == 11
+    assert rewards() == ["unlocked", "unlocked"]
+
+    Card.objects.filter(client=client).update(balance=8)
+    confirm(own[0])  # solde 9 : une seule des deux reste couverte après le retrait suivant
+    cancel(own[0])
+    kept = Reward.objects.get(status="unlocked")
+    assert kept.cost == 3
+
+
+def test_a_cancellation_that_leaves_the_goal_reached_unlocks_a_reward(shop):
+    """m7 : la récompense trop chère est annulée, celle de l'objectif de la carte la remplace."""
+    client = make_client()
+    first, *_ = visits(shop, client, count=5)
+    Reward.objects.update(cost=5)
+    cancel(first)
+    assert rewards() == ["cancelled", "unlocked"]
+    assert Reward.objects.get(status="unlocked").cost == 3
+
+
+def test_a_partial_visit_is_rounded_up_in_the_cost():
+    """m8 : objectif de 5 points à 2 par passage, soit 3 passages."""
+    shop = make_shop()
+    make_program(shop, kind="points", goal=5, points_per_visit=2, reward="Une remise")
+    first, *_ = visits(shop, count=3, phone_hash=HASH)
+    services().stop_program(shop.owner, shop.pk)
+    make_program(shop, goal=8)
+    linked_account(first)
+    link(first)
+    assert Reward.objects.get().cost == 3
+
+
+# ----------------------------------------------------------------------------------- messages
+def deliver() -> None:
+    handlers = {
+        "loyalty.reward_unlocked": events.on_reward_unlocked,
+        "loyalty.reward_used": events.on_reward_used,
+    }
+    for event in OutboxEvent.objects.filter(event_type__in=handlers).order_by("pk"):
+        handlers[event.event_type](str(event.pk), event.payload)
+
+
+def test_the_client_is_told_once_when_a_reward_is_unlocked_and_used(shop, client):
+    visits(shop, client, count=3)
+    use(shop)
+    deliver()
+    deliver()
+    sent = Notification.objects.order_by("pk").values_list("user_id", "template")
+    assert list(sent) == [(client.pk, "reward_unlocked"), (client.pk, "reward_used")]
+
+
+def test_nobody_is_told_without_an_account(shop):
+    visits(shop, count=3, phone_hash=HASH)
+    use(shop)
+    deliver()
+    assert not Notification.objects.exists()
+
+
+def test_nothing_is_unlocked_for_a_deleted_account(shop):
+    client = UserFactory(verified=True)
+    visits(shop, client, count=7)
+    account_services.anonymize_account(client)
+    use(shop)
+    assert rewards() == ["used"]
+    assert len(unlocked_events()) == 1
