@@ -442,12 +442,14 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
     return selectors.matching_shop_ids(query)
 
 
+def _to_ref(shop: Shop) -> ShopRef:
+    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id, is_public=shop.is_public)
+
+
 def _ref(**lookup: int) -> ShopRef | None:
     rows = Shop.objects.select_related("owner").defer(*Shop.OWNER_DEFERRED)
     shop = rows.filter(**lookup).first()
-    if shop is None:
-        return None
-    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id, is_public=shop.is_public)
+    return None if shop is None else _to_ref(shop)
 
 
 def owner_shop(owner_id: int) -> ShopRef | None:
@@ -473,7 +475,7 @@ def lock_owner_shop(owner_id: int) -> tuple[ShopRef, bool] | None:
         Shop.Status.REGISTERED,
         Shop.Status.PHONE_VERIFIED,
     )
-    return ShopRef(id=shop.pk, status=shop.status, owner_id=shop.owner_id), never_active
+    return _to_ref(shop), never_active
 
 
 def activation_date(shop_id: int) -> datetime | None:
