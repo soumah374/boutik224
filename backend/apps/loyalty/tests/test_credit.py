@@ -25,7 +25,7 @@ from .helpers import POINTS, make_client, make_program, make_shop, services
 # Vraies transactions : un événement publié hors transaction serait sinon invisible.
 pytestmark = pytest.mark.django_db(transaction=True)
 
-PHONE = "+224622000111"
+PHONE = "+224664900111"
 HASH = blind_index(PHONE)
 UNLOCKED = "loyalty.reward_unlocked"
 

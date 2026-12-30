@@ -9,7 +9,7 @@ from .helpers import make_client, make_program, make_shop, models, services
 
 pytestmark = pytest.mark.django_db
 
-HASH = blind_index("+224622000111")
+HASH = blind_index("+224664900111")
 
 
 def open_card(shop, **identity):

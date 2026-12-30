@@ -394,3 +394,107 @@ def test_a_visit_credited_just_before_the_closing_saves_the_card(shop, client):
         thread.join(timeout=10)
     assert closed == [0]
     assert balance(shop, client=client) == 3
+
+
+# --------------------------------------------------------------------- suites de la revue QA
+def test_a_merge_under_the_same_terms_keeps_every_point():
+    shop = make_shop()
+    make_program(shop, kind="points", goal=500, points_per_visit=150, reward="Une remise")
+    first, *_ = visits(shop, count=4, phone_hash=HASH)
+    use(shop)
+    client = linked_account(first)
+    link(first)
+    assert balance(shop, client=client) == 100
+
+
+def test_a_merge_never_leaves_a_reward_above_the_balance():
+    shop = make_shop()
+    make_program(shop, kind="points", goal=5, points_per_visit=2, reward="Une remise")
+    first, *_ = visits(shop, count=5, phone_hash=HASH)
+    use(shop)  # il reste 5 points, donc une récompense à 5 points : 3 passages
+    services().stop_program(shop.owner, shop.pk)
+    make_program(shop, goal=8)
+    client = linked_account(first)
+    link(first)
+    assert Reward.objects.get(status="unlocked").cost == 3
+    assert balance(shop, client=client) == 3
+
+
+def test_a_closed_shop_unlocks_nothing_more(shop, client):
+    visits(shop, client, count=6)
+    account_services.anonymize_account(shop.owner)
+    with freeze_time(timezone.now() + EXPIRY + timedelta(minutes=1)):
+        assert expire() == 1
+    assert rewards() == ["expired"]
+    assert len(unlocked_events()) == 1
+
+
+def test_an_expiration_waits_for_a_use_in_progress(shop, client):
+    visits(shop, client, count=7)
+    unlocked_at = Reward.objects.get().unlocked_at
+    done: list[int] = []
+    with transaction.atomic():
+        with freeze_time(unlocked_at + EXPIRY - timedelta(minutes=1)):
+            assert use(shop).status_code == 200
+        with freeze_time(unlocked_at + EXPIRY + timedelta(minutes=1)):
+            thread = in_thread(lambda: done.append(expire()))
+            thread.join(timeout=1)
+            assert thread.is_alive()
+    thread.join(timeout=10)
+    assert done == [0]
+    assert (balance(shop, client=client), rewards()) == (4, ["used", "unlocked"])
+
+
+def test_a_use_waits_for_the_deletion_of_the_owner(shop, client):
+    visits(shop, client, count=3)
+    codes: list[int] = []
+    with transaction.atomic():
+        account_services.anonymize_account(shop.owner)
+        thread = in_thread(lambda: codes.append(use(shop).status_code))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert codes == [403]
+    assert rewards() == ["unlocked"]
+
+
+def test_a_use_crossing_a_merge_still_gives_the_reward(shop):
+    first, *_ = visits(shop, count=3, phone_hash=HASH)
+    client = linked_account(first)
+    codes: list[int] = []
+    with transaction.atomic():
+        link(first)
+        thread = in_thread(lambda: codes.append(use(shop).status_code))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert codes == [200]
+    assert (balance(shop, client=client), rewards()) == (0, ["used"])
+
+
+def test_a_new_card_without_a_visit_is_not_inactive(shop, client):
+    card = services().open_card(shop.pk, client_id=client.pk)
+    Card.objects.filter(pk=card.pk).update(balance=1)
+    assert close_inactive() == 0
+
+
+def test_each_reward_has_its_own_message(shop, client):
+    visits(shop, client, count=6)
+    use(shop)
+    deliver()
+    assert Notification.objects.filter(template="reward_unlocked").count() == 2
+
+
+def test_the_list_gives_the_last_visit(shop, client):
+    latest = visits(shop, client, count=3)[0]
+    row = client_for(shop.owner).get(url(shop)).json()["results"][0]
+    assert row["last_visit_at"] == latest.confirmed_at.isoformat().replace("+00:00", "Z")
+
+
+def test_the_scheduled_tasks_run(shop, client):
+    from apps.loyalty import tasks
+
+    visits(shop, client, count=4)
+    with freeze_time(timezone.now() + YEAR + timedelta(hours=1)):
+        assert (tasks.expire_rewards(), tasks.close_inactive_cards()) == (1, 1)
+    assert balance(shop, client=client) == 0
