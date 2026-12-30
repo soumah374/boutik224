@@ -464,3 +464,14 @@ def test_two_simultaneous_requests_push_once_outside_any_transaction(http):
     together(start, start)
 
     assert in_transaction == [False]
+
+
+def test_the_quota_counts_every_way_of_writing_a_number(api_client, http, settings):
+    settings.PAYMENT_PAYER_LIMIT = 1
+    momo.mock_request(http)
+    codes = []
+    for phone in ("+224664900111", "664 90 01 11"):
+        order = PaymentOrderFactory(operator="mtn_momo")
+        api_client.force_authenticate(order.buyer)
+        codes.append(pay(api_client, order, phone).status_code)
+    assert codes == [200, 429]
