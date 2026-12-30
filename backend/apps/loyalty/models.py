@@ -13,7 +13,14 @@ from django.utils import timezone
 
 from .errors import InvalidProgramTransitionError
 
-__all__ = ["Card", "InvalidProgramTransitionError", "Program", "ProgramVersion"]
+__all__ = [
+    "Card",
+    "Credit",
+    "InvalidProgramTransitionError",
+    "Program",
+    "ProgramVersion",
+    "Reward",
+]
 
 REWARD_MAX_LENGTH = 200
 MIN_GOAL = 2
@@ -151,3 +158,50 @@ class Card(models.Model):
 
     def __str__(self) -> str:
         return f"Carte {self.pk}"
+
+
+class Credit(models.Model):
+    """Ce qu'une prestation confirmée a ajouté à une carte (BE-041). Une prestation crédite une
+    seule fois ; son annulation date le retrait, la ligne reste."""
+
+    card = models.ForeignKey(Card, on_delete=models.PROTECT, related_name="credits")
+    transaction = models.OneToOneField(
+        "trust.Transaction", on_delete=models.PROTECT, related_name="loyalty_credit"
+    )
+    amount = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"Crédit {self.pk}"
+
+
+class Reward(models.Model):
+    """Récompense débloquée à l'objectif, sous les conditions de `version` (BE-041).
+    Utilisation et expiration : BE-042."""
+
+    class Status(models.TextChoices):
+        UNLOCKED = "unlocked", "Débloquée"
+        CANCELLED = "cancelled", "Annulée"
+
+    card = models.ForeignKey(Card, on_delete=models.PROTECT, related_name="rewards")
+    version = models.ForeignKey(ProgramVersion, on_delete=models.PROTECT, related_name="rewards")
+    status = models.CharField(max_length=9, choices=Status.choices, default=Status.UNLOCKED)
+    unlocked_at = models.DateTimeField(default=timezone.now)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["card"],
+                condition=Q(status="unlocked"),
+                name="loyalty_one_unlocked_reward",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["unlocked", "cancelled"]),
+                name="loyalty_reward_status_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Récompense {self.pk} ({self.status})"
