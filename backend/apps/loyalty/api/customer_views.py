@@ -1,6 +1,6 @@
 """Fichier clients du professionnel (BE-044)."""
 
-from typing import cast
+from typing import Any, cast
 
 from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -54,8 +54,10 @@ class CustomerFilterSerializer(serializers.Serializer):
 
 
 class CustomerPagination(DefaultCursorPagination):
-    ordering = ("-seen_at", "-id")
     schema_example_url = "http://api.example.org/api/v1/shops/7/customers/"
+
+    def get_ordering(self, request: Request, queryset: Any, view: Any) -> tuple[str, ...]:
+        return ("-seen_at", "-id")  # `id` départage deux passages du même instant
 
 
 class CustomerListView(APIView):

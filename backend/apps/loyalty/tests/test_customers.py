@@ -10,6 +10,7 @@ from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
 from apps.loyalty.models import Card
 from apps.shops.models import Shop
+from apps.trust.models import Transaction
 from apps.trust.tests.helpers import client_for
 
 from .helpers import make_program, make_shop
@@ -29,7 +30,7 @@ def url(shop) -> str:
     return f"/api/v1/shops/{shop.pk}/customers/"
 
 
-def named(name: str, **extra) -> User:
+def named(name, **extra):
     user = UserFactory(verified=True, **extra)
     User.objects.filter(pk=user.pk).update(full_name=name)
     return User.objects.get(pk=user.pk)
@@ -112,9 +113,9 @@ def test_customers_are_sorted_by_last_visit_and_paginated(shop):
     for name, ago in (("Ancien", 40), ("Récent", 0), ("Moyen", 10)):
         client = named(name)
         visits(shop, client, count=1)
-        Card.objects.get(client=client).credits.get().transaction.__class__.objects.filter(
-            client=client
-        ).update(confirmed_at=timezone.now() - timedelta(days=ago))
+        Transaction.objects.filter(client=client).update(
+            confirmed_at=timezone.now() - timedelta(days=ago)
+        )
     first = client_for(shop.owner).get(url(shop), {"limit": 2}).json()
     second = client_for(shop.owner).get(first["next"]).json()
     seen = [r["name"] for r in first["results"] + second["results"]]
@@ -162,3 +163,15 @@ def test_the_list_costs_a_constant_number_of_queries(shop, django_assert_max_num
         visits(shop, named(f"Client {index}"), count=3)
     with django_assert_max_num_queries(4):
         assert len(customers(shop)) == 6
+
+
+def test_customers_seen_at_the_same_moment_are_all_listed(shop):
+    for index in range(5):
+        visits(shop, named(f"Client {index}"), count=1)
+    Transaction.objects.update(confirmed_at=timezone.now())
+    client, link, seen = client_for(shop.owner), f"{url(shop)}?limit=2", []
+    while link:
+        page = client.get(link).json()
+        seen += [row["name"] for row in page["results"]]
+        link = page["next"]
+    assert sorted(seen) == [f"Client {index}" for index in range(5)]
