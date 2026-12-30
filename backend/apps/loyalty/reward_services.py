@@ -1,13 +1,15 @@
-"""Utilisation et expiration des récompenses (BE-042).
+"""Utilisation et expiration des récompenses, cartes inactives (BE-042).
 
-Dans les deux cas la récompense emporte son coût, et lui seul : les passages en plus restent
+Utilisée ou expirée, une récompense emporte son coût, et lui seul : les passages en plus restent
 (décision du 2026-12-30). Ordre des verrous : compte du professionnel, carte, récompense.
 """
 
 import logging
+from collections.abc import Callable, Iterable
+from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import F, OuterRef, QuerySet, Subquery
+from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Greatest
 from django.utils import timezone
 
@@ -22,7 +24,8 @@ logger = logging.getLogger(__name__)
 
 EVENT_USED = "loyalty.reward_used"
 EVENT_VERSION = 1
-EXPIRY_BATCH = 500
+INACTIVITY = timedelta(days=365)
+BATCH = 500
 
 
 def usable_rewards(
@@ -86,33 +89,68 @@ def _settle(reward: Reward, card: Card, status: str) -> None:
     cards.unlock_reward(card)
 
 
+def _each(rows: Iterable[int], settle: Callable[[int], int], failure: str) -> int:
+    """Une carte en échec n'arrête pas les autres ; elle est reprise au passage suivant."""
+    settled = 0
+    for pk in rows:
+        try:
+            settled += settle(pk)
+        except Exception as exc:
+            logger.error(failure, extra={"object_id": pk, "error_type": type(exc).__name__})
+    return settled
+
+
 def expire_rewards() -> int:
-    """Passage périodique : récompenses de plus de 60 jours. Une carte en échec n'arrête pas les
-    autres ; elle est reprise au passage suivant."""
+    """Passage périodique : récompenses de plus de 60 jours."""
     due = Reward.objects.filter(
         status=Reward.Status.UNLOCKED, unlocked_at__lte=timezone.now() - REWARD_VALIDITY
     )
-    expired = 0
-    for reward_id, card_id in due.order_by("unlocked_at").values_list("pk", "card_id")[
-        :EXPIRY_BATCH
-    ]:
-        try:
-            expired += _expire(reward_id, card_id)
-        except Exception as exc:
-            logger.error(
-                "loyalty_reward_expiry_failed",
-                extra={"reward_id": reward_id, "error_type": type(exc).__name__},
-            )
-    return expired
+    ids = list(due.order_by("unlocked_at").values_list("pk", flat=True)[:BATCH])
+    return _each(ids, _expire, "loyalty_reward_expiry_failed")
 
 
 @transaction.atomic
-def _expire(reward_id: int, card_id: int) -> int:
-    card = cards.lock_card(card_id)
-    reward = Reward.objects.filter(
-        pk=reward_id, card_id=card_id, status=Reward.Status.UNLOCKED
-    ).first()
+def _expire(reward_id: int) -> int:
+    seen = Reward.objects.filter(pk=reward_id).values_list("card_id", flat=True).first()
+    card = None if seen is None else cards.lock_card(seen)
+    reward = Reward.objects.filter(pk=reward_id, card=card, status=Reward.Status.UNLOCKED).first()
     if card is None or reward is None:
         return 0
     _settle(reward, card, Reward.Status.EXPIRED)
+    return 1
+
+
+# --------------------------------------------------------------------------- cartes inactives
+def _inactive_cards() -> QuerySet[Card]:
+    """Sans passage crédité depuis 12 mois, ni récompense encore valable."""
+    limit = timezone.now() - INACTIVITY
+    recent = Credit.objects.filter(card=OuterRef("pk"), created_at__gt=limit)
+    due = Reward.objects.filter(card=OuterRef("pk"), status=Reward.Status.UNLOCKED)
+    return Card.objects.filter(
+        ~Exists(recent),
+        ~Exists(due),
+        Q(balance__gt=0) | Q(client__isnull=True),
+        created_at__lte=limit,
+    )
+
+
+def close_inactive_cards() -> int:
+    """Passage périodique : tampons perdus (décision du 2026-12-30). La carte d'un client sans
+    compte disparaît, et avec elle l'empreinte de son numéro."""
+    ids = list(_inactive_cards().order_by("pk").values_list("pk", flat=True)[:BATCH])
+    return _each(ids, _close_card, "loyalty_card_closing_failed")
+
+
+@transaction.atomic
+def _close_card(card_id: int) -> int:
+    card = cards.lock_card(card_id)
+    if card is None or not _inactive_cards().filter(pk=card_id).exists():
+        return 0  # un passage vient d'être crédité
+    if card.client_id is None:
+        card.rewards.all().delete()
+        card.credits.all().delete()
+        card.delete()
+    else:
+        card.balance = 0
+        card.save(update_fields=["balance"])
     return 1

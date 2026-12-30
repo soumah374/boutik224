@@ -539,6 +539,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.loyalty.tasks.expire_rewards",
         "schedule": crontab(minute=50),
     },
+    "loyalty-close-inactive-cards": {
+        "task": "apps.loyalty.tasks.close_inactive_cards",
+        "schedule": crontab(hour=3, minute=50),
+    },
     "trust-expire-transactions": {
         "task": "apps.trust.tasks.expire_transactions",
         "schedule": 600.0,

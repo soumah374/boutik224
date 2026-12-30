@@ -84,7 +84,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 |----|-------|--------|------------|------|-------------------|
 | BE-040 | Programme de fidélité | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 4 MINEUR) | 2026-12-28 | `docs/handoffs/BE-040.md` · `docs/qa/BE-040-backend.md` ; suivi en BE-041 : tests des conditions publiées et du verrou du compte (M1, M2), interblocage à la suppression d’un client, quota d’écriture |
 | BE-041 | Crédit automatique et récompenses | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 4 MINEUR, validation finale sur 87de58f) | 2026-12-30 | `docs/handoffs/BE-041.md` · `docs/qa/BE-041-backend.md` ; suivi : récompense abandonnée à la fusion ou différée après annulation (BE-042), carte par numéro (reprise, conservation), test de l'arrondi du coût |
-| BE-042 | Utilisation et expiration des récompenses | En cours | — | — | `docs/handoffs/BE-042.md` ; carte inactive après 12 mois : décision attendue |
+| BE-042 | Utilisation et expiration des récompenses | En revue QA | — | — | `docs/handoffs/BE-042.md` |
 | BE-043 | Solde de fidélité par SMS | À faire | — | — | — |
 | BE-044 | Fichier clients du professionnel | À faire | — | — | — |
 | BE-045 | Commandes de paiement | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-28 | `docs/handoffs/BE-045.md` · `docs/qa/BE-045-backend.md` ; suivi en BE-046 : tests des verrous (M1), référence d’initiation distincte de celle du paiement (M2), mineurs ; tarifs à saisir (BE-065) |

@@ -9,3 +9,9 @@ from . import reward_services
 def expire_rewards() -> int:
     """Passage périodique (beat)."""
     return reward_services.expire_rewards()
+
+
+@shared_task(name="apps.loyalty.tasks.close_inactive_cards")
+def close_inactive_cards() -> int:
+    """Passage quotidien (beat)."""
+    return reward_services.close_inactive_cards()

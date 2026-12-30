@@ -357,7 +357,7 @@ def test_a_reward_still_valid_protects_the_card(shop, client):
 
 def test_a_visit_during_the_deletion_of_the_card_is_replayed(shop):
     visits(shop, count=1, phone_hash=HASH)
-    subject = visit(shop, phone_hash=HASH)
+    subject = visit(shop, ago=1, phone_hash=HASH)
     errors: list[str] = []
 
     def run():
