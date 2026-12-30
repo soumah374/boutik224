@@ -159,16 +159,13 @@ def settle_reports(moderator: User, target: str, target_id: int, *, upheld: bool
     return _close(target, target_id, status, moderator)
 
 
-def dismiss_reports(moderator: User, target: str, target_id: int) -> int:
-    """Aucune mesure : signalements rejetés, ou sans objet si le contenu n'est plus en ligne."""
+def dismiss_reports(moderator: User, target: str, target_id: int, *, vanished: bool) -> int:
+    """Aucune mesure : signalements rejetés, ou sans objet si le contenu a disparu."""
     _ensure_moderator(moderator)
     if target == Report.Target.REVIEW:
         raise ValueError("Un avis se décide par hide_review ou keep_review.")
-    try:
-        _owner_of(target, target_id)
-    except ReportTargetNotFoundError:
-        return _close(target, target_id, Report.Status.OBSOLETE, moderator)
-    return _close(target, target_id, Report.Status.DISMISSED, moderator)
+    status = Report.Status.OBSOLETE if vanished else Report.Status.DISMISSED
+    return _close(target, target_id, status, moderator)
 
 
 @transaction.atomic

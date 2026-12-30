@@ -5545,7 +5545,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `review_exists`, `review_window_closed` ou `shop_unavailable`. */
+            /** @description `review_exists`, `review_window_closed`, `shop_unavailable`, ou `dispute_open` tant que la contestation de ce passage n'est pas décidée. */
             409: {
                 headers: {
                     [name: string]: unknown;

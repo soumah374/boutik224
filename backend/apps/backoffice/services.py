@@ -65,7 +65,7 @@ def moderate(
         raise OwnContentError()
     if content is not None and shop_owner(content.shop_id) == moderator.pk:
         raise OwnContentError()
-    _apply(moderator, target, target_id, action)
+    _apply(moderator, target, target_id, action, vanished=content is None)
     author_id = None if content is None else content.author_id
     return _trace(moderator, target, target_id, action, author_id, note=note, reason=reason)
 
@@ -75,11 +75,12 @@ def shop_owner(shop_id: int) -> int | None:
     return None if shop is None else shop.owner_id
 
 
-def _apply(moderator: User, target: str, target_id: int, action: str) -> None:
+def _apply(moderator: User, target: str, target_id: int, action: str, *, vanished: bool) -> None:
     if target == Target.REVIEW:
         _REVIEW_CHANGES[action](moderator, target_id)
     elif action == Action.KEEP:
-        if not report_services.dismiss_reports(moderator, target, target_id):
+        closed = report_services.dismiss_reports(moderator, target, target_id, vanished=vanished)
+        if not closed:
             raise NothingToDecideError()
     else:
         _CHANGES[target, action](target_id)

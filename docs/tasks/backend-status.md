@@ -100,7 +100,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-060 | Tableau de bord du professionnel | À faire | — | — | — |
 | BE-061 | Notifications push et repli SMS | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-29 | branche `feat/BE-061-notifications` (`docs/qa/BE-061-backend.md`) ; en production : worker dédié à la file `notifications` ; dette : purge des jetons de sessions expirées, plafond SMS avant tout SMS |
 | BE-062 | API back-office : référentiels | À faire | — | — | — |
-| BE-063 | Modération | Rejeté QA | REJETÉ (1 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-30 | `docs/handoffs/BE-063.md` · `docs/qa/BE-063-backend.md` |
+| BE-063 | Modération | En revue QA | REJETÉ (1 BLOQUANT · 2 MAJEUR · 5 MINEUR) | 2026-12-30 | `docs/handoffs/BE-063.md` · `docs/qa/BE-063-backend.md` |
 | BE-064 | Ambassadeurs et inscription assistée | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-30 | `docs/handoffs/BE-064.md` · `docs/qa/BE-064-backend.md` ; suivi : proximité de la visite, rôle modifiable dans l’admin (BE-067), interblocage rare entre visite et scan du QR par l’ambassadeur |
 | BE-064-a | Preuve de présence à la visite de l'ambassadeur | À faire | — | — | fiche : `docs/tasks/BE-064-a.md` |
 | BE-065 | Paramétrage des tarifs et durées | À faire | — | — | — |

@@ -3767,7 +3767,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: '`review_exists`, `review_window_closed` ou `shop_unavailable`.'
+          description: '`review_exists`, `review_window_closed`, `shop_unavailable`,
+            ou `dispute_open` tant que la contestation de ce passage n''est pas décidée.'
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
