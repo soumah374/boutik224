@@ -10,7 +10,7 @@ import re
 import uuid
 from collections.abc import Mapping
 from contextlib import suppress
-from datetime import timedelta
+from datetime import datetime, timedelta
 from time import monotonic
 from typing import NoReturn
 
@@ -288,22 +288,50 @@ def _claim_initiation(
 
 
 # ------------------------------------------------------------- boost (BE-048)
+def activation_deadline(order: PaymentOrder) -> datetime:
+    """Au-delà, un boost qui n'a pas pu démarrer est à rembourser."""
+    assert order.paid_at is not None  # noqa: S101 - contrainte paymentorder_paid_has_receipt
+    window = timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
+    return order.activation_deadline or order.paid_at + window
+
+
 @transaction.atomic
 def activate_boost(order_id: int) -> None:
     """Applique le boost d'une commande payée, une seule fois : la commande et l'annonce changent
     dans la même transaction, sous le verrou de la commande (puis de l'annonce). Sans effet dans
-    tout autre état (événement rejoué) ; annonce non boostable : la commande reste payée."""
+    tout autre état (événement rejoué) ; annonce non boostable : la commande reste payée, jusqu'à
+    son échéance, puis à rembourser à la main."""
     order = _lock(order_id)
     if order.status != _Status.PAID or order.product != Product.LISTING_BOOST:
         return
+    if order.refund_due_at is not None:
+        return
     assert order.target_id is not None and order.commune_id is not None  # noqa: S101 - contrainte
-    started = boost_services.start_boost(
+    deadline = activation_deadline(order)
+    attempt = boost_services.start_boost(
         order.target_id,
         commune_id=order.commune_id,
         duration=timedelta(days=order.duration_days),
+        not_after=deadline,
     )
-    if started:
+    if attempt.result == boost_services.BoostResult.STARTED:
         order.transition_to(_Status.SERVICE_ACTIVATED)
+    elif attempt.result == boost_services.BoostResult.OTHER_ZONE:
+        _postpone_deadline(order, deadline, attempt.ends_at)
+    elif attempt.result != boost_services.BoostResult.UNAVAILABLE:
+        order.refund_due_at = timezone.now()
+        order.save(update_fields=["refund_due_at"])
+        logger.warning("payment_boost_refund_due order=%s", order.pk)
+
+
+def _postpone_deadline(order: PaymentOrder, deadline: datetime, blocked_until: datetime | None) -> None:
+    """L'attente d'un boost d'une autre commune ne condamne pas la commande : l'échéance repart
+    de la fin de ce boost."""
+    assert blocked_until is not None  # noqa: S101 - toujours fournie pour OTHER_ZONE
+    later = blocked_until + timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
+    if later > deadline:
+        order.activation_deadline = later
+        order.save(update_fields=["activation_deadline"])
 
 
 def process_boosts() -> None:
@@ -314,6 +342,7 @@ def process_boosts() -> None:
         Q(boost_checked_at__isnull=True) | Q(boost_checked_at__lt=now),
         product=Product.LISTING_BOOST,
         status__in=(_Status.PAID, _Status.SERVICE_ACTIVATED),
+        refund_due_at__isnull=True,
     ).order_by(F("boost_checked_at").asc(nulls_first=True), "pk")
     deadline = monotonic() + BOOST_SWEEP_MAX_SECONDS
     while monotonic() < deadline:

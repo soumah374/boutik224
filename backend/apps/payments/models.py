@@ -138,6 +138,10 @@ class PaymentOrder(models.Model):
     paid_at = models.DateTimeField(null=True, blank=True)
     # Dernier passage de la tâche du boost (BE-048) : les moins récemment vues d'abord.
     boost_checked_at = models.DateTimeField(null=True, blank=True)
+    # Nul : paiement + PAYMENT_BOOST_ACTIVATION_DAYS ; repoussée par l'attente d'un autre boost.
+    activation_deadline = models.DateTimeField(null=True, blank=True)
+    # Boost payé qui ne démarrera pas : à rembourser à la main.
+    refund_due_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -158,6 +162,11 @@ class PaymentOrder(models.Model):
                 fields=["boost_checked_at", "id"],
                 name="paymentorder_boost_idx",
                 condition=models.Q(status__in=["paid", "service_activated"]),
+            ),
+            models.Index(
+                fields=["refund_due_at"],
+                name="paymentorder_refund_idx",
+                condition=models.Q(status="paid", refund_due_at__isnull=False),
             ),
         ]
         constraints = [

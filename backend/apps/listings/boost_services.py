@@ -10,6 +10,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import StrEnum
 from time import monotonic
 
 from django.conf import settings
@@ -17,12 +18,28 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from apps.shops import services as shop_services
+
 from . import listing_selectors as selectors
 from .models import Actor, Listing
 
 logger = logging.getLogger(__name__)
 
 SWEEP_MAX_SECONDS = 45  # sous la période de beat
+
+
+class BoostResult(StrEnum):
+    STARTED = "started"
+    UNAVAILABLE = "unavailable"  # non boostable pour le moment
+    OTHER_ZONE = "other_zone"  # boost d'une autre commune en cours
+    TOO_LATE = "too_late"
+    GONE = "gone"  # ne reviendra jamais
+
+
+@dataclass(frozen=True)
+class BoostAttempt:
+    result: BoostResult
+    ends_at: datetime | None = None  # fin du boost démarré, ou de celui qui bloque
 
 
 @dataclass(frozen=True)
@@ -48,25 +65,37 @@ def current_boost(listing_id: int) -> CurrentBoost | None:
 
 
 @transaction.atomic
-def start_boost(listing_id: int, *, commune_id: int, duration: timedelta) -> bool:
+def start_boost(
+    listing_id: int, *, commune_id: int, duration: timedelta, not_after: datetime
+) -> BoostAttempt:
     """Service public (paiements) : met en avant une annonce publiée d'une vitrine active, ou
-    prolonge son boost de la même commune. Faux, sans rien écrire, si c'est impossible maintenant
-    (annonce non boostable, ou boost d'une autre commune en cours)."""
+    prolonge son boost de la même commune. Ne démarre plus à partir de `not_after`, sauf après
+    l'attente d'un boost d'une autre commune. Sans écriture si le résultat n'est pas `STARTED`."""
     listing = selectors.locked_listing(listing_id)
-    if listing is None:
-        return False
+    if listing is None or _never_returns(listing):
+        return BoostAttempt(BoostResult.GONE)
     running = in_progress(listing)
     if running is not None and running.commune_id != commune_id:
-        return False
+        return BoostAttempt(BoostResult.OTHER_ZONE, running.ends_at)
+    if timezone.now() >= not_after:
+        return BoostAttempt(BoostResult.TOO_LATE)
     if not selectors.is_public(listing):
-        return False
-    start = timezone.now() if running is None else running.ends_at
-    listing.boosted_until = start + duration
+        return BoostAttempt(BoostResult.UNAVAILABLE)
+    begin = timezone.now() if running is None else running.ends_at
+    listing.boosted_until = begin + duration
     listing.boost_commune_id = commune_id
     listing.save(update_fields=["boosted_until", "boost_commune", "updated_at"])
     if listing.status == Listing.Status.PUBLISHED:
         listing.transition_to(Listing.Status.BOOSTED, Actor.SYSTEM)
-    return True
+    return BoostAttempt(BoostResult.STARTED, listing.boosted_until)
+
+
+def _never_returns(listing: Listing) -> bool:
+    """Archivée (état final, suppression comprise) ou vitrine fermée."""
+    return (
+        listing.status == Listing.Status.ARCHIVED
+        or listing.shop.status == shop_services.STATE_CLOSED
+    )
 
 
 # ------------------------------------------------------------------------ balayage (beat)

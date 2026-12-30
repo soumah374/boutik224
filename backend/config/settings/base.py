@@ -409,6 +409,11 @@ SIMPLE_JWT = {
 }
 
 # Commandes de paiement (BE-045) : délai pour payer et quota de création par compte.
+# Boost payé mais non applicable : il démarre si l'annonce redevient boostable dans ce délai après
+# le paiement ; au-delà, la commande est à rembourser à la main (BE-048).
+PAYMENT_BOOST_ACTIVATION_DAYS = validate_int_range(
+    "PAYMENT_BOOST_ACTIVATION_DAYS", env("PAYMENT_BOOST_ACTIVATION_DAYS", default="30"), 1, 365
+)
 PAYMENT_ORDER_TTL_SECONDS = env.int("PAYMENT_ORDER_TTL_SECONDS", default=900)
 PAYMENT_ORDER_LIMIT = env.int("PAYMENT_ORDER_LIMIT", default=20)
 PAYMENT_ORDER_WINDOW_SECONDS = env.int("PAYMENT_ORDER_WINDOW_SECONDS", default=3600)

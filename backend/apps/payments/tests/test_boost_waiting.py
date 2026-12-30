@@ -69,10 +69,11 @@ def test_a_waiting_boost_starts_for_its_whole_duration(make_unavailable, make_av
         sweep()
         assert reload_order(order).status == "paid"
         make_available(listing)
+    with freeze_time(day(10, minutes=1)):
         sweep()
 
     listing = reload(listing)
-    assert (listing.status, listing.boosted_until) == ("boosted", day(17))
+    assert (listing.status, listing.boosted_until) == ("boosted", day(17, minutes=1))
     assert reload_order(order).status == "service_activated"
 
 
