@@ -115,3 +115,13 @@ Preuve d'échec initiale présente et cohérente : **non** dans le handoff (voir
 - Compléter le handoff (M3).
 - Au déploiement : `promtool check rules`, puis un essai réel d'envoi d'alerte.
 - Budget de temps pour les passages de purge (m6).
+
+## Validation finale – 2026-12-30
+**Commit examiné :** `43c1d7d` (diff `b8a081f..HEAD`) · **VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (nouveau)
+
+- **M1, m1 à m6 soldés** : les mutants qui survivaient sont tués (remise derrière les autres, `is_staff`, numéro non vérifié, garde de `purge_account_media`, planification, règle `MesuresIndisponibles` supprimée ou `for: 30d`), ainsi que : échec non isolé, `statement_timeout` retiré, arrêt à la première panne retiré, échéance retirée, `keep_firing_for` retiré.
+- **M2 soldé**, mesures rejouées : base muette **5,0 s** (15,0 s avant) ; table verrouillée 20 s : **2,3 s** (`listings_media`), 2,0 s (`core_outboxevent`, `core_failedevent`) (20,1 s avant) ; connexion refusée et multiprocess inchangés. **Aucune fuite du délai** : sur la même connexion en autocommit, `statement_timeout` reste à 0 après une lecture réussie ou interrompue, et une requête de 3 s passe.
+- **M3 soldé** : preuves au handoff §6 (rouge décrit, non reproduit mot pour mot).
+- **Contrôles** : `apps/listings`, métriques et commande d'effacement : 921 réussis ; ruff, format, mypy, migrations sans erreur ; schéma OpenAPI identique ; concurrence reprise, purge d'origine et nettoyage BE-021-d rejouée après fusion : aucune erreur, rien ne reste, compte vivant intact.
+- **[MINEUR] m7** : remplacer `set_config(..., true)` par `false` (délai posé sur toute la connexion) laisse les tests verts. Code correct ; ajouter un test qui lit `statement_timeout` après un relevé (`backend/apps/core/backlog_metrics.py`, `_read`).
+- **Limites** : une connexion déjà ouverte qui se tait en pleine requête reste non bornée (noté au handoff) ; `keep_firing_for` exige Prometheus 2.42 ou plus ; `promtool` toujours non lancé ; suite complète non relancée par la QA (en cours chez le développeur sur les bases 1 à 3, résultat non vu).
