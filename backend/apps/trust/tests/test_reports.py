@@ -475,3 +475,17 @@ def test_a_report_waits_for_the_deletion_of_its_author():
     thread.join(timeout=10)
     assert outcome == ["account_unavailable"]
     assert not Report.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_decision_reads_the_review_after_the_report_in_progress(moderator):
+    """Sans verrou, « garder l'avis » le lirait encore publié et serait refusé."""
+    visit = ConfirmedTransactionFactory()
+    review = review_services.create_review(visit.client, visit.pk, 1)
+    with transaction.atomic():
+        report_services.report(make_client(), "review", review.pk, "spam")
+        thread, outcome = start(lambda: report_services.keep_review(moderator, review.pk))
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert outcome == ["ok"]
+    assert not report_services.open_reports().exists()
