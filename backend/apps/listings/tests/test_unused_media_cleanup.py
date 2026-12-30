@@ -11,7 +11,7 @@ from django.db import connection, transaction
 from freezegun import freeze_time
 
 from apps.accounts.services import anonymize_account
-from apps.listings import cleanup_services, listing_services, services, storage
+from apps.listings import cleanup_services, listing_services, services
 from apps.listings.models import Media
 from apps.listings.tasks import cleanup_unused_media
 from apps.shops import services as shop_services
@@ -121,9 +121,7 @@ def test_a_photo_of_a_listing_in_any_state_is_kept(shop, photo, state):
 
 def test_a_photo_used_in_one_place_only_is_kept(shop, photo):
     item = add_to_gallery(shop, photo)
-    listing_services.create_listing(
-        shop.owner, kind="service", title="Coiffure", photos=[photo.pk]
-    )
+    listing_services.create_listing(shop.owner, kind="service", title="Coiffure", photos=[photo.pk])
     shop_services.remove_realization(shop.owner, shop, item.pk)
 
     run()
@@ -186,7 +184,8 @@ def test_a_storage_failure_is_isolated_counted_and_retried(shop, caplog):
 def test_failing_media_do_not_starve_the_others(shop, settings):
     """Un lot entier en échec passe derrière les autres à l'exécution suivante."""
     settings.MEDIA_CLEANUP_BATCH_SIZE = 2
-    media = [media_with_objects(shop.owner, 0) for _ in range(4)]
+    with freeze_time(START):
+        media = [media_with_objects(shop.owner, 0) for _ in range(4)]
     run()
     first = list(Media.objects.order_by("updated_at", "pk")[:2])
     with StorageProbe({f"media/{m.pk}/" for m in first}):

@@ -166,6 +166,7 @@ def _set_photos(listing: Listing, owner: User, media_ids: Sequence[uuid.UUID]) -
         ListingPhoto(listing=listing, media_id=media_id, position=position)
         for position, media_id in enumerate(media_ids)
     )
+    media_services.mark_used(media_ids)
 
 
 @transaction.atomic

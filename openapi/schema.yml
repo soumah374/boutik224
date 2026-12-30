@@ -897,8 +897,8 @@ paths:
     delete:
       operationId: listings_delete
       description: 'Définitif, depuis tout état : l''annonce disparaît de toutes les
-        lectures, son texte et ses photos sont retirés. Les médias eux-mêmes ne sont
-        pas effacés ici.'
+        lectures, son texte et ses photos sont retirés. Une photo qui ne sert plus
+        nulle part est supprimée 7 jours après.'
       summary: Supprimer mon annonce
       parameters:
       - in: path
@@ -4404,8 +4404,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       operationId: shops_realizations_delete
-      description: 'Les positions suivantes sont resserrées. Le média n''est pas effacé
-        : il peut être rajouté. Possible même sur une vitrine fermée.'
+      description: Les positions suivantes sont resserrées. Le média peut être rajouté
+        pendant 7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé. Possible
+        même sur une vitrine fermée.
       summary: Retirer une réalisation de ma galerie
       parameters:
       - in: path

@@ -1,5 +1,6 @@
 """apps.shops.selectors : lectures."""
 
+import uuid
 from collections.abc import Sequence
 
 from django.contrib.postgres.search import SearchQuery
@@ -47,6 +48,11 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
 
 def realizations_of(shop_id: int) -> QuerySet[ShopRealization]:
     return ShopRealization.objects.filter(shop_id=shop_id).order_by("position", "id")
+
+
+def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    used = ShopRealization.objects.filter(media_id__in=media_ids)
+    return set(used.values_list("media_id", flat=True))
 
 
 def shops_left_to_erase() -> QuerySet[Shop]:
