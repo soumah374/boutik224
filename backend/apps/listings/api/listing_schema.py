@@ -33,6 +33,7 @@ _LISTING_EXAMPLE = {
     "category": {"code": "vetements", "name": "Vêtements"},
     "stock": 3,
     "status": "published",
+    "boost": None,
     "publication_error": None,
     "photos": [
         {

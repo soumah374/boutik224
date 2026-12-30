@@ -493,6 +493,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PaymentOrderStatusEnum": "apps.payments.models.PaymentOrder.Status",
         "PaymentProductEnum": "apps.payments.models.Product",
+        "BoostStateEnum": "apps.payments.models.BoostState",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
         "CommissionStatusEnum": "apps.ambassadors.models.Commission.Status",

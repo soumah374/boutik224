@@ -60,7 +60,7 @@ from .errors import (
     UnreadableNotificationError,
     UnusableConfirmationError,
 )
-from .models import Operator, PaymentAnomaly, PaymentOrder, Product
+from .models import BoostState, Operator, PaymentAnomaly, PaymentOrder, Product
 
 logger = logging.getLogger(__name__)
 
@@ -295,6 +295,18 @@ def activation_deadline(order: PaymentOrder) -> datetime:
     assert order.paid_at is not None  # noqa: S101 - contrainte paymentorder_paid_has_receipt
     window = timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
     return order.activation_deadline or order.paid_at + window
+
+
+def boost_state(order: PaymentOrder) -> str | None:
+    """Où en est le service d'une commande payée, tel que l'acheteur le lit ; nul avant."""
+    if order.status == _Status.PAID:
+        return BoostState.WAITING if order.refund_due_at is None else BoostState.TO_REFUND
+    states: dict[str, str] = {
+        _Status.SERVICE_ACTIVATED: BoostState.ACTIVE,
+        _Status.COMPLETED: BoostState.COMPLETED,
+        _Status.REFUNDED: BoostState.REFUNDED,
+    }
+    return states.get(order.status)
 
 
 @transaction.atomic

@@ -36,6 +36,16 @@ class Operator(models.TextChoices):
     MTN_MOMO = "mtn_momo", "MTN MoMo"
 
 
+class BoostState(models.TextChoices):
+    """Lecture seule, déduite de la commande (BE-048)."""
+
+    WAITING = "waiting", "En attente de l'annonce"
+    ACTIVE = "active", "Boost démarré"
+    COMPLETED = "completed", "Boost terminé"
+    TO_REFUND = "to_refund", "À rembourser"
+    REFUNDED = "refunded", "Remboursée"
+
+
 class Tariff(models.Model):
     """Prix d'un produit à partir d'une date. Le tarif en vigueur est le dernier entré en effet ;
     les précédents restent (historique). Aucun tarif n'est chargé par migration (BE-065)."""

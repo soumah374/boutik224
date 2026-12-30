@@ -51,6 +51,8 @@ def test_creates_an_order_with_the_server_tariff(api_client):
         "created_at": "2026-12-28T10:00:00Z",
         "expires_at": "2026-12-28T10:15:00Z",
         "paid_at": None,
+        "boost_state": None,
+        "activate_before": None,
     }
     assert order.buyer == listing.shop.owner
 
