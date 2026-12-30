@@ -565,6 +565,17 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.payments.tasks.report_yesterday",
         "schedule": crontab(hour=9, minute=0),
     },
+    # Boost (BE-048) : fin automatique, puis commandes payées en attente ou terminées.
+    "listings-boosts": {
+        "task": "apps.listings.tasks.sync_listing_boosts",
+        "schedule": 60.0,
+        "options": {"expires": 60},
+    },
+    "payments-boosts": {
+        "task": "apps.payments.tasks.process_boosts",
+        "schedule": 60.0,
+        "options": {"expires": 60},
+    },
     "listings-resume-processing": {
         "task": "apps.listings.tasks.resume_processing_listings",
         "schedule": 600.0,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -139,6 +140,14 @@ class ListingSerializer(serializers.ModelSerializer):
             "(définitif) si elle n'est pas remise en vente. `null` sinon."
         )
     )
+
+    def to_representation(self, instance: Listing) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        # Boost fini mais pas encore balayé : jamais présenté comme sponsorisé.
+        ended = instance.boosted_until is not None and instance.boosted_until <= timezone.now()
+        if instance.status == Listing.Status.BOOSTED and ended:
+            data["status"] = Listing.Status.PUBLISHED.value
+        return data
 
     class Meta:
         model = Listing

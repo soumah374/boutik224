@@ -136,6 +136,8 @@ class PaymentOrder(models.Model):
     expires_at = models.DateTimeField()
     status_changed_at = models.DateTimeField(default=timezone.now)
     paid_at = models.DateTimeField(null=True, blank=True)
+    # Dernier passage de la tâche du boost (BE-048) : les moins récemment vues d'abord.
+    boost_checked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -151,6 +153,11 @@ class PaymentOrder(models.Model):
                 condition=models.Q(
                     status__in=["pending", "expired"], initiation_reference__isnull=False
                 ),
+            ),
+            models.Index(
+                fields=["boost_checked_at", "id"],
+                name="paymentorder_boost_idx",
+                condition=models.Q(status__in=["paid", "service_activated"]),
             ),
         ]
         constraints = [

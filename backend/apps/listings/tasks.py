@@ -8,7 +8,7 @@ from typing import Any
 from celery import shared_task
 from django.conf import settings
 
-from . import cleanup_services, lifecycle_services, listing_services, services
+from . import boost_services, cleanup_services, lifecycle_services, listing_services, services
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,12 @@ def purge_user_media(self: Any, user_id: int) -> None:
 def resume_processing_listings() -> None:
     """Reprise périodique (beat) des annonces restées « en traitement »."""
     listing_services.resume_processing_listings()
+
+
+@shared_task(name="apps.listings.tasks.sync_listing_boosts")
+def sync_listing_boosts() -> None:
+    """Boosts : fin automatique (beat, chaque minute) ; rejouable."""
+    boost_services.sync_boosts()
 
 
 @shared_task(name="apps.listings.tasks.apply_listing_lifecycle")

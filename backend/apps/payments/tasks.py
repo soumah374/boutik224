@@ -21,6 +21,12 @@ def expire_payment_orders() -> None:
         logger.info("payment_orders_expired count=%s", expired)
 
 
+@shared_task(name="apps.payments.tasks.process_boosts")
+def process_boosts() -> None:
+    """Boosts payés : reprise des attentes et fin des commandes (beat, chaque minute) ; rejouable."""
+    services.process_boosts()
+
+
 @shared_task(name="apps.payments.tasks.check_pending_payments")
 def check_pending_payments() -> None:
     """Interrogation de secours (beat, chaque minute) ; rejouable."""

@@ -140,3 +140,8 @@ def lock_free_rows(due: QuerySet[Listing], size: int) -> list[Listing]:
     revérifiées sur la version validée : la tâche n'attend ni n'écrase personne."""
     rows = due.select_for_update(skip_locked=True, of=("self",)).order_by("pk")
     return list(rows[:size])
+
+
+# ----------------------------------------------------------------------------- boost (BE-048)
+def boosts_to_end(now: datetime) -> QuerySet[Listing]:
+    return Listing.objects.filter(status=Listing.Status.BOOSTED, boosted_until__lte=now)

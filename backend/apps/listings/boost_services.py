@@ -6,14 +6,23 @@ boostée (vendue : il reprend si elle est remise en vente avant cette date).
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from time import monotonic
 
+from django.conf import settings
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from . import listing_selectors as selectors
 from .models import Actor, Listing
+
+logger = logging.getLogger(__name__)
+
+SWEEP_MAX_SECONDS = 45  # sous la période de beat
 
 
 @dataclass(frozen=True)
@@ -58,3 +67,38 @@ def start_boost(listing_id: int, *, commune_id: int, duration: timedelta) -> boo
     if listing.status == Listing.Status.PUBLISHED:
         listing.transition_to(Listing.Status.BOOSTED, Actor.SYSTEM)
     return True
+
+
+# ------------------------------------------------------------------------ balayage (beat)
+def _sweep(due: QuerySet[Listing], move: Callable[[Listing], None], deadline: float) -> None:
+    """Lot après lot, une transaction chacun, lignes prises par `SKIP LOCKED` : ni attente, ni
+    écrasement. L'échec d'une annonce n'arrête pas les autres. Rejouable."""
+    size = int(settings.LISTING_LIFECYCLE_BATCH_SIZE)
+    skip: list[int] = []
+    more = True
+    while more and monotonic() < deadline:
+        with transaction.atomic():
+            batch = selectors.lock_free_rows(due.exclude(pk__in=skip), size)
+            for listing in batch:
+                try:
+                    with transaction.atomic():
+                        move(listing)
+                except Exception as error:
+                    # Identifiant et type seuls : le message d'erreur peut contenir des données.
+                    logger.error(
+                        "listing_boost_failed listing=%s error=%s",
+                        listing.pk,
+                        type(error).__name__,
+                    )
+                    skip.append(listing.pk)
+        more = len(batch) == size
+
+
+def _end(listing: Listing) -> None:
+    listing.transition_to(Listing.Status.PUBLISHED, Actor.SYSTEM)
+
+
+def sync_boosts() -> None:
+    """Termine les boosts arrivés à leur date de fin."""
+    deadline = monotonic() + SWEEP_MAX_SECONDS
+    _sweep(selectors.boosts_to_end(timezone.now()), _end, deadline)

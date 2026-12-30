@@ -11,12 +11,13 @@ import uuid
 from collections.abc import Mapping
 from contextlib import suppress
 from datetime import timedelta
+from time import monotonic
 from typing import NoReturn
 
 import redis
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -68,6 +69,8 @@ MERCHANT_PREFIX = "BTK-"
 _MERCHANT_REFERENCE = re.compile(rf"{MERCHANT_PREFIX}([0-9]{{1,18}})")
 WEBHOOK_MAX_BYTES = 16 * 1024
 EXPIRY_BATCH_SIZE = 500
+BOOST_BATCH_SIZE = 200
+BOOST_SWEEP_MAX_SECONDS = 45  # sous la période de beat
 MAX_ANOMALIES_PER_ORDER = 20  # et par nature
 _PROVIDER_REFERENCE = re.compile(r"[A-Za-z0-9._:-]{1,100}")
 _MAX_AMOUNT = 2**63 - 1
@@ -301,6 +304,45 @@ def activate_boost(order_id: int) -> None:
     )
     if started:
         order.transition_to(_Status.SERVICE_ACTIVATED)
+
+
+def process_boosts() -> None:
+    """Passage périodique : termine les commandes dont le boost est fini, et reprend les commandes
+    payées en attente. Une commande par transaction, les plus anciennement vues d'abord."""
+    now = timezone.now()
+    due = PaymentOrder.objects.filter(
+        Q(boost_checked_at__isnull=True) | Q(boost_checked_at__lt=now),
+        product=Product.LISTING_BOOST,
+        status__in=(_Status.PAID, _Status.SERVICE_ACTIVATED),
+    ).order_by(F("boost_checked_at").asc(nulls_first=True), "pk")
+    deadline = monotonic() + BOOST_SWEEP_MAX_SECONDS
+    while monotonic() < deadline:
+        ids = list(due.values_list("pk", flat=True)[:BOOST_BATCH_SIZE])
+        for order_id in ids:
+            _process_boost(order_id)
+        if len(ids) < BOOST_BATCH_SIZE:
+            return
+
+
+def _process_boost(order_id: int) -> None:
+    try:
+        with transaction.atomic():
+            activate_boost(order_id)
+            _complete_boost(order_id)
+    except Exception as error:
+        # Identifiant et type seuls ; la commande est notée vue : elle ne bloque pas les autres.
+        logger.error("payment_boost_failed order=%s error=%s", order_id, type(error).__name__)
+    PaymentOrder.objects.filter(pk=order_id).update(boost_checked_at=timezone.now())
+
+
+def _complete_boost(order_id: int) -> None:
+    order = _lock(order_id)
+    if order.status != _Status.SERVICE_ACTIVATED:
+        return
+    assert order.target_id is not None and order.commune_id is not None  # noqa: S101 - contrainte
+    running = boost_services.current_boost(order.target_id)
+    if running is None or running.commune_id != order.commune_id:
+        order.transition_to(_Status.COMPLETED)
 
 
 # ------------------------------------------------------- service des adaptateurs (BE-046/047)
