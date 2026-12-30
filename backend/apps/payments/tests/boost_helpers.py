@@ -4,8 +4,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from apps.core.events import handlers_for
+from apps.listings import tasks as listing_tasks
 from apps.listings.models import Listing
 from apps.payments import services
+from apps.payments import tasks as payment_tasks
 from apps.payments.models import PaymentOrder, Tariff
 from apps.referentials.tests.factories import CommuneFactory
 
@@ -60,3 +62,9 @@ def reload(listing) -> Listing:
 
 def reload_order(order) -> PaymentOrder:
     return PaymentOrder.objects.get(pk=order.pk)
+
+
+def sweep() -> None:
+    """Un passage des deux tâches périodiques du boost."""
+    listing_tasks.sync_listing_boosts()
+    payment_tasks.process_boosts()
