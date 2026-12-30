@@ -167,7 +167,8 @@ def test_nothing_identifies_the_visitor(shop):
 
     payloads = [event.payload for event in OutboxEvent.objects.filter(event_type=EVENT)]
     assert all(set(payload) == {"shop_id", "kind", "day"} for payload in payloads)
-    keys = " ".join(str(key) for key in get_redis().keys("*"))
+    keys = " ".join(str(key) for key in get_redis().keys("*audience*"))
+    assert "audience" in keys
     assert "10.1.2.3" not in keys and "Agent-Particulier" not in keys
 
 

@@ -201,3 +201,25 @@ class ShopRealization(models.Model):
 
     def __str__(self) -> str:
         return f"Réalisation {self.pk}"
+
+
+class ShopDailyStat(models.Model):
+    """Visiteurs différents d'une vitrine, par jour et par type (BE-031). Aucun visiteur désigné."""
+
+    class Kind(models.TextChoices):
+        VIEW = "view", "Vue"
+        CALL = "call", "Clic « Appeler »"
+        WHATSAPP = "whatsapp", "Clic « WhatsApp »"
+
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="daily_stats")
+    day = models.DateField()  # jour de Conakry (UTC)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["shop", "day", "kind"], name="uniq_shop_daily_stat")
+        ]
+
+    def __str__(self) -> str:
+        return f"Fréquentation {self.pk}"

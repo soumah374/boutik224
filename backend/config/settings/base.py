@@ -38,6 +38,8 @@ METRICS_ALLOWED_NETWORKS: list[str] = env.list(
 # jamais déduite de l'en-tête Host. Quota par IP des liens publics (fail-open si Redis tombe).
 SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
+# Vues et clics signalés par une même adresse, par heure (BE-031) : au-delà, non comptés.
+SHOP_AUDIENCE_IP_LIMIT = env.int("SHOP_AUDIENCE_IP_LIMIT", default=300)
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
 
