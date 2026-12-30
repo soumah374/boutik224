@@ -176,6 +176,9 @@ class ShopSerializer(serializers.ModelSerializer):
     commune = serializers.SerializerMethodField()
     location = LocationField(read_only=True, allow_null=True)
     whatsapp_url = serializers.SerializerMethodField()
+    field_verified = serializers.SerializerMethodField(
+        help_text="Vitrine vérifiée sur place par Boutik224 ou son ambassadeur."
+    )
     photos = PhotoSerializer(many=True)
 
     class Meta:
@@ -193,7 +196,11 @@ class ShopSerializer(serializers.ModelSerializer):
             "phone",
             "whatsapp_url",
             "photos",
+            "field_verified",
         ]
+
+    def get_field_verified(self, obj: Shop) -> bool:
+        return obj.field_verified_at is not None
 
     def get_trades(self, obj: Shop) -> list[str]:
         return [t.code for t in obj.trades.all()]

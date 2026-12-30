@@ -807,6 +807,30 @@ def set_marketing_consent(user: User, granted: bool) -> User:
     return user
 
 
+def can_become_ambassador(user: User) -> bool:
+    """Compte client (ou déjà ambassadeur) actif ; ni pro, ni staff, ni supprimé."""
+    return (
+        user.is_active
+        and not user.is_anonymized
+        and not user.is_staff
+        and user.role in (User.Role.CLIENT, User.Role.AMBASSADOR)
+    )
+
+
+def make_ambassador(user_id: int) -> bool:
+    """Donne le rôle ambassadeur à un compte client actif (profil accordé par `ambassadors`).
+
+    False pour un compte pro, staff, désactivé ou supprimé : son rôle n'est pas remplacé.
+    """
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=user_id)
+        eligible = can_become_ambassador(user)
+        if eligible:
+            user.role = User.Role.AMBASSADOR
+            user.save(update_fields=["role"])
+        return eligible
+
+
 def anonymize_account(user: User) -> None:
     """Supprime le compte : efface les données personnelles et révoque toutes les sessions.
 

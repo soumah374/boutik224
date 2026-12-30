@@ -40,6 +40,9 @@ SHOP_QR_SIGNING_KEY = env("SHOP_QR_SIGNING_KEY")
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
+# Ambassadeurs (BE-064) : essais de saisie d'un code, par compte et par IP.
+AMBASSADOR_CODE_LIMIT = env.int("AMBASSADOR_CODE_LIMIT", default=10)
+AMBASSADOR_CODE_WINDOW_SECONDS = env.int("AMBASSADOR_CODE_WINDOW_SECONDS", default=3600)
 
 # Dossiers de métriques d'AUTRES services lus par /metrics (ex. celui du worker Celery, monté en
 # lecture seule). Utile seulement en mode multiprocess (PROMETHEUS_MULTIPROC_DIR défini).
@@ -249,6 +252,18 @@ MEDIA_PROCESS_MAX_RETRIES = env.int("MEDIA_PROCESS_MAX_RETRIES", default=5)
 # Reprise des échecs « storage_error » : l'original doit exister encore (règle de cycle de vie de
 # `uploads/` à 24 h), d'où une fenêtre plus courte.
 MEDIA_RETRY_WINDOW_HOURS = env.int("MEDIA_RETRY_WINDOW_HOURS", default=20)
+# Photos qui ne servent plus nulle part : suppression définitive après ce délai (BE-021-d). Au
+# moins un jour : la photo d'une annonce en cours de rédaction n'est rattachée qu'à la fin.
+MEDIA_UNUSED_RETENTION_DAYS = validate_int_range(
+    "MEDIA_UNUSED_RETENTION_DAYS", env("MEDIA_UNUSED_RETENTION_DAYS", default="7"), 1, 365
+)
+# Un stockage lent ne retient pas le worker : au-delà, le reste attend le passage suivant.
+MEDIA_CLEANUP_MAX_SECONDS = validate_int_range(
+    "MEDIA_CLEANUP_MAX_SECONDS", env("MEDIA_CLEANUP_MAX_SECONDS", default="600"), 10, 1500
+)
+MEDIA_CLEANUP_BATCH_SIZE = validate_int_range(
+    "MEDIA_CLEANUP_BATCH_SIZE", env("MEDIA_CLEANUP_BATCH_SIZE", default="500"), 1, 5000
+)
 MEDIA_UPLOAD_LIMIT = env.int("MEDIA_UPLOAD_LIMIT", default=60)
 MEDIA_UPLOAD_WINDOW_SECONDS = env.int("MEDIA_UPLOAD_WINDOW_SECONDS", default=3600)
 
@@ -431,6 +446,7 @@ SPECTACULAR_SETTINGS = {
         "PaymentProductEnum": "apps.payments.models.Product",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
+        "CommissionStatusEnum": "apps.ambassadors.models.Commission.Status",
         "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
@@ -498,6 +514,10 @@ CELERY_BEAT_SCHEDULE = {
     "listings-lifecycle": {
         "task": "apps.listings.tasks.apply_listing_lifecycle",
         "schedule": crontab(hour=8, minute=0),
+    },
+    "listings-media-cleanup": {
+        "task": "apps.listings.tasks.cleanup_unused_media",
+        "schedule": crontab(minute=20),
     },
     "trust-expire-transactions": {
         "task": "apps.trust.tasks.expire_transactions",

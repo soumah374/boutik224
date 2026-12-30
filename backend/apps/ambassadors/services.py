@@ -1,1 +1,337 @@
-"""apps.ambassadors.services."""
+"""Logique métier des ambassadeurs."""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from datetime import datetime
+
+import redis
+from django.conf import settings
+from django.contrib.gis.geos import Point
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.accounts import services as account_services
+from apps.accounts.models import User
+from apps.core.client_ip import ip_bucket
+from apps.core.crypto import blind_index
+from apps.core.exceptions import RateLimitedError
+from apps.core.rate_limit import hit, refund
+from apps.shops import services as shop_services
+
+from . import selectors
+from .errors import (
+    AdminRequiredError,
+    AlreadyReferredError,
+    AmbassadorInactiveError,
+    AmbassadorIneligibleError,
+    CommissionUnpricedError,
+    InvalidAmbassadorCodeError,
+    NotAmbassadorError,
+    NotProfessionalError,
+    ReferralTooLateError,
+    SelfReferralError,
+    ShopRequiredError,
+    VisitedShopClosedError,
+    VisitedShopNotFoundError,
+    VisitedShopPlaceMissingError,
+)
+from .models import (
+    CODE_ALPHABET,
+    CODE_LENGTH,
+    AmbassadorProfile,
+    Commission,
+    FieldVisit,
+    Registration,
+)
+
+logger = logging.getLogger(__name__)
+
+MAX_CODE_ATTEMPTS = 5
+
+
+def is_admin(actor: User) -> bool:
+    return actor.is_active and (actor.is_superuser or actor.role == User.Role.ADMIN)
+
+
+def ensure_admin(actor: User) -> None:
+    if not is_admin(actor):
+        raise AdminRequiredError()
+
+
+def is_eligible(user: User) -> bool:
+    return account_services.can_become_ambassador(user)
+
+
+def _new_code() -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def normalize_code(raw: str) -> str:
+    return "".join(raw.split()).replace("-", "").upper()
+
+
+@transaction.atomic
+def grant_ambassador(actor: User, user: User) -> AmbassadorProfile:
+    """Accorde le profil (administrateur seul, pas d'auto-inscription). Idempotent."""
+    ensure_admin(actor)
+    if not account_services.make_ambassador(user.pk):
+        raise AmbassadorIneligibleError()
+    user.refresh_from_db()
+    existing = AmbassadorProfile.objects.filter(user=user).first()
+    if existing is not None:
+        return existing
+    for _ in range(MAX_CODE_ATTEMPTS):
+        try:
+            with transaction.atomic():
+                return AmbassadorProfile.objects.create(user=user, code=_new_code())
+        except IntegrityError:
+            existing = AmbassadorProfile.objects.filter(user=user).first()
+            if existing is not None:
+                return existing
+    raise IntegrityError("Aucun code ambassadeur libre.")
+
+
+@transaction.atomic
+def set_ambassador_active(actor: User, profile_id: int, active: bool) -> AmbassadorProfile:
+    ensure_admin(actor)
+    profile = AmbassadorProfile.objects.select_for_update().get(pk=profile_id)
+    profile.is_active = active
+    profile.save(update_fields=["is_active"])
+    return profile
+
+
+def _code_quota_keys(user: User, client_ip: str) -> tuple[str, str]:
+    return (
+        f"ambassadors:code:quota:user:{user.pk}",
+        f"ambassadors:code:quota:ip:{blind_index(ip_bucket(client_ip))}",
+    )
+
+
+def _refund_code_quota(user: User, client_ip: str) -> None:
+    """Une saisie juste ne compte pas : plusieurs vitrines s'inscrivent souvent par la même IP."""
+    try:
+        for key in _code_quota_keys(user, client_ip):
+            refund(key, window_seconds=int(settings.AMBASSADOR_CODE_WINDOW_SECONDS))
+    except redis.RedisError:
+        logger.error("ambassador_code_quota_refund_failed")
+
+
+def _enforce_code_quota(user: User, client_ip: str) -> None:
+    """Essais de codes limités par compte et par IP. Ouvert si Redis est indisponible."""
+    for key in _code_quota_keys(user, client_ip):
+        try:
+            result = hit(
+                key,
+                limit=int(settings.AMBASSADOR_CODE_LIMIT),
+                window_seconds=int(settings.AMBASSADOR_CODE_WINDOW_SECONDS),
+            )
+        except redis.RedisError:
+            logger.error("ambassador_code_quota_unavailable")
+            return
+        if not result.allowed:
+            raise RateLimitedError(retry_after=result.retry_after)
+
+
+def attach_referral(owner: User, raw_code: str, *, client_ip: str) -> tuple[Registration, bool]:
+    """Le professionnel rattache SA vitrine au code saisi ; renvoie `(inscription, créée)`.
+
+    Permis avant la première activation seulement. Rejouer le même code est sans effet.
+    """
+    if owner.role != User.Role.PRO:
+        raise NotProfessionalError()
+    _enforce_code_quota(owner, client_ip)
+    attached = _attach(owner, raw_code)
+    _refund_code_quota(owner, client_ip)
+    return attached
+
+
+def _attach(owner: User, raw_code: str) -> tuple[Registration, bool]:
+    with transaction.atomic():
+        # Verrou de la vitrine : une activation concurrente attend la fin du rattachement.
+        locked = shop_services.lock_owner_shop(owner.pk)
+        if locked is None:
+            raise ShopRequiredError()
+        shop, never_active = locked
+        existing = selectors.registration_of_shop(shop.id)
+        code = normalize_code(raw_code)
+        if existing is not None:
+            if existing.ambassador.code == code:
+                return existing, False
+            raise AlreadyReferredError()
+        if not never_active:
+            raise ReferralTooLateError()
+        ambassador = selectors.usable_ambassador(code)
+        if ambassador is None:
+            raise InvalidAmbassadorCodeError()
+        if ambassador.user_id == owner.pk:
+            raise SelfReferralError()
+        return Registration.objects.create(ambassador=ambassador, shop_id=shop.id), True
+
+
+# ------------------------------------------------------------------------------ commissions
+@transaction.atomic
+def record_activation(shop_id: int) -> None:
+    """Vitrine activée : commission due si l'ambassadeur l'a visitée. Rejouable : la vitrine
+    suspendue puis rétablie, ou l'événement redélivré, ne créent rien de plus."""
+    registration = selectors.locked_registration_of_shop(shop_id)
+    if registration is not None:
+        _settle_commission(registration)
+
+
+def _settle_commission(registration: Registration) -> None:
+    """Ouvre la commission quand la vitrine a été activée ET visitée par son ambassadeur, à la date
+    où les deux sont réunies. Rien si l'équipe a retiré le badge (visite contestée), si la vitrine
+    est suspendue (ce sera à son rétablissement) ni si l'ambassadeur a supprimé son compte.
+    À appeler avec l'inscription verrouillée."""
+    if registration.badge_revoked_at is not None or not shop_services.is_active(
+        registration.shop_id
+    ):
+        return
+    # Relu sous verrou : une suppression du compte en cours est attendue, puis respectée.
+    ambassador = User.objects.select_for_update(no_key=True).get(pk=registration.ambassador.user_id)
+    if ambassador.is_anonymized:
+        return
+    activated_at = shop_services.activation_date(registration.shop_id)
+    visited_at = selectors.first_visit(registration.shop_id, ambassador.pk)
+    if activated_at is None or visited_at is None:
+        return
+    earned_at = max(activated_at, visited_at)
+    Commission.objects.get_or_create(
+        registration=registration,
+        defaults={"earned_at": earned_at, "amount": _amount_at(earned_at)},
+    )
+
+
+def _amount_at(moment: datetime) -> int | None:
+    rate = selectors.rate_at(moment)
+    return None if rate is None else rate.amount
+
+
+def _locked_commission(commission_id: int) -> Commission:
+    return Commission.objects.select_for_update().get(pk=commission_id)
+
+
+@transaction.atomic
+def price_commission(actor: User, commission_id: int) -> Commission:
+    """Pose le montant d'une commission en attente : barème en vigueur à sa date
+    (`earned_at`), à défaut celui d'aujourd'hui. Un montant déjà posé ne change pas."""
+    ensure_admin(actor)
+    commission = _locked_commission(commission_id)
+    if commission.amount is None and commission.status == Commission.Status.DUE:
+        amount = _amount_at(commission.earned_at) or _amount_at(timezone.now())
+        if amount is None:
+            raise CommissionUnpricedError()
+        commission.amount = amount
+        commission.save(update_fields=["amount"])
+    return commission
+
+
+@transaction.atomic
+def mark_commission_paid(actor: User, commission_id: int) -> Commission:
+    """Constate un versement fait hors de la plateforme (aucun versement réel ici)."""
+    ensure_admin(actor)
+    commission = _locked_commission(commission_id)
+    commission.transition_to(Commission.Status.PAID)
+    return commission
+
+
+@transaction.atomic
+def cancel_commission(actor: User, commission_id: int) -> Commission:
+    ensure_admin(actor)
+    commission = _locked_commission(commission_id)
+    commission.transition_to(Commission.Status.CANCELLED)
+    return commission
+
+
+# ------------------------------------------------------------------------ vérification terrain
+def _is_staff(actor: User) -> bool:
+    return actor.is_active and actor.is_staff and actor.role in User.STAFF_ROLES
+
+
+def require_profile(user: User) -> AmbassadorProfile:
+    profile = selectors.profile_of(user.pk)
+    if profile is None:
+        raise NotAmbassadorError()
+    return profile
+
+
+def _is_team(actor: User) -> bool:
+    return actor.is_superuser or _is_staff(actor)
+
+
+def _ensure_can_verify(actor: User, registration: Registration | None) -> None:
+    """L'équipe, ou l'ambassadeur actif sur ses propres inscriptions."""
+    if _is_team(actor):
+        return
+    profile = require_profile(actor)
+    if not profile.is_active:
+        raise AmbassadorInactiveError()
+    if registration is None or registration.ambassador_id != profile.pk:
+        raise VisitedShopNotFoundError()
+
+
+@transaction.atomic
+def record_field_visit(
+    actor: User, shop_id: int, *, location: tuple[float, float] | None = None
+) -> tuple[FieldVisit, bool]:
+    """Enregistre la visite (une par personne, vitrine et jour), pose le badge et ouvre la
+    commission d'une vitrine déjà active.
+
+    Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
+    un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
+    """
+    # Vitrine puis inscription, comme le retrait du badge : les deux se suivent, sans interblocage.
+    refusal = shop_services.visit_refusal(shop_id)
+    registration = selectors.locked_registration_of_shop(shop_id)
+    _ensure_can_verify(actor, registration)
+    if refusal == "closed":
+        raise VisitedShopClosedError()
+    if refusal == "no_place":
+        raise VisitedShopPlaceMissingError()
+    now = timezone.now()
+    visit, created = FieldVisit.objects.get_or_create(
+        shop_id=shop_id,
+        visitor=actor,
+        visited_on=now.date(),
+        defaults={
+            "visited_at": now,
+            "location": None if location is None else Point(location[1], location[0], srid=4326),
+        },
+    )
+    if _is_team(actor):
+        if registration is not None and registration.badge_revoked_at is not None:
+            registration.badge_revoked_at = None
+            registration.save(update_fields=["badge_revoked_at"])
+        shop_services.mark_field_verified(shop_id, now, visited=location)
+    elif created and registration is not None and registration.badge_revoked_at is None:
+        shop_services.mark_field_verified(shop_id, now, visited=location)
+    if registration is not None:
+        _settle_commission(registration)
+    return visit, created
+
+
+@transaction.atomic
+def revoke_field_verification(actor: User, shop_id: int) -> None:
+    """Retire le badge (visite de complaisance) ; les visites restent tracées. L'ambassadeur ne
+    pourra pas le remettre : il faudra une visite de l'équipe."""
+    if not _is_team(actor):
+        raise AdminRequiredError("Réservé à l'équipe Boutik224.")
+    shop_services.clear_field_verification(shop_id)
+    Registration.objects.filter(shop_id=shop_id).update(badge_revoked_at=timezone.now())
+
+
+# ------------------------------------------------------------------- suppression de compte
+@transaction.atomic
+def erase_account(user_id: int) -> None:
+    """RGPD. Professionnel : positions des visites de sa vitrine effacées. Ambassadeur : code
+    désactivé, positions de ses visites effacées. Inscriptions et commissions, sans donnée
+    personnelle, sont gardées. Rejouable."""
+    AmbassadorProfile.objects.filter(user_id=user_id).update(is_active=False)
+    visits = Q(visitor_id=user_id)
+    shop = shop_services.owner_shop(user_id)
+    if shop is not None:
+        visits |= Q(shop_id=shop.id)
+    FieldVisit.objects.filter(visits, location__isnull=False).update(location=None)
