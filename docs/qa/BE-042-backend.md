@@ -105,3 +105,24 @@ Pas de sortie de l'échec initial ni du résultat vert, de la couverture ou du l
 - `mutmut` non lancé : 18 mutations manuelles.
 - Migration sur un gros volume (index créé sans `CONCURRENTLY`).
 - Interblocages : relecture et salves, pas de preuve exhaustive.
+
+## Validation finale (2026-12-30)
+**Commit examiné :** 842c3deb017fcdfd9592b4dd607f94553fc791ba (corrections ff13c6c puis 8b27575, `main` intégré). Périmètre : `git diff 82650ba..HEAD -- backend/apps/loyalty backend/config docs/handoffs/BE-042.md`.
+**VERDICT : APPROUVÉ** – 0 BLOQUANT · 0 MAJEUR · 3 MINEUR restants. Remplace le décompte de tête.
+
+- **Corrigés :** MAJEUR 1 à 3, MINEUR 2, 4 et 5. MINEUR 1 en grande partie.
+- **TDD :** rouge rejoué sur ff13c6c (`test_rewards.py`) : 4 échecs, 33 réussites, comme annoncé.
+- **Vert :** `apps/loyalty` 141 passés, couverture 98 % ; `ruff check`, `ruff format --check`, `mypy`, `bandit` (module `loyalty`) et `makemigrations --check` sans erreur ; schéma OpenAPI identique. L'ordre `test_rewards.py` puis `test_credit.py` passe (82 passés).
+- **Invariant strict « coûts débloqués <= solde » :** 240 tirages (tampons, points, objectifs non multiples, changement de programme ; utilisation, expiration et annulation avant et après fusion), 231 fusions, environ 2 000 actions après fusion : aucune violation, aucune perte à la fusion, points repris tels quels à conditions égales.
+- **Arrondi supérieur :** le client gagne toujours moins d'un passage par carte fusionnée (maximum mesuré : 0,86). Cas extrême reproduit : il reste 1 point sur 150, il devient un tampon entier ; avec un objectif de 2, le passage suivant débloque la récompense. Une carte de compte n'est jamais la source d'une fusion, le gain ne se répète donc pas. Conséquence assumée de la règle, pas un défaut.
+- **Vitrine fermée :** l'état `closed` est définitif ; aucune récompense ni message après fermeture.
+- **Concurrence :** salves rejouées (30 utilisation, expiration, annulation, crédit et suppression ; 30 avec fusion ; 20 de clôture) : aucune double utilisation, aucun interblocage, aucune violation. L'utilisation croisée avec une fusion ne répond plus 404.
+- **Mutations (12) :** détectées : M01, M05, M07, M11, M16, fusion à conditions égales, arrondi inférieur, vitrine fermée, relecture après fusion. Survivantes : M06 (plancher de `_settle`) et le retrait de `max(..., due)` dans `_merge`, deux gardes inatteignables tant que l'invariant tient ; M10 (voir ci-dessous).
+
+### MINEUR restants
+- **Ancien MINEUR 1 (reste) :** `last_visit_at` peut inclure un passage annulé sans qu'un test le voie (`reward_services.usable_rewards`, filtre `withdrawn_at=None`).
+- **Ancien MINEUR 3 :** vitrine suspendue ou fermée, le propriétaire remet encore les récompenses, et aucune preuve de la présence du client n'est exigée. À trancher par l'utilisateur.
+- **Ancien MINEUR 6 (partiel) :** la section 6 du handoff donne le rouge, toujours pas le résultat vert, la couverture ni le lint.
+
+### Non vérifié
+Suite complète (lancée par le demandeur), `pip-audit`, schemathesis, RabbitMQ avec un vrai worker et `beat`, frontend, reprise des `RuntimeError` « à rejouer » dans les salves de fusion.
