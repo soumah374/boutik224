@@ -402,3 +402,37 @@ def test_crediting_waits_for_the_deletion_of_the_client(shop, by_phone):
         assert thread.is_alive(), "le crédit n'a pas attendu la suppression"
     thread.join(timeout=10)
     assert not Card.objects.exists()
+
+
+def test_an_unverified_number_does_not_take_over_a_card(shop):
+    visits(shop, count=1, phone_hash=HASH)
+    stranger = UserFactory(phone=PHONE)
+    confirm(visit(shop, stranger, ago=5))
+    assert (balance(shop, phone_hash=HASH), balance(shop, client=stranger)) == (1, 1)
+
+
+def test_the_same_cancellation_handled_twice_at_once_withdraws_once(shop, client):
+    first, _ = visits(shop, client, count=2)
+    Transaction.objects.filter(pk=first.pk).update(status="cancelled")
+
+    with transaction.atomic():
+        events.on_transaction_cancelled("evt", payload(first))
+        thread = in_thread(lambda: events.on_transaction_cancelled("evt", payload(first)))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert balance(shop, client=client) == 1
+
+
+def test_a_credit_waits_for_a_withdrawal_on_the_same_card(shop, client):
+    first, _ = visits(shop, client, count=2)
+    Transaction.objects.filter(pk=first.pk).update(status="cancelled")
+    late = visit(shop, client, ago=9)
+
+    with transaction.atomic():
+        events.on_transaction_cancelled("evt", payload(first))
+        thread = in_thread(lambda: confirm(late))
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert balance(shop, client=client) == 2
