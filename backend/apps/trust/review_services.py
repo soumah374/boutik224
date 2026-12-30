@@ -122,7 +122,6 @@ def reply_to_review(actor: User, shop_id: int, review_id: int, text: str) -> Rev
 def erase_account_texts(user_id: int) -> None:
     """Suppression de compte : textes et réponses des avis écrits par ce compte ou reçus par sa
     vitrine. La note, qui ne désigne personne, reste. Rejouable."""
-    concerned = Review.objects.filter(
-        Q(transaction__client_id=user_id) | Q(shop__owner_id=user_id)
-    ).exclude(text="", reply="")
+    # Avis vides compris : une réponse en cours d'écriture est ainsi attendue, puis effacée.
+    concerned = Review.objects.filter(Q(transaction__client_id=user_id) | Q(shop__owner_id=user_id))
     concerned.update(text="", reply="", replied_at=None)

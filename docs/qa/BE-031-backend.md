@@ -119,3 +119,78 @@ Vie privée : la base et l'outbox ne portent que vitrine, type, jour et compte ;
 - Faux Redis seulement : ni persistance ni comportement d'un Redis réel.
 - Performance sous charge (débit du relais déduit du code, non mesuré).
 - Vitrine publique elle-même (BE-024-a, revue à part).
+
+---
+
+## Contre-revue (2026-12-30)
+
+**Commit examiné :** 49f9938 (`git diff d827a47..HEAD`)
+**VERDICT : APPROUVÉ** (remplace le verdict ci-dessus)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
+
+Réserve : la suite complète de ce commit, lancée par le développeur, n'a été ni relancée ni lue ici. La fusion suppose qu'elle soit verte.
+
+### Constats de la première revue
+
+| Constat | État | Preuve |
+|---------|------|--------|
+| BLOQUANT (500, rien compté) | levé | pile réelle : 4 × 202, puis `beat` → tâche → relais → RabbitMQ → worker ; `view` 2, `call` 1, aucun échec |
+| MAJEUR 1 (empreinte traçante) | levé | l'empreinte dépend du jour, de la vitrine et du type ; mutation détectée ; aucune adresse en clair dans les clés de la route |
+| MAJEUR 2 (`User-Agent`) | levé | 100 navigateurs, une adresse, `X-Forwarded-For` forgé : 50 comptés |
+| MAJEUR 3 (outbox) | levé, reste MINEUR 1 | la requête n'écrit plus en base ; événement groupé |
+| MAJEUR 4 (handoff) | levé | rouge rejoué sur dbcaee6 avec une tâche vide : 22 échecs, 15 réussites, comme annoncé |
+| MINEUR 1 à 5 | levés | verrou testé (mutation détectée) ; reprise après échec ; limite par minute séparée ; une requête SQL ; 401 et bornes de `days` au contrat |
+
+### Vérifications
+
+| Vérification | Résultat |
+|--------------|----------|
+| `test_audience.py` (vraies transactions) | 37 passés |
+| Mutations : transaction retirée, verrou, total à la baisse, reprise, empreinte, plafond, `scope`, vitrine fermée | toutes détectées |
+| ruff, format, mypy, bandit (`apps config`, hors tests) | sans erreur |
+| `makemigrations --check` ; migration 0007 appliquée, défaite, réappliquée | sans écart |
+| Schéma OpenAPI et client TypeScript | identiques à une régénération |
+| 2400 visites avec 3 publications simultanées, puis 6 consommateurs sur 323 lots en désordre | 0 écart entre Redis et la base, 0 erreur |
+| 15 courses entre lots de 4 vitrines et 2 suppressions de compte | 0 interblocage, 0 chiffre recréé |
+| Redis en pause pendant un signalement | 202 |
+| Jeton invalide | 401 |
+| `core/throttling.py` sans `scope` | clé et limite inchangées (lecture du code) |
+
+Courses et pannes jouées sur un vrai PostgreSQL et un vrai Redis. La panne de base pendant la publication est simulée (exception sur `publish_event`) : les compteurs reviennent dans la liste. Passage de minuit : couvert par les tests au temps figé seulement.
+
+### Problèmes restants
+
+#### [MINEUR 1] Sous trafic continu, `publish_totals` ne s'arrête pas et publie bien plus d'un événement par minute
+- **Où :** `backend/apps/shops/audience.py`, `publish_totals` (`while counters := _take_pending()`)
+- **Observé :** chaque visite arrivée pendant un tour en provoque un autre. À environ 1600 nouvelles visites par seconde, la tâche tournait toujours après 5 s et avait publié 480 événements (environ 96 par seconde, le relais en traite 20). À environ 165 par seconde, un seul appel en a publié 95. La promesse du handoff (« un événement groupé par minute, quel que soit le nombre de visiteurs ») n'est donc vraie qu'à faible trafic.
+- **Attendu :** borner un passage à ce qui attendait à son début, par exemple `ceil(SCARD(PENDING_KEY) / BATCH_SIZE)` tours. Ces débits supposent plus d'un millier d'adresses au quota ou un trafic bien au-delà du lancement : non bloquant.
+- **Reproduire :** 8 fils appellent `record_interaction` en continu avec des visiteurs différents pendant qu'un autre appelle `publish_totals()`.
+
+#### [MINEUR 2] Un compteur retiré de la liste peut ne jamais être publié
+- **Où :** `audience.py`, `_take_pending` puis `publish_totals`
+- **Observé :** si Redis devient injoignable après le `SPOP` (la remise en liste échoue aussi), ou si le processus est tué avant la validation, le compteur sort de la liste. Une visite ultérieure le rattrape ; sans elle (fin de journée), les dernières visites sont perdues. La liste recréée par la reprise n'a par ailleurs plus d'expiration (`ttl -1`), sans effet pratique.
+- **Attendu :** au choix, l'accepter et l'écrire dans les limites du handoff (chiffres indicatifs), ou déplacer les compteurs dans une liste « en cours » reprise au passage suivant.
+
+#### [MINEUR 3] Un visiteur refusé par le plafond d'adresse consomme le quota horaire à chaque répétition
+- **Où :** `audience.py`, `record_interaction` (`_enforce_quota` avant `_within_address_cap`)
+- **Observé :** non ajouté à l'ensemble, il repasse par les deux compteurs à chaque affichage. Derrière une adresse d'opérateur partagée, ces répétitions peuvent épuiser les 300 par heure, au détriment des autres vitrines. Constat de lecture, non mesuré.
+- **Attendu :** vérifier le plafond avant le quota, ou mémoriser le refus. La valeur de 50 par jour sous-comptera les vitrines très visitées derrière une adresse partagée : à confirmer par le produit.
+
+### Suivi et non vérifié
+- Toujours ouverts, antérieurs à la tâche : purge des tables d'événements ; adresse en clair dans `throttle:anon:*`.
+- Non vérifiés : suite complète et couverture sur 49f9938, `pip-audit`, `schemathesis`, charge réaliste, réglages de production.
+
+## Validation finale (2026-12-30)
+
+**Commit examiné :** 81422ac · **VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1
+Réserve : la suite complète est relancée par le développeur sur cette tête ; elle doit être verte avant fusion (celle de 49f9938 est annoncée verte, 5 778 passés, 2 ignorés).
+
+- **MINEUR 1 de la contre-revue : levé.** Sous trafic continu (826 puis 1119 visites par seconde), 20 passages publient chacun 1 événement au plus, en moins de 25 ms ; le total publié égale Redis. Avec 700 compteurs en attente : 4 événements, 1 compteur laissé au passage suivant, puis 0. Trois publications simultanées, lots de 200 puis de 5, suivies de 6 consommateurs en désordre : 0 écart avec Redis, 0 compteur resté en attente, 0 erreur.
+- **MINEUR 2 : accepté** par le développeur et noté au handoff.
+- **MINEUR 3 : levé.** Le plafond d'adresse précède le quota horaire.
+- `test_audience.py` : 39 passés ; sans la borne, ou avec le quota consulté avant le plafond, des tests échouent. ruff (apps/shops) et mypy sans erreur.
+
+#### [MINEUR] Un refus horaire (429) consomme une place du plafond d'adresse
+- **Où :** `backend/apps/shops/audience.py`, `record_interaction` (conséquence du nouvel ordre).
+- **Observé :** quota d'une adresse épuisé, deux essais refusés sur une vitrine prennent ses 2 places (plafond réglé à 2 pour l'essai) ; à l'heure suivante, un nouveau visiteur reçoit 202 et n'est pas compté.
+- **Attendu :** ne consommer la place qu'une fois le quota accepté (lire le plafond, consulter le quota, puis compter). Cas rare aux valeurs par défaut (50 et 300), sous-comptage seulement : non bloquant.
