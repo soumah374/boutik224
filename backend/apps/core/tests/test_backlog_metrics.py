@@ -111,6 +111,20 @@ def test_a_locked_table_does_not_hold_the_page(api_client):
     assert values["boutik_backlog_up"] == 0
 
 
+@pytest.mark.django_db(transaction=True)
+def test_the_time_limit_does_not_outlive_the_reading():
+    """Sinon les requêtes suivantes de la même connexion seraient coupées à 2 secondes."""
+
+    def limit():
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            return cursor.fetchone()[0]
+
+    before = limit()
+    assert backlog_metrics.backlog_values()["boutik_backlog_up"] == 1
+    assert limit() == before != backlog_metrics.STATEMENT_TIMEOUT
+
+
 def test_an_unreachable_database_is_asked_only_once(api_client, monkeypatch):
     calls = []
 
