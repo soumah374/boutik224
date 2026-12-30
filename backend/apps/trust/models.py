@@ -16,7 +16,11 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from .errors import InvalidDisputeTransitionError, InvalidTransactionTransitionError
+from .errors import (
+    InvalidDisputeTransitionError,
+    InvalidReviewTransitionError,
+    InvalidTransactionTransitionError,
+)
 
 CONAKRY = ZoneInfo("Africa/Conakry")
 
@@ -214,7 +218,18 @@ class Review(models.Model):
 
     class Status(models.TextChoices):
         PUBLISHED = "published", "Publié"
+        REPORTED = "reported", "Signalé"
+        HIDDEN = "hidden", "Masqué"
         WITHDRAWN = "withdrawn", "Retiré (prestation annulée)"
+
+    TRANSITIONS: ClassVar[dict[str, frozenset[str]]] = {
+        Status.PUBLISHED: frozenset({Status.REPORTED, Status.HIDDEN, Status.WITHDRAWN}),
+        Status.REPORTED: frozenset({Status.PUBLISHED, Status.HIDDEN, Status.WITHDRAWN}),
+        Status.HIDDEN: frozenset({Status.PUBLISHED, Status.WITHDRAWN}),
+        Status.WITHDRAWN: frozenset(),
+    }
+    # Affichés et comptés : un avis signalé le reste jusqu'à la décision.
+    VISIBLE = (Status.PUBLISHED, Status.REPORTED)
 
     transaction = models.OneToOneField(Transaction, on_delete=models.PROTECT, related_name="review")
     # Copie de celle de la prestation, pour lister et compter sans jointure.
@@ -238,3 +253,80 @@ class Review(models.Model):
 
     def __str__(self) -> str:
         return f"Avis {self.pk} ({self.status})"
+
+    def transition_to(self, target: str, *, allowed_from: set[str] | None = None) -> None:
+        """Seul point de changement d'état ; l'appelant verrouille la ligne. `allowed_from` :
+        états de départ admis par l'action demandée."""
+        allowed = target in self.TRANSITIONS.get(self.status, frozenset())
+        if not allowed or (allowed_from is not None and self.status not in allowed_from):
+            raise InvalidReviewTransitionError(
+                details={"from": str(self.status), "to": str(target)}
+            )
+        self.status = target
+        self.save(update_fields=["status"])
+
+
+class Report(models.Model):
+    """Signalement d'un contenu public (F-52). La cible est désignée par type et identifiant :
+    l'annonce appartient à un autre module."""
+
+    class Target(models.TextChoices):
+        REVIEW = "review", "Avis"
+        LISTING = "listing", "Annonce"
+        SHOP = "shop", "Vitrine"
+
+    class Reason(models.TextChoices):
+        SPAM = "spam", "Publicité ou contenu répété"
+        FAKE = "fake", "Faux ou trompeur"
+        OFFENSIVE = "offensive", "Injurieux ou choquant"
+        ILLEGAL = "illegal", "Interdit par la loi"
+        PRIVACY = "privacy", "Donnée personnelle"
+        OTHER = "other", "Autre"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "À traiter"
+        UPHELD = "upheld", "Retenu"
+        DISMISSED = "dismissed", "Rejeté"
+        OBSOLETE = "obsolete", "Sans objet"
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    target = models.CharField(max_length=7, choices=Target.choices)
+    target_id = models.BigIntegerField()
+    reason = models.CharField(max_length=9, choices=Reason.choices)
+    # Texte libre, lu par la modération seule, effacé avec le compte.
+    details = models.TextField(max_length=500, blank=True, default="")
+    status = models.CharField(max_length=9, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(default=timezone.now)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        db_index=False,
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["target", "target_id"],
+                condition=models.Q(status="open"),
+                name="trust_report_open_idx",
+            )
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reporter", "target", "target_id"], name="trust_one_report_per_person"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status="open", decided_at__isnull=True)
+                | (~models.Q(status="open") & models.Q(decided_at__isnull=False)),
+                name="trust_report_decision_dated",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Signalement {self.pk} ({self.status})"

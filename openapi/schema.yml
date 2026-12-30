@@ -2553,6 +2553,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/reports/:
+    post:
+      operationId: reports_create
+      description: Une seule fois par personne et par contenu. Le contenu reste visible
+        jusqu'à la décision de l'équipe. L'auteur du signalement n'est jamais révélé.
+        Quota par jour.
+      summary: Signaler un avis, une annonce ou une vitrine
+      tags:
+      - Signalements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportWriteRequest'
+            examples:
+              AvisInjurieux:
+                value:
+                  target: review
+                  target_id: 12
+                  reason: offensive
+                summary: Avis injurieux
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Cible, motif ou texte invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Votre propre contenu (`own_content`), ou `account_unavailable`.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Contenu inconnu ou non public.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Déjà signalé par vous (`already_reported`).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de signalements aujourd'hui (`rate_limited`).
   /api/v1/reviews/:
     post:
       operationId: reviews_create
@@ -6989,6 +7079,22 @@ components:
             $ref: '#/components/schemas/Realization'
       required:
       - results
+    ReasonEnum:
+      enum:
+      - spam
+      - fake
+      - offensive
+      - illegal
+      - privacy
+      - other
+      type: string
+      description: |-
+        * `spam` - Publicité ou contenu répété
+        * `fake` - Faux ou trompeur
+        * `offensive` - Injurieux ou choquant
+        * `illegal` - Interdit par la loi
+        * `privacy` - Donnée personnelle
+        * `other` - Autre
     Receipt:
       type: object
       description: 'Données du reçu : rien qui identifie la personne.'
@@ -7076,6 +7182,52 @@ components:
       - access_expires_in
       - refresh
       - refresh_expires_in
+    Report:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        target:
+          allOf:
+          - $ref: '#/components/schemas/TargetEnum'
+          readOnly: true
+        target_id:
+          type: integer
+          readOnly: true
+        reason:
+          allOf:
+          - $ref: '#/components/schemas/ReasonEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - reason
+      - target
+      - target_id
+    ReportWriteRequest:
+      type: object
+      properties:
+        target:
+          $ref: '#/components/schemas/TargetEnum'
+        target_id:
+          type: integer
+          minimum: 1
+        reason:
+          $ref: '#/components/schemas/ReasonEnum'
+        details:
+          type: string
+          default: ''
+          description: Explication facultative, lue par la modération seule.
+          maxLength: 500
+      required:
+      - reason
+      - target
+      - target_id
     Review:
       type: object
       description: 'Avis public : rien ne désigne son auteur.'
@@ -7557,6 +7709,16 @@ components:
       required:
       - code
       - name
+    TargetEnum:
+      enum:
+      - review
+      - listing
+      - shop
+      type: string
+      description: |-
+        * `review` - Avis
+        * `listing` - Annonce
+        * `shop` - Vitrine
     Thumbnail:
       type: object
       properties:

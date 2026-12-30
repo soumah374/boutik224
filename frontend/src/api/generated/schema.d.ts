@@ -544,6 +544,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signaler un avis, une annonce ou une vitrine
+         * @description Une seule fois par personne et par contenu. Le contenu reste visible jusqu'à la décision de l'équipe. L'auteur du signalement n'est jamais révélé. Quota par jour.
+         */
+        post: operations["reports_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews/": {
         parameters: {
             query?: never;
@@ -1750,6 +1770,16 @@ export interface components {
         RealizationOrderResponse: {
             results: components["schemas"]["Realization"][];
         };
+        /**
+         * @description * `spam` - Publicité ou contenu répété
+         *     * `fake` - Faux ou trompeur
+         *     * `offensive` - Injurieux ou choquant
+         *     * `illegal` - Interdit par la loi
+         *     * `privacy` - Donnée personnelle
+         *     * `other` - Autre
+         * @enum {string}
+         */
+        ReasonEnum: "spam" | "fake" | "offensive" | "illegal" | "privacy" | "other";
         /** @description Données du reçu : rien qui identifie la personne. */
         Receipt: {
             readonly receipt_number: string | null;
@@ -1779,6 +1809,24 @@ export interface components {
             access_expires_in: number;
             /** @description Durée du rafraîchissement (secondes). */
             refresh_expires_in: number;
+        };
+        Report: {
+            readonly id: number;
+            readonly target: components["schemas"]["TargetEnum"];
+            readonly target_id: number;
+            readonly reason: components["schemas"]["ReasonEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        ReportWriteRequest: {
+            target: components["schemas"]["TargetEnum"];
+            target_id: number;
+            reason: components["schemas"]["ReasonEnum"];
+            /**
+             * @description Explication facultative, lue par la modération seule.
+             * @default
+             */
+            details: string;
         };
         /** @description Avis public : rien ne désigne son auteur. */
         Review: {
@@ -1941,6 +1989,13 @@ export interface components {
             code: string;
             name: string;
         };
+        /**
+         * @description * `review` - Avis
+         *     * `listing` - Annonce
+         *     * `shop` - Vitrine
+         * @enum {string}
+         */
+        TargetEnum: "review" | "listing" | "shop";
         Thumbnail: {
             /** Format: uri */
             url: string;
@@ -3935,6 +3990,85 @@ export interface operations {
                 content?: never;
             };
             /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reports_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReportWriteRequest"];
+                "multipart/form-data": components["schemas"]["ReportWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Cible, motif ou texte invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Votre propre contenu (`own_content`), ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Contenu inconnu ou non public. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Déjà signalé par vous (`already_reported`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop de signalements aujourd'hui (`rate_limited`). */
             429: {
                 headers: {
                     [name: string]: unknown;

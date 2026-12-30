@@ -125,3 +125,27 @@ class ReviewNotFoundError(DomainError):
     code = "not_found"
     message = "Ressource introuvable."
     status_code = 404
+
+
+class InvalidReviewTransitionError(DomainError):
+    code = "invalid_transition"
+    message = "Ce changement d'état de l'avis n'est pas autorisé."
+    status_code = 409
+
+
+class AlreadyReportedError(DomainError):
+    code = "already_reported"
+    message = "Vous avez déjà signalé ce contenu."
+    status_code = 409
+
+
+class OwnContentError(DomainError):
+    code = "own_content"
+    message = "Vous ne pouvez pas signaler votre propre contenu."
+    status_code = 403
+
+
+class ReportTargetNotFoundError(DomainError):
+    code = "not_found"
+    message = "Ressource introuvable."
+    status_code = 404

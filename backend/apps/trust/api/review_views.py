@@ -118,7 +118,7 @@ class ShopReviewListView(APIView):
         if shop is None or not (shop.is_public or shop.owner_id == request.user.pk):
             raise Http404
         paginator = ReviewPagination()
-        page = paginator.paginate_queryset(selectors.published_reviews(shop_id), request, view=self)
+        page = paginator.paginate_queryset(selectors.visible_reviews(shop_id), request, view=self)
         return paginator.get_paginated_response(ReviewSerializer(page, many=True).data)
 
 
