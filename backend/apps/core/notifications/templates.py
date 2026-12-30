@@ -118,6 +118,16 @@ TEMPLATES: dict[str, Template] = {
             "Récompense utilisée",
             "Votre récompense de fidélité vient d'être utilisée en boutique.",
         ),
+        _fixed(
+            "boost_started",
+            "Boost démarré",
+            "Votre annonce est mise en avant. La date de fin est dans l'application.",
+        ),
+        _fixed(
+            "boost_refund_due",
+            "Boost non démarré",
+            "Votre boost payé n'a pas pu démarrer. Notre équipe va vous rembourser.",
+        ),
         _removal("review_hidden", "Avis masqué", "Votre avis n'est plus affiché."),
         _fixed("review_restored", "Avis rétabli", "Votre avis est de nouveau affiché."),
         _removal("listing_suspended", "Annonce suspendue", "Une de vos annonces est suspendue."),

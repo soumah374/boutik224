@@ -10,3 +10,13 @@ from . import services
 @register_handler(services.EVENT_ORDER_PAID)
 def on_order_paid(event_id: str, payload: dict[str, Any]) -> None:
     services.activate_boost(int(payload["order_id"]))
+
+
+@register_handler(services.EVENT_BOOST_ACTIVATED)
+def on_boost_activated(event_id: str, payload: dict[str, Any]) -> None:
+    services.notify_buyer(int(payload["order_id"]), "boost_started")
+
+
+@register_handler(services.EVENT_BOOST_REFUND_DUE)
+def on_boost_refund_due(event_id: str, payload: dict[str, Any]) -> None:
+    services.notify_buyer(int(payload["order_id"]), "boost_refund_due")

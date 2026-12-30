@@ -27,6 +27,7 @@ from apps.accounts.phone import PhoneNumberError, normalize_phone
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import DomainError, RateLimitedError
+from apps.core.notifications import services as notification_services
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
@@ -65,6 +66,8 @@ from .models import BoostState, Operator, PaymentAnomaly, PaymentOrder, Product
 logger = logging.getLogger(__name__)
 
 EVENT_ORDER_PAID = "payment.order_paid"
+EVENT_BOOST_ACTIVATED = "payment.boost_activated"
+EVENT_BOOST_REFUND_DUE = "payment.boost_refund_due"
 EVENT_VERSION = 1
 CURRENCY = "GNF"
 MERCHANT_PREFIX = "BTK-"
@@ -330,11 +333,13 @@ def activate_boost(order_id: int) -> None:
     )
     if attempt.result == boost_services.BoostResult.STARTED:
         order.transition_to(_Status.SERVICE_ACTIVATED)
+        publish_event(EVENT_BOOST_ACTIVATED, {"version": EVENT_VERSION, "order_id": order.pk})
     elif attempt.result == boost_services.BoostResult.OTHER_ZONE:
         _postpone_deadline(order, deadline, attempt.ends_at)
     elif attempt.result != boost_services.BoostResult.UNAVAILABLE:
         order.refund_due_at = timezone.now()
         order.save(update_fields=["refund_due_at"])
+        publish_event(EVENT_BOOST_REFUND_DUE, {"version": EVENT_VERSION, "order_id": order.pk})
         logger.warning("payment_boost_refund_due order=%s", order.pk)
 
 
@@ -362,6 +367,13 @@ def mark_refunded(actor: User, order_id: int) -> PaymentOrder:
         order.transition_to(_Status.REFUNDED)
     logger.info("payment_order_refunded order=%s by=%s", order.pk, actor.pk)
     return order
+
+
+def notify_buyer(order_id: int, template: str) -> None:
+    """Une notification par commande et par modèle, sans donnée personnelle ni montant."""
+    order = selectors.order_by_id(order_id)
+    if order is not None:
+        notification_services.notify(order.buyer_id, template, {}, f"{template}:{order.pk}")
 
 
 def process_boosts() -> None:
