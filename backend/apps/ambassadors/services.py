@@ -174,17 +174,30 @@ def _attach(owner: User, raw_code: str) -> tuple[Registration, bool]:
 # ------------------------------------------------------------------------------ commissions
 @transaction.atomic
 def record_activation(shop_id: int) -> None:
-    """Commission due à la première activation d'une vitrine rattachée. Rejouable : la vitrine
+    """Vitrine activée : commission due si l'ambassadeur l'a visitée. Rejouable : la vitrine
     suspendue puis rétablie, ou l'événement redélivré, ne créent rien de plus."""
     registration = selectors.locked_registration_of_shop(shop_id)
-    if registration is None:
+    if registration is not None:
+        _settle_commission(registration)
+
+
+def _settle_commission(registration: Registration) -> None:
+    """Ouvre la commission quand la vitrine a été activée ET visitée par son ambassadeur, à la date
+    où les deux sont réunies. Rien si l'équipe a retiré le badge (visite contestée) ni si
+    l'ambassadeur a supprimé son compte. À appeler avec l'inscription verrouillée."""
+    if registration.badge_revoked_at is not None:
         return
-    activated_at = shop_services.activation_date(shop_id)
-    if activated_at is None:
+    ambassador = registration.ambassador.user
+    if ambassador.is_anonymized:
         return
+    activated_at = shop_services.activation_date(registration.shop_id)
+    visited_at = selectors.first_visit(registration.shop_id, ambassador.pk)
+    if activated_at is None or visited_at is None:
+        return
+    earned_at = max(activated_at, visited_at)
     Commission.objects.get_or_create(
         registration=registration,
-        defaults={"earned_at": activated_at, "amount": _amount_at(activated_at)},
+        defaults={"earned_at": earned_at, "amount": _amount_at(earned_at)},
     )
 
 
@@ -199,8 +212,8 @@ def _locked_commission(commission_id: int) -> Commission:
 
 @transaction.atomic
 def price_commission(actor: User, commission_id: int) -> Commission:
-    """Pose le montant d'une commission en attente : barème en vigueur à l'activation, à défaut
-    celui d'aujourd'hui. Un montant déjà posé ne change pas."""
+    """Pose le montant d'une commission en attente : barème en vigueur à sa date
+    (`earned_at`), à défaut celui d'aujourd'hui. Un montant déjà posé ne change pas."""
     ensure_admin(actor)
     commission = _locked_commission(commission_id)
     if commission.amount is None and commission.status == Commission.Status.DUE:
@@ -260,7 +273,8 @@ def _ensure_can_verify(actor: User, registration: Registration | None) -> None:
 def record_field_visit(
     actor: User, shop_id: int, *, location: tuple[float, float] | None = None
 ) -> tuple[FieldVisit, bool]:
-    """Enregistre la visite (une par personne, vitrine et jour) et pose le badge.
+    """Enregistre la visite (une par personne, vitrine et jour), pose le badge et ouvre la
+    commission d'une vitrine déjà active.
 
     Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
     un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
@@ -290,6 +304,8 @@ def record_field_visit(
         shop_services.mark_field_verified(shop_id, now, visited=location)
     elif created and registration is not None and registration.badge_revoked_at is None:
         shop_services.mark_field_verified(shop_id, now, visited=location)
+    if registration is not None and shop_services.is_active(shop_id):
+        _settle_commission(registration)  # vitrine suspendue : à son rétablissement
     return visit, created
 
 

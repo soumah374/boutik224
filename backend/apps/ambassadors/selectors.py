@@ -11,6 +11,7 @@ from .models import (
     AmbassadorProfile,
     Commission,
     CommissionRate,
+    FieldVisit,
     Registration,
 )
 
@@ -46,6 +47,11 @@ def rate_at(moment: datetime) -> CommissionRate | None:
         .order_by("-effective_from")
         .first()
     )
+
+
+def first_visit(shop_id: int, visitor_id: int) -> datetime | None:
+    visits = FieldVisit.objects.filter(shop_id=shop_id, visitor_id=visitor_id)
+    return visits.order_by("visited_at").values_list("visited_at", flat=True).first()
 
 
 def profile_of(user_id: int) -> AmbassadorProfile | None:

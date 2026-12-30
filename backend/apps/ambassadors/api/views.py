@@ -144,7 +144,10 @@ class MyRegistrationsView(ListAPIView):
         operation_id="ambassadors_registrations_list",
         tags=[TAG],
         summary="Les vitrines que j'ai inscrites",
-        description="Les plus récentes d'abord, avec leur état et la commission éventuelle.",
+        description=(
+            "Les plus récentes d'abord, avec leur état et la commission éventuelle : due quand la "
+            "vitrine est active et que vous l'avez visitée."
+        ),
         parameters=_PAGE_PARAMETERS,
         responses={200: serializers.RegistrationSerializer(many=True), **_LIST_RESPONSES},
     )

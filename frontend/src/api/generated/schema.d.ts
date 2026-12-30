@@ -47,7 +47,7 @@ export interface paths {
         };
         /**
          * Les vitrines que j'ai inscrites
-         * @description Les plus récentes d'abord, avec leur état et la commission éventuelle.
+         * @description Les plus récentes d'abord, avec leur état et la commission éventuelle : due quand la vitrine est active et que vous l'avez visitée.
          */
         get: operations["ambassadors_registrations_list"];
         put?: never;

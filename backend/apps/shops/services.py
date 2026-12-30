@@ -463,6 +463,10 @@ def activation_date(shop_id: int) -> datetime | None:
     return Shop.objects.filter(pk=shop_id).values_list("activated_at", flat=True).first()
 
 
+def is_active(shop_id: int) -> bool:
+    return Shop.objects.filter(pk=shop_id, status=Shop.Status.ACTIVE).exists()
+
+
 def visit_refusal(shop_id: int) -> str | None:
     """Pourquoi la vitrine ne peut pas être visitée (`closed`, `no_place`), sinon None.
 

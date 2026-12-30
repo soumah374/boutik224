@@ -91,10 +91,10 @@ class Commission(models.Model):
     registration = models.OneToOneField(
         Registration, on_delete=models.PROTECT, related_name="commission"
     )
-    # Nul : activée sans barème en vigueur, montant en attente. Figé une fois posé.
+    # Nul : due sans barème en vigueur, montant en attente. Figé une fois posé.
     amount = models.BigIntegerField(null=True, blank=True)  # GNF
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DUE)
-    earned_at = models.DateTimeField()  # première activation de la vitrine
+    earned_at = models.DateTimeField()  # vitrine activée et visitée par l'ambassadeur
     paid_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
 

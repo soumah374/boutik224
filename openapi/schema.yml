@@ -120,7 +120,8 @@ paths:
   /api/v1/ambassadors/me/registrations/:
     get:
       operationId: ambassadors_registrations_list
-      description: Les plus récentes d'abord, avec leur état et la commission éventuelle.
+      description: 'Les plus récentes d''abord, avec leur état et la commission éventuelle
+        : due quand la vitrine est active et que vous l''avez visitée.'
       summary: Les vitrines que j'ai inscrites
       parameters:
       - in: query
