@@ -304,3 +304,79 @@ def test_a_reward_cancelled_during_its_use_is_refused(shop, client):
     thread.join(timeout=10)
     assert codes == [409]
     assert (balance(shop, client=client), rewards()) == (2, ["cancelled"])
+
+
+# ------------------------------------------------------------------------------ cartes inactives
+YEAR = timedelta(days=365)
+
+
+def close_inactive() -> int:
+    from apps.loyalty import reward_services
+
+    return reward_services.close_inactive_cards()
+
+
+def test_stamps_are_lost_after_twelve_months_without_a_visit(shop, client):
+    visits(shop, client, count=2)
+    last = timezone.now()
+    with freeze_time(last + YEAR - timedelta(hours=1)):
+        assert close_inactive() == 0
+    with freeze_time(last + YEAR + timedelta(hours=1)):
+        assert close_inactive() == 1
+        assert close_inactive() == 0
+        assert balance(shop, client=client) == 0
+        confirm(visit(shop, client))
+    assert balance(shop, client=client) == 1
+
+
+def test_a_recent_visit_keeps_an_old_card(shop, client):
+    visits(shop, client, count=1)
+    with freeze_time(timezone.now() + YEAR - timedelta(days=30)):
+        confirm(visit(shop, client))
+    with freeze_time(timezone.now() + YEAR + timedelta(days=1)):
+        assert close_inactive() == 0
+    assert balance(shop, client=client) == 2
+
+
+def test_the_inactive_card_of_a_phone_number_is_deleted(shop):
+    visits(shop, count=4, phone_hash=HASH)
+    with freeze_time(timezone.now() + YEAR + timedelta(hours=1)):
+        expire()
+        assert close_inactive() == 1
+    assert not Card.objects.exists()
+    assert not Reward.objects.exists()
+
+
+def test_a_reward_still_valid_protects_the_card(shop, client):
+    visits(shop, client, count=6)
+    with freeze_time(timezone.now() + YEAR + timedelta(hours=1)):
+        Reward.objects.update(unlocked_at=timezone.now() - timedelta(days=10))
+        assert close_inactive() == 0
+    assert balance(shop, client=client) == 6
+
+
+def test_a_visit_during_the_deletion_of_the_card_is_replayed(shop):
+    visits(shop, count=1, phone_hash=HASH)
+    subject = visit(shop, phone_hash=HASH)
+    errors: list[str] = []
+
+    def run():
+        try:
+            confirm(subject)
+        except RuntimeError as error:
+            errors.append(str(error))
+
+    with freeze_time(timezone.now() + YEAR + timedelta(hours=1)), transaction.atomic():
+        close_inactive()
+        thread = in_thread(run)
+        thread.join(timeout=1)
+        assert thread.is_alive()
+    thread.join(timeout=10)
+    assert len(errors) == 1
+    confirm(subject)
+    assert balance(shop, phone_hash=HASH) == 1
+
+
+def test_the_closing_of_inactive_cards_is_scheduled(settings):
+    tasks = {entry["task"] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
+    assert "apps.loyalty.tasks.close_inactive_cards" in tasks
