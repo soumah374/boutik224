@@ -4,6 +4,8 @@ import pytest
 from django.conf import settings
 from freezegun import freeze_time
 
+from apps.listings import boost_services
+
 from .boost_helpers import T0, boosted, day, reload, reload_order, sweep
 
 pytestmark = pytest.mark.django_db
@@ -55,3 +57,21 @@ def test_a_finished_boost_is_not_shown_as_sponsored_before_the_sweep(api_client)
         response = api_client.get(f"/api/v1/listings/{listing.pk}/")
 
     assert response.json()["status"] == "published"
+
+
+def test_a_listing_that_fails_does_not_stop_the_sweep(monkeypatch):
+    with freeze_time(T0):
+        items = [boosted() for _ in range(2)]
+    end = boost_services._end
+
+    def fail_on_first(listing):
+        if listing.pk == items[0][0].pk:
+            raise RuntimeError("panne")
+        end(listing)
+
+    monkeypatch.setattr(boost_services, "_end", fail_on_first)
+
+    with freeze_time(day(7)):
+        sweep()
+
+    assert [reload(listing).status for listing, _ in items] == ["boosted", "published"]
