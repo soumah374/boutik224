@@ -83,7 +83,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | ID | Tâche | Statut | Verdict QA | Date | Handoff / rapport |
 |----|-------|--------|------------|------|-------------------|
 | BE-040 | Programme de fidélité | Terminé | APPROUVÉ (0 BLOQUANT · 2 MAJEUR · 4 MINEUR) | 2026-12-28 | `docs/handoffs/BE-040.md` · `docs/qa/BE-040-backend.md` ; suivi en BE-041 : tests des conditions publiées et du verrou du compte (M1, M2), interblocage à la suppression d’un client, quota d’écriture |
-| BE-041 | Crédit automatique et récompenses | À faire | — | — | — |
+| BE-041 | Crédit automatique et récompenses | En revue QA | — | — | `docs/handoffs/BE-041.md` |
 | BE-042 | Utilisation et expiration des récompenses | À faire | — | — | — |
 | BE-043 | Solde de fidélité par SMS | À faire | — | — | — |
 | BE-044 | Fichier clients du professionnel | À faire | — | — | — |
