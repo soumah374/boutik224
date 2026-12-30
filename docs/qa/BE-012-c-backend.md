@@ -127,3 +127,56 @@ Probabilité de trouver un code SMS : 60 x 10^-6 par jour et par numéro, enviro
 
 ## 8. Non vérifié
 Couverture globale, suite complète (relancée par le demandeur seulement), schemathesis, Playwright, Lighthouse, tests frontend, `mutmut`, `pip-audit`, comportement derrière un vrai proxy, persistance et politique d'éviction du Redis de production (un redémarrage sans persistance remettrait les quotas journaliers à zéro), envoi réel de SMS, `docs/specs` (absent).
+
+## Contre-revue (2026-12-30)
+
+**Commit examiné :** 8286750 (correctif ffe5d61, `origin/main` 47d395c intégré)
+**VERDICT : APPROUVÉ**
+Ouverts après contre-revue : BLOQUANT 0 · MAJEUR 2 · MINEUR 10
+
+Le MAJEUR 1 est corrigé pour les deux cas relevés (broker en panne, fournisseur en échec) et le MINEUR 1 est clos. Le correctif ouvre en contrepartie un cas où les plafonds du jour ne s'appliquent plus (MAJEUR 2). La phrase du § 4.2 sur le plafond journalier impossible à dépasser ne vaut plus dans ce cas.
+
+### Vérifications
+| Point | Résultat |
+|-------|----------|
+| TDD | e187ff7 (`test`) avant ffe5d61 (`fix`). Tests finaux sur le code de 27d14d7 : 3 échecs attendus (`outage[broker]`, `outage[provider]`, `only_once`), 15 passés. Front : 3 échecs sur l'ancien `errors.ts` (« 1440 minutes »), 13 passés en tête |
+| Tests `accounts` en tête | 779 passés. Suite complète, lint, typage, bandit, schéma et migrations : résultats du développeur, non relancés |
+| Ordre suppression puis remboursement | respecté dans le code (`_discard_undelivered`) |
+| Une seule fois | 200 abandons simultanés sur Redis 7 réel : un seul remboursement par plafond du jour ; quarts d'heure inchangés |
+| Remboursement provoqué par un tiers | aucun moyen direct trouvé : panne de file, le tiers n'a pas d'identifiant et le code est supprimé ; échec du fournisseur, il ne le choisit pas. Voir MAJEUR 2 en fournisseur dégradé |
+| Ancien worker, nouveau message | code de `origin/main` exécuté avec un jeton portant `a` : envoi et abandon corrects |
+| Nouveau worker, ancien message | code supprimé, rien rendu (testé) |
+| Données personnelles | l'empreinte HMAC de l'adresse est dans le jeton chiffré ; ni numéro ni IP en clair dans Redis ou les journaux |
+| Redis en panne au remboursement | 503 sur le chemin synchrone ; la demande reste comptée (échec fermé) ; le marqueur est posé, le remboursement est donc perdu |
+| Attente en heures | 3600 s « 60 minutes », 3601 s « 2 heures », 82796 s « 23 heures ». `errors.test.ts` seul relancé ; les 1447 tests sont une affirmation du développeur |
+| Mutations du correctif | 6 mutants : 4 tués, 2 survivants (marqueur unique, ordre suppression puis remboursement) |
+
+### [MAJEUR] 2. Fournisseur dégradé : les plafonds du jour ne s'appliquent plus
+- **Où :** `backend/apps/accounts/services.py:223-245`, `request_quota.py:65-76` (tout échec final est remboursé, y compris un délai dépassé, sans limite par jour).
+- **Observé :** fournisseur simulé qui reçoit le SMS puis dépasse le délai de réponse, adresses variées, 24 h : **864 codes, 2 592 SMS remis, 2 592 essais sur les codes**, compteur du jour revenu à zéro. Avant le correctif : 20 codes, 60 SMS, 60 essais. Les essais se font pendant les nouvelles tentatives (5 s puis 10 s), avant la suppression du code : le commentaire « plus rien n'est à deviner » ne couvre pas les essais déjà faits.
+- **Attendu :** le nombre de remboursements est borné, ou seuls les échecs certains sont remboursés.
+- **Portée :** exige une panne ou une lenteur du fournisseur, qu'un tiers ne provoque pas. Il reste la borne du quart d'heure (9 demandes), soit environ 0,26 % de chances par jour et par numéro tant que la panne dure. Au moins 4 adresses nécessaires (10 demandes par heure et par adresse).
+- **Reproduire :** faire lever `SmsTemporaryError` à `services.send_sms` après avoir noté le message ; par fenêtre : demander, livrer 3 fois, essayer 3 codes faux, `abandon_otp_sms`.
+- **Correction la plus simple :** plafonner les remboursements par numéro et par jour (par exemple 20, soit 40 codes au plus). Sinon, ne pas rembourser un délai dépassé.
+
+### [MAJEUR] 3. « Une seule fois » n'est pas testé
+- **Où :** `backend/apps/accounts/tests/test_otp_number_quotas.py`, `test_an_undelivered_code_is_given_back_only_once`.
+- **Observé :** le marqueur `otp:refunded:` neutralisé, les 88 tests des trois fichiers visés restent verts. Le 429 attendu vient du quota de 3 par quart d'heure, pas du plafond du jour.
+- **Attendu :** avancer l'horloge d'un quart d'heure (`clock.tick(WINDOW)`) après les abandons. Vérifié dans la copie : passe sur le code actuel, échoue sur le mutant.
+- Le code lui-même est correct.
+
+### Nouveaux MINEURS
+- **9. Panne du worker ou file en retard :** le message expire avec le code, `deliver_otp_sms` rend `STALE` sans rembourser. Rejoué : 10 demandes en 202 sans SMS, puis 429 avec `Retry-After: 82796`. Reste du MAJEUR 1, non couvert par le handoff.
+- **10. Identifiant de demande en clair dans Redis :** la clé `otp:refunded:<challenge_id>` (24 h) le contient ; ailleurs seule son empreinte est stockée. Le code est déjà supprimé, donc sans usage possible.
+- **11. Détails du remboursement :** l'ordre suppression puis remboursement n'est pas testé ; un échec du seul remboursement est journalisé `otp_discard_failed` ; l'abandon par limite de redélivrance rembourse aussi un code déjà consommé, si le marqueur d'envoi s'est perdu.
+
+### État des problèmes de la première revue
+| Problème | État |
+|----------|------|
+| MAJEUR 1 | corrigé (broker, fournisseur) ; reste : MINEUR 9 |
+| MINEUR 1 | clos. Le bouton reste borné à 1 h alors que le message annonce plus |
+| MINEUR 6 | **toujours ouvert** : `passed[:1]` ne fait toujours échouer aucun test (64 passés), contrairement à ce que dit le handoff de `test_a_refusal_for_the_day_gives_back_every_other_quota` (ses 4 refus sont trop peu pour épuiser le plafond de 10 par adresse) ; l'ordre reste sans test |
+| MINEURS 2, 3, 4, 5, 7, 8 | ouverts, déclarés non traités |
+
+### Non vérifié
+Suite complète, couverture, 1447 tests frontend, lint et typage sur la tête fusionnée (non relancés), Playwright, build, fournisseurs SMS réels, déploiement progressif réel avec broker.
