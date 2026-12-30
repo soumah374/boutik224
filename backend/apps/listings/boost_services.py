@@ -94,11 +94,13 @@ def start_boost(
     if listing is None or _never_returns(listing):
         return BoostAttempt(BoostResult.GONE)
     running = in_progress(listing)
-    if running is not None and running.commune_id != commune_id:
+    other_zone = running is not None and running.commune_id != commune_id
+    # Arrêté, l'autre boost ne finira pas tout seul : c'est l'annonce qui est attendue.
+    if running is not None and other_zone and not running.paused:
         return BoostAttempt(BoostResult.OTHER_ZONE, running.ends_at)
     if timezone.now() >= not_after:
         return BoostAttempt(BoostResult.TOO_LATE)
-    if not selectors.is_public(listing):
+    if other_zone or not selectors.is_public(listing):
         return BoostAttempt(BoostResult.UNAVAILABLE)
     unpause(listing)
     begin = timezone.now() if running is None else running.ends_at
