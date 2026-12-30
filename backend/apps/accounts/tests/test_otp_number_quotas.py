@@ -189,12 +189,28 @@ def test_an_undelivered_code_is_given_back_only_once(api_client, monkeypatch, se
         "apps.accounts.tasks.send_otp_sms.apply_async",
         lambda args, **options: tokens.append(args[1]),
     )
-    with freeze_time(NOON):
+    with freeze_time(NOON) as clock:
+        assert _ask(api_client, OWNER) == 202
         assert _ask(api_client, OWNER) == 202
         for _ in range(3):  # message redélivré après son abandon
             services.abandon_otp_sms(tokens[0], error_type="Test")
+        clock.tick(WINDOW)  # seul le plafond du jour peut encore refuser
 
-        assert [_ask(api_client, OWNER) for _ in range(3)] == [202, 202, 429]
+        assert [_ask(api_client, OWNER) for _ in range(2)] == [202, 429]
+
+
+def test_a_degraded_provider_does_not_lift_the_limit_of_the_day(
+    api_client, monkeypatch, settings
+):
+    """Un fournisseur qui livre puis signale un échec : les demandes rendues sont plafonnées."""
+    settings.OTP_IP_LIMIT = settings.OTP_PHONE_IP_LIMIT = settings.OTP_PHONE_LIMIT = 1000
+    settings.OTP_PHONE_IP_DAILY_LIMIT = 1000
+    _outage(monkeypatch, "provider")
+    with freeze_time(NOON):
+        statuses = [_ask(api_client, OWNER) for _ in range(60)]
+
+        assert statuses == [202] * 2 * settings.OTP_PHONE_DAILY_LIMIT + [429] * 20
+        assert _ask(api_client, OWNER, OTHER_PHONE) == 202
 
 
 def test_a_message_from_the_previous_version_is_still_abandoned(api_client, caplog):
@@ -208,9 +224,10 @@ def test_a_message_from_the_previous_version_is_still_abandoned(api_client, capl
 
 def test_a_refusal_for_the_day_gives_back_every_other_quota(api_client, settings):
     settings.OTP_PHONE_DAILY_LIMIT = 1
+    settings.OTP_IP_LIMIT = 1000  # quota général par adresse, hors sujet ici
     with freeze_time(NOON):
         assert _ask(api_client, ATTACKER) == 202
-        assert [_ask(api_client, OWNER) for _ in range(4)] == [429] * 4
+        assert [_ask(api_client, OWNER) for _ in range(12)] == [429] * 12
         settings.OTP_PHONE_DAILY_LIMIT = 20
 
         assert [_ask(api_client, OWNER) for _ in range(4)] == [202] * 3 + [429]
