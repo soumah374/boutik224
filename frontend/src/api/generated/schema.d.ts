@@ -218,6 +218,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backoffice/accounts/{account_id}/reactivate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Réactiver un compte suspendu
+         * @description Les anciennes sessions restent fermées : la personne se reconnecte.
+         */
+        post: operations["accounts_reactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/accounts/{account_id}/suspend/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspendre un compte
+         * @description Sessions et jetons d'accès coupés sur-le-champ, codes en attente détruits, boosts arrêtés. Aucun SMS : la personne l'apprend à sa prochaine connexion (`account_disabled`), sans le motif. Rejouable.
+         */
+        post: operations["accounts_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/accounts/lookup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retrouver un compte
+         * @description Par identifiant, numéro ou vitrine (un seul critère). Le numéro passe dans le corps, jamais dans l'URL, et n'est jamais renvoyé. Les comptes de l'équipe ne sont visibles que des administrateurs. Quota par membre.
+         */
+        post: operations["accounts_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/backoffice/dashboard/": {
         parameters: {
             query?: never;
@@ -230,6 +290,26 @@ export interface paths {
          * @description Administrateurs seuls. Chiffres de la période (aujourd'hui compris, jours UTC comme à Conakry) et de la précédente, en un seul appel, sans aucune donnée personnelle. Montants en GNF. Réponse `Cache-Control: private, no-store`.
          */
         get: operations["backoffice_dashboard_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/journal/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Journal d'audit
+         * @description Toutes les actions d'administration, la plus récente d'abord : modération, tarifs et durées, référentiels, comptes et rôles, ambassadeurs, remboursements, codes générés et écritures de l'admin Django. Lecture seule. Les codes générés sont effacés après leur durée de conservation.
+         */
+        get: operations["journal_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -813,6 +893,66 @@ export interface paths {
          * @description Définitif, la ligne reste. Tarif à venir : annulé. Tarif en vigueur : l'offre s'arrête (aucun prix précédent ne revient ; une commune retombe sur le tarif général). Rejouable. Les commandes existantes ne changent pas.
          */
         post: operations["settings_tariffs_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/team/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Comptes internes
+         * @description Modérateurs et administrateurs, suspendus compris.
+         */
+        get: operations["team_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/team/{account_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Nommer un membre ou changer son rôle
+         * @description Le compte doit exister, être actif et avoir un numéro vérifié pour être nommé. Ses appareils sont révoqués. Rejouable.
+         */
+        put: operations["team_set_role"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/team/{account_id}/remove/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retirer un membre de l'équipe
+         * @description Rend le rôle public (professionnel, ambassadeur ou client) : vitrine et profil sont conservés. Appareils révoqués.
+         */
+        post: operations["team_remove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1973,6 +2113,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Account: {
+            id: number;
+            role: components["schemas"]["AccountRoleEnum"];
+            /** @description Vide si la personne n'a pas saisi de nom. */
+            name: string;
+            /** @description Deux derniers chiffres, ou vide. */
+            phone_hint: string;
+            /** @description Faux : compte suspendu ou supprimé. */
+            is_active: boolean;
+            is_anonymized: boolean;
+            /** Format: date-time */
+            date_joined: string;
+            shop_id: number | null;
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        AccountLookupRequest: {
+            /** Format: int64 */
+            account_id?: number;
+            /** Format: int64 */
+            shop_id?: number;
+            phone?: string;
+        };
+        /**
+         * @description * `client` - Client
+         *     * `pro` - Professionnel
+         *     * `ambassador` - Ambassadeur
+         *     * `moderator` - Modérateur
+         *     * `admin` - Administrateur
+         * @enum {string}
+         */
+        AccountRoleEnum: "client" | "pro" | "ambassador" | "moderator" | "admin";
         AdminDashboard: {
             period: components["schemas"]["AdminFigures"];
             /** @description Période de même longueur qui précède. */
@@ -2329,6 +2500,32 @@ export interface components {
         InteractionKindEnum: "view" | "call" | "whatsapp";
         InteractionRequest: {
             kind: components["schemas"]["InteractionKindEnum"];
+        };
+        JournalActor: {
+            id: number;
+            name: string;
+        };
+        JournalEntry: {
+            /** @description `source:identifiant`, unique. */
+            id: string;
+            source: components["schemas"]["SourceEnum"];
+            /** Format: date-time */
+            created_at: string;
+            actor: components["schemas"]["JournalActor"];
+            /** @description Par exemple `account.suspended`. */
+            action: string;
+            target_type: string;
+            target_id: string | null;
+            /** @description Motif interne, numéros masqués ; souvent vide. */
+            reason: string;
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        JournalPage: {
+            /** Format: uri */
+            next: string | null;
+            results: components["schemas"]["JournalEntry"][];
         };
         /**
          * @description * `product` - Produit
@@ -2832,6 +3029,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Tariff"][];
         };
+        PaginatedTeamMemberList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/team/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/team/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["TeamMember"][];
+        };
         PaginatedUsableRewardList: {
             /**
              * Format: uri
@@ -3165,6 +3375,11 @@ export interface components {
          * @enum {string}
          */
         ReasonEnum: "spam" | "fake" | "offensive" | "illegal" | "privacy" | "other";
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        ReasonRequest: {
+            /** @description Motif interne, jamais montré à la personne. Pas de numéro ni de nom. */
+            reason: string;
+        };
         /** @description Données du reçu : rien qui identifie la personne. */
         Receipt: {
             readonly receipt_number: string | null;
@@ -3515,6 +3730,16 @@ export interface components {
             providers_without_price: string[];
         };
         /**
+         * @description * `audit` - audit
+         *     * `moderation` - moderation
+         *     * `settings` - settings
+         *     * `referential` - referential
+         *     * `otp` - otp
+         *     * `django_admin` - django_admin
+         * @enum {string}
+         */
+        SourceEnum: "audit" | "moderation" | "settings" | "referential" | "otp" | "django_admin";
+        /**
          * @description * `upcoming` - upcoming
          *     * `in_force` - in_force
          *     * `past` - past
@@ -3579,6 +3804,26 @@ export interface components {
              */
             effective_from?: string;
             /** @description Motif, lu par l'équipe seule. Aucune donnée personnelle. */
+            reason: string;
+        };
+        TeamMember: {
+            id: number;
+            role: components["schemas"]["AccountRoleEnum"];
+            name: string;
+            /** @description Deux derniers chiffres. */
+            readonly phone_hint: string;
+            is_active: boolean;
+        };
+        /**
+         * @description * `moderator` - Modérateur
+         *     * `admin` - Administrateur
+         * @enum {string}
+         */
+        TeamRoleEnum: "moderator" | "admin";
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        TeamRoleRequest: {
+            role: components["schemas"]["TeamRoleEnum"];
+            /** @description Motif interne, jamais montré à la personne. Pas de numéro ni de nom. */
             reason: string;
         };
         Thumbnail: {
@@ -4387,6 +4632,238 @@ export interface operations {
             };
         };
     };
+    accounts_reactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReasonRequest"];
+                "multipart/form-data": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Corps invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Droits insuffisants, ou votre propre compte (`own_account`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte inconnu, ou compte de l'équipe réservé aux administrateurs. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte supprimé (`account_anonymized`) : jamais réactivable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accounts_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReasonRequest"];
+                "multipart/form-data": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Corps invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Droits insuffisants, ou votre propre compte (`own_account`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte inconnu, ou compte de l'équipe réservé aux administrateurs. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `last_admin` ou `account_anonymized`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accounts_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AccountLookupRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AccountLookupRequest"];
+                "multipart/form-data": components["schemas"]["AccountLookupRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Critère ou numéro invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé à l'équipe. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Aucun compte visible pour ce critère. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Quota dépassé (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     backoffice_dashboard_retrieve: {
         parameters: {
             query?: {
@@ -4427,6 +4904,88 @@ export interface operations {
             };
             /** @description Réservé aux administrateurs. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    journal_list: {
+        parameters: {
+            query?: {
+                actor_id?: number;
+                /** @description Valeur opaque reprise de `next`. */
+                cursor?: string;
+                /** @description Taille de page : 20, au plus 100. */
+                limit?: number;
+                /**
+                 * @description * `audit` - audit
+                 *     * `moderation` - moderation
+                 *     * `settings` - settings
+                 *     * `referential` - referential
+                 *     * `otp` - otp
+                 *     * `django_admin` - django_admin
+                 */
+                source?: "audit" | "moderation" | "settings" | "referential" | "otp" | "django_admin";
+                /** @description Avec `target_type`. */
+                target_id?: string;
+                target_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalPage"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Curseur invalide (`not_found`). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7074,6 +7633,219 @@ export interface operations {
             };
         };
     };
+    team_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTeamMemberList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    team_set_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamRoleRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamRoleRequest"];
+                "multipart/form-data": components["schemas"]["TeamRoleRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Corps invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs, ou votre propre compte (`own_account`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte inconnu, ou hors de l'équipe pour un retrait. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `account_not_eligible`, `account_anonymized` ou `last_admin`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    team_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReasonRequest"];
+                "multipart/form-data": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Corps invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs, ou votre propre compte (`own_account`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte inconnu, ou hors de l'équipe pour un retrait. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `account_anonymized` ou `last_admin`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -7782,6 +8554,15 @@ export interface operations {
             };
             /** @description Accès refusé. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dernier administrateur actif (`last_admin`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
