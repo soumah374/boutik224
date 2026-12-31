@@ -369,6 +369,16 @@ def test_retention_is_unknown_without_earlier_activity():
     assert body["previous"]["retention"] is None
 
 
+def test_the_previous_retention_looks_at_the_period_before_it():
+    kept, gone = make_shop(), make_shop()
+    visit(kept, BEFORE_FIRST)
+    visit(gone, PREVIOUS_FIRST - SECOND)
+    visit(kept, EARLIER)
+    visit(make_shop(), BEFORE_FIRST - SECOND)  # deux périodes plus tôt : hors du calcul
+
+    assert week()["previous"]["retention"] == 0.5
+
+
 def test_newcomers_never_push_retention_above_one():
     kept = make_shop()
     publish(kept, EARLIER)
