@@ -47,6 +47,11 @@ SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
 # Ambassadeurs (BE-064) : essais de saisie d'un code, par compte et par IP.
 AMBASSADOR_CODE_LIMIT = env.int("AMBASSADOR_CODE_LIMIT", default=10)
 AMBASSADOR_CODE_WINDOW_SECONDS = env.int("AMBASSADOR_CODE_WINDOW_SECONDS", default=3600)
+# BE-064-a : visites refusées pour distance, par inscription.
+AMBASSADOR_VISIT_REFUSAL_LIMIT = env.int("AMBASSADOR_VISIT_REFUSAL_LIMIT", default=5)
+AMBASSADOR_VISIT_REFUSAL_WINDOW_SECONDS = env.int(
+    "AMBASSADOR_VISIT_REFUSAL_WINDOW_SECONDS", default=86400
+)
 
 # Dossiers de métriques d'AUTRES services lus par /metrics (ex. celui du worker Celery, monté en
 # lecture seule). Utile seulement en mode multiprocess (PROMETHEUS_MULTIPROC_DIR défini).

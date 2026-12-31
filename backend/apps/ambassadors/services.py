@@ -18,7 +18,7 @@ from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
-from apps.core.rate_limit import hit, refund
+from apps.core.rate_limit import RateLimitResult, hit, refund
 from apps.shops import services as shop_services
 
 from . import selectors
@@ -295,18 +295,79 @@ _PROXIMITY_ERRORS = {
 }
 
 
+def _count_visit_attempt(registration: Registration) -> tuple[str, RateLimitResult] | None:
+    """Compte l'essai avant de le juger : la limite tient sous concurrence. Ouvert si Redis est
+    indisponible, comme le quota du code."""
+    key = f"ambassadors:visit:refusals:registration:{registration.pk}"
+    try:
+        result = hit(
+            key,
+            limit=int(settings.AMBASSADOR_VISIT_REFUSAL_LIMIT),
+            window_seconds=int(settings.AMBASSADOR_VISIT_REFUSAL_WINDOW_SECONDS),
+        )
+    except redis.RedisError:
+        logger.error("ambassador_visit_quota_unavailable")
+        return None
+    return key, result
+
+
+def _refund_visit_attempt(key: str) -> None:
+    """Seuls les refus pour distance comptent."""
+    try:
+        refund(key, window_seconds=int(settings.AMBASSADOR_VISIT_REFUSAL_WINDOW_SECONDS))
+    except redis.RedisError:
+        logger.error("ambassador_visit_quota_refund_failed")
+
+
+def _log_refusal(reason: str, registration: Registration) -> None:
+    """Identifiants seulement : ni position ni distance."""
+    logger.warning(
+        "ambassador_visit_refused reason=%s registration=%s ambassador=%s",
+        reason,
+        registration.pk,
+        registration.ambassador_id,
+    )
+
+
+def _ensure_on_the_spot(registration: Registration, location: tuple[float, float] | None) -> None:
+    """Preuve de présence, avec un quota de refus pour distance par inscription : une fois atteint,
+    même un essai proche attend, sans quoi des essais répétés finiraient par tomber juste."""
+    refusal = shop_services.proximity_refusal(registration.shop_id, location)
+    if refusal is not None and refusal != "too_far":
+        _log_refusal(refusal, registration)
+        raise _PROXIMITY_ERRORS[refusal]()
+    counted = _count_visit_attempt(registration)
+    if counted is not None and not counted[1].allowed:
+        _log_refusal("rate_limited", registration)
+        raise RateLimitedError(retry_after=counted[1].retry_after)
+    if refusal is None:
+        if counted is not None:
+            _refund_visit_attempt(counted[0])
+        return
+    _log_refusal(refusal, registration)
+    if counted is not None and counted[1].count == int(settings.AMBASSADOR_VISIT_REFUSAL_LIMIT):
+        logger.warning(
+            "ambassador_visit_quota_reached registration=%s ambassador=%s",
+            registration.pk,
+            registration.ambassador_id,
+        )
+    raise VisitTooFarError()
+
+
 def _record_visit(
-    actor: User, shop_id: int, at: datetime, location: tuple[float, float] | None
+    actor: User,
+    shop_id: int,
+    registration: Registration | None,
+    at: datetime,
+    location: tuple[float, float] | None,
 ) -> tuple[FieldVisit, bool]:
     """Visite du jour, créée au besoin. Celle d'un ambassadeur n'est enregistrée que sur place ;
     la rejouer ne redemande aucune preuve et ne change rien. Vitrine verrouillée par l'appelant."""
     existing = selectors.visit_on(shop_id, actor.pk, at.date())
     if existing is not None:
         return existing, False
-    if not _is_team(actor):
-        refusal = shop_services.proximity_refusal(shop_id, location)
-        if refusal is not None:
-            raise _PROXIMITY_ERRORS[refusal]()
+    if registration is not None and not _is_team(actor):
+        _ensure_on_the_spot(registration, location)
     visit = FieldVisit.objects.create(
         shop_id=shop_id,
         visitor=actor,
@@ -343,7 +404,7 @@ def record_field_visit(
     if refusal == "no_place":
         raise VisitedShopPlaceMissingError()
     now = timezone.now()
-    visit, created = _record_visit(actor, shop_id, now, location)
+    visit, created = _record_visit(actor, shop_id, registration, now, location)
     if _is_team(actor):
         if registration is not None and registration.badge_revoked_at is not None:
             registration.badge_revoked_at = None

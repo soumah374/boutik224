@@ -78,9 +78,11 @@ class VisitView(APIView):
         description=(
             "Ambassadeur actif, sur ses propres inscriptions, à 500 m au plus de la position "
             "enregistrée de la vitrine (preuve de présence) : sinon rien n'est enregistré, ni "
-            "badge ni commission, et l'on peut réessayer. Pose le badge public « vérifié "
-            "terrain » (`field_verified`), sauf si l'équipe l'a retiré : elle seule peut alors le "
-            "rendre. Une visite par jour ; rejouer une visite enregistrée répond 200 et ne change "
+            "badge ni commission, et l'on peut réessayer. Après 5 refus pour distance en 24 h sur "
+            "une inscription, tout nouvel essai répond 429 (`Retry-After`), même sur place. Pose "
+            "le badge public « vérifié terrain » (`field_verified`), sauf si l'équipe l'a retiré : "
+            "elle seule peut alors le rendre. Une visite par jour ; rejouer une visite "
+            "enregistrée répond 200 et ne change "
             "rien, d'où que l'on soit. La position n'est jamais publiée."
         ),
         request=serializers.VisitWriteSerializer,
@@ -95,6 +97,10 @@ class VisitView(APIView):
                 "Vitrine fermée (`shop_closed`), sans quartier (`shop_place_required`) ou sans "
                 "position (`shop_location_required` : le professionnel doit d'abord "
                 "l'enregistrer), ou ambassadeur trop loin (`visit_too_far`)."
+            ),
+            429: _error(
+                "Trop de visites refusées pour distance sur cette inscription, ou trop de "
+                "requêtes (`rate_limited`) ; attendre `Retry-After` secondes."
             ),
         },
         examples=[
