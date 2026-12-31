@@ -126,7 +126,7 @@ class UserChangeForm(DjangoUserChangeForm):
         _limit_roles(self, self.instance.role, displayed or "")
         field = self.fields.get("role")
         if isinstance(field, forms.ChoiceField):
-            widget = _RoleSelect(choices=field.choices)
+            widget = _RoleSelect(choices=cast("list[tuple[str, str]]", field.choices))
             widget.displayed = displayed or ""
             field.widget = widget
 
