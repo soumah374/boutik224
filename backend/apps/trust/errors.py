@@ -75,8 +75,12 @@ class NotDisputableError(DomainError):
 
 class DisputeWindowClosedError(DomainError):
     code = "dispute_window_closed"
-    message = "Le délai de 7 jours pour contester est dépassé."
+    message = "Le délai pour contester est dépassé."
     status_code = 409
+
+    def __init__(self, days: int):
+        unit = "jour" if days == 1 else "jours"
+        super().__init__(f"Le délai de {days} {unit} pour contester est dépassé.")
 
 
 class DisputeExistsError(DomainError):
@@ -117,8 +121,12 @@ class DisputeOpenError(DomainError):
 
 class ReviewWindowClosedError(DomainError):
     code = "review_window_closed"
-    message = "Le délai de 30 jours pour donner un avis est dépassé."
+    message = "Le délai pour donner un avis est dépassé."
     status_code = 409
+
+    def __init__(self, days: int):
+        unit = "jour" if days == 1 else "jours"
+        super().__init__(f"Le délai de {days} {unit} pour donner un avis est dépassé.")
 
 
 class ShopUnavailableError(DomainError):

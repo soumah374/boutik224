@@ -1,6 +1,6 @@
 from django.urls import path, register_converter
 
-from . import views
+from . import settings_views, views
 from .serializers import CONTENT_TARGETS
 
 
@@ -30,4 +30,17 @@ urlpatterns = [
         views.DisputeDecisionView.as_view(),
         name="moderation-dispute-decision",
     ),
+    path("settings/tariffs/", settings_views.TariffsView.as_view(), name="settings-tariffs"),
+    path(
+        "settings/tariffs/<int:tariff_id>/withdraw/",
+        settings_views.TariffWithdrawView.as_view(),
+        name="settings-tariff-withdraw",
+    ),
+    path("settings/durations/", settings_views.DurationsView.as_view(), name="settings-durations"),
+    path(
+        "settings/durations/<slug:key>/",
+        settings_views.DurationView.as_view(),
+        name="settings-duration",
+    ),
+    path("settings/changes/", settings_views.SettingChangesView.as_view(), name="settings-changes"),
 ]

@@ -55,6 +55,12 @@ def _balance(context: Mapping[str, Any]) -> str:
     return text
 
 
+def _reward_unlocked(context: Mapping[str, Any]) -> str:
+    text = "Une récompense vous attend en boutique"
+    # Sans `days` : message mis en file avant BE-065.
+    return f"{text}, valable {context['days']} jours." if "days" in context else f"{text}."
+
+
 # Motifs de modération (`backoffice.ModerationAction.Reason`), tels que l'auteur les lit.
 _REASONS = {
     "spam": "publicité ou contenu répété",
@@ -108,10 +114,12 @@ TEMPLATES: dict[str, Template] = {
             sms_allowed=True,
             sms_daily=True,
         ),
-        _fixed(
-            "reward_unlocked",
-            "Récompense gagnée",
-            "Une récompense vous attend en boutique, valable 60 jours.",
+        Template(
+            name="reward_unlocked",
+            category=SERVICE,
+            title="Récompense gagnée",
+            params=frozenset({"days"}),
+            body=_reward_unlocked,
         ),
         _fixed(
             "reward_used",

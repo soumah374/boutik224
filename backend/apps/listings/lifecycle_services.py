@@ -22,7 +22,7 @@ from apps.core.outbox import publish_event
 
 from . import boost_services
 from . import listing_selectors as selectors
-from .lifecycle_rules import lifecycle_rules
+from .lifecycle_rules import LifecycleRules, lifecycle_rules
 from .models import Actor, Listing
 
 logger = logging.getLogger(__name__)
@@ -32,19 +32,22 @@ EVENT_ARCHIVED = "listing.archived"
 EVENT_VERSION = 1
 
 
-def lifecycle_dates(listing: Listing) -> tuple[datetime | None, datetime | None]:
+def lifecycle_dates(
+    listing: Listing, rules: LifecycleRules | None = None
+) -> tuple[datetime | None, datetime | None]:
     """(expiration, archivage) prévus : à partir de ces dates, à la prochaine exécution de la
     tâche. Rien pour un état sans échéance ou une vitrine masquée (délai gelé).
-    `listing.shop` doit être chargée."""
+    `listing.shop` doit être chargée ; `rules` : chargées une fois par l'appelant d'une liste."""
     if not listing.shop.is_public:
         return None, None
-    rules = lifecycle_rules()
+    rules = rules or lifecycle_rules()
     if listing.status in selectors.PUBLIC_STATES:
-        expiry = listing.refreshed_at + rules.expire_after
+        expiry = listing.refreshed_at + rules.expire_after.at(listing.refreshed_at)
         boost_end = boost_services.end_of(listing)  # pas d'expiration avant la fin d'un boost
         return expiry if boost_end is None else max(expiry, boost_end), None
     if listing.status == Listing.Status.EXPIRED:
-        return None, listing.status_changed_at + rules.archive_after
+        since = listing.status_changed_at
+        return None, since + rules.archive_after.at(since)
     return None, None
 
 
@@ -123,14 +126,14 @@ def apply_lifecycle() -> LifecycleReport:
     deadline = monotonic() + int(settings.LISTING_LIFECYCLE_MAX_SECONDS)
     report = LifecycleReport()
     report.expired = _move_due(
-        selectors.due_to_expire(now - rules.expire_after),
+        selectors.due_to_expire(rules.expire_after.elapsed("refreshed_at", now)),
         Listing.Status.EXPIRED,
         EVENT_EXPIRED,
         deadline,
         report,
     )
     report.archived = _move_due(
-        selectors.due_to_archive(now - rules.archive_after),
+        selectors.due_to_archive(rules.archive_after.elapsed("status_changed_at", now)),
         Listing.Status.ARCHIVED,
         EVENT_ARCHIVED,
         deadline,

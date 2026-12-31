@@ -1347,6 +1347,501 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/settings/changes/:
+    get:
+      operationId: settings_changes_list
+      description: 'La plus récente d''abord : auteur, date, ancienne et nouvelle
+        valeur (GNF ou jours), motif. Ni modifiable ni supprimable.'
+      summary: Trace du paramétrage
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - in: query
+        name: kind
+        schema:
+          enum:
+          - tariff_created
+          - tariff_withdrawn
+          - duration_changed
+          type: string
+          minLength: 1
+        description: |-
+          * `tariff_created` - Tarif saisi
+          * `tariff_withdrawn` - Tarif retiré
+          * `duration_changed` - Durée modifiée
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - Paramétrage
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSettingChangeList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/settings/durations/:
+    get:
+      operationId: settings_durations_list
+      summary: Durées métier réglables, avec leurs bornes
+      tags:
+      - Paramétrage
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DurationList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/settings/durations/{key}/:
+    put:
+      operationId: settings_durations_update
+      description: 'Vaut pour la suite seulement : chaque droit garde la durée en
+        vigueur quand il est né (annonce : dernière mise à jour ; archivage : expiration
+        ; récompense : déblocage ; carte : chaque passage ; contestation et avis :
+        confirmation ; boost : paiement). La première saisie est enregistrée même
+        égale au défaut, et le fige ; redemander la valeur déjà saisie n''écrit rien.'
+      summary: Changer une durée
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Paramétrage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DurationWriteRequest'
+            examples:
+              Requête:
+                value:
+                  value_days: 45
+                  reason: Décision du responsable.
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DurationWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DurationWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duration'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Valeur hors bornes ou motif invalide (`validation_error`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Durée inconnue.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/settings/tariffs/:
+    get:
+      operationId: settings_tariffs_list
+      description: Le plus récemment saisi d'abord ; `state` filtre.
+      summary: Tarifs en vigueur, à venir, passés et retirés
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - in: query
+        name: state
+        schema:
+          enum:
+          - upcoming
+          - in_force
+          - past
+          - withdrawn
+          type: string
+          minLength: 1
+        description: |-
+          * `upcoming` - upcoming
+          * `in_force` - in_force
+          * `past` - past
+          * `withdrawn` - withdrawn
+      tags:
+      - Paramétrage
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTariffList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: settings_tariffs_create
+      description: S'applique aux commandes créées à partir de sa date d'effet ; les
+        commandes existantes gardent leur montant. Le même prix déjà en vigueur, ou
+        déjà prévu au même instant, répond 200 sans rien écrire.
+      summary: Saisir un tarif
+      tags:
+      - Paramétrage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TariffWriteRequest'
+            examples:
+              Requête(montantFictif):
+                value:
+                  duration_days: 7
+                  commune: null
+                  amount: 1
+                  effective_from: '2027-02-01T00:00:00Z'
+                  reason: Grille validée.
+                summary: Requête (montant fictif)
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TariffWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TariffWriteRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tariff'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tariff'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Montant, durée, commune, date ou motif invalide (`validation_error`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Autre tarif de cette offre au même instant (`tariff_conflict`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/settings/tariffs/{tariff_id}/withdraw/:
+    post:
+      operationId: settings_tariffs_withdraw
+      description: 'Définitif, la ligne reste. Tarif à venir : annulé. Tarif en vigueur
+        : l''offre s''arrête (aucun prix précédent ne revient ; une commune retombe
+        sur le tarif général). Rejouable. Les commandes existantes ne changent pas.'
+      summary: Retirer un tarif
+      parameters:
+      - in: path
+        name: tariff_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Paramétrage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TariffWithdrawRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TariffWithdrawRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TariffWithdrawRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tariff'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Motif invalide (`validation_error`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Tarif inconnu.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Tarif déjà remplacé (`tariff_not_withdrawable`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/health/:
     get:
       operationId: health
@@ -3420,6 +3915,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/payments/tariffs/:
+    get:
+      operationId: payments_tariffs_list
+      description: 'Comptes professionnels. Un prix par durée en vente, la plus courte
+        d''abord : celui de la commune s''il existe, sinon le général. Liste vide
+        : aucun boost n''est en vente. Le montant qui fait foi est celui de la commande,
+        figé à sa création.'
+      summary: Prix des boosts en vigueur dans une commune
+      parameters:
+      - in: query
+        name: commune
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description: Code de la commune visée.
+        required: true
+      tags:
+      - Paiements
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoostPriceList'
+              examples:
+                Prix:
+                  value:
+                    results:
+                    - duration_days: 7
+                      commune: null
+                      amount: 1
+                      currency: GNF
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Commune absente ou inconnue (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux professionnels (`not_professional`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/webhooks/{operator}/{reference}/:
     post:
       operationId: payments_webhook
@@ -3797,9 +4370,10 @@ paths:
   /api/v1/reviews/:
     post:
       operationId: reviews_create
-      description: Client d'une prestation confirmée, dans les 30 jours. Un seul avis
-        par prestation, publié tout de suite et non modifiable. `reviewable` dans
-        `GET /transactions/` indique les prestations concernées.
+      description: Client d'une prestation confirmée, dans le délai en vigueur à la
+        confirmation (30 jours par défaut, réglable). Un seul avis par prestation,
+        publié tout de suite et non modifiable. `reviewable` dans `GET /transactions/`
+        indique les prestations concernées.
       summary: Donner mon avis sur une prestation
       tags:
       - Avis
@@ -6169,9 +6743,9 @@ paths:
   /api/v1/shops/{shop_id}/rewards/{reward_id}/use/:
     post:
       operationId: shops_rewards_use
-      description: Propriétaire seul, une seule fois, dans les 60 jours. Le coût de
-        la récompense est retiré de la carte ; les tampons en plus restent. Le client
-        est prévenu.
+      description: Propriétaire seul, une seule fois, avant `expires_at` (60 jours
+        après le déblocage par défaut, durée réglable). Le coût de la récompense est
+        retiré de la carte ; les tampons en plus restent. Le client est prévenu.
       summary: Remettre une récompense
       parameters:
       - in: path
@@ -6889,8 +7463,9 @@ paths:
   /api/v1/transactions/{transaction_id}/dispute/:
     post:
       operationId: transactions_dispute
-      description: Le client de la transaction, dans les 7 jours après la confirmation,
-        une seule fois. La transaction reste confirmée jusqu'à la décision de la modération.
+      description: Le client de la transaction, dans le délai en vigueur à la confirmation
+        (7 jours par défaut, réglable), une seule fois. La transaction reste confirmée
+        jusqu'à la décision de la modération.
       summary: Contester une prestation
       parameters:
       - in: path
@@ -7120,6 +7695,34 @@ components:
       required:
       - code
       - is_active
+    BoostPrice:
+      type: object
+      properties:
+        duration_days:
+          type: integer
+        commune:
+          type: string
+          nullable: true
+          description: 'Code de la commune si le prix lui est propre ; `null` : général.'
+        amount:
+          type: integer
+          description: Montant en GNF.
+        currency:
+          type: string
+      required:
+      - amount
+      - commune
+      - currency
+      - duration_days
+    BoostPriceList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoostPrice'
+      required:
+      - results
     BoostStateEnum:
       enum:
       - waiting
@@ -7497,6 +8100,55 @@ components:
         * `open` - Ouverte
         * `accepted` - Acceptée
         * `rejected` - Rejetée
+    Duration:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        value_days:
+          type: integer
+          description: Valeur appliquée aux droits qui naissent.
+        default_days:
+          type: integer
+          description: Valeur tant que rien n'est saisi.
+        min_days:
+          type: integer
+        max_days:
+          type: integer
+      required:
+      - default_days
+      - key
+      - label
+      - max_days
+      - min_days
+      - value_days
+    DurationList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Duration'
+      required:
+      - results
+    DurationWriteRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        value_days:
+          type: integer
+          maximum: 100000
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          description: Motif, lu par l'équipe seule. Aucune donnée personnelle.
+          maxLength: 500
+      required:
+      - reason
+      - value_days
     Health:
       type: object
       properties:
@@ -8495,6 +9147,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Review'
+    PaginatedSettingChangeList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/settings/changes/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/settings/changes/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettingChange'
     PaginatedShopTransactionList:
       type: object
       required:
@@ -8514,6 +9185,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ShopTransaction'
+    PaginatedTariffList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/settings/tariffs/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/settings/tariffs/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tariff'
     PaginatedUsableRewardList:
       type: object
       required:
@@ -9632,6 +10322,61 @@ components:
       - rating_average
       - rating_count
       - trades
+    SettingChange:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/SettingChangeKindEnum'
+          readOnly: true
+        key:
+          type: string
+          readOnly: true
+        tariff_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        old_value:
+          type: integer
+          readOnly: true
+          nullable: true
+        new_value:
+          type: integer
+          readOnly: true
+          nullable: true
+        reason:
+          type: string
+          readOnly: true
+        author_id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author_id
+      - created_at
+      - id
+      - key
+      - kind
+      - new_value
+      - old_value
+      - reason
+      - tariff_id
+    SettingChangeKindEnum:
+      enum:
+      - tariff_created
+      - tariff_withdrawn
+      - duration_changed
+      type: string
+      description: |-
+        * `tariff_created` - Tarif saisi
+        * `tariff_withdrawn` - Tarif retiré
+        * `duration_changed` - Durée modifiée
     Shop:
       type: object
       description: Lecture compacte ; aucune donnée sur le propriétaire.
@@ -9941,6 +10686,18 @@ components:
           maxLength: 40
       required:
       - phone
+    StateEnum:
+      enum:
+      - upcoming
+      - in_force
+      - past
+      - withdrawn
+      type: string
+      description: |-
+        * `upcoming` - upcoming
+        * `in_force` - in_force
+        * `past` - past
+        * `withdrawn` - withdrawn
     SubCategory:
       type: object
       properties:
@@ -9964,6 +10721,112 @@ components:
         * `review` - Avis
         * `listing` - Annonce
         * `shop` - Vitrine
+    Tariff:
+      type: object
+      properties:
+        id:
+          type: integer
+        product:
+          type: string
+        duration_days:
+          type: integer
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/TariffCommune'
+          nullable: true
+          description: '`null` : toutes les communes.'
+        amount:
+          type: integer
+          description: Montant en GNF.
+        currency:
+          type: string
+          readOnly: true
+        effective_from:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/StateEnum'
+        withdrawn_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+      required:
+      - amount
+      - commune
+      - created_at
+      - currency
+      - duration_days
+      - effective_from
+      - id
+      - product
+      - state
+      - withdrawn_at
+    TariffCommune:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    TariffWithdrawRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motif, lu par l'équipe seule. Aucune donnée personnelle.
+          maxLength: 500
+      required:
+      - reason
+    TariffWriteProductEnum:
+      enum:
+      - listing_boost
+      type: string
+      description: '* `listing_boost` - Boost d''annonce'
+    TariffWriteRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        product:
+          allOf:
+          - $ref: '#/components/schemas/TariffWriteProductEnum'
+          default: listing_boost
+        duration_days:
+          type: integer
+          maximum: 365
+          minimum: 1
+        commune:
+          type: string
+          nullable: true
+          minLength: 1
+          description: 'Code de commune ; absent ou `null` : toutes les communes.'
+          maxLength: 50
+        amount:
+          type: integer
+          maximum: 1000000000
+          minimum: 1
+          description: Montant en GNF.
+        effective_from:
+          type: string
+          format: date-time
+          description: 'Date d''effet, jamais passée ; absente : tout de suite.'
+        reason:
+          type: string
+          minLength: 1
+          description: Motif, lu par l'équipe seule. Aucune donnée personnelle.
+          maxLength: 500
+      required:
+      - amount
+      - duration_days
+      - reason
     Thumbnail:
       type: object
       properties:

@@ -15,7 +15,7 @@ personnelle (ni numéro mobile money, ni nom).
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import Any, ClassVar, Never
 
 from django.conf import settings
 from django.db import models
@@ -46,9 +46,25 @@ class BoostState(models.TextChoices):
     REFUNDED = "refunded", "Remboursée"
 
 
-class Tariff(models.Model):
+class AppendOnlyModel(models.Model):
+    """Ligne écrite une fois : l'historique ne se réécrit pas."""
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Une ligne d'historique ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Une ligne d'historique ne se supprime pas.")
+
+
+class Tariff(AppendOnlyModel):
     """Prix d'un produit à partir d'une date. Le tarif en vigueur est le dernier entré en effet ;
-    les précédents restent (historique). Aucun tarif n'est chargé par migration (BE-065)."""
+    les précédents restent (historique), un retrait est une ligne à part (`TariffWithdrawal`).
+    Aucun tarif n'est chargé par migration : la grille se saisit au back-office (BE-065)."""
 
     product = models.CharField(max_length=20, choices=Product.choices)
     duration_days = models.PositiveSmallIntegerField()
@@ -78,6 +94,17 @@ class Tariff(models.Model):
 
     def __str__(self) -> str:
         return f"Tarif {self.pk}"
+
+
+class TariffWithdrawal(AppendOnlyModel):
+    """Retrait d'un tarif. Avant sa date d'effet : il n'aura jamais existé. Après : l'offre
+    s'arrête à `withdrawn_at`, sans faire revenir le prix précédent."""
+
+    tariff = models.OneToOneField(Tariff, on_delete=models.PROTECT, related_name="withdrawal")
+    withdrawn_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"Retrait du tarif {self.tariff_id}"
 
 
 class PaymentOrder(models.Model):

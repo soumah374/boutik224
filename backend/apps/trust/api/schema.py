@@ -173,7 +173,8 @@ dispute = extend_schema(
     tags=[TAG],
     summary="Contester une prestation",
     description=(
-        "Le client de la transaction, dans les 7 jours après la confirmation, une seule fois. "
+        "Le client de la transaction, dans le délai en vigueur à la confirmation (7 jours "
+        "par défaut, réglable), une seule fois. "
         "La transaction reste confirmée jusqu'à la décision de la modération."
     ),
     operation_id="transactions_dispute",

@@ -166,7 +166,7 @@ def test_reading_photos_costs_the_same_with_one_or_five(shop, client, django_ass
     one = create(client, ids([media(shop.owner)])).json()["id"]
     five = create(client, ids([media(shop.owner) for _ in range(5)])).json()["id"]
 
-    with django_assert_num_queries(6) as captured:
+    with django_assert_num_queries(7) as captured:
         client.get(listing_url(one))
     with django_assert_num_queries(len(captured.captured_queries)):
         client.get(listing_url(five))

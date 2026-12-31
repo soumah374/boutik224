@@ -2,10 +2,12 @@
 
 from typing import Any
 
+from apps.core import parameters
 from apps.core.events import register_handler
 from apps.core.notifications.services import notify
 
 from . import balance_services, cards, credit_services, reward_services, services, tasks
+from .models import Reward
 
 
 @register_handler("account.anonymized")
@@ -33,15 +35,28 @@ def on_client_linked(event_id: str, payload: dict[str, Any]) -> None:
     credit_services.link_client(int(payload["transaction_id"]))
 
 
-def _tell_client(payload: dict[str, Any], template: str) -> None:
+def _tell_client(
+    payload: dict[str, Any], template: str, context: dict[str, int | str] | None = None
+) -> None:
     """Une fois par récompense et par message ; rien sans compte."""
     if payload["client_id"] is not None:
-        notify(int(payload["client_id"]), template, {}, f"{template}:{payload['reward_id']}")
+        key = f"{template}:{payload['reward_id']}"
+        notify(int(payload["client_id"]), template, context or {}, key)
+
+
+def _validity_days(reward_id: int) -> int:
+    """Celle de la récompense ; la valeur courante si sa carte a disparu entre-temps."""
+    validity = parameters.schedule(parameters.REWARD_VALIDITY)
+    found = Reward.objects.filter(pk=reward_id).values_list("unlocked_at", flat=True).first()
+    if found is None:
+        return parameters.current_days(parameters.REWARD_VALIDITY)
+    return validity.at(found).days
 
 
 @register_handler(cards.EVENT_UNLOCKED)
 def on_reward_unlocked(event_id: str, payload: dict[str, Any]) -> None:
-    _tell_client(payload, "reward_unlocked")
+    days = _validity_days(int(payload["reward_id"]))
+    _tell_client(payload, "reward_unlocked", {"days": days})
 
 
 @register_handler(reward_services.EVENT_USED)
