@@ -16,8 +16,6 @@ from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import URLPattern, path, reverse
-from django.utils.html import format_html
-from django.utils.safestring import SafeString
 from django.views.decorators.debug import sensitive_variables
 
 from apps.core import journal
@@ -25,6 +23,13 @@ from apps.core.crypto import blind_index
 from apps.core.exceptions import DomainError, RateLimitedError
 
 from . import services, team_services
+from .admin_stale_page import (
+    RIGHTS_FIELDS,
+    ReasonInput,
+    displayed_value,
+    keep_untouched_values,
+    remember_displayed,
+)
 from .errors import OtpUnavailableError
 from .models import AdminOtpIssue, User
 from .phone import mask_phone, normalize_phone
@@ -34,6 +39,7 @@ REASON_REQUIRED = "Le motif est obligatoire pour suspendre, réactiver ou change
 
 def _reason_field() -> forms.CharField:
     return forms.CharField(
+        widget=ReasonInput,
         label="Motif",
         max_length=journal.REASON_MAX_LENGTH,
         required=False,
@@ -53,25 +59,6 @@ def _limit_roles(form: forms.ModelForm, *extra: str) -> None:
     if isinstance(field, forms.ChoiceField):
         offered = {*team_services.PUBLIC_ROLES_SET_BY_HAND, *User.STAFF_ROLES, *extra}
         field.choices = [(value, label) for value, label in User.Role.choices if value in offered]
-
-
-# Rôle affiché à l'ouverture de la fiche, renvoyé avec le formulaire (BE-068).
-DISPLAYED_ROLE = "displayed_role"
-ROLE_CHANGED_MEANWHILE = (
-    "Le rôle de ce compte a changé depuis l'ouverture de la fiche : il est maintenant "
-    "« %(role)s ». Rien n'a été enregistré. Rechargez la fiche."
-)
-
-
-class _RoleSelect(forms.Select):
-    """Liste des rôles, suivie en champ caché du rôle affiché."""
-
-    displayed = ""
-
-    def render(self, name: str, value: Any, attrs: Any = None, renderer: Any = None) -> SafeString:
-        select = super().render(name, value, attrs, renderer)
-        hidden = '{}<input type="hidden" name="{}" value="{}">'
-        return format_html(hidden, select, DISPLAYED_ROLE, self.displayed)
 
 
 class UserCreationForm(forms.ModelForm):
@@ -121,33 +108,13 @@ class UserChangeForm(DjangoUserChangeForm):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        displayed = self.data.get(DISPLAYED_ROLE) if self.is_bound else self.instance.role
         # Le rôle affiché reste proposé, même si le compte en a changé depuis.
-        _limit_roles(self, self.instance.role, displayed or "")
-        field = self.fields.get("role")
-        if isinstance(field, forms.ChoiceField):
-            widget = _RoleSelect(choices=cast("list[tuple[str, str]]", field.choices))
-            widget.displayed = displayed or ""
-            field.widget = widget
-
-    def _keep_untouched_role(self, cleaned: dict[str, Any]) -> None:
-        """Le rôle ne change que si l'administrateur a modifié la valeur affichée. Sinon le rôle
-        en base est gardé ; modifié entre-temps des deux côtés, l'enregistrement est refusé."""
-        displayed = self.data.get(DISPLAYED_ROLE)
-        posted = cleaned.get("role")
-        current = self.instance.role
-        if displayed is None or posted is None or posted == current:
-            return
-        if posted == displayed:
-            cleaned["role"] = current
-            self.changed_data.remove("role")
-        elif displayed != current:
-            label = User.Role(current).label
-            self.add_error("role", ValidationError(ROLE_CHANGED_MEANWHILE, params={"role": label}))
+        _limit_roles(self, self.instance.role, displayed_value(self, "role") or "")
+        remember_displayed(self, cast(ReasonInput, self.fields["team_reason"].widget))
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
-        self._keep_untouched_role(cleaned)
+        keep_untouched_values(self, cleaned)
         role = cleaned.get("role", self.instance.role)
         role_changed = "role" in self.changed_data
         team = self.instance.is_staff or bool({role, self.instance.role} & set(User.STAFF_ROLES))
@@ -167,8 +134,13 @@ def _is_administrator(request: HttpRequest) -> bool:
     return team_services.is_administrator(cast(User, request.user))
 
 
+def _is_write(request: HttpRequest) -> bool:
+    """Envoi d'un formulaire qui écrit : Django l'entoure d'une transaction, sans laquelle il n'y
+    a pas de verrou à prendre (l'historique, par exemple)."""
+    return request.method == "POST" and transaction.get_connection().in_atomic_block
+
+
 _PROFILE_FIELDS = ("phone", "full_name", "language")
-_RIGHTS_FIELDS = ("groups", "user_permissions")
 
 
 @admin.register(User)
@@ -227,18 +199,22 @@ class UserAdmin(BaseUserAdmin):
             return fields
         # Compte anonymisé : plus de numéro, et on ne le réactive pas depuis l'admin.
         if obj.is_anonymized:
-            return (*fields, "phone", "is_active", "role", *_RIGHTS_FIELDS)
+            return (*fields, "phone", "is_active", "role", *RIGHTS_FIELDS)
         if obj.pk == request.user.pk:  # ni son rôle, ni sa suspension, ni ses droits
-            return (*fields, "role", "is_active", *_RIGHTS_FIELDS)
+            return (*fields, "role", "is_active", *RIGHTS_FIELDS)
         # Tel que chargé : la validation d'une nomination modifie l'instance avant le réaffichage.
         if not obj.__dict__.get("_loaded_in_team", team_services.is_team_account(obj)):
-            return (*fields, *_RIGHTS_FIELDS)
+            return (*fields, *RIGHTS_FIELDS)
         return fields
 
     def get_object(
         self, request: HttpRequest, object_id: str, from_field: str | None = None
     ) -> Any:
         found = super().get_object(request, object_id, from_field)
+        if found is not None and _is_write(request) and _is_administrator(request):
+            # Verrou puis relecture : l'état comparé à la fiche ne change plus avant l'écriture.
+            team_services.lock_for_account_edit(cast(User, request.user).pk, found.pk)
+            found = super().get_object(request, object_id, from_field)
         if found is not None:
             found.__dict__["_loaded_in_team"] = team_services.is_team_account(found)
         return found
@@ -289,10 +265,10 @@ class UserAdmin(BaseUserAdmin):
         if "role" in changed:
             self._change_role(actor, before, obj.role, reason)
             obj.__dict__["_role_changed"] = True
-            changed -= set(_RIGHTS_FIELDS)
+            changed -= set(RIGHTS_FIELDS)
         if "is_active" in changed and not obj.is_active:
             team_services.suspend_account(actor, obj.pk, reason=reason)
-        edited = sorted(changed & {*_PROFILE_FIELDS, *_RIGHTS_FIELDS})
+        edited = sorted(changed & {*_PROFILE_FIELDS, *RIGHTS_FIELDS})
         if not edited:
             return
         saved = [name for name in edited if name in _PROFILE_FIELDS]
