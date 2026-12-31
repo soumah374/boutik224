@@ -116,3 +116,53 @@ Refusés : `NaN`, `sNaN`, `-Infinity`, `1e7`, doublon, virgule finale, fournisse
 - m2, m5, m6 : à traiter avec la règle d'exclusion, le fournisseur SMS et la purge de l'outbox.
 - Exploitation : régler `SMS_UNIT_PRICES_GNF`, sinon le coût reste inconnu avec un fournisseur réel.
 - schemathesis à passer quand l'API tournera.
+
+## Contre-revue
+
+**Date :** 2026-12-31
+**Commit relu :** c60e5f4 (code : 66e541c ; tests : ccdabd3, 22fb654 ; client : 8d65d79)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 6 (ouverts)
+
+### Règle tranchée, sur un jeu indépendant
+`qa_scratch/test_qa_be066_rule.py` (non commité) : 12 tirages de 14 vitrines sur trois périodes (activités et états au hasard : intacte, fermée, suspendue, compte désactivé, suspension levée, compte réactivé), comparés à un calcul fait en Python, plus un cas par état. `qa_scratch/test_qa_be066.py` rejoué, avec deux attentes mises à la nouvelle règle (pros actifs : 4 au lieu de 3 sur un jour, 8 au lieu de 6 sur 90 jours). Tout concorde (32 tests).
+
+- L'activité compte dans les deux périodes, quel que soit l'état actuel.
+- Une vitrine perdue reste au dénominateur de la rétention affichée, pas au numérateur ; une vitrine rétablie est retenue.
+- La rétention de la période précédente n'est pas réécrite par une fermeture du jour.
+- Rétention toujours entre 0 et 1, ou `null`. Cinq requêtes avec 14 vitrines.
+
+Conséquence voulue par la règle, à connaître pour l'écran : la rétention affichée tient compte des vitrines perdues, pas celle de la période précédente.
+
+### Points de la première revue
+| Point | Constat |
+|-------|---------|
+| M1 | Clos. Règle appliquée et écrite au contrat. |
+| m1 | Clos. `owner__is_superuser=False` ; test paramétré ; retirer le filtre fait échouer un test. |
+| m3 | Clos. Retirer la tranche fait échouer `test_the_activity_is_read_once_per_shop`. |
+| m2 | Gardé volontairement. Noté dans la passation (piège 4 et « Suites »), qui ne justifie que les revenus, pas les avis. Le contrat ne dit « hors équipe interne » que pour les inscriptions. Reste ouvert, côté contrat seulement. |
+| m4, m5, m6 | Inchangés, ouverts. |
+
+### TDD et passation
+- Ordre respecté : ccdabd3 et 22fb654 avant 66e541c.
+- Rejoué sur ccdabd3 : 5 échecs, soit les 4 des règles changées et celui de la tranche, pour la mauvaise raison avouée (`ValueError`, requête mal cherchée). Sur 22fb654 : les 4 attendus, le test de la tranche passe (le code avait déjà la tranche, il est prouvé par mutation). Passation exacte.
+- `test_a_closure_today_does_not_rewrite_the_previous_retention` passait dès son écriture ; la mutation correspondante le fait échouer, comme annoncé.
+- Attentes du test des vitrines perdues changées de (1, 2) à (2, 2) : suit la décision de l'utilisateur.
+
+### Exécutions
+| Vérification | Résultat |
+|--------------|----------|
+| `pytest apps/backoffice` ; `pytest apps/shops` | 285 passés ; 523 passés |
+| Suite complète sur 66e541c (journaux relus, non relancée) | 6778 passés, 2 ignorés (somme des 8 journaux) ; couverture 99 % d'après la passation, les extraits relus ne la montrent pas |
+| `ruff check`, `ruff format --check`, `mypy apps/shops apps/backoffice` | sans erreur |
+| `scripts/check_openapi_schema.sh` | contrat à jour |
+| Client TypeScript (diff relu) | deux descriptions seulement, identiques au contrat |
+| Mutations (copie, base `test_qa066` supprimée ensuite) | 8 sur 8 détectées : filtre public sur la période affichée, sur toutes les périodes, rétention sans filtre, filtre sur toutes les rétentions, sans exclusion superutilisateur, sans exclusion équipe, `is_active` ignoré, sans tranche |
+
+### Mineurs ouverts
+- m2 : écrire au contrat que les avis et les revenus incluent l'activité des vitrines de l'équipe (`dashboard_serializers.py`).
+- m4 : index créé sans `CONCURRENTLY`.
+- m5 : réponse 2xx avec statut d'échec comptée comme SMS accepté.
+- m6 : purge future de l'outbox à borner.
+- n1 : `dashboard_serializers.py:41-44` et `:49-51` disent « fermées ou suspendues » ; un compte désactivé suit la même règle (vérifié) sans être nommé.
+- n2 : `docs/handoffs/BE-066.md`, « Vert et contrôles » garde les chiffres d'avant l'intégration de `main` (6764 et 1488 tests) ; les chiffres à jour sont sous « Suites de la revue QA ».
