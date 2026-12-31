@@ -8,7 +8,7 @@ from apps.accounts import team_services
 from apps.accounts.models import User
 from apps.ambassadors import services
 from apps.ambassadors.errors import OwnRecordError
-from apps.ambassadors.models import Commission
+from apps.ambassadors.models import AmbassadorProfile, Commission, CommissionRate
 from apps.core.models import AuditEntry
 
 from .factories import (
@@ -94,3 +94,30 @@ def test_the_django_admin_applies_the_same_rule(client, promoted, model, action)
     commission.refresh_from_db()
     profile.refresh_from_db()
     assert (commission.status, profile.is_active) == ("due", True)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_an_administrator_with_a_profile_cannot_add_a_rate(promoted, enabled):
+    """Le barème fixe le montant de sa propre commission (revue QA M1)."""
+    profile, _ = promoted
+    AmbassadorProfile.objects.filter(pk=profile.pk).update(is_active=enabled)
+    before = AuditEntry.objects.count()
+
+    with pytest.raises(OwnRecordError):
+        services.create_commission_rate(profile.user, amount=900_000, effective_from=None)
+
+    assert not CommissionRate.objects.exists()
+    assert AuditEntry.objects.count() == before
+
+
+def test_nor_through_the_django_admin(client, promoted):
+    profile, _ = promoted
+    User.objects.filter(pk=profile.user_id).update(is_superuser=True)
+    client.force_login(User.objects.get(pk=profile.user_id))
+    url = reverse("admin:ambassadors_commissionrate_add")
+
+    data = {"amount": 900_000, "effective_from_0": "2027-01-01", "effective_from_1": "10:00:00"}
+    response = client.post(url, data)
+
+    assert response.status_code == 403
+    assert not CommissionRate.objects.exists()
