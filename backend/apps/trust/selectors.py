@@ -6,7 +6,7 @@ Les chiffres d'activité (BE-060, à reprendre par BE-066) sont définis ici et 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from django.db.models import Avg, Count, Q, QuerySet
+from django.db.models import Aggregate, Avg, Count, Q, QuerySet
 
 from apps.core.periods import Period
 
@@ -66,7 +66,7 @@ def shop_activity(shop_id: int, periods: Sequence[Period]) -> list[Activity]:
         .filter(shop_id=shop_id, confirmed_at__gte=since, confirmed_at__lt=until)
         .aggregate(**visit_counts)
     )
-    review_figures = {}
+    review_figures: dict[str, Aggregate] = {}
     for index, period in enumerate(periods):
         given = Q(created_at__gte=period.start, created_at__lt=period.end)
         review_figures[f"count{index}"] = Count("pk", filter=given)

@@ -84,6 +84,7 @@ def visit(shop, at=NOW, client=None, *, phone_hash="", credit=True) -> Transacti
 
 def review(shop, rating: int, at=NOW) -> Review:
     subject = visit(shop, at, credit=False)
+    assert subject.client is not None
     with freeze_time(at):
         return review_services.create_review(subject.client, subject.pk, rating)
 
