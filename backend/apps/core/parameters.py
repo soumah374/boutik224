@@ -150,7 +150,8 @@ def lock_writes() -> None:
 
 def set_days(key: str, days: int) -> tuple[int, int] | None:
     """Nouvelle valeur à partir de maintenant ; renvoie (ancienne, nouvelle), ou None si c'est
-    déjà la valeur courante (demande rejouée). À appeler dans une transaction."""
+    déjà la valeur saisie (demande rejouée). La première saisie est écrite même égale au défaut :
+    elle le fige contre un changement d'environnement. À appeler dans une transaction."""
     definition = DEFINITIONS[key]
     if not definition.minimum <= days <= definition.maximum:
         raise InvalidDurationError(
@@ -164,7 +165,7 @@ def set_days(key: str, days: int) -> tuple[int, int] | None:
     now = timezone.now()
     last = DurationChange.objects.filter(key=key).order_by("effective_from", "pk").last()
     old = definition.default() if last is None else last.days
-    if old == days:
+    if last is not None and old == days:
         return None
     if last is not None:  # horloges de serveurs décalées : l'ordre des saisies fait foi
         now = max(now, last.effective_from + timedelta(microseconds=1))

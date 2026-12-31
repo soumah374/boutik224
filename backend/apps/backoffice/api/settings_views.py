@@ -188,7 +188,8 @@ class DurationView(SettingsView):
             "Vaut pour la suite seulement : chaque droit garde la durée en vigueur quand il est né "
             "(annonce : dernière mise à jour ; archivage : expiration ; récompense : déblocage ; "
             "carte : chaque passage ; contestation et avis : confirmation ; boost : paiement). "
-            "Redemander la valeur courante n'écrit rien."
+            "La première saisie est enregistrée même égale au défaut, et le fige ; redemander la "
+            "valeur déjà saisie n'écrit rien."
         ),
         request=serializers.DurationWriteSerializer,
         responses={

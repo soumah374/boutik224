@@ -29,7 +29,8 @@ SOLD_PRODUCTS = ((Product.LISTING_BOOST.value, Product.LISTING_BOOST.label),)
 class TariffWrite:
     tariff: Tariff
     created: bool  # faux : demande rejouée, rien n'a été écrit
-    previous_amount: int | None = None  # prix de la même offre juste avant
+    # Prix qui s'appliquait à la date d'effet, général compris, tel que connu à la saisie.
+    previous_amount: int | None = None
 
 
 @transaction.atomic
@@ -70,7 +71,9 @@ def create_tariff(
                 details={"effective_from": ["La date d'effet ne peut pas être passée."]}
             )
     start = effective_from or now
-    before = sold_at(start)
+    before = selectors.tariff_in_force(
+        product, duration_days=duration_days, commune_id=commune_id, at=start
+    )
     tariff = Tariff.objects.create(
         product=product,
         duration_days=duration_days,
