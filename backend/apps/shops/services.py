@@ -457,6 +457,12 @@ def owner_shop(owner_id: int) -> ShopRef | None:
     return _ref(owner_id=owner_id)
 
 
+def rating_of(shop_id: int) -> tuple[float | None, int]:
+    """Note actuelle de la vitrine : moyenne (nulle sans avis) et nombre d'avis comptés."""
+    average, count = Shop.objects.values_list("rating_average", "rating_count").get(pk=shop_id)
+    return None if average is None else float(average), count
+
+
 def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
     """Médias qui servent dans une galerie (nettoyage des photos inutilisées)."""
     return selectors.media_ids_in_use(media_ids)

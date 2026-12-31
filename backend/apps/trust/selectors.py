@@ -1,6 +1,14 @@
-"""Lectures des transactions."""
+"""Lectures des transactions.
 
-from django.db.models import QuerySet
+Les chiffres d'activité (BE-060, à reprendre par BE-066) sont définis ici et nulle part ailleurs.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from django.db.models import Aggregate, Avg, Count, Q, QuerySet
+
+from apps.core.periods import Period
 
 from .models import Dispute, Review, Transaction
 
@@ -24,3 +32,59 @@ def open_disputes() -> QuerySet[Dispute]:
 
 def visible_reviews(shop_id: int) -> QuerySet[Review]:
     return Review.objects.filter(shop_id=shop_id, status__in=Review.VISIBLE)
+
+
+def confirmed_visits() -> QuerySet[Transaction]:
+    """Passages qui comptent : ni en attente, ni expirés, ni annulés ; datés de `confirmed_at`."""
+    return Transaction.objects.filter(status=Transaction.Status.CONFIRMED)
+
+
+def counted_reviews() -> QuerySet[Review]:
+    """Avis qui comptent : affichés, donc ni masqués ni retirés ; datés de `created_at`."""
+    return Review.objects.filter(status__in=Review.VISIBLE)
+
+
+@dataclass(frozen=True)
+class Activity:
+    transactions: int
+    reviews: int
+    review_average: float | None  # nul sans avis
+
+
+def shop_activity(shop_id: int, periods: Sequence[Period]) -> list[Activity]:
+    """Passages et avis d'une vitrine pour chaque période, en deux requêtes en tout."""
+    since = min(period.start for period in periods)
+    until = max(period.end for period in periods)
+    visit_counts = {
+        f"p{index}": Count(
+            "pk", filter=Q(confirmed_at__gte=period.start, confirmed_at__lt=period.end)
+        )
+        for index, period in enumerate(periods)
+    }
+    visits = (
+        confirmed_visits()
+        .filter(shop_id=shop_id, confirmed_at__gte=since, confirmed_at__lt=until)
+        .aggregate(**visit_counts)
+    )
+    review_figures: dict[str, Aggregate] = {}
+    for index, period in enumerate(periods):
+        given = Q(created_at__gte=period.start, created_at__lt=period.end)
+        review_figures[f"count{index}"] = Count("pk", filter=given)
+        review_figures[f"average{index}"] = Avg("rating", filter=given)
+    reviews = (
+        counted_reviews()
+        .filter(shop_id=shop_id, created_at__gte=since, created_at__lt=until)
+        .aggregate(**review_figures)
+    )
+    return [
+        Activity(
+            transactions=visits[f"p{index}"],
+            reviews=reviews[f"count{index}"],
+            review_average=_rounded(reviews[f"average{index}"]),
+        )
+        for index in range(len(periods))
+    ]
+
+
+def _rounded(average: float | None) -> float | None:
+    return None if average is None else round(float(average), 2)

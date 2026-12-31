@@ -1051,6 +1051,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shops/{shop_id}/dashboard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mon tableau de bord
+         * @description Propriétaire seul. Chiffres de la période (aujourd'hui compris, jours UTC comme à Conakry) et de la précédente, en un seul appel. La fréquentation a une à deux minutes de retard, les clients fidèles quelques secondes. Aucun client n'est désigné. Réponse `Cache-Control: private, no-store`.
+         */
+        get: operations["shops_dashboard_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/{shop_id}/interactions/": {
         parameters: {
             query?: never;
@@ -1688,6 +1708,18 @@ export interface components {
             /** @description Une récompense est à remettre. */
             has_reward: boolean;
         };
+        Dashboard: {
+            period: components["schemas"]["Figures"];
+            /** @description Période de même longueur qui précède. */
+            previous: components["schemas"]["Figures"];
+            /**
+             * Format: double
+             * @description Note actuelle de la vitrine ; `null` sans avis.
+             */
+            rating_average: number | null;
+            /** @description Avis comptés dans la note actuelle. */
+            rating_count: number;
+        };
         DayCounts: {
             view: number;
             call: number;
@@ -1767,6 +1799,29 @@ export interface components {
             value_days: number;
             /** @description Motif, lu par l'équipe seule. Aucune donnée personnelle. */
             reason: string;
+        };
+        Figures: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Visiteurs différents par jour, additionnés. */
+            view: number;
+            /** @description Clics « Appeler », comptés comme les vues. */
+            call: number;
+            /** @description Clics « WhatsApp », comptés comme les vues. */
+            whatsapp: number;
+            /** @description Passages confirmés pendant la période, hors passages annulés. */
+            transactions: number;
+            /** @description Avis donnés pendant la période et toujours affichés. */
+            reviews: number;
+            /**
+             * Format: double
+             * @description Moyenne de ces avis ; `null` sans avis.
+             */
+            review_average: number | null;
+            /** @description Clients avec au moins deux passages crédités sur leur carte à la fin de la période, dont un pendant celle-ci. `null` sans programme de fidélité. */
+            loyal_customers: number | null;
         };
         Health: {
             status: components["schemas"]["HealthStatusEnum"];
@@ -6994,6 +7049,75 @@ export interface operations {
                 };
             };
             /** @description `not_found` : vitrine inconnue ou non visible, ou curseur invalide. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_dashboard_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Durée de la période en jours. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Durée hors limites (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_owner` ou `account_unavailable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found` : vitrine inconnue ou non visible. */
             404: {
                 headers: {
                     [name: string]: unknown;

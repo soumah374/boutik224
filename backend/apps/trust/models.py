@@ -75,6 +75,12 @@ class Transaction(models.Model):
         indexes = [
             models.Index(fields=["client", "-id"], name="trust_client_recent_idx"),
             models.Index(fields=["shop", "-id"], name="trust_shop_recent_idx"),
+            # Passages d'une période (tableau de bord, BE-060).
+            models.Index(
+                fields=["shop", "confirmed_at"],
+                condition=models.Q(status="confirmed"),
+                name="trust_shop_confirmed_idx",
+            ),
             models.Index(
                 fields=["expires_at"],
                 condition=models.Q(status="pending"),

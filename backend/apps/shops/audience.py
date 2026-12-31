@@ -18,7 +18,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
 import redis
 from django.conf import settings
@@ -30,6 +30,7 @@ from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
 from apps.core.outbox import publish_event
+from apps.core.periods import Period
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
 
@@ -180,9 +181,8 @@ class Audience:
     days: Sequence[dict[str, object]]  # jours avec au moins une interaction
 
 
-def audience_of(shop_id: int, days: int) -> Audience:
-    last_day = timezone.now().date()
-    first_day = last_day - timedelta(days=days - 1)
+def audience_of(shop_id: int, period: Period) -> Audience:
+    first_day, last_day = period.first_day, period.last_day
     empty = {str(kind): 0 for kind in ShopDailyStat.Kind.values}
     totals = dict(empty)
     by_day: dict[date, dict[str, int]] = defaultdict(lambda: dict(empty))
