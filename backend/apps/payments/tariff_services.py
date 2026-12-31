@@ -19,7 +19,10 @@ from .errors import (
     TariffNotFoundError,
     TariffNotWithdrawableError,
 )
-from .models import Tariff, TariffWithdrawal
+from .models import Product, Tariff, TariffWithdrawal
+
+# Abonnement et crédits SMS ne sont pas encore vendus (BE-080, BE-081).
+SOLD_PRODUCTS = ((Product.LISTING_BOOST.value, Product.LISTING_BOOST.label),)
 
 
 @dataclass(frozen=True)
@@ -42,14 +45,22 @@ def create_tariff(
 
     Rejouable : le même prix déjà en vigueur, ou déjà prévu au même instant, n'est pas réécrit."""
     parameters.lock_writes()  # une saisie à la fois
-    offer = {"product": product, "duration_days": duration_days, "commune_id": commune_id}
+    offer = selectors.offer_lines(
+        product=product, duration_days=duration_days, commune_id=commune_id
+    )
+
+    def sold_at(moment: datetime) -> Tariff | None:
+        return selectors.offer_tariff(
+            product=product, duration_days=duration_days, commune_id=commune_id, at=moment
+        )
+
     now = timezone.now()
     if effective_from is None:
-        current = selectors.offer_tariff(**offer, at=now)
+        current = sold_at(now)
         if current is not None and current.amount == amount:
             return TariffWrite(current, created=False)
     else:
-        same = Tariff.objects.filter(**offer, effective_from=effective_from).first()
+        same = offer.filter(effective_from=effective_from).first()
         if same is not None:
             if same.amount != amount or hasattr(same, "withdrawal"):
                 raise TariffConflictError()
@@ -59,8 +70,14 @@ def create_tariff(
                 details={"effective_from": ["La date d'effet ne peut pas être passée."]}
             )
     start = effective_from or now
-    before = selectors.offer_tariff(**offer, at=start)
-    tariff = Tariff.objects.create(**offer, amount=amount, effective_from=start)
+    before = sold_at(start)
+    tariff = Tariff.objects.create(
+        product=product,
+        duration_days=duration_days,
+        commune_id=commune_id,
+        amount=amount,
+        effective_from=start,
+    )
     return TariffWrite(tariff, True, None if before is None else before.amount)
 
 

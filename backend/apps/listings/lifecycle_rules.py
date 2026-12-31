@@ -12,7 +12,5 @@ class LifecycleRules:
 
 
 def lifecycle_rules() -> LifecycleRules:
-    expiry, archiving = parameters.schedules(
-        parameters.LISTING_EXPIRY, parameters.LISTING_ARCHIVE
-    )
+    expiry, archiving = parameters.schedules(parameters.LISTING_EXPIRY, parameters.LISTING_ARCHIVE)
     return LifecycleRules(expire_after=expiry, archive_after=archiving)

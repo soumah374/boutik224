@@ -1,6 +1,6 @@
 """Sérialiseurs des paiements."""
 
-from typing import Any
+from typing import Any, cast
 
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -88,8 +88,9 @@ class OrderSerializer(serializers.ModelSerializer):
     def get_activate_before(self, order: PaymentOrder) -> str | None:
         if boosts.boost_state(order) != BoostState.WAITING:
             return None
-        if "activation_windows" not in self.context:  # une lecture pour toute la liste
-            self.context["activation_windows"] = boosts.activation_windows()
+        context = cast(dict[str, Any], self.context)
+        if "activation_windows" not in context:  # une lecture pour toute la liste
+            context["activation_windows"] = boosts.activation_windows()
         deadline = boosts.activation_deadline(order, self.context["activation_windows"])
         return serializers.DateTimeField().to_representation(deadline)
 

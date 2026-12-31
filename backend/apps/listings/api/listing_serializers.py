@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
@@ -197,8 +197,9 @@ class ListingSerializer(serializers.ModelSerializer):
     def _owner_dates(self, obj: Listing) -> tuple[datetime | None, datetime | None]:
         if obj.shop.owner_id != self.context["viewer_id"]:
             return None, None
-        if "lifecycle_rules" not in self.context:  # une lecture pour toute la liste
-            self.context["lifecycle_rules"] = lifecycle_rules()
+        context = cast(dict[str, Any], self.context)
+        if "lifecycle_rules" not in context:  # une lecture pour toute la liste
+            context["lifecycle_rules"] = lifecycle_rules()
         return lifecycle_dates(obj, self.context["lifecycle_rules"])
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))

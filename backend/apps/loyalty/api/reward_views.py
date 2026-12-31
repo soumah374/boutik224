@@ -1,6 +1,6 @@
 """Récompenses à remettre par le professionnel (BE-042)."""
 
-from typing import cast
+from typing import Any, cast
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -29,8 +29,9 @@ class RewardSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.DateTimeField())
     def get_expires_at(self, obj: Reward) -> str:
-        if "validity" not in self.context:  # une lecture pour toute la liste
-            self.context["validity"] = parameters.schedule(parameters.REWARD_VALIDITY)
+        context = cast(dict[str, Any], self.context)
+        if "validity" not in context:  # une lecture pour toute la liste
+            context["validity"] = parameters.schedule(parameters.REWARD_VALIDITY)
         validity = self.context["validity"]
         return serializers.DateTimeField().to_representation(obj.expires_at(validity))
 

@@ -49,9 +49,9 @@ def review_windows() -> parameters.Schedule:
 
 
 def is_reviewable(subject: Transaction, windows: parameters.Schedule | None = None) -> bool:
-    """Le client peut encore donner son avis (`review` et `dispute` chargés par
-    l'appelant ; `windows` : `review_windows()`, à charger une fois pour une liste). Pas pendant une contestation (décision du
-    2026-12-30)."""
+    """Le client peut encore donner son avis (`review` et `dispute` chargés par l'appelant ;
+    `windows` : `review_windows()`, à charger une fois pour une liste). Pas pendant une
+    contestation (décision du 2026-12-30)."""
     windows = windows or review_windows()
     return (
         subject.status == Transaction.Status.CONFIRMED

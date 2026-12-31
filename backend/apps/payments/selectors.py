@@ -42,13 +42,19 @@ def _sold(tariff: Tariff, at: datetime) -> bool:
     return withdrawal is None or withdrawal.withdrawn_at > at
 
 
+def offer_lines(*, product: str, duration_days: int, commune_id: int | None) -> QuerySet[Tariff]:
+    """Toutes les lignes de cette offre exacte (`commune_id` nul : le général)."""
+    rows = Tariff.objects.filter(product=product, duration_days=duration_days)
+    if commune_id is None:
+        return rows.filter(commune__isnull=True)
+    return rows.filter(commune_id=commune_id)
+
+
 def offer_tariff(
     *, product: str, duration_days: int, commune_id: int | None, at: datetime
 ) -> Tariff | None:
     """Tarif de cette offre exacte (`commune_id` nul : le général), sans repli."""
-    rows = Tariff.objects.filter(
-        product=product, duration_days=duration_days, commune_id=commune_id
-    )
+    rows = offer_lines(product=product, duration_days=duration_days, commune_id=commune_id)
     found = _latest_tariffs(rows, at).first()
     return found if found is not None and _sold(found, at) else None
 
@@ -78,9 +84,7 @@ def tariff_in_force(
     """Tarif applicable à l'instant `at` : celui de la commune s'il existe, sinon le général ;
     dans les deux cas le dernier entré en effet, s'il n'est pas retiré."""
     if commune_id is None:
-        return offer_tariff(
-            product=product, duration_days=duration_days, commune_id=None, at=at
-        )
+        return offer_tariff(product=product, duration_days=duration_days, commune_id=None, at=at)
     found = tariffs_for_commune(product, commune_id, at=at, duration_days=duration_days)
     return found[0] if found else None
 
@@ -106,9 +110,9 @@ def tariffs_with_state(state: str | None = None) -> QuerySet[Tariff]:
             effective_from__lte=now,
         )
         .exclude(
-            pk__in=Tariff.objects.filter(
-                withdrawal__withdrawn_at__lt=F("effective_from")
-            ).values("pk")
+            pk__in=Tariff.objects.filter(withdrawal__withdrawn_at__lt=F("effective_from")).values(
+                "pk"
+            )
         )
     )
     rows = (
