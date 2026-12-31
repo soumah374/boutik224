@@ -5,7 +5,8 @@ from django.db.models import Prefetch, Q, QuerySet
 
 from apps.core.search_text import SEARCH_CONFIG, SearchText
 
-from .models import Category, Commune, Quartier, Trade
+from .errors import ReferenceNotFoundError
+from .models import Category, Commune, Quartier, ReferenceModel, Trade
 
 
 def active_communes() -> QuerySet[Commune]:
@@ -77,3 +78,77 @@ def nearest_commune_id(lat: float, lng: float) -> int | None:
 
 def active_commune(code: str) -> Commune | None:
     return Commune.objects.filter(code=code, is_active=True).first()
+
+
+# ------------------------------------------------------------- back-office (BE-062)
+MODELS: dict[str, type[ReferenceModel]] = {
+    "commune": Commune,
+    "quartier": Quartier,
+    "category": Category,
+    "trade": Trade,
+}
+_PARENTS = {"quartier": "commune", "category": "parent"}
+
+
+def items(kind: str, *, is_active: bool | None = None, parent: str | None = None) -> QuerySet:
+    """Tous les éléments, inactifs compris. `parent` : commune d'un quartier, racine d'une
+    catégorie."""
+    rows = MODELS[kind]._default_manager.all()
+    if kind in _PARENTS:
+        rows = rows.select_related(_PARENTS[kind])
+    if is_active is not None:
+        rows = rows.filter(is_active=is_active)
+    if parent is not None:
+        rows = rows.filter(**{f"{_PARENTS[kind]}__code": parent})
+    return rows
+
+
+def item(kind: str, code: str) -> ReferenceModel:
+    found = items(kind).filter(code=code).first()
+    if found is None:
+        raise ReferenceNotFoundError()
+    return found
+
+
+# Nom, dans la réponse de refus, de chaque relation qui retient un référentiel.
+_USAGE_NAMES = {
+    "referentials.quartier": "quartiers",
+    "referentials.category": "subcategories",
+    "shops.shop": "shops",
+    "listings.listing": "listings",
+    "payments.tariff": "tariffs",
+    "payments.paymentorder": "payment_orders",
+}
+
+
+def usage(item: ReferenceModel) -> dict[str, int]:
+    """Ce qui désigne l'élément, lignes supprimées logiquement comprises. Parcourt les relations
+    inverses du modèle : aucune n'est oubliée, et aucun module n'est importé."""
+    found: dict[str, int] = {}
+    for relation in item._meta.related_objects:
+        related = relation.related_model
+        count = related._base_manager.filter(**{relation.field.name: item.pk}).count()
+        if count:
+            label = related._meta.label_lower
+            name = _USAGE_NAMES.get(label, label)
+            found[name] = found.get(name, 0) + count
+    return found
+
+
+def share_lock_active_commune(code: str) -> Commune | None:
+    """Commune active, verrouillée en partage jusqu'à la fin de la transaction de l'appelant : sa
+    désactivation attend, et une désactivation en cours est attendue (la ligne est alors relue)."""
+    rows = Commune.objects.raw(
+        "SELECT id, code, name FROM referentials_commune WHERE code = %s AND is_active FOR SHARE",
+        [code],
+    )
+    return next(iter(rows), None)
+
+
+def share_lock_commune_is_active(commune_id: int) -> bool:
+    """Comme `share_lock_active_commune`, par identifiant et sans écarter la commune désactivée :
+    la ligne est verrouillée en partage, puis relue après toute désactivation en cours."""
+    rows = Commune.objects.raw(
+        "SELECT id, is_active FROM referentials_commune WHERE id = %s FOR SHARE", [commune_id]
+    )
+    return any(commune.is_active for commune in rows)

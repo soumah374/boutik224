@@ -76,6 +76,11 @@ def in_progress(listing: Listing) -> CurrentBoost | None:
     return CurrentBoost(commune.pk, commune.code, commune.name, end, paused)
 
 
+def count_in_commune(commune_id: int) -> int:
+    """Service public (paiements) : boosts de la commune à qui il reste du temps."""
+    return selectors.boosts_in_commune(commune_id).count()
+
+
 def current_boost(listing_id: int) -> CurrentBoost | None:
     """Service public (paiements)."""
     listing = selectors.get_listing(listing_id)

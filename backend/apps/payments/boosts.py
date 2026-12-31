@@ -11,7 +11,7 @@ from time import monotonic
 from typing import cast
 
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Model, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -21,14 +21,14 @@ from apps.core.outbox import publish_event
 from apps.listings import boost_services
 
 from . import selectors
-from .errors import RefundForbiddenError, RefundNotDueError
+from .boost_zone import refund_if_commune_closed, require_refund
+from .errors import CommuneHasBoostsError, RefundForbiddenError, RefundNotDueError
 from .models import BoostState, PaymentOrder, Product
 from .services import EVENT_VERSION, lock_order
 
 logger = logging.getLogger(__name__)
 
 EVENT_BOOST_ACTIVATED = "payment.boost_activated"
-EVENT_BOOST_REFUND_DUE = "payment.boost_refund_due"
 BOOST_BATCH_SIZE = 200
 BOOST_SWEEP_MAX_SECONDS = 45  # sous la période de beat
 _Status = PaymentOrder.Status
@@ -74,7 +74,7 @@ def activate_boost(order_id: int) -> None:
     order = lock_order(order_id)
     if order.status != _Status.PAID or order.product != Product.LISTING_BOOST:
         return
-    if order.refund_due_at is not None:
+    if order.refund_due_at is not None or refund_if_commune_closed(order):
         return
     deadline = activation_deadline(order)
     attempt = boost_services.start_boost(
@@ -89,10 +89,7 @@ def activate_boost(order_id: int) -> None:
     elif attempt.result == boost_services.BoostResult.OTHER_ZONE:
         _postpone_deadline(order, deadline, cast(datetime, attempt.ends_at))
     elif attempt.result != boost_services.BoostResult.UNAVAILABLE:
-        order.refund_due_at = timezone.now()
-        order.save(update_fields=["refund_due_at"])
-        publish_event(EVENT_BOOST_REFUND_DUE, {"version": EVENT_VERSION, "order_id": order.pk})
-        logger.warning("payment_boost_refund_due order=%s", order.pk)
+        require_refund(order)
 
 
 def _postpone_deadline(order: PaymentOrder, deadline: datetime, blocked_until: datetime) -> None:
@@ -118,6 +115,29 @@ def mark_refunded(actor: User, order_id: int) -> PaymentOrder:
         order.transition_to(_Status.REFUNDED)
     logger.info("payment_order_refunded order=%s by=%s", order.pk, actor.pk)
     return order
+
+
+def _open_orders_in(commune_id: int) -> int:
+    """Commandes qui peuvent encore démarrer un boost : encore payables (ou paiement en cours), et
+    payées en attente. Échues, échouées ou à rembourser : non."""
+    payable = Q(status__in=PaymentOrder.OPEN_STATES, expires_at__gt=timezone.now())
+    waiting = Q(status=_Status.PAID, refund_due_at__isnull=True)
+    return PaymentOrder.objects.filter(
+        payable | waiting, product=Product.LISTING_BOOST, commune_id=commune_id
+    ).count()
+
+
+def guard_commune_deactivation(commune: Model) -> None:
+    """Refuse de désactiver une commune où un boost payé court ou peut démarrer : son temps
+    s'écoulerait sans mettre l'annonce en tête.
+
+    Les commandes sont lues AVANT les annonces : une activation fait passer le boost des unes aux
+    autres en une transaction, il est donc vu au moins une fois. Aucun verrou sur les commandes
+    ni les annonces : pas d'interblocage avec l'activation."""
+    orders = _open_orders_in(commune.pk)
+    count = orders + boost_services.count_in_commune(commune.pk)
+    if count:
+        raise CommuneHasBoostsError(count)
 
 
 def notify_buyer(order_id: int, template: str) -> None:

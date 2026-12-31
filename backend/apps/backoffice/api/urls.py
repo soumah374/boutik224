@@ -1,6 +1,6 @@
 from django.urls import path, register_converter
 
-from . import settings_views, views
+from . import referential_views, settings_views, views
 from .serializers import CONTENT_TARGETS
 
 
@@ -44,3 +44,25 @@ urlpatterns = [
     ),
     path("settings/changes/", settings_views.SettingChangesView.as_view(), name="settings-changes"),
 ]
+
+urlpatterns.append(
+    path(
+        "referentials/changes/",
+        referential_views.ReferentialChangesView.as_view(),
+        name="referential-changes",
+    )
+)
+for _plural, _views in referential_views.VIEWS.items():
+    _base = f"referentials/{_plural}/"
+    urlpatterns += [
+        path(_base, _views["list"].as_view(), name=f"referential-{_plural}"),
+        path(f"{_base}<slug:code>/", _views["item"].as_view(), name=f"referential-{_plural}-item"),
+        *(
+            path(
+                f"{_base}<slug:code>/{verb}/",
+                _views[verb].as_view(),
+                name=f"referential-{_plural}-{verb}",
+            )
+            for verb in ("deactivate", "reactivate")
+        ),
+    ]

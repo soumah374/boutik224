@@ -1,4 +1,4 @@
-"""Traces de l'équipe : décisions de modération (F-101) et paramétrage (F-103)."""
+"""Traces de l'équipe : modération (F-101), paramétrage (F-103) et référentiels (F-100)."""
 
 from typing import Any, Never
 
@@ -115,3 +115,44 @@ class SettingChange(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> Never:
         raise TypeError("Une trace de paramétrage ne se supprime pas.")
+
+
+class ReferentialChange(models.Model):
+    """Une écriture d'un référentiel par un administrateur (BE-062), avec l'état avant et après.
+    Écrite une fois, jamais modifiée ni supprimée. L'élément est désigné par son type et son
+    `code` : il appartient à `referentials` et peut avoir été supprimé."""
+
+    class Kind(models.TextChoices):
+        COMMUNE = "commune", "Commune"
+        QUARTIER = "quartier", "Quartier"
+        CATEGORY = "category", "Catégorie"
+        TRADE = "trade", "Métier"
+
+    class Action(models.TextChoices):
+        CREATED = "created", "Créé"
+        UPDATED = "updated", "Modifié"
+        DEACTIVATED = "deactivated", "Désactivé"
+        REACTIVATED = "reactivated", "Réactivé"
+        DELETED = "deleted", "Supprimé"
+
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    action = models.CharField(max_length=11, choices=Action.choices)
+    code = models.SlugField(max_length=60, db_index=False)
+    before = models.JSONField(null=True, blank=True)  # nul à la création
+    after = models.JSONField(null=True, blank=True)  # nul à la suppression
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["kind", "code", "-id"], name="refchange_item_idx")]
+
+    def __str__(self) -> str:
+        return f"Référentiel {self.pk} ({self.action} {self.kind} {self.code})"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Une trace des référentiels ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Une trace des référentiels ne se supprime pas.")
