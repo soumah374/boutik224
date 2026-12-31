@@ -60,3 +60,19 @@ class Trade(ReferenceModel):
     synonyms = models.TextField(
         blank=True, default="", db_default="", help_text="Séparés par des virgules."
     )
+
+
+class AdminManagedCode(models.Model):
+    """Élément créé, corrigé ou supprimé au back-office (BE-062) : `load_referentials` ne le
+    réécrit ni ne le recrée. La désactivation seule ne l'inscrit pas."""
+
+    kind = models.CharField(max_length=8)
+    code = models.SlugField(max_length=60, db_index=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["kind", "code"], name="adminmanagedcode_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.code}"

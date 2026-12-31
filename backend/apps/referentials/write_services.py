@@ -21,7 +21,7 @@ from .errors import (
     ReferenceInUseError,
     ReferenceNotFoundError,
 )
-from .models import Category, Commune, ReferenceModel
+from .models import AdminManagedCode, Category, Commune, ReferenceModel
 
 _LOCK_ID = 224_062
 
@@ -101,6 +101,10 @@ def _assign(item: Any, fields: dict[str, Any]) -> None:
             setattr(item, name, value)
 
 
+def _keep_from_reload(kind: str, code: str) -> None:
+    AdminManagedCode.objects.get_or_create(kind=kind, code=code)
+
+
 @transaction.atomic
 def create(kind: str, *, code: str, **fields: Any) -> Write:
     lock_writes()
@@ -110,6 +114,7 @@ def create(kind: str, *, code: str, **fields: Any) -> Write:
     item = model(code=code)
     _assign(item, fields)
     item.save()
+    _keep_from_reload(kind, code)
     return Write(item, None, snapshot(item))
 
 
@@ -123,6 +128,8 @@ def update(kind: str, code: str, **fields: Any) -> Write:
     after = snapshot(item)
     if before != after:
         item.save(update_fields=list(fields))
+        if set(fields) != {"is_active"}:
+            _keep_from_reload(kind, code)
     return Write(item, before, after)
 
 
@@ -142,4 +149,5 @@ def delete(kind: str, code: str) -> Write:
         raise ReferenceInUseError(in_use)
     before = snapshot(item)
     item.delete()
+    _keep_from_reload(kind, code)
     return Write(item, before, None)
