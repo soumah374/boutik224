@@ -1989,11 +1989,11 @@ export interface components {
             to: string;
             /** @description Comptes créés pendant la période, par rôle actuel, hors équipe interne. */
             signups: components["schemas"]["Signups"];
-            /** @description Vitrines avec une annonce publiée ou un passage confirmé pendant la période. */
+            /** @description Vitrines avec une annonce publiée ou un passage confirmé pendant la période, fermées ou suspendues depuis comprises. */
             active_pros: number;
             /**
              * Format: double
-             * @description Part (0 à 1) des pros actifs de la période précédente encore actifs sur celle-ci ; `null` si aucun ne l'était.
+             * @description Part (0 à 1) des pros actifs de la période précédente encore actifs sur celle-ci ; `null` si aucun ne l'était. Pour la période affichée, une vitrine fermée ou suspendue depuis est perdue.
              */
             retention: number | null;
             /** @description Avis donnés pendant la période et toujours affichés. */
