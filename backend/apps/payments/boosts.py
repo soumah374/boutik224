@@ -15,7 +15,7 @@ from django.db.models import F, Model, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.core import parameters
+from apps.core import journal, parameters
 from apps.core.notifications import services as notification_services
 from apps.core.outbox import publish_event
 from apps.listings import boost_services
@@ -113,6 +113,13 @@ def mark_refunded(actor: User, order_id: int) -> PaymentOrder:
         if order.status != _Status.PAID or order.refund_due_at is None:
             raise RefundNotDueError()
         order.transition_to(_Status.REFUNDED)
+        journal.record(
+            actor.pk,
+            journal.Action.BOOST_REFUNDED,
+            target_type="order",
+            target_id=order.pk,
+            details={"amount": order.amount},
+        )
     logger.info("payment_order_refunded order=%s by=%s", order.pk, actor.pk)
     return order
 

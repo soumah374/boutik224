@@ -188,6 +188,20 @@ class AuditEntry(models.Model):
         TEAM_APPOINTED = "team.appointed", "Membre nommé"
         TEAM_ROLE_CHANGED = "team.role_changed", "Rôle interne changé"
         TEAM_REMOVED = "team.removed", "Membre retiré de l'équipe"
+        AMBASSADOR_GRANTED = "ambassador.granted", "Ambassadeur nommé"
+        AMBASSADOR_CODE_ENABLED = "ambassador.code_enabled", "Code activé"
+        AMBASSADOR_CODE_DISABLED = "ambassador.code_disabled", "Code désactivé"
+        COMMISSION_RATE_CREATED = "commission_rate.created", "Barème ajouté"
+        COMMISSION_PRICED = "commission.priced", "Montant de commission posé"
+        COMMISSION_PAID = "commission.paid", "Commission marquée payée"
+        COMMISSION_CANCELLED = "commission.cancelled", "Commission annulée"
+        FIELD_VERIFICATION_RECORDED = "field_verification.recorded", "Visite de l'équipe"
+        FIELD_VERIFICATION_REVOKED = "field_verification.revoked", "Badge retiré"
+        BOOST_REFUNDED = "boost.refunded", "Boost marqué remboursé"
+        ACCOUNT_CREATED = "account.created", "Compte créé dans l'admin"
+        ACCOUNT_EDITED = "account.edited", "Compte modifié dans l'admin"
+        ACCOUNT_PASSWORD_SET = "account.password_set", "Mot de passe défini"
+        ACCOUNT_ROLE_CHANGED = "account.role_changed", "Rôle public changé"
 
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     action = models.CharField(max_length=40, choices=Action.choices)

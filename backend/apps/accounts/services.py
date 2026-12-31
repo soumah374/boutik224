@@ -835,18 +835,22 @@ def can_become_ambassador(user: User) -> bool:
     )
 
 
-def make_ambassador(user_id: int) -> bool:
-    """Donne le rôle ambassadeur à un compte client actif (profil accordé par `ambassadors`).
+def make_ambassador(user_id: int) -> str | None:
+    """Donne le rôle ambassadeur à un compte client actif (profil accordé par `ambassadors`) ;
+    renvoie le rôle qu'il avait. Un changement de rôle révoque les appareils (BE-067).
 
-    False pour un compte pro, staff, désactivé ou supprimé : son rôle n'est pas remplacé.
+    None pour un compte pro, staff, désactivé ou supprimé : son rôle n'est pas remplacé.
     """
     with transaction.atomic():
         user = User.objects.select_for_update().get(pk=user_id)
-        eligible = can_become_ambassador(user)
-        if eligible:
+        if not can_become_ambassador(user):
+            return None
+        previous = str(user.role)
+        if previous != User.Role.AMBASSADOR:
             user.role = User.Role.AMBASSADOR
             user.save(update_fields=["role"])
-        return eligible
+            revoke_devices(Device.objects.filter(user=user))
+        return previous
 
 
 def anonymize_account(user: User) -> None:

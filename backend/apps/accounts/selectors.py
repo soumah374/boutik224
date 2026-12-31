@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.core.periods import Period
 
-from .models import Device, User
+from .models import AdminOtpIssue, Device, User
 
 
 def devices_of(user: User) -> QuerySet[Device]:
@@ -82,3 +82,13 @@ def signups(periods: Sequence[Period]) -> list[dict[str, int]]:
         {role.value: found[f"{role.value}{index}"] for role in SIGNUP_ROLES}
         for index in range(len(periods))
     ]
+
+
+def admin_otp_traces() -> QuerySet[AdminOtpIssue]:
+    """Codes générés par l'équipe, pour le journal d'audit (BE-067)."""
+    return AdminOtpIssue.objects.all()
+
+
+def display_names(user_ids: Sequence[int]) -> dict[int, str]:
+    """Noms saisis, pour désigner les auteurs du journal ; jamais de numéro."""
+    return dict(User.objects.filter(pk__in=user_ids).values_list("pk", "full_name"))

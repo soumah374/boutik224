@@ -23,10 +23,10 @@ from apps.ambassadors.tests.factories import (
 from apps.backoffice import referential_services, services, settings_services
 from apps.core import journal
 from apps.core.models import AuditEntry, FailedEvent
+from apps.listings import listing_services
 from apps.payments import boosts
 from apps.payments.tests.boost_helpers import confirm, deliver_paid, order_for
 from apps.payments.tests.helpers import published_listing
-from apps.listings import listing_services
 from apps.referentials.tests.factories import CommuneFactory
 
 pytestmark = pytest.mark.django_db
@@ -148,7 +148,7 @@ def test_every_administration_action_is_listed_with_who_what_when(api_client):
 
     rows = everything(api_client, limit=3)
 
-    assert EXPECTED <= {row["action"] for row in rows}
+    assert {row["action"] for row in rows} >= EXPECTED
     assert len({row["id"] for row in rows}) == len(rows)
     dates = [row["created_at"] for row in rows]
     assert dates == sorted(dates, reverse=True)

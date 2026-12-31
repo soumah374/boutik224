@@ -1,6 +1,13 @@
 from django.urls import path, register_converter
 
-from . import account_views, dashboard_views, referential_views, settings_views, views
+from . import (
+    account_views,
+    dashboard_views,
+    journal_views,
+    referential_views,
+    settings_views,
+    views,
+)
 from .serializers import CONTENT_TARGETS
 
 
@@ -36,6 +43,7 @@ urlpatterns = [
         account_views.TeamRemovalView.as_view(),
         name="team-removal",
     ),
+    path("journal/", journal_views.JournalView.as_view(), name="journal"),
     path("moderation/reports/", views.ReportQueueView.as_view(), name="moderation-reports"),
     path(
         "moderation/contents/<content_target:target>/<int:target_id>/",
