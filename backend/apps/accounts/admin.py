@@ -5,23 +5,46 @@ from typing import Any, cast
 
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm as DjangoUserChangeForm
+from django.contrib.auth.models import Group
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import URLPattern, path, reverse
 from django.views.decorators.debug import sensitive_variables
 
+from apps.core import journal
 from apps.core.crypto import blind_index
 from apps.core.exceptions import DomainError, RateLimitedError
 
-from . import services
+from . import services, team_services
 from .errors import OtpUnavailableError
 from .models import AdminOtpIssue, User
 from .phone import mask_phone, normalize_phone
+
+REASON_REQUIRED = "Le motif est obligatoire pour suspendre, réactiver ou changer un rôle interne."
+
+
+def _reason_field() -> forms.CharField:
+    return forms.CharField(
+        label="Motif",
+        max_length=journal.REASON_MAX_LENGTH,
+        required=False,
+        help_text="Conservé dans le journal. N'y saisissez ni nom ni numéro.",
+    )
+
+
+def _limit_roles(form: forms.ModelForm, *extra: str) -> None:
+    """Un ambassadeur se nomme depuis son profil, pas depuis le compte."""
+    field = form.fields.get("role")
+    if isinstance(field, forms.ChoiceField):
+        offered = {*team_services.PUBLIC_ROLES_SET_BY_HAND, *User.STAFF_ROLES, *extra}
+        field.choices = [(value, label) for value, label in User.Role.choices if value in offered]
 
 
 class UserCreationForm(forms.ModelForm):
@@ -32,14 +55,21 @@ class UserCreationForm(forms.ModelForm):
         label="Confirmation du mot de passe", widget=forms.PasswordInput, required=False
     )
 
+    team_reason = _reason_field()
+
     class Meta:
         model = User
-        fields = ("phone", "role", "language", "is_staff")
+        fields = ("phone", "role", "language")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        _limit_roles(self)
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
-        if cleaned.get("role") in User.STAFF_ROLES:
-            cleaned["is_staff"] = True
+        self.instance.is_staff = cleaned.get("role") in User.STAFF_ROLES
+        if self.instance.is_staff and not cleaned.get("team_reason", "").strip():
+            self.add_error("team_reason", REASON_REQUIRED)
         if cleaned.get("password1") != cleaned.get("password2"):
             self.add_error("password2", "Les deux mots de passe ne correspondent pas.")
         return cleaned
@@ -57,13 +87,43 @@ class UserCreationForm(forms.ModelForm):
 
 
 class UserChangeForm(DjangoUserChangeForm):
+    team_reason = _reason_field()
+
     class Meta:
         model = User
         fields = "__all__"
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        _limit_roles(self, self.instance.role)
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        role = cleaned.get("role", self.instance.role)
+        role_changed = "role" in self.changed_data
+        team = self.instance.is_staff or bool({role, self.instance.role} & set(User.STAFF_ROLES))
+        needs_reason = "is_active" in self.changed_data or (role_changed and team)
+        if needs_reason and not cleaned.get("team_reason", "").strip():
+            self.add_error("team_reason", REASON_REQUIRED)
+        if role_changed:  # cohérence demandée par le modèle ; l'écriture passe par le service
+            self.instance.is_staff = role in User.STAFF_ROLES
+            self.instance.is_superuser = self.instance.is_superuser and role == User.Role.ADMIN
+        return cleaned
+
+
+def _is_administrator(request: HttpRequest) -> bool:
+    return team_services.is_administrator(cast(User, request.user))
+
+
+_PROFILE_FIELDS = ("phone", "full_name", "language")
+_RIGHTS_FIELDS = ("groups", "user_permissions")
+
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
+    """Écritures réservées aux administrateurs, par les services (BE-067) : mêmes règles que
+    l'API, et journal. `is_staff` et `is_superuser` se déduisent du rôle ; aucune suppression."""
+
     form = UserChangeForm
     add_form = UserCreationForm
     ordering = ("-date_joined",)
@@ -73,6 +133,8 @@ class UserAdmin(BaseUserAdmin):
     search_fields = ("phone_hash",)
     search_help_text = "Numéro de téléphone complet (recherche exacte)."
     readonly_fields = (
+        "is_staff",
+        "is_superuser",
         "phone_verified_at",
         "last_login",
         "date_joined",
@@ -95,23 +157,128 @@ class UserAdmin(BaseUserAdmin):
             {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
         ),
         ("Dates", {"fields": ("last_login", "date_joined")}),
+        ("Journal", {"fields": ("team_reason",)}),
     )
     add_fieldsets = (
         (
             None,
             {
                 "classes": ("wide",),
-                "fields": ("phone", "role", "language", "is_staff", "password1", "password2"),
+                "fields": ("phone", "role", "language", "team_reason", "password1", "password2"),
             },
         ),
     )
 
     def get_readonly_fields(self, request: HttpRequest, obj: User | None = None) -> tuple[str, ...]:
         fields = tuple(super().get_readonly_fields(request, obj))
+        if obj is None:
+            return fields
         # Compte anonymisé : plus de numéro, et on ne le réactive pas depuis l'admin.
-        if obj is not None and obj.is_anonymized:
-            return (*fields, "phone", "is_active")
+        if obj.is_anonymized:
+            return (*fields, "phone", "is_active", "role", *_RIGHTS_FIELDS)
+        if obj.pk == request.user.pk:  # ni son rôle, ni sa suspension, ni ses droits
+            return (*fields, "role", "is_active", *_RIGHTS_FIELDS)
+        # Tel que chargé : la validation d'une nomination modifie l'instance avant le réaffichage.
+        if not obj.__dict__.get("_loaded_in_team", team_services.is_team_account(obj)):
+            return (*fields, *_RIGHTS_FIELDS)
         return fields
+
+    def get_object(
+        self, request: HttpRequest, object_id: str, from_field: str | None = None
+    ) -> Any:
+        found = super().get_object(request, object_id, from_field)
+        if found is not None:
+            found.__dict__["_loaded_in_team"] = team_services.is_team_account(found)
+        return found
+
+    def get_fieldsets(self, request: HttpRequest, obj: User | None = None) -> Any:
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is not None and not self.has_change_permission(request, obj):
+            return [each for each in fieldsets if each[0] != "Journal"]
+        return fieldsets
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return super().has_add_permission(request) and _is_administrator(request)
+
+    def has_change_permission(self, request: HttpRequest, obj: User | None = None) -> bool:
+        if obj is not None and obj.is_superuser and not cast(User, request.user).is_superuser:
+            return False
+        return super().has_change_permission(request, obj) and _is_administrator(request)
+
+    def has_delete_permission(self, request: HttpRequest, obj: User | None = None) -> bool:
+        return False  # un compte se suspend ou s'anonymise
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except DomainError as error:  # toute l'écriture est annulée
+            self.message_user(request, error.message, messages.ERROR)
+            return HttpResponseRedirect(request.path)
+
+    def save_model(self, request: HttpRequest, obj: User, form: Any, change: bool) -> None:
+        actor = cast(User, request.user)
+        reason = form.cleaned_data.get("team_reason", "")
+        if not change:
+            obj.save()
+            appointed = obj.role in User.STAFF_ROLES
+            action = journal.Action.TEAM_APPOINTED if appointed else journal.Action.ACCOUNT_CREATED
+            team_services.record_account_write(
+                actor, obj.pk, action, reason=reason, details={"to": obj.role}
+            )
+            return
+        before = User.objects.get(pk=obj.pk)
+        changed = set(form.changed_data)
+        if "is_active" in changed and obj.is_active:
+            team_services.reactivate_account(actor, obj.pk, reason=reason)
+        if "role" in changed:
+            self._change_role(actor, before, obj.role, reason)
+            obj.__dict__["_role_changed"] = True
+            changed -= set(_RIGHTS_FIELDS)
+        if "is_active" in changed and not obj.is_active:
+            team_services.suspend_account(actor, obj.pk, reason=reason)
+        edited = sorted(changed & {*_PROFILE_FIELDS, *_RIGHTS_FIELDS})
+        if not edited:
+            return
+        saved = [name for name in edited if name in _PROFILE_FIELDS]
+        if saved:
+            obj.save(update_fields=saved)
+        team_services.record_account_write(
+            actor,
+            obj.pk,
+            journal.Action.ACCOUNT_EDITED,
+            reason=reason,
+            details={"fields": edited},
+        )
+
+    def _change_role(self, actor: User, before: User, role: str, reason: str) -> None:
+        if role in User.STAFF_ROLES:
+            team_services.set_team_role(actor, before.pk, role, reason=reason)
+        elif team_services.is_team_account(before):
+            team_services.remove_from_team(actor, before.pk, reason=reason)
+        else:
+            team_services.set_public_role(actor, before.pk, role, reason=reason)
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+        # Un changement de rôle retire les droits : ceux du formulaire, anciens, ne reviennent pas.
+        if not form.instance.__dict__.pop("_role_changed", False):
+            super().save_related(request, form, formsets, change)
+
+    def user_change_password(
+        self, request: HttpRequest, id: str, form_url: str = ""
+    ) -> HttpResponse:
+        with transaction.atomic():
+            response = super().user_change_password(request, id, form_url)
+            if request.method == "POST" and response.status_code == 302:
+                team_services.record_account_write(
+                    cast(User, request.user), int(id), journal.Action.ACCOUNT_PASSWORD_SET
+                )
+        return response
 
     @admin.display(description="Téléphone")
     def masked_phone(self, obj: User) -> str:
@@ -283,3 +450,21 @@ class AdminOtpIssueAdmin(admin.ModelAdmin):
             "issued": issued,
         }
         return TemplateResponse(request, "admin/accounts/adminotpissue/generate.html", context)
+
+
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class TeamGroupAdmin(BaseGroupAdmin):
+    """Les groupes donnent des droits : écritures réservées aux administrateurs (journalisées
+    par l'historique de l'admin)."""
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return super().has_add_permission(request) and _is_administrator(request)
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return super().has_change_permission(request, obj) and _is_administrator(request)
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return super().has_delete_permission(request, obj) and _is_administrator(request)

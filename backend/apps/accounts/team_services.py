@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import redis
 from django.conf import settings
@@ -235,6 +236,46 @@ def _change_role(
         target_id=target.pk,
         reason=reason,
         details={"from": previous, "to": str(role)},
+    )
+
+
+# ------------------------------------------------------- écritures de l'admin Django
+PUBLIC_ROLES_SET_BY_HAND = (User.Role.CLIENT, User.Role.PRO)
+
+
+def set_public_role(actor: User, user_id: int, role: str, *, reason: str = "") -> User:
+    """Client ou professionnel, par un administrateur (aucun autre moyen de devenir pro
+    aujourd'hui). Appareils révoqués, journalisé."""
+    if role not in PUBLIC_ROLES_SET_BY_HAND:
+        raise ValueError("Seuls client et professionnel se choisissent à la main.")
+    with transaction.atomic():
+        _, target, _ = _lock_target(actor, user_id, allowed=is_administrator)
+        if is_team_account(target):
+            raise AccountNotFoundError()
+        if target.role != role:
+            action = journal.Action.ACCOUNT_ROLE_CHANGED
+            _change_role(actor, target, role, action, reason, keep_rights=False)
+    return target
+
+
+def record_account_write(
+    actor: User,
+    user_id: int,
+    action: str,
+    *,
+    reason: str = "",
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Trace d'une écriture de l'admin Django sur un compte : noms de champs, jamais de valeurs."""
+    if not is_administrator(actor):
+        raise TeamForbiddenError()
+    journal.record(
+        actor.pk,
+        action,
+        target_type="account",
+        target_id=user_id,
+        reason=reason,
+        details=details,
     )
 
 

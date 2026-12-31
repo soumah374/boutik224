@@ -513,7 +513,11 @@ class MeView(APIView):
             "nouveau compte vierge. 204 sans corps ; rejouer l'appel donne 401."
         ),
         request=None,
-        responses={204: OpenApiResponse(description="Compte anonymisé."), 401: _error("Session.")},
+        responses={
+            204: OpenApiResponse(description="Compte anonymisé."),
+            401: _error("Session."),
+            409: _error("Dernier administrateur actif (`last_admin`)."),
+        },
     )
     def delete(self, request: Request) -> Response:
         services.anonymize_account(_user(request))

@@ -12,6 +12,9 @@ from apps.core.journal import REASON_MAX_LENGTH
 from .serializers import MAX_ID
 
 
+TEAM_ROLES = [(role.value, role.label) for role in User.STAFF_ROLES]
+
+
 def reason_field() -> PlainTextField:
     return PlainTextField(
         max_length=REASON_MAX_LENGTH,
@@ -35,7 +38,7 @@ class AccountSerializer(serializers.Serializer):
 
 
 class TeamRoleSerializer(StrictFieldsMixin, serializers.Serializer):
-    role = serializers.ChoiceField(choices=[(role.value, role.label) for role in User.STAFF_ROLES])
+    role = serializers.ChoiceField(choices=TEAM_ROLES)
     reason = reason_field()
 
 
