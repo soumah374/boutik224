@@ -11,6 +11,8 @@ export interface PublicShop {
   description?: string;
   /** Codes du référentiel des métiers. */
   trades: string[];
+  /** Libellés donnés par la vitrine, désactivés compris ; absents des copies plus anciennes. */
+  tradeDetails?: { code: string; name: string }[];
   quartier?: string;
   commune?: string;
   location?: { lat: number; lng: number };
@@ -54,6 +56,16 @@ function boundedHours(value: unknown): HoursApi {
   return hoursToApi(hours);
 }
 
+function namedTrades(value: unknown) {
+  const items = (Array.isArray(value) ? value : []).flatMap((item: unknown) => {
+    if (!isObject(item)) return [];
+    const code = matching(item.code, CODE);
+    const name = text(item.name);
+    return code && name ? [{ code, name }] : [];
+  });
+  return items.length > 0 ? items.slice(0, 10) : undefined;
+}
+
 export function sanitize(raw: unknown): PublicShop | undefined {
   if (!isObject(raw) || !Number.isSafeInteger(raw.id)) return undefined;
   const optional = {
@@ -64,6 +76,7 @@ export function sanitize(raw: unknown): PublicShop | undefined {
     location: position(raw.location),
     phone: matching(raw.phone, PHONE),
     whatsapp: matching(raw.whatsapp, WHATSAPP),
+    tradeDetails: namedTrades(raw.tradeDetails),
   };
   return {
     ...(Object.fromEntries(
@@ -86,6 +99,7 @@ export function parseShop(body: unknown): PublicShop | undefined {
     name: body.name,
     description: body.description,
     trades: body.trades,
+    tradeDetails: body.trade_details,
     quartier: name(body.quartier),
     commune: name(body.commune),
     location: body.location,

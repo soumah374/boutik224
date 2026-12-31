@@ -24,12 +24,16 @@ export const SHOP_DEMO: DemoPart | null =
     ? lazy(() => import('../../demo/ShopDemo'))
     : null;
 
-/** Les noms viennent du référentiel ; un code sans nom connu n'est pas montré. */
-function Trades({ codes, keepUnknown }: { codes: string[]; keepUnknown: boolean }) {
+/**
+ * Le nom donné par la vitrine, sinon celui du référentiel (copie ancienne). Un code sans nom
+ * connu n'est montré qu'au propriétaire.
+ */
+function Trades({ shop, keepUnknown }: { shop: PublicShop; keepUnknown: boolean }) {
   const { t } = useTranslation();
   const trades = useTrades().data;
-  const known = codes.flatMap((code) => {
-    const trade = trades?.find((item) => item.code === code);
+  const known = shop.trades.flatMap((code) => {
+    const byCode = (item: { code: string }) => item.code === code;
+    const trade = shop.tradeDetails?.find(byCode) ?? trades?.find(byCode);
     return trade ?? (trades && keepUnknown ? { code, name: code } : []);
   });
   if (known.length === 0) return null;
@@ -91,7 +95,7 @@ export function ShopDetails({
   return (
     <>
       <ShopLayout trade={shop.trades[0]} action={action}>
-        <Trades codes={shop.trades} keepUnknown={status !== undefined} />
+        <Trades shop={shop} keepUnknown={status !== undefined} />
         <h1 className={styles.name}>{name}</h1>
         {Demo && (
           <Suspense fallback={<Skeleton lines={2} />}>
