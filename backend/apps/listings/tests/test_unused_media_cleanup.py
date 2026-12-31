@@ -213,7 +213,8 @@ def test_marking_walks_through_every_batch(shop, settings):
 
     run()
 
-    assert not Media.objects.filter(unused_since__isnull=True).exists()
+    in_use = shop.photos.values_list("media_id", flat=True)  # la photo de la vitrine
+    assert not Media.objects.exclude(pk__in=in_use).filter(unused_since__isnull=True).exists()
 
 
 def test_media_of_a_deleted_account_are_left_to_the_account_purge(shop, photo):
