@@ -54,9 +54,11 @@ class FailedEventAdmin(admin.ModelAdmin):
 
     @admin.action(description="Rejouer les échecs définitifs sélectionnés", permissions=["change"])
     def replay(self, request: HttpRequest, queryset: QuerySet[FailedEvent]) -> None:
-        replayed, unscheduled = replay_failed_events(
-            queryset.filter(status=FailedEvent.Status.FAILED)
-        )
+        failed = queryset.filter(status=FailedEvent.Status.FAILED)
+        # Trace dans le journal d'audit (BE-067), lu depuis l'historique de l'admin.
+        for item in failed:
+            self.log_change(request, item, "Rejeu demandé.")
+        replayed, unscheduled = replay_failed_events(failed)
         self.message_user(request, f"{replayed} événement(s) rejoué(s).", messages.SUCCESS)
         if unscheduled:
             self.message_user(

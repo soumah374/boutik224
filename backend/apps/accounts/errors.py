@@ -93,3 +93,48 @@ class AdminOtpRefusedError(DomainError):
     code = "admin_otp_refused"
     message = "Génération impossible pour ce numéro : compte du personnel ou compte désactivé."
     status_code = 403
+
+
+# ------------------------------------------------------------- comptes internes (BE-067)
+class TeamForbiddenError(DomainError):
+    code = "permission_denied"
+    message = "Réservé à l'équipe habilitée."
+    status_code = 403
+
+
+class AccountNotFoundError(DomainError):
+    """Compte inconnu OU que l'auteur n'a pas le droit de voir : même réponse."""
+
+    code = "not_found"
+    message = "Compte introuvable."
+    status_code = 404
+
+
+class OwnAccountError(DomainError):
+    code = "own_account"
+    message = "Vous ne pouvez pas agir sur votre propre compte."
+    status_code = 403
+
+
+class SuperuserRequiredError(DomainError):
+    code = "superuser_required"
+    message = "Seul un superutilisateur peut agir sur un superutilisateur."
+    status_code = 403
+
+
+class LastAdminError(DomainError):
+    code = "last_admin"
+    message = "Le dernier administrateur actif ne peut être ni suspendu, ni retiré, ni supprimé."
+    status_code = 409
+
+
+class AccountAnonymizedError(DomainError):
+    code = "account_anonymized"
+    message = "Ce compte a été supprimé : il ne peut plus changer."
+    status_code = 409
+
+
+class AccountNotEligibleError(DomainError):
+    code = "account_not_eligible"
+    message = "Ce compte doit être actif et avoir un numéro vérifié."
+    status_code = 409

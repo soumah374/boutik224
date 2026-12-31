@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from apps.accounts import services as account_services
 from apps.accounts.models import User
+from apps.core import journal
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
@@ -31,6 +32,7 @@ from .errors import (
     InvalidAmbassadorCodeError,
     NotAmbassadorError,
     NotProfessionalError,
+    OwnRecordError,
     ReferralTooLateError,
     SelfReferralError,
     ShopRequiredError,
@@ -46,6 +48,7 @@ from .models import (
     CODE_LENGTH,
     AmbassadorProfile,
     Commission,
+    CommissionRate,
     FieldVisit,
     Registration,
 )
@@ -64,6 +67,25 @@ def ensure_admin(actor: User) -> None:
         raise AdminRequiredError()
 
 
+def _ensure_not_own(actor: User, ambassador_user_id: int) -> None:
+    if actor.pk == ambassador_user_id:
+        raise OwnRecordError()
+
+
+def has_profile(user_id: int) -> bool:
+    return selectors.profile_of(user_id) is not None
+
+
+def can_set_rates(actor: User) -> bool:
+    """Le barème fixe le montant des commissions : un administrateur qui a un profil
+    d'ambassadeur, même désactivé, n'y touche pas (BE-067)."""
+    return is_admin(actor) and not has_profile(actor.pk)
+
+
+def _journal(actor: User, action: str, target_type: str, target_id: int, **details: object) -> None:
+    journal.record(actor.pk, action, target_type=target_type, target_id=target_id, details=details)
+
+
 def is_eligible(user: User) -> bool:
     return account_services.can_become_ambassador(user)
 
@@ -80,16 +102,21 @@ def normalize_code(raw: str) -> str:
 def grant_ambassador(actor: User, user: User) -> AmbassadorProfile:
     """Accorde le profil (administrateur seul, pas d'auto-inscription). Idempotent."""
     ensure_admin(actor)
-    if not account_services.make_ambassador(user.pk):
+    previous = account_services.make_ambassador(user.pk)
+    if previous is None:
         raise AmbassadorIneligibleError()
     user.refresh_from_db()
     existing = AmbassadorProfile.objects.filter(user=user).first()
     if existing is not None:
+        if previous != user.role:
+            _journal_grant(actor, user, previous)
         return existing
     for _ in range(MAX_CODE_ATTEMPTS):
         try:
             with transaction.atomic():
-                return AmbassadorProfile.objects.create(user=user, code=_new_code())
+                profile = AmbassadorProfile.objects.create(user=user, code=_new_code())
+                _journal_grant(actor, user, previous)
+                return profile
         except IntegrityError:
             existing = AmbassadorProfile.objects.filter(user=user).first()
             if existing is not None:
@@ -97,12 +124,30 @@ def grant_ambassador(actor: User, user: User) -> AmbassadorProfile:
     raise IntegrityError("Aucun code ambassadeur libre.")
 
 
+def _journal_grant(actor: User, user: User, previous: str) -> None:
+    _journal(
+        actor,
+        journal.Action.AMBASSADOR_GRANTED,
+        "account",
+        user.pk,
+        **{"from": previous, "to": str(user.role)},
+    )
+
+
 @transaction.atomic
 def set_ambassador_active(actor: User, profile_id: int, active: bool) -> AmbassadorProfile:
     ensure_admin(actor)
     profile = AmbassadorProfile.objects.select_for_update().get(pk=profile_id)
-    profile.is_active = active
-    profile.save(update_fields=["is_active"])
+    _ensure_not_own(actor, profile.user_id)
+    if profile.is_active != active:
+        profile.is_active = active
+        profile.save(update_fields=["is_active"])
+        action = (
+            journal.Action.AMBASSADOR_CODE_ENABLED
+            if active
+            else journal.Action.AMBASSADOR_CODE_DISABLED
+        )
+        _journal(actor, action, "ambassador", profile.pk)
     return profile
 
 
@@ -196,14 +241,20 @@ def record_activation(shop_id: int) -> None:
         _settle_commission(registration)
 
 
+def record_owner_activation(user_id: int) -> None:
+    """Compte réactivé (BE-067) : reprend la commission que sa suspension a différée. Rejouable."""
+    shop = shop_services.owner_shop(user_id)
+    if shop is not None:
+        record_activation(shop.id)
+
+
 def _settle_commission(registration: Registration) -> None:
     """Ouvre la commission quand la vitrine a été activée ET visitée par son ambassadeur, à la date
     où les deux sont réunies. Rien si l'équipe a retiré le badge (visite contestée), si la vitrine
-    est suspendue (ce sera à son rétablissement) ni si l'ambassadeur a supprimé son compte.
-    À appeler avec l'inscription verrouillée."""
-    if registration.badge_revoked_at is not None or not shop_services.is_active(
-        registration.shop_id
-    ):
+    ou le compte du professionnel est suspendu (ce sera au rétablissement) ni si l'ambassadeur a
+    supprimé son compte. À appeler avec l'inscription verrouillée."""
+    shop = shop_services.shop_ref(registration.shop_id)
+    if registration.badge_revoked_at is not None or shop is None or not shop.is_public:
         return
     # Relu sous verrou : une suppression du compte en cours est attendue, puis respectée.
     ambassador = User.objects.select_for_update(no_key=True).get(pk=registration.ambassador.user_id)
@@ -225,40 +276,80 @@ def _amount_at(moment: datetime) -> int | None:
     return None if rate is None else rate.amount
 
 
-def _locked_commission(commission_id: int) -> Commission:
-    return Commission.objects.select_for_update().get(pk=commission_id)
+def _locked_commission(actor: User, commission_id: int) -> Commission:
+    """Commission verrouillée, sur laquelle `actor` peut agir : jamais la sienne."""
+    ensure_admin(actor)
+    commission = Commission.objects.select_for_update().get(pk=commission_id)
+    _ensure_not_own(actor, commission.registration.ambassador.user_id)
+    return commission
 
 
 @transaction.atomic
 def price_commission(actor: User, commission_id: int) -> Commission:
     """Pose le montant d'une commission en attente : barème en vigueur à sa date
     (`earned_at`), à défaut celui d'aujourd'hui. Un montant déjà posé ne change pas."""
-    ensure_admin(actor)
-    commission = _locked_commission(commission_id)
+    commission = _locked_commission(actor, commission_id)
     if commission.amount is None and commission.status == Commission.Status.DUE:
         amount = _amount_at(commission.earned_at) or _amount_at(timezone.now())
         if amount is None:
             raise CommissionUnpricedError()
         commission.amount = amount
         commission.save(update_fields=["amount"])
+        _journal(
+            actor, journal.Action.COMMISSION_PRICED, "commission", commission.pk, amount=amount
+        )
     return commission
 
 
 @transaction.atomic
 def mark_commission_paid(actor: User, commission_id: int) -> Commission:
     """Constate un versement fait hors de la plateforme (aucun versement réel ici)."""
-    ensure_admin(actor)
-    commission = _locked_commission(commission_id)
+    commission = _locked_commission(actor, commission_id)
     commission.transition_to(Commission.Status.PAID)
+    _journal(
+        actor,
+        journal.Action.COMMISSION_PAID,
+        "commission",
+        commission.pk,
+        amount=commission.amount,
+    )
     return commission
 
 
 @transaction.atomic
 def cancel_commission(actor: User, commission_id: int) -> Commission:
-    ensure_admin(actor)
-    commission = _locked_commission(commission_id)
+    commission = _locked_commission(actor, commission_id)
     commission.transition_to(Commission.Status.CANCELLED)
+    _journal(
+        actor,
+        journal.Action.COMMISSION_CANCELLED,
+        "commission",
+        commission.pk,
+        amount=commission.amount,
+    )
     return commission
+
+
+@transaction.atomic
+def create_commission_rate(
+    actor: User, *, amount: int, effective_from: datetime | None
+) -> CommissionRate:
+    """Ajoute une ligne au barème (dès maintenant si aucune date)."""
+    ensure_admin(actor)
+    if not can_set_rates(actor):
+        raise OwnRecordError()
+    rate = CommissionRate.objects.create(
+        amount=amount, effective_from=effective_from or timezone.now()
+    )
+    _journal(
+        actor,
+        journal.Action.COMMISSION_RATE_CREATED,
+        "commission_rate",
+        rate.pk,
+        amount=amount,
+        effective_from=rate.effective_from.isoformat(),
+    )
+    return rate
 
 
 # ------------------------------------------------------------------------ vérification terrain
@@ -418,6 +509,7 @@ def record_field_visit(
             registration.badge_revoked_at = None
             registration.save(update_fields=["badge_revoked_at"])
         shop_services.mark_field_verified(shop_id, now, visited=location)
+        _journal(actor, journal.Action.FIELD_VERIFICATION_RECORDED, "shop", shop_id)
     elif created and registration is not None and registration.badge_revoked_at is None:
         shop_services.mark_field_verified(shop_id, now, visited=location)
     if registration is not None:
@@ -433,6 +525,7 @@ def revoke_field_verification(actor: User, shop_id: int) -> None:
         raise AdminRequiredError("Réservé à l'équipe Boutik224.")
     shop_services.clear_field_verification(shop_id)
     Registration.objects.filter(shop_id=shop_id).update(badge_revoked_at=timezone.now())
+    _journal(actor, journal.Action.FIELD_VERIFICATION_REVOKED, "shop", shop_id)
 
 
 # ------------------------------------------------------------------- suppression de compte

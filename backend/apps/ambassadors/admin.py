@@ -204,10 +204,18 @@ class CommissionRateAdmin(admin.ModelAdmin):
     fields = ("amount", "effective_from")
 
     def has_add_permission(self, request: HttpRequest) -> bool:
-        return super().has_add_permission(request) and services.is_admin(_actor(request))
+        return super().has_add_permission(request) and services.can_set_rates(_actor(request))
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
+
+    def save_model(
+        self, request: HttpRequest, obj: CommissionRate, form: Any, change: bool
+    ) -> None:
+        rate = services.create_commission_rate(
+            _actor(request), amount=obj.amount, effective_from=obj.effective_from
+        )
+        obj.pk = rate.pk

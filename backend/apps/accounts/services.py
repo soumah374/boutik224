@@ -84,6 +84,15 @@ def _enforce_quota(key: str, *, limit: int, window_seconds: int, scope: str) -> 
         raise RateLimitedError(retry_after=result.retry_after)
 
 
+def enforce_member_quota(key: str, *, limit: int, window_seconds: int, scope: str) -> None:
+    """Quota d'une action de l'équipe. Ouvert si Redis est indisponible : l'action reste
+    réservée à l'équipe et suspendre ne doit pas dépendre de Redis."""
+    try:
+        _enforce_quota(key, limit=limit, window_seconds=window_seconds, scope=scope)
+    except redis.RedisError:
+        logger.error("member_quota_unavailable")
+
+
 def _enforce_number_quotas(phone_hash: str, address: str) -> None:
     """Applique les quotas du numéro. Un refus rend ce que les précédents avaient compté : une
     demande refusée à cause d'autrui n'entame ni le quota du titulaire ni celui du jour."""
@@ -378,6 +387,8 @@ def verify_otp(
         raise InvalidOtpError()
     with transaction.atomic():
         user, created = _get_or_create_user(phone)
+        # Verrouillé puis relu : une suspension en cours passe avant l'appareil, ou le révoque.
+        user = User.objects.select_for_update(no_key=True).get(pk=user.pk)
         if challenge_id is None and _is_staff_account(user):
             logger.warning("otp_admin_code_refused_staff", extra={"user_pk": user.pk})
             raise InvalidOtpError()
@@ -782,6 +793,13 @@ def _revoke(queryset: QuerySet[Device]) -> None:
         _revoke_device(device)
 
 
+def revoke_devices(devices: QuerySet[Device]) -> None:
+    """Révoque chaque appareil encore ouvert et son jeton push. Dans la transaction de
+    l'appelant."""
+    for device in devices.filter(revoked_at__isnull=True).select_for_update().order_by("pk"):
+        _revoke_device(device)
+
+
 def _revoke_device(device: Device) -> None:
     """Révocation et retrait du jeton push, dans la transaction de l'appelant."""
     device.revoke()
@@ -817,18 +835,23 @@ def can_become_ambassador(user: User) -> bool:
     )
 
 
-def make_ambassador(user_id: int) -> bool:
-    """Donne le rôle ambassadeur à un compte client actif (profil accordé par `ambassadors`).
+def make_ambassador(user_id: int) -> str | None:
+    """Donne le rôle ambassadeur à un compte client actif (profil accordé par `ambassadors`) ;
+    renvoie le rôle qu'il avait. Un changement de rôle révoque les appareils (BE-067).
 
-    False pour un compte pro, staff, désactivé ou supprimé : son rôle n'est pas remplacé.
+    None pour un compte pro, staff, désactivé ou supprimé : son rôle n'est pas remplacé.
     """
     with transaction.atomic():
         user = User.objects.select_for_update().get(pk=user_id)
-        eligible = can_become_ambassador(user)
-        if eligible:
+        if not can_become_ambassador(user):
+            return None
+        previous = str(user.role)
+        if previous != User.Role.AMBASSADOR:
             user.role = User.Role.AMBASSADOR
-            user.save(update_fields=["role"])
-        return eligible
+            user.close_admin_sessions()
+            user.save(update_fields=["role", "session_version"])
+            revoke_devices(Device.objects.filter(user=user))
+        return previous
 
 
 def anonymize_account(user: User) -> None:
@@ -841,7 +864,12 @@ def anonymize_account(user: User) -> None:
     `account.anonymized` (identifiant seul) est publié dans l'outbox, dans la même transaction,
     pour que les autres modules effacent leurs propres données personnelles.
     """
+    from . import team_services  # import différé : team_services importe ce module
+
     with transaction.atomic():
+        # Administrateurs d'abord, dans l'ordre : le dernier ne se supprime pas (BE-067).
+        if user.role == User.Role.ADMIN:
+            team_services.lock_for_removal(user.pk)
         locked = User.objects.select_for_update().get(pk=user.pk)
         if locked.is_anonymized:
             return

@@ -1,12 +1,14 @@
 import uuid
 from typing import Any, Never
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 from .notifications.models import DeviceToken, Notification
 
 __all__ = [
+    "AuditEntry",
     "DeviceToken",
     "DurationChange",
     "FailedEvent",
@@ -162,3 +164,68 @@ class DurationChange(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> Never:
         raise TypeError("Une ligne d'historique ne se supprime pas.")
+
+
+class AuditQuerySet(models.QuerySet["AuditEntry"]):
+    def update(self, **kwargs: Any) -> int:
+        raise TypeError("Le journal d'audit ne se modifie pas.")
+
+    def bulk_update(self, objs: Any, fields: Any, *args: Any, **kwargs: Any) -> int:
+        raise TypeError("Le journal d'audit ne se modifie pas.")
+
+    def delete(self) -> Never:
+        raise TypeError("Le journal d'audit ne se supprime pas.")
+
+
+class AuditEntry(models.Model):
+    """Action d'administration sans trace propre (BE-067). Écrite une fois, dans la transaction de
+    l'action, par `apps.core.journal.record` ; jamais modifiée ni supprimée. Identifiants et
+    valeurs de paramètres seulement : aucune donnée personnelle."""
+
+    class Action(models.TextChoices):
+        ACCOUNT_SUSPENDED = "account.suspended", "Compte suspendu"
+        ACCOUNT_REACTIVATED = "account.reactivated", "Compte réactivé"
+        TEAM_APPOINTED = "team.appointed", "Membre nommé"
+        TEAM_ROLE_CHANGED = "team.role_changed", "Rôle interne changé"
+        TEAM_REMOVED = "team.removed", "Membre retiré de l'équipe"
+        AMBASSADOR_GRANTED = "ambassador.granted", "Ambassadeur nommé"
+        AMBASSADOR_CODE_ENABLED = "ambassador.code_enabled", "Code activé"
+        AMBASSADOR_CODE_DISABLED = "ambassador.code_disabled", "Code désactivé"
+        COMMISSION_RATE_CREATED = "commission_rate.created", "Barème ajouté"
+        COMMISSION_PRICED = "commission.priced", "Montant de commission posé"
+        COMMISSION_PAID = "commission.paid", "Commission marquée payée"
+        COMMISSION_CANCELLED = "commission.cancelled", "Commission annulée"
+        FIELD_VERIFICATION_RECORDED = "field_verification.recorded", "Visite de l'équipe"
+        FIELD_VERIFICATION_REVOKED = "field_verification.revoked", "Badge retiré"
+        BOOST_REFUNDED = "boost.refunded", "Boost marqué remboursé"
+        ACCOUNT_CREATED = "account.created", "Compte créé dans l'admin"
+        ACCOUNT_EDITED = "account.edited", "Compte modifié dans l'admin"
+        ACCOUNT_PASSWORD_SET = "account.password_set", "Mot de passe défini"
+        ACCOUNT_ROLE_CHANGED = "account.role_changed", "Rôle public changé"
+
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    action = models.CharField(max_length=40, choices=Action.choices)
+    target_type = models.CharField(max_length=20)
+    target_id = models.BigIntegerField(null=True, blank=True)
+    reason = models.TextField(blank=True, default="", max_length=500)  # lu par l'équipe seule
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = AuditQuerySet.as_manager()
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["-created_at", "-id"], name="audit_date_idx"),
+            models.Index(fields=["target_type", "target_id"], name="audit_target_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Entrée {self.pk} ({self.action})"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Le journal d'audit ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Le journal d'audit ne se supprime pas.")

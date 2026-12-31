@@ -23,6 +23,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Case, F, When
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from apps.core.crypto import blind_index
 
@@ -148,6 +149,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)
+    # Avancé pour fermer à jamais les sessions de l'admin Django (BE-067). `db_default` : la
+    # version précédente du code insère des comptes sans connaître la colonne.
+    session_version = models.PositiveIntegerField(default=0, db_default=0, editable=False)
 
     objects = UserManager()
 
@@ -166,6 +170,23 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def is_phone_verified(self) -> bool:
         return self.phone_verified_at is not None
+
+    def close_admin_sessions(self) -> None:
+        """Toute session de l'admin Django déjà ouverte cesse de valoir (sans enregistrer :
+        ajouter `session_version` aux champs écrits)."""
+        self.session_version += 1
+
+    def _get_session_auth_hash(self, secret: str | None = None) -> str:
+        # Point d'extension commun à l'empreinte de session et à ses clés de repli. Version 0 :
+        # empreinte de Django inchangée, personne n'est déconnecté au déploiement.
+        if not self.session_version:
+            return str(super()._get_session_auth_hash(secret=secret))  # type: ignore[misc]
+        return salted_hmac(
+            "apps.accounts.User.session",
+            f"{self.password}:{self.session_version}",
+            secret=secret,
+            algorithm="sha256",
+        ).hexdigest()
 
     def mark_phone_verified(self) -> None:
         self.phone_verified_at = timezone.now()

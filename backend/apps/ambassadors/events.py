@@ -16,3 +16,9 @@ def on_shop_status_changed(event_id: str, payload: dict[str, Any]) -> None:
 @register_handler("account.anonymized")
 def on_account_anonymized(event_id: str, payload: dict[str, Any]) -> None:
     services.erase_account(int(payload["user_id"]))
+
+
+@register_handler("account.reactivated")
+def on_account_reactivated(event_id: str, payload: dict[str, Any]) -> None:
+    """Visite faite pendant la suspension : la commission s'ouvre au retour du compte."""
+    services.record_owner_activation(int(payload["user_id"]))
