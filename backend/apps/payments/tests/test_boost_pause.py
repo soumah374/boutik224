@@ -189,3 +189,20 @@ def test_a_boost_of_another_commune_may_follow_a_lost_one(running):
         deliver_paid(order)
 
     assert reload(listing).boost_commune_id == order.commune_id
+
+
+@pytest.mark.parametrize("remove", [archive, delete])
+def test_an_extension_not_yet_served_is_lost_with_the_boost(running, remove):
+    """Décision 3 : « perdu, sans remboursement », prolongation déjà ajoutée comprise."""
+    listing, first = running
+    with freeze_time(T0):
+        second = order_for(listing, listing.boost_commune)
+        confirm(second)
+        deliver_paid(second)
+    assert reload(listing).boosted_until == day(14)
+
+    at(day(1), lambda: remove(listing))
+
+    assert reload(listing).boosted_until is None
+    for order in (reload_order(first), reload_order(second)):
+        assert (order.status, order.refund_due_at) == ("completed", None)
