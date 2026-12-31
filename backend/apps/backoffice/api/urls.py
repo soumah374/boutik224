@@ -1,6 +1,13 @@
 from django.urls import path, register_converter
 
-from . import dashboard_views, referential_views, settings_views, views
+from . import (
+    account_views,
+    dashboard_views,
+    journal_views,
+    referential_views,
+    settings_views,
+    views,
+)
 from .serializers import CONTENT_TARGETS
 
 
@@ -18,6 +25,25 @@ register_converter(ContentTargetConverter, "content_target")
 
 urlpatterns = [
     path("dashboard/", dashboard_views.AdminDashboardView.as_view(), name="backoffice-dashboard"),
+    path("accounts/lookup/", account_views.AccountLookupView.as_view(), name="accounts-lookup"),
+    path(
+        "accounts/<int:account_id>/suspend/",
+        account_views.SuspendView.as_view(),
+        name="accounts-suspend",
+    ),
+    path(
+        "accounts/<int:account_id>/reactivate/",
+        account_views.ReactivateView.as_view(),
+        name="accounts-reactivate",
+    ),
+    path("team/", account_views.TeamView.as_view(), name="team"),
+    path("team/<int:account_id>/", account_views.TeamMemberView.as_view(), name="team-member"),
+    path(
+        "team/<int:account_id>/remove/",
+        account_views.TeamRemovalView.as_view(),
+        name="team-removal",
+    ),
+    path("journal/", journal_views.JournalView.as_view(), name="journal"),
     path("moderation/reports/", views.ReportQueueView.as_view(), name="moderation-reports"),
     path(
         "moderation/contents/<content_target:target>/<int:target_id>/",

@@ -885,6 +885,262 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vérification impossible pour le moment (`otp_unavailable`),
             réessayer.
+  /api/v1/backoffice/accounts/{account_id}/reactivate/:
+    post:
+      operationId: accounts_reactivate
+      description: 'Les anciennes sessions restent fermées : la personne se reconnecte.'
+      summary: Réactiver un compte suspendu
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Comptes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Corps invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Droits insuffisants, votre propre compte (`own_account`), ou
+            compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte inconnu, ou compte de l'équipe réservé aux administrateurs.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: 'Compte supprimé (`account_anonymized`) : jamais réactivable.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/accounts/{account_id}/suspend/:
+    post:
+      operationId: accounts_suspend
+      description: 'Sessions et jetons d''accès coupés sur-le-champ, codes en attente
+        détruits, boosts arrêtés. Aucun SMS : la personne l''apprend à sa prochaine
+        connexion (`account_disabled`), sans le motif. Rejouable.'
+      summary: Suspendre un compte
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Comptes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Corps invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Droits insuffisants, votre propre compte (`own_account`), ou
+            compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte inconnu, ou compte de l'équipe réservé aux administrateurs.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`last_admin` ou `account_anonymized`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/accounts/lookup/:
+    post:
+      operationId: accounts_lookup
+      description: Par identifiant, numéro ou vitrine (un seul critère). Le numéro
+        passe dans le corps, jamais dans l'URL, et n'est jamais renvoyé. Les comptes
+        de l'équipe ne sont visibles que des administrateurs. Quota par membre.
+      summary: Retrouver un compte
+      tags:
+      - Comptes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountLookupRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AccountLookupRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AccountLookupRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Critère ou numéro invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé à l'équipe.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Aucun compte visible pour ce critère.
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota dépassé (`rate_limited`).
   /api/v1/backoffice/dashboard/:
     get:
       operationId: backoffice_dashboard_retrieve
@@ -994,6 +1250,123 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/journal/:
+    get:
+      operationId: journal_list
+      description: 'Toutes les actions d''administration, la plus récente d''abord
+        : modération, tarifs et durées, référentiels, comptes et rôles, ambassadeurs,
+        remboursements, codes générés et écritures de l''admin Django. Lecture seule.
+        Les codes générés sont effacés après leur durée de conservation.'
+      summary: Journal d'audit
+      parameters:
+      - in: query
+        name: actor_id
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Valeur opaque reprise de `next`.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 'Taille de page : 20, au plus 100.'
+      - in: query
+        name: source
+        schema:
+          enum:
+          - audit
+          - moderation
+          - settings
+          - referential
+          - otp
+          - django_admin
+          type: string
+          minLength: 1
+        description: |-
+          * `audit` - audit
+          * `moderation` - moderation
+          * `settings` - settings
+          * `referential` - referential
+          * `otp` - otp
+          * `django_admin` - django_admin
+      - in: query
+        name: target_id
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: Avec `target_type`.
+      - in: query
+        name: target_type
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+      tags:
+      - Journal
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalPage'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Filtre invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Curseur invalide (`not_found`).
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -4014,6 +4387,251 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/team/:
+    get:
+      operationId: team_list
+      description: Modérateurs et administrateurs, suspendus compris.
+      summary: Comptes internes
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: La valeur du curseur de pagination.
+        schema:
+          type: string
+      - name: limit
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - Comptes
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTeamMemberList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs.
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/team/{account_id}/:
+    put:
+      operationId: team_set_role
+      description: Le compte doit exister, être actif et avoir un numéro vérifié pour
+        être nommé. Ses appareils sont révoqués. Rejouable.
+      summary: Nommer un membre ou changer son rôle
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Comptes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamRoleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamRoleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamRoleRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Corps invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs, votre propre compte (`own_account`),
+            ou compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte inconnu, ou hors de l'équipe pour un retrait.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`account_not_eligible`, `account_anonymized` ou `last_admin`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/backoffice/team/{account_id}/remove/:
+    post:
+      operationId: team_remove
+      description: 'Rend le rôle public (professionnel, ambassadeur ou client) : vitrine
+        et profil sont conservés. Appareils révoqués.'
+      summary: Retirer un membre de l'équipe
+      parameters:
+      - in: path
+        name: account_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Comptes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Corps invalide (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Réservé aux administrateurs, votre propre compte (`own_account`),
+            ou compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte inconnu, ou hors de l'équipe pour un retrait.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`account_anonymized` ou `last_admin`.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/health/:
     get:
       operationId: health
@@ -5072,6 +5690,12 @@ paths:
             cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
             une fois puis rejouer la requête.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Dernier administrateur actif (`last_admin`).
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -9967,6 +10591,71 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
+    Account:
+      type: object
+      properties:
+        id:
+          type: integer
+        role:
+          $ref: '#/components/schemas/AccountRoleEnum'
+        name:
+          type: string
+          description: Vide si la personne n'a pas saisi de nom.
+        phone_hint:
+          type: string
+          description: Deux derniers chiffres, ou vide.
+        is_active:
+          type: boolean
+          description: 'Faux : compte suspendu ou supprimé.'
+        is_anonymized:
+          type: boolean
+        date_joined:
+          type: string
+          format: date-time
+        shop_id:
+          type: integer
+          nullable: true
+      required:
+      - date_joined
+      - id
+      - is_active
+      - is_anonymized
+      - name
+      - phone_hint
+      - role
+      - shop_id
+    AccountLookupRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        account_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        shop_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 32
+    AccountRoleEnum:
+      enum:
+      - client
+      - pro
+      - ambassador
+      - moderator
+      - admin
+      type: string
+      description: |-
+        * `client` - Client
+        * `pro` - Professionnel
+        * `ambassador` - Ambassadeur
+        * `moderator` - Modérateur
+        * `admin` - Administrateur
     AdminDashboard:
       type: object
       properties:
@@ -10764,6 +11453,67 @@ components:
           $ref: '#/components/schemas/InteractionKindEnum'
       required:
       - kind
+    JournalActor:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    JournalEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          description: '`source:identifiant`, unique.'
+        source:
+          $ref: '#/components/schemas/SourceEnum'
+        created_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: '#/components/schemas/JournalActor'
+        action:
+          type: string
+          description: Par exemple `account.suspended`.
+        target_type:
+          type: string
+        target_id:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          description: Motif interne, numéros masqués ; souvent vide.
+        details:
+          type: object
+          additionalProperties: {}
+      required:
+      - action
+      - actor
+      - created_at
+      - details
+      - id
+      - reason
+      - source
+      - target_id
+      - target_type
+    JournalPage:
+      type: object
+      properties:
+        next:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalEntry'
+      required:
+      - next
+      - results
     KindEnum:
       enum:
       - product
@@ -11782,6 +12532,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Tariff'
+    PaginatedTeamMemberList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/team/?cursor=cD0yMDI2
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/api/v1/backoffice/team/?cursor=cj0xJnA9MjAyNg
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
     PaginatedUsableRewardList:
       type: object
       required:
@@ -12622,6 +13391,18 @@ components:
         * `illegal` - Interdit par la loi
         * `privacy` - Donnée personnelle
         * `other` - Autre
+    ReasonRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Motif interne, jamais montré à la personne. Pas de numéro ni
+            de nom.
+          maxLength: 500
+      required:
+      - reason
     Receipt:
       type: object
       description: 'Données du reçu : rien qui identifie la personne.'
@@ -13585,6 +14366,22 @@ components:
       - cost
       - providers_without_price
       - sent
+    SourceEnum:
+      enum:
+      - audit
+      - moderation
+      - settings
+      - referential
+      - otp
+      - django_admin
+      type: string
+      description: |-
+        * `audit` - audit
+        * `moderation` - moderation
+        * `settings` - settings
+        * `referential` - referential
+        * `otp` - otp
+        * `django_admin` - django_admin
     StateEnum:
       enum:
       - upcoming
@@ -13726,6 +14523,50 @@ components:
       - amount
       - duration_days
       - reason
+    TeamMember:
+      type: object
+      properties:
+        id:
+          type: integer
+        role:
+          $ref: '#/components/schemas/AccountRoleEnum'
+        name:
+          type: string
+        phone_hint:
+          type: string
+          readOnly: true
+          description: Deux derniers chiffres.
+        is_active:
+          type: boolean
+      required:
+      - id
+      - is_active
+      - name
+      - phone_hint
+      - role
+    TeamRoleEnum:
+      enum:
+      - moderator
+      - admin
+      type: string
+      description: |-
+        * `moderator` - Modérateur
+        * `admin` - Administrateur
+    TeamRoleRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        role:
+          $ref: '#/components/schemas/TeamRoleEnum'
+        reason:
+          type: string
+          minLength: 1
+          description: Motif interne, jamais montré à la personne. Pas de numéro ni
+            de nom.
+          maxLength: 500
+      required:
+      - reason
+      - role
     Thumbnail:
       type: object
       properties:
