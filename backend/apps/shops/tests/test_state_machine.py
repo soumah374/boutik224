@@ -66,11 +66,11 @@ def test_create_publishes_event_without_personal_data():
     assert events[0].payload == {"shop_id": shop.pk}
 
 
-def test_only_professionals_can_create():
+def test_an_ambassador_cannot_create():
     from apps.shops.errors import NotProfessionalError
 
     with pytest.raises(NotProfessionalError):
-        services.create_shop(make_pro(role="client"), name="Atelier")
+        services.create_shop(make_pro(role="ambassador"), name="Atelier")
 
 
 def test_one_shop_per_owner():
