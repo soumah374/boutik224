@@ -2,6 +2,7 @@
 boutique. Sinon elle est refusée : ni visite, ni badge, ni commission."""
 
 import logging
+import re
 from datetime import timedelta
 
 import pytest
@@ -72,6 +73,17 @@ def refusal(actor, shop, position) -> str:
     return error.value.code
 
 
+def distance_from_the_shop(shop, position) -> float:
+    """Mètres mesurés par la base entre la boutique et `position`."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT ST_Distance(location::geography, ST_GeogFromText(%s)) "
+            "FROM shops_shop WHERE id = %s",
+            [f"SRID=4326;POINT({position[1]} {position[0]})", shop.pk],
+        )
+        return cursor.fetchone()[0]
+
+
 def assert_nothing_happened(shop) -> None:
     shop.refresh_from_db()
     assert not FieldVisit.objects.exists()
@@ -104,13 +116,7 @@ def test_the_limit_itself_is_accepted(signup, monkeypatch):
     """La borne est incluse : la limite est posée à la distance exacte mesurée par la base."""
     ambassador, shop, _ = signup
     position = away(321)
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT ST_Distance(location::geography, ST_GeogFromText(%s)) "
-            "FROM shops_shop WHERE id = %s",
-            [f"SRID=4326;POINT({position[1]} {position[0]})", shop.pk],
-        )
-        measured = cursor.fetchone()[0]
+    measured = distance_from_the_shop(shop, position)
     assert shop_services.VISIT_MAX_METERS == 500
 
     monkeypatch.setattr(shop_services, "VISIT_MAX_METERS", measured)
@@ -242,24 +248,47 @@ def test_a_visit_recorded_before_the_rule_still_counts_and_is_not_undone():
 
 
 # ------------------------------------------------------------------------------ vie privée
+# Horodatages, durées et identifiants système d'une ligne de journal : des nombres quelconques,
+# qui peuvent contenir par hasard les chiffres recherchés (une requête de 13,6 ms).
+VOLATILE_FIELDS = frozenset(
+    {"created", "msecs", "relativeCreated", "duration_ms", "thread", "process"}
+)
+
+
+def journal(records) -> str:
+    """Tout ce que les lignes portent (message et champs ajoutés), hors champs de temps et de
+    processus et hors adresses mémoire."""
+    fields = (
+        f"{record.getMessage()} "
+        + str({k: v for k, v in vars(record).items() if k not in VOLATILE_FIELDS})
+        for record in records
+    )
+    return re.sub(r"0x[0-9a-f]+", "", " ".join(fields))
+
+
 @pytest.mark.parametrize("shop_position", [None, SHOP_POSITION])
 def test_a_refusal_reveals_neither_the_shop_position_nor_the_distance(
     signup, api_client, caplog, shop_position
 ):
     ambassador, shop, registration = signup
+    attempted = (9.7, -13.6)
+    meters = distance_from_the_shop(shop, attempted)  # environ 24,6 km
     move(shop, location=shop_position)
     api_client.force_authenticate(ambassador)
 
     with caplog.at_level(logging.DEBUG):
-        response = api_client.post(url(registration), body((9.7, -13.6)), format="json")
+        response = api_client.post(url(registration), body(attempted), format="json")
 
     assert response.status_code == 409
     assert set(response.json()) == {"code", "message", "details"}
     assert response.json()["details"] == {}
-    for secret in ("9.50", "13.71", "9.7", "13.6"):
+    positions = ("9.5092", "13.7122", "9.7", "13.6", "POINT")
+    distances = (str(int(meters)), str(round(meters)), str(int(meters / 100) / 10))
+    for secret in (*positions, "9.50", "13.71", *distances):
         assert secret not in response.content.decode()
-    logged = " ".join(record.getMessage() + str(record.__dict__) for record in caplog.records)
-    for secret in ("9.5092", "13.7122", "13.6,", "POINT"):
+    logged = journal(caplog.records)
+    assert "requête traitée" in logged  # les journaux sont bien captés
+    for secret in (*positions, *distances):
         assert secret not in logged
 
 
