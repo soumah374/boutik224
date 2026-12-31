@@ -16,6 +16,8 @@ from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import URLPattern, path, reverse
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
 from django.views.decorators.debug import sensitive_variables
 
 from apps.core import journal
@@ -51,6 +53,25 @@ def _limit_roles(form: forms.ModelForm, *extra: str) -> None:
     if isinstance(field, forms.ChoiceField):
         offered = {*team_services.PUBLIC_ROLES_SET_BY_HAND, *User.STAFF_ROLES, *extra}
         field.choices = [(value, label) for value, label in User.Role.choices if value in offered]
+
+
+# Rôle affiché à l'ouverture de la fiche, renvoyé avec le formulaire (BE-068).
+DISPLAYED_ROLE = "displayed_role"
+ROLE_CHANGED_MEANWHILE = (
+    "Le rôle de ce compte a changé depuis l'ouverture de la fiche : il est maintenant "
+    "« %(role)s ». Rien n'a été enregistré. Rechargez la fiche."
+)
+
+
+class _RoleSelect(forms.Select):
+    """Liste des rôles, suivie en champ caché du rôle affiché."""
+
+    displayed = ""
+
+    def render(self, name: str, value: Any, attrs: Any = None, renderer: Any = None) -> SafeString:
+        select = super().render(name, value, attrs, renderer)
+        hidden = '{}<input type="hidden" name="{}" value="{}">'
+        return format_html(hidden, select, DISPLAYED_ROLE, self.displayed)
 
 
 class UserCreationForm(forms.ModelForm):
@@ -100,10 +121,35 @@ class UserChangeForm(DjangoUserChangeForm):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        _limit_roles(self, self.instance.role)
+        displayed = self.data.get(DISPLAYED_ROLE) if self.is_bound else self.instance.role
+        # Le rôle affiché reste proposé, même si le compte en a changé depuis.
+        _limit_roles(self, self.instance.role, displayed or "")
+        field = self.fields.get("role")
+        if isinstance(field, forms.ChoiceField):
+            widget = _RoleSelect(choices=field.choices)
+            widget.displayed = displayed or ""
+            field.widget = widget
+
+    def _keep_untouched_role(self, cleaned: dict[str, Any]) -> None:
+        """Le rôle ne change que si l'administrateur a modifié la valeur affichée. Sinon le rôle
+        en base est gardé ; modifié entre-temps des deux côtés, l'enregistrement est refusé."""
+        displayed = self.data.get(DISPLAYED_ROLE)
+        posted = cleaned.get("role")
+        current = self.instance.role
+        if displayed is None or posted is None or posted == current:
+            return
+        if posted == displayed:
+            cleaned["role"] = current
+            self.changed_data.remove("role")
+        elif displayed != current:
+            label = User.Role(current).label
+            self.add_error(
+                "role", ValidationError(ROLE_CHANGED_MEANWHILE, params={"role": label})
+            )
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
+        self._keep_untouched_role(cleaned)
         role = cleaned.get("role", self.instance.role)
         role_changed = "role" in self.changed_data
         team = self.instance.is_staff or bool({role, self.instance.role} & set(User.STAFF_ROLES))
