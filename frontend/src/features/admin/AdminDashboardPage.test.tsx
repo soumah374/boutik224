@@ -204,13 +204,18 @@ describe('indicateurs', () => {
       ['Professionnels', '14', 'Période précédente : 10', 'Hausse de 40 %'],
       ['Ambassadeurs', '2', 'Période précédente : 0', 'Hausse (pas de pourcentage)'],
       ['Pros actifs', '42', 'Période précédente : 40', 'Hausse de 5 %'],
-      ['Avis', '61', 'Période précédente : 61', 'Stable'],
+      ['Avis donnés', '61', 'Période précédente : 61', 'Stable'],
       ['Note moyenne', '4,38 sur 5', 'Période précédente : 4,5 sur 5', 'Baisse de 0,12 point'],
       ['Encaissé', '850 000 GNF', 'Période précédente : 500 000 GNF', 'Hausse de 70 %'],
       ['Remboursé', '50 000 GNF', 'Période précédente : 25 000 GNF', 'Hausse de 100 %'],
       ['Net', '800 000 GNF', 'Période précédente : 475 000 GNF', 'Hausse de 68,4 %'],
       ['SMS envoyés', '1 930', 'Période précédente : 2 000', 'Baisse de 3,5 %'],
-      ['Coût des SMS (estimation)', '482 500 GNF', 'Période précédente : 500 000 GNF', 'Baisse de 3,5 %'],
+      [
+        'Coût des SMS (estimation)',
+        '482 500 GNF',
+        'Période précédente : 500 000 GNF',
+        'Baisse de 3,5 %',
+      ],
     ];
     for (const [name, ...texts] of expected) {
       for (const text of texts) expect(card(name)).toHaveTextContent(text);
@@ -242,7 +247,7 @@ describe('indicateurs', () => {
     open();
     await loaded();
     expect(card('Rétention')).toHaveTextContent('Pas de base de comparaison');
-    expect(card('Rétention')).not.toHaveTextContent('0 %Période');
+    expect(card('Rétention')).not.toHaveTextContent(/(^|\D)0 %/);
     expect(card('Note moyenne')).toHaveTextContent('Aucun avis');
     expect(card('Note moyenne')).toHaveTextContent('Pas d’évolution');
     const cost = card('Coût des SMS (estimation)');
@@ -282,7 +287,11 @@ describe('indicateurs', () => {
     open();
     await loaded();
     for (const [name, question, answer] of [
-      ['Pros actifs', 'Qu’est-ce qu’un pro actif ?', /annonce publiée ou un passage client confirmé/],
+      [
+        'Pros actifs',
+        'Qu’est-ce qu’un pro actif ?',
+        /annonce publiée ou un passage client confirmé/,
+      ],
       ['Rétention', 'Que mesure la rétention ?', /encore actifs/],
       ['Encaissé', 'Que veut dire « encaissé » ?', /paiements confirmés/],
     ] as const) {
@@ -384,6 +393,21 @@ describe('états', () => {
     expect(
       await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
     ).toBeInTheDocument();
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+
+  it('hors ligne : les chiffres lus restent, une autre période attend le réseau', async () => {
+    open();
+    await loaded();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(card('Inscriptions')).toHaveTextContent('120');
+    await userEvent.click(screen.getByRole('link', { name: '7 jours' }));
+    expect(
+      await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('120')).not.toBeInTheDocument();
     vi.restoreAllMocks();
     act(() => void window.dispatchEvent(new Event('online')));
   });
