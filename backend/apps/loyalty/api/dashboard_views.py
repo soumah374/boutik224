@@ -10,16 +10,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.api.periods import PeriodQuerySerializer
 from apps.core.periods import DEFAULT_DAYS, MAX_DAYS
 
 from ..dashboard_selectors import dashboard
 from .schema import _HIDDEN, _NOT_OWNER, _error
 
 TAG = "Tableau de bord"
-
-
-class DashboardQuerySerializer(serializers.Serializer):
-    days = serializers.IntegerField(min_value=1, max_value=MAX_DAYS, default=DEFAULT_DAYS)
 
 
 class FiguresSerializer(serializers.Serializer):
@@ -124,7 +121,7 @@ class DashboardView(APIView):
     )
     def get(self, request: Request, shop_id: int) -> Response:
         user = cast(User, request.user)
-        query = DashboardQuerySerializer(data=request.query_params)
+        query = PeriodQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         found = dashboard(user, shop_id, query.validated_data["days"])
         response = Response(DashboardSerializer(found).data)

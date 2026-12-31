@@ -10,8 +10,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.api.periods import PeriodQuerySerializer
 from apps.core.client_ip import get_client_ip
-from apps.core.periods import DEFAULT_DAYS, MAX_DAYS, Period
+from apps.core.periods import Period
 from apps.core.throttling import DefaultRateThrottle
 
 from .. import audience, selectors, services
@@ -21,10 +22,6 @@ from .views import TAG, _error, _shop_or_404, _user
 
 class InteractionSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ShopDailyStat.Kind.choices)
-
-
-class StatsQuerySerializer(serializers.Serializer):
-    days = serializers.IntegerField(min_value=1, max_value=MAX_DAYS, default=DEFAULT_DAYS)
 
 
 class InteractionCountsSerializer(serializers.Serializer):
@@ -119,7 +116,7 @@ class ShopStatsView(APIView):
     def get(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
         services.ensure_can_manage(_user(request), shop)
-        query = StatsQuerySerializer(data=request.query_params)
+        query = PeriodQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         found = audience.audience_of(shop.pk, Period.last(query.validated_data["days"]))
         return Response(ShopStatsSerializer(found).data)
