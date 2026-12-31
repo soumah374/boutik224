@@ -17,11 +17,16 @@ const pro = http.get(`${API}/api/v1/me/`, () =>
 );
 
 describe('Ma vitrine', () => {
-  it('compte non professionnel sans vitrine : expliqué, sans lien vers un formulaire', async () => {
+  it('compte d’équipe sans vitrine : expliqué, sans lien vers un formulaire', async () => {
+    server.use(
+      http.get(`${API}/api/v1/me/`, () =>
+        HttpResponse.json({ ...exampleProfile, role: 'moderator' }),
+      ),
+    );
     server.use(mine(apiError('not_found', 'Aucune vitrine.'), 404));
     const { container } = renderApp('/vitrine', { withSession: true });
     expect(
-      await screen.findByText('Seuls les comptes professionnels peuvent créer une vitrine.'),
+      await screen.findByText(/compte de l’équipe .+ ne peut pas ouvrir de vitrine/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();

@@ -131,8 +131,8 @@ describe('compte suivant sur le même appareil', () => {
     await screen.findByRole('heading', { name: exampleShop.name });
     act(() => services.tokens.set(pair('b')));
     expect(screen.queryByText(exampleShop.name)).not.toBeInTheDocument();
-    // B est un client : « Ma vitrine » le lui dit, sans rien de la vitrine de A.
-    await screen.findByText('Seuls les comptes professionnels peuvent créer une vitrine.');
+    // B est un client : « Ma vitrine » lui présente la démarche, sans rien de la vitrine de A.
+    await screen.findByRole('heading', { name: 'Présenter mon activité' });
   });
 
   it('une réponse tardive de l’ancienne session n’est pas reprise', async () => {

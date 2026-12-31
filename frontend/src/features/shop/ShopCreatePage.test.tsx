@@ -339,16 +339,6 @@ describe('Création de la vitrine', () => {
       expect(phone).not.toHaveAttribute('aria-invalid', 'true');
     });
 
-    it("explique qu'un compte non professionnel ne peut pas créer de vitrine (403)", async () => {
-      failWith(403, apiError('not_professional', 'Réservé aux pros.'));
-      const { user } = await openForm();
-      await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
-      await submit(user);
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Seuls les comptes professionnels peuvent créer une vitrine.',
-      );
-    });
-
     it('redirige vers la vitrine existante (409 shop_exists)', async () => {
       failWith(409, apiError('shop_exists', 'Déjà une vitrine.'));
       const { user } = await openForm();
@@ -479,23 +469,7 @@ const noShop = () =>
   );
 const never = () => new Promise<never>(() => undefined);
 
-describe('compte non professionnel : expliqué avant toute saisie', () => {
-  it.each(['client', 'ambassador'])('rôle %s : ni formulaire ni envoi', async (role) => {
-    server.use(me(role));
-    const { container } = renderApp('/vitrine/nouvelle', { withSession: true });
-    expect(
-      await screen.findByText('Seuls les comptes professionnels peuvent créer une vitrine.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('L’application ne permet pas encore de passer en compte professionnel.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Retour à l’accueil' })).toHaveAttribute('href', '/');
-    expect(name()).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
-    expect(await axe(container)).toHaveNoViolations();
-  });
-
+describe('avant que le rôle soit connu', () => {
   it('tant que le profil n’est pas connu : pas de champ à remplir', async () => {
     server.use(http.get(`${API}/api/v1/me/`, never));
     renderApp('/vitrine/nouvelle', { withSession: true });

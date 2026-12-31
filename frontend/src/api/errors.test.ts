@@ -98,3 +98,8 @@ describe('messageFor', () => {
     expect(messageFor(new Error('boom'))).toBe('Une erreur est survenue. Réessayez.');
   });
 });
+
+it('not_professional hors de la création de vitrine : le message ne parle pas de vitrine', () => {
+  const error = new ApiError({ status: 403, code: 'not_professional', message: 'x' });
+  expect(messageFor(error)).toBe('Cette action est réservée aux comptes professionnels.');
+});

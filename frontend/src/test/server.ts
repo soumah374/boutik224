@@ -62,6 +62,13 @@ export const defaultHandlers = [
   http.post(`${API}/api/v1/auth/verify/`, () => HttpResponse.json(exampleTokens)),
   http.get(`${API}/api/v1/me/`, () => HttpResponse.json(exampleProfile)),
   http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.json(exampleConsents)),
+  // Sans vitrine : le profil d'un client la demande (FE-030).
+  http.get(`${API}/api/v1/shops/mine/`, () =>
+    HttpResponse.json(
+      { code: 'not_found', message: 'Aucune vitrine.', details: {} },
+      { status: 404 },
+    ),
+  ),
   // Une vitrine sans réalisation : chaque écran de vitrine les demande.
   http.get(`${API}/api/v1/shops/:id/realizations/`, () =>
     HttpResponse.json({ next: null, previous: null, results: [] }),
