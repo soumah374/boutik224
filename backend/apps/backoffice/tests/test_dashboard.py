@@ -380,6 +380,15 @@ def test_the_previous_retention_looks_at_the_period_before_it():
     assert week()["previous"]["retention"] == 0.5
 
 
+def test_a_closure_today_does_not_rewrite_the_previous_retention():
+    shop = make_shop()
+    visit(shop, BEFORE_FIRST)
+    visit(shop, EARLIER)
+    _suspend(shop)
+
+    assert column(week(), "retention") == (0.0, 1.0)
+
+
 def test_newcomers_never_push_retention_above_one():
     kept = make_shop()
     publish(kept, EARLIER)
@@ -596,5 +605,5 @@ def test_the_activity_is_read_once_per_shop(django_assert_num_queries):
     with django_assert_num_queries(5) as captured:
         admin.get(URL)
 
-    (query,) = [q["sql"] for q in captured if "total_retained0" in q["sql"]]
+    (query,) = [q["sql"] for q in captured if '"active0"' in q["sql"]]
     assert "LIMIT" in query
