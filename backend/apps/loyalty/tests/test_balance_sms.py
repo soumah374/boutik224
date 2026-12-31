@@ -1,6 +1,7 @@
 """Solde de fidélité envoyé après chaque passage (BE-043)."""
 
 import logging
+from datetime import UTC, datetime
 
 import pytest
 import redis
@@ -17,9 +18,10 @@ from apps.core.models import Notification, OutboxEvent
 from apps.core.notifications import delivery, fcm, templates
 from apps.core.sms import SmsTemporaryError
 from apps.core.sms_providers import InMemorySmsSender
+from apps.core.tests.durations import enter
 from apps.core.tests.notification_helpers import fcm_token, session
 from apps.loyalty import reward_services, tasks
-from apps.loyalty.models import Card
+from apps.loyalty.models import Card, Reward
 from apps.trust import services as trust_services
 from apps.trust.tests.sms_helpers import PHONE, pending
 
@@ -119,6 +121,23 @@ def test_points_and_a_reward_to_collect(shop):
         visits(shop, winner, count=3)
         run()
     assert balances()[1][1].endswith("3 tampons sur 3. Récompense à prendre avant le 02/03.")
+
+
+def test_the_message_gives_the_first_reward_to_end_whatever_the_order_of_unlocking(shop):
+    client = UserFactory(verified=True)
+    with freeze_time("2027-01-01 10:00:00"):
+        visits(shop, client, count=3)
+        run()
+    enter("reward_validity", 10, at=datetime(2027, 1, 2, tzinfo=UTC))
+    card = Card.objects.get(shop=shop, client=client)
+    with freeze_time("2027-01-03 10:00:00"):  # seconde récompense, comme après une fusion
+        Reward.objects.create(card=card, version=card.version, cost=3)
+
+    with freeze_time("2027-01-04 10:00:00"):
+        visits(shop, client, count=1)
+        run()
+
+    assert balances()[-1][1].endswith("Récompense à prendre avant le 13/01.")
 
 
 # ----------------------------------------------------------------------------------- une fois

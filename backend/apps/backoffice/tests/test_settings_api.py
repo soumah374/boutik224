@@ -201,14 +201,22 @@ def test_a_trace_can_be_neither_changed_nor_deleted(admin):
         change.delete()
 
 
+def admin_without_staff():
+    """Impossible à saisir (contrôle du modèle) : posé en mémoire."""
+    user = staff()
+    user.is_staff = False
+    return user
+
+
 @pytest.mark.parametrize(
     "intruder",
     [
         lambda: staff(User.Role.MODERATOR),
         lambda: ProUserFactory(verified=True),
         lambda: UserFactory(role=User.Role.ADMIN, is_staff=True, is_active=False),
+        admin_without_staff,
     ],
-    ids=["moderator", "professional", "disabled-admin"],
+    ids=["moderator", "professional", "disabled-admin", "admin-without-staff"],
 )
 def test_only_an_administrator_reads_or_writes(admin, intruder):
     tariff_id = create(admin).json()["id"]

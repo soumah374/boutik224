@@ -114,3 +114,20 @@ def test_a_deadline_follows_the_value_in_force_when_its_right_was_born():
         now = timezone.now()
         assert matching(schedule.elapsed, now).exists()
         assert not matching(schedule.running, now).exists()
+
+
+def test_a_right_born_at_the_very_instant_of_a_change_follows_the_new_value():
+    with freeze_time("2027-03-01T12:00:00"):
+        write("reward_validity", 10)
+        born = DurationChange.objects.create(
+            key="other", days=1, previous_days=1, effective_from=timezone.now()
+        )
+    schedule = parameters.schedule("reward_validity")
+    row = DurationChange.objects.filter(pk=born.pk)
+
+    assert schedule.at(born.effective_from) == timedelta(days=10)
+    with freeze_time("2027-03-11T11:59:59"):
+        assert row.filter(schedule.running("effective_from", timezone.now())).exists()
+    with freeze_time("2027-03-11T12:00:00"):
+        assert row.filter(schedule.elapsed("effective_from", timezone.now())).exists()
+        assert not row.filter(schedule.running("effective_from", timezone.now())).exists()

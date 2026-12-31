@@ -55,6 +55,22 @@ def test_a_shorter_wait_applies_to_the_next_payments_only():
     assert reload_order(after).refund_due_at == day(5)
 
 
+def test_waiting_for_another_boost_keeps_the_wait_of_the_payment():
+    with freeze_time(T0):
+        listing = published_listing()
+        first = order_for(listing, CommuneFactory(), days=45)
+        second = order_for(listing, CommuneFactory())
+        confirm(first)
+        confirm(second)
+    enter("boost_activation", 3, at=day(0, hours=1))
+
+    with freeze_time(day(0, hours=2)):
+        deliver_paid(first)
+        deliver_paid(second)  # reportée : le boost de l'autre commune dure jusqu'à J+45
+
+    assert reload_order(second).activation_deadline == day(75, hours=2)
+
+
 def test_the_order_list_reads_the_wait_once():
     first = waiting_order()
     enter("boost_activation", 3, at=day(1))

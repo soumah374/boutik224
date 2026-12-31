@@ -81,6 +81,17 @@ def test_the_owner_sees_the_dates_that_will_be_applied(shop):
     assert dates[after] == f"{day(41):%Y-%m-%dT%H:%M:%SZ}"
 
 
+def test_the_announced_archiving_date_is_not_brought_forward_by_a_change(shop):
+    listing_id = published_at_time(shop)
+    run_at(day(60))
+    enter("listing_archive", 10, at=day(61))
+
+    with freeze_time(day(62)):
+        (row,) = client_for(shop.owner).get(MINE).json()["results"]
+
+    assert (row["id"], row["archives_at"]) == (listing_id, f"{day(150):%Y-%m-%dT%H:%M:%SZ}")
+
+
 def test_the_list_reads_the_durations_once(shop):
     published_at_time(shop)
     enter("listing_expiry", 30)

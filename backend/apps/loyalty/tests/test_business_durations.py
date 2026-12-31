@@ -1,7 +1,7 @@
 """Validité des récompenses et inactivité des cartes réglables (BE-065) : jamais raccourcies
 pour un droit déjà né."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import connection
@@ -17,7 +17,7 @@ from apps.loyalty.models import Card, Reward
 from apps.trust.tests.helpers import client_for
 
 from .helpers import make_client, make_program, make_shop
-from .test_credit import balance, visits
+from .test_credit import balance, confirm, visit, visits
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -114,3 +114,18 @@ def test_the_rewards_list_reads_the_validity_once(shop):
         assert len(client.get(rewards_url(shop)).json()["results"]) == 3
 
     assert len(three) == len(one)
+
+
+def test_an_earlier_visit_still_protects_the_card_once_its_creation_no_longer_does(shop):
+    client = make_client()
+    start = datetime(2027, 1, 1, 12, 0, tzinfo=UTC)
+    for days in (0, 200):
+        with freeze_time(start + timedelta(days=days)):
+            confirm(visit(shop, client))
+    enter("card_inactivity", 90, at=start + timedelta(days=210))
+
+    with freeze_time(start + timedelta(days=370)):  # création + 365 jours passés
+        assert reward_services.close_inactive_cards() == 0
+    assert balance(shop, client=client) == 2
+    with freeze_time(start + timedelta(days=566)):  # dernier passage + 365 jours passés
+        assert reward_services.close_inactive_cards() == 1
