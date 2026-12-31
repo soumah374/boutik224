@@ -78,3 +78,17 @@ def test_the_program_can_still_be_stopped():
     demote(shop.owner)
 
     assert client_for(shop.owner).delete(url(shop.pk)).status_code == 204
+
+
+def test_a_team_member_with_a_shop_creates_no_program_nor_version():
+    admin = cast(User, UserFactory(role=User.Role.ADMIN, is_staff=True, verified=True))
+    shop, other = make_shop(), make_shop()
+    make_program(other)
+    for owner in (shop.owner, other.owner):
+        team_services.set_team_role(admin, owner.pk, User.Role.MODERATOR, reason="Arrivée")
+
+    assert_error(create(shop, STAMPS), 403, "not_professional")
+    response = client_for(other.owner).patch(url(other.pk), {"goal": 8}, format="json")
+
+    assert_error(response, 403, "not_professional")
+    assert ProgramVersion.objects.count() == 1
