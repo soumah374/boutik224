@@ -7,6 +7,7 @@ from freezegun import freeze_time
 
 from apps.listings import listing_services, tasks
 from apps.referentials.tests.factories import CommuneFactory
+from apps.shops import services as shop_services
 
 from .boost_helpers import T0, confirm, day, deliver_paid, order_for, reload, sweep
 from .helpers import published_listing
@@ -75,3 +76,15 @@ def test_a_boost_paused_by_a_suspension_still_protects_after_it(listing):
         sweep()
         tasks.apply_listing_lifecycle()
     assert reload(listing).status == "expired"
+
+
+def test_a_paused_boost_protects_until_its_clock_restarts(listing):
+    """Vitrine rétablie, compteur pas encore relancé par la tâche, fin d'origine dépassée."""
+    with freeze_time(day(59)):
+        shop_services.suspend_shop(listing.shop_id)
+        sweep()
+    with freeze_time(day(70)):
+        shop_services.reinstate_shop(listing.shop_id)
+        tasks.apply_listing_lifecycle()
+
+    assert reload(listing).status == "boosted"
