@@ -1,7 +1,7 @@
 /** Métier, quartier ou commune désactivés que la vitrine détient encore (BE-062-a). */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { renderApp } from '../../test/render';
@@ -39,6 +39,17 @@ function capturePatch(answer: (n: number) => Promise<Response> | Response) {
     }),
   );
   return calls;
+}
+
+/** Réponse retenue jusqu'à `release()` : la saisie reprise la devance à coup sûr. */
+function heldPatch(body: object) {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const calls = capturePatch(async () => {
+    await gate;
+    return HttpResponse.json(body);
+  });
+  return { calls, release: () => release() };
 }
 
 const box = (name: string) => screen.getByRole('checkbox', { name });
@@ -104,15 +115,13 @@ describe('métier désactivé détenu', () => {
     ['référentiel en retard', [...exampleTrades, { code: 'broderie', name: 'Broderie' }]],
   ])('retiré et enregistré : n’est plus proposé, même resté sur la page (%s)', async (_, ref) => {
     const without = { ...exampleShop, trades: ['couture'], trade_details: [couture] };
-    const calls = capturePatch(async () => {
-      await delay(50);
-      return HttpResponse.json(without);
-    });
+    const { calls, release } = heldPatch(without);
     const { user } = await openForm(retired, ref);
     await user.click(box(BRODERIE));
     await save(user);
     // Saisie reprise pendant l'envoi : la page reste.
     await user.type(screen.getByLabelText('Nom de la vitrine'), ' Neuf');
+    release();
     await screen.findByText('Enregistré, sauf ce que vous avez saisi depuis.');
     expect(screen.queryByRole('checkbox', { name: /Broderie/ })).not.toBeInTheDocument();
     expect(calls).toEqual([{ trades: ['couture'] }]);
@@ -120,14 +129,12 @@ describe('métier désactivé détenu', () => {
 
   it('recoché pendant l’envoi : reste montré avec son nom tant que la case est cochée', async () => {
     const without = { ...exampleShop, trades: ['couture'], trade_details: [couture] };
-    capturePatch(async () => {
-      await delay(100);
-      return HttpResponse.json(without);
-    });
+    const { release } = heldPatch(without);
     const { user } = await openForm();
     await user.click(box(BRODERIE));
     await save(user);
     await user.click(box(BRODERIE));
+    release();
     await screen.findByText('Enregistré, sauf ce que vous avez saisi depuis.');
     expect(box(BRODERIE)).toBeChecked();
   });
@@ -191,15 +198,13 @@ describe('quartier et commune désactivés détenus', () => {
   });
 
   it('remplacé et enregistré : n’est plus proposé, même resté sur la page', async () => {
-    capturePatch(async () => {
-      await delay(50);
-      return HttpResponse.json(exampleShop);
-    });
+    const { release } = heldPatch(exampleShop);
     const { user } = await openForm(commune);
     await user.selectOptions(screen.getByLabelText('Commune'), 'kaloum');
     await user.selectOptions(screen.getByLabelText('Quartier'), 'kaloum-almamya');
     await save(user);
     await user.type(screen.getByLabelText('Nom de la vitrine'), ' Neuf');
+    release();
     await screen.findByText('Enregistré, sauf ce que vous avez saisi depuis.');
     expect(options('Commune')).toEqual(['Kaloum', 'Matam']);
     expect(screen.queryByText(/désactivé/i)).not.toBeInTheDocument();
