@@ -171,3 +171,16 @@ def test_a_stale_page_showing_a_role_no_longer_offered_still_saves():
 
     assert response.status_code == 302, response.content
     assert (fresh(target).role, fresh(target).full_name) == ("client", "Nom")
+
+
+def test_a_stale_page_of_a_member_removed_meanwhile_still_saves():
+    """Le rôle affiché (modérateur) ne doit pas être validé contre les droits actuels."""
+    target, client = team_user(User.Role.MODERATOR, perms=False), logged(team_user())
+    page = opened(client, target)
+    team_services.remove_from_team(team_user(), target.pk, reason="Départ")
+
+    response = save(client, target, page, full_name="Nom")
+
+    assert response.status_code == 302, response.content
+    after = fresh(target)
+    assert (after.role, after.is_staff, after.full_name) == ("client", False, "Nom")
