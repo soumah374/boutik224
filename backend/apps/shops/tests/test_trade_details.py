@@ -151,3 +151,18 @@ def test_sending_the_answer_back_as_is_changes_nothing():
     assert response.status_code == 400
     assert {"trade_details", "id", "status"} <= set(response.json()["details"])
     assert_details(client.get(MINE_URL), expected)
+
+
+# ------------------------------------------------------------------ quartier et commune
+def test_a_deactivated_quartier_and_commune_keep_their_names(api_client):
+    """Déjà le cas avant BE-062-a : le formulaire peut s'appuyer sur la réponse de la vitrine."""
+    shop = ActiveShopFactory()
+    quartier, admin = shop.quartier, staff()
+    commune = quartier.commune
+    assert act(admin, "quartier", quartier.code, "deactivate").status_code == 200
+    assert act(admin, "commune", commune.code, "deactivate").status_code == 200
+
+    body = api_client.get(shop_url(shop.pk)).json()
+
+    assert body["quartier"] == {"code": quartier.code, "name": quartier.name}
+    assert body["commune"] == {"code": commune.code, "name": commune.name}
