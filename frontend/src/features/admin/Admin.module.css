@@ -1,0 +1,139 @@
+/* Une colonne à 360 px, puis autant de cartes que la largeur en tient. */
+.page {
+  composes: page from '../../components/ui/Panels.module.css';
+  padding-block: 16px 32px;
+}
+.page h1 {
+  margin: 0.75rem 0;
+}
+.page h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+}
+.sectionLinks,
+.periods,
+.metrics,
+.roles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sectionLinks,
+.periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.page .sectionLinks a,
+.page .periods a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding-inline: min(1rem, 16px);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-field);
+  font-weight: 600;
+}
+.page .sectionLinks a[aria-current],
+.page .periods a[aria-current] {
+  background: var(--surface-2);
+  border: 2px solid var(--brand);
+  text-decoration: underline;
+}
+.range {
+  margin: 1rem 0 0;
+  font-weight: 600;
+}
+.note,
+.previous {
+  color: var(--text-muted);
+}
+.note {
+  margin-block: 0.25rem;
+}
+.empty {
+  padding: min(1rem, 16px);
+  background: var(--surface-2);
+  border-radius: var(--radius-card);
+}
+.state {
+  margin-block: 1rem;
+}
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+}
+.metrics > .metric,
+.placeholder {
+  min-width: 0;
+  padding: min(1rem, 16px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.metric :is(h3, h4) {
+  margin: 0;
+  font-size: 1rem;
+}
+.metric p {
+  margin: 0.25rem 0 0;
+}
+.value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.roles {
+  margin-top: 0.75rem;
+}
+.roles > .metric {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.roles .value {
+  font-size: 1.25rem;
+}
+.trend {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.trend > svg {
+  flex: none;
+}
+.help summary {
+  display: list-item;
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding-block: 0.75rem;
+  color: var(--brand);
+  cursor: pointer;
+}
+.help p {
+  margin-top: 0;
+}
+.placeholderTitle,
+.placeholder {
+  background: var(--surface-2);
+}
+.placeholderTitle {
+  width: 8rem;
+  height: 1.7rem;
+  margin-bottom: 0.75rem;
+  border-radius: var(--radius-field);
+}
+.placeholder {
+  box-sizing: border-box;
+  height: 10rem;
+}

@@ -140,6 +140,11 @@
       "deleting": "Suppression…"
     },
     "myShop": "Ma vitrine",
+    "admin": {
+      "title": "Administration",
+      "text": "Les indicateurs de la plateforme.",
+      "open": "Ouvrir l’administration"
+    },
     "shop": {
       "title": "Votre vitrine",
       "text": "Votre page publique, vos horaires et vos photos."
@@ -455,6 +460,7 @@
     "home": "Accueil",
     "cards": "Mes cartes",
     "shop": "Vitrine",
+    "admin": "Admin",
     "profile": "Profil",
     "skip": "Aller au contenu"
   },

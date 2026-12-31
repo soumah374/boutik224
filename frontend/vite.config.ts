@@ -61,6 +61,8 @@ export default defineConfig(({ mode }) => {
             '**/StylePage-*',
             '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage,ShopRealizationsPage}-*',
             '**/{ShopForm,schemas}-*',
+            // L'administration ne pèse pas sur les téléphones du public.
+            '**/{AdminLayout,AdminDashboardPage,adminTexts,AdminRefused}-*',
           ],
         },
       }),

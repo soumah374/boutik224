@@ -1,4 +1,4 @@
-import { House, Store, WalletCards } from 'lucide-react';
+import { House, LayoutDashboard, Store, WalletCards } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
@@ -64,13 +64,14 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
     { to: '/', label: t('nav.home'), icon: House },
     { to: '/cartes', label: t('nav.cards'), icon: WalletCards },
     { to: vitrine, label: t('nav.shop'), icon: Store },
+    ...(isAuthenticated && role === 'admin'
+      ? [{ to: '/administration', label: t('nav.admin'), icon: LayoutDashboard }]
+      : []),
   ];
   // La fiche d'un autre commerçant (/shops/:id) n'est pas « Vitrine ».
-  const current = /^\/vitrines?(\/|$)/.test(pathname)
-    ? vitrine
-    : pathname.startsWith('/cartes')
-      ? '/cartes'
-      : pathname;
+  // Une sous-page reste dans sa rubrique.
+  const section = ['/cartes', '/administration'].find((to) => pathname.startsWith(to));
+  const current = /^\/vitrines?(\/|$)/.test(pathname) ? vitrine : (section ?? pathname);
 
   return (
     <MotifSlotContext.Provider value={claim}>

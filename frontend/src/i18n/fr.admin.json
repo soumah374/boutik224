@@ -1,0 +1,77 @@
+{
+  "admin": {
+    "nav": "Administration",
+    "sections": { "dashboard": "Tableau de bord" },
+    "reservedTitle": "Réservé aux administrateurs",
+    "reservedText": "Cet écran est réservé à l’équipe qui administre la plateforme.",
+    "deniedTitle": "Accès refusé",
+    "deniedText": "Le serveur n’autorise pas ce compte à voir ces chiffres. Si c’est une erreur, signalez-le à l’équipe technique.",
+    "dashboard": {
+      "title": "Tableau de bord",
+      "loading": "Chargement des indicateurs",
+      "periods": "Période",
+      "days": "{{count}} jours",
+      "range": "Du {{from}} au {{to}}",
+      "compared": "Comparé à la période du {{from}} au {{to}}.",
+      "today": "La période compte aujourd’hui, qui n’est pas terminé.",
+      "empty": "Aucune activité sur ces deux périodes pour le moment.",
+      "previous": "Période précédente : {{value}}",
+      "up": "Hausse de {{value}}",
+      "down": "Baisse de {{value}}",
+      "upOnly": "Hausse (pas de pourcentage)",
+      "downOnly": "Baisse (pas de pourcentage)",
+      "same": "Stable",
+      "noTrend": "Pas d’évolution à calculer",
+      "point_one": "{{value}} point",
+      "point_other": "{{value}} points",
+      "sections": {
+        "activity": "Activité",
+        "reviews": "Avis des clients",
+        "revenue": "Revenus",
+        "sms": "SMS"
+      },
+      "signups": "Inscriptions",
+      "roles": { "client": "Clients", "pro": "Professionnels", "ambassador": "Ambassadeurs" },
+      "activePros": "Pros actifs",
+      "activeShops": "Vitrines actives aujourd’hui : {{value}}",
+      "retention": "Rétention",
+      "noBase": "Pas de base de comparaison",
+      "noBaseShort": "pas de base de comparaison",
+      "retentionNote": "Seul le taux de la période affichée compte comme perdues les vitrines fermées ou suspendues depuis : les deux taux ne se comparent pas directement.",
+      "reviews": "Avis donnés",
+      "average": "Note moyenne",
+      "outOfFive": "{{value}} sur 5",
+      "noReview": "Aucun avis",
+      "noReviewShort": "aucun avis",
+      "collected": "Encaissé",
+      "refunded": "Remboursé",
+      "net": "Net",
+      "negativeNet": "Plus de remboursé que d’encaissé sur la période.",
+      "refundsDue": "À rembourser aujourd’hui",
+      "refundsDueNote": "Toutes périodes confondues.",
+      "smsSent": "SMS envoyés",
+      "smsCost": "Coût des SMS (estimation)",
+      "unknownCost": "Coût inconnu",
+      "unknownCostShort": "coût inconnu",
+      "unpriced": "Prix non réglé pour : {{providers}}",
+      "help": {
+        "activePros": {
+          "question": "Qu’est-ce qu’un pro actif ?",
+          "answer": "Une vitrine avec au moins une annonce publiée ou un passage client confirmé pendant la période, même fermée ou suspendue depuis."
+        },
+        "retention": {
+          "question": "Que mesure la rétention ?",
+          "answer": "La part des pros actifs de la période d’avant qui sont encore actifs. Une vitrine fermée ou suspendue depuis est perdue."
+        },
+        "collected": {
+          "question": "Que veut dire « encaissé » ?",
+          "answer": "Les paiements confirmés, à leur date de paiement, même s’ils ont été remboursés ensuite. Net : encaissé moins remboursé."
+        },
+        "smsCost": {
+          "question": "Comment est estimé le coût ?",
+          "answer": "Prix d’un SMS chez chaque fournisseur, multiplié par les SMS qu’il a acceptés. Un SMS long compte pour un."
+        }
+      }
+    }
+  }
+}
