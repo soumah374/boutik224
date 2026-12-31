@@ -40,5 +40,7 @@ class StrictFieldsMixin:
             unknown = set(data) - set(self.fields)  # type: ignore[attr-defined]
             if unknown:
                 message = "Champ non modifiable ou inconnu."
-                raise serializers.ValidationError({name: [message] for name in sorted(unknown)})
+                # Le nom vient du client : un substitut isolé ferait échouer le rendu de la réponse.
+                names = [n.encode(errors="backslashreplace").decode() for n in sorted(unknown)]
+                raise serializers.ValidationError({name: [message] for name in names})
         return super().to_internal_value(data)  # type: ignore[misc]

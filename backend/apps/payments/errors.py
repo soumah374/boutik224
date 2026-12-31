@@ -203,8 +203,8 @@ class TariffsNotProfessionalError(DomainError):
 class CommuneHasBoostsError(DomainError):
     code = "commune_has_boosts"
     message = (
-        "Des boosts payés ou en cours de paiement visent cette commune. Attendez leur fin, "
-        "l'échéance des commandes ou leur remboursement avant de la désactiver."
+        "Des boosts payés, en cours ou en attente de paiement visent cette commune : elle ne "
+        "peut pas être désactivée tant qu'ils courent ou peuvent démarrer."
     )
     status_code = 409
 
