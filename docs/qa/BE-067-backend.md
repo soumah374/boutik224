@@ -1,9 +1,15 @@
 # Rapport QA BE-067 – backend
 
 **Date :** 2026-12-31
-**Commit examiné :** 6077622 (comparé à origin/main d71f54f). HEAD est passé à a82c1aa pendant la revue : passation et suivi seulement, aucun code.
-**VERDICT : REJETÉ**
-BLOQUANT : 2 · MAJEUR : 2 · MINEUR : 5
+**Commit examiné :** 6d18184 (contre-revue). Première revue sur 6077622.
+**VERDICT : APPROUVÉ** (contre-revue)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (n1)
+
+Historique : première revue REJETÉ sur 6077622 (2 BLOQUANT · 2 MAJEUR · 5 MINEUR), conservée ci-dessous ; l'état actuel est dans la section « Contre-revue » en fin de rapport.
+
+## Première revue (6077622)
+
+**VERDICT : REJETÉ** · BLOQUANT : 2 · MAJEUR : 2 · MINEUR : 5
 
 Les quatre décisions produit sont respectées par l'API, et par l'admin Django pour les rôles, la suspension, la suppression et les actions en masse. Les deux points bloquants sont limités et rapides à corriger.
 
@@ -142,3 +148,74 @@ Sondes sans défaut : numéros sous cinq formats masqués dans le motif ; motif 
 - m1, m2, m3.
 - Surveiller le coût du journal quand le volume grandit (six requêtes triées par date, `django_admin_log` sans index sur `action_time`) ; non mesuré.
 - schemathesis et pip-audit à passer avant le pilote (BE-071).
+
+## Contre-revue du 2026-12-31 (6d18184)
+
+Diff jugé : `1235272..6d18184`. HEAD n'a pas bougé pendant la contre-revue.
+
+**VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1
+
+### Résultats automatiques
+
+| Vérification | Résultat |
+|---|---|
+| Suite complète (`suite.sh be067`) | 6918 passés, 2 ignorés, 6920 collectés, aucun échec |
+| Couverture combinée | 99 % |
+| `ruff check`, `ruff format --check`, `mypy` (624 fichiers), `bandit` | rc 0 |
+| `makemigrations --check` | aucun changement |
+| Contrat | à jour ; par rapport à origin/main, ajouts seulement et le 409 de `DELETE /me/` |
+| Client frontend régénéré | identique au fichier commité |
+
+### État des points
+
+| Point | État | Preuve |
+|---|---|---|
+| B1 session de l'admin Django | **corrigé** | Sonde rejouée. Par l'API (suspension, retrait, rétrogradation, aller-retour de rôle) et par l'admin Django (suspension, retrait, rétrogradation) : la session de la victime donne 302 et ne revit pas ; l'auteur et un tiers gardent 200. |
+| B2 nomination d'un ambassadeur | **corrigé** | Sans `revoke_devices`, `test_naming_an_ambassador_logs_the_account_out` échoue. |
+| M1 barème | **corrigé** | Refus au service et dans l'admin Django (403), profil actif ou non ; 3 mutations tuées. |
+| M2 récompenses pendant la suspension | hors BE-067 | Tâche BE-042-c, décision du responsable produit. Non compté. |
+| m1 ajout d'un membre | **corrigé** | Ajout direct dans l'équipe et nomination avec changement de numéro refusés. `createsuperuser` crée toujours le premier administrateur (essayé sur une base neuve). |
+| m2 superutilisateur | **corrigé** | 403 `superuser_required` sur les quatre actions, rien d'écrit ; un superutilisateur agit. |
+| m3 gardes sans test | **corrigé** | Les trois anciennes survivantes sont tuées. |
+| m4 passation §3 | **corrigé** | |
+| m5 tests après le code | clos | Rien à reprendre sur l'historique. |
+
+### Discipline TDD
+
+| Correctif | Commit test | Commit correctif | Échec rejoué |
+|---|---|---|---|
+| B1 | 44df053 | 755b307 | 8 échecs, 2 passés |
+| M1 | 3647a2e | a127195 | 3 échecs, 5 passés |
+| m1, m2 | d04ca99 | f1aae05 | 7 échecs, 51 passés |
+| B2, m3 (code déjà présent) | b45c87f, fddf47f | sans objet | vérifiés par mutation |
+
+Tests existants modifiés : aucun affaiblissement. `test_creations_are_journalled[admin]` exigeait un comportement désormais refusé, remplacé par un test de refus ; deux tests sur un superutilisateur changent d'auteur, avec les mêmes assertions.
+
+### Mutations
+
+16 mutations : 15 tuées (B2, les trois gardes de m3, l'empreinte de session, les quatre fermetures de session, la garde superutilisateur, les trois gardes du barème, les deux refus de nomination). La survivante est l'équivalente déjà signalée (`has_add_permission` des comptes, doublée par le droit de modification).
+
+### Migration `accounts/0011`
+
+- `ALTER TABLE ... ADD COLUMN session_version integer DEFAULT 0 NOT NULL CHECK (session_version >= 0)` : 37 ms sur 200 000 comptes (verrou exclusif bref, pas de réécriture).
+- Retour à 0010 puis réapplication : réussis.
+- Ancien code (6077622) sur la base migrée : création et mise à jour d'un compte réussies ; une mise à jour complète conserve `session_version`.
+- Déploiement progressif : limite sur les sessions décrite en passation §9, acceptable (personnel seul, 14 jours au plus ; vider `django_session` en cas de retour arrière).
+
+### Limite signalée sur le numéro
+
+La passation §9 dit qu'un numéro changé dans l'admin Django reste « vérifié » et qu'une nomination au second enregistrement passe. **La sonde montre le contraire :** après le changement, `is_phone_verified` est faux (`User.save` le remet à zéro) et la nomination au second enregistrement est refusée. Il n'y a pas de défaut à reporter sur BE-074.
+
+### Nouveau point
+
+#### [MINEUR] n1. La passation décrit une limite qui n'existe pas
+
+- **Où :** `docs/handoffs/BE-067.md` §9, ligne « Changer le numéro d'un compte dans l'admin Django ne remet pas la vérification à zéro ».
+- **Attendu :** retirer la ligne. La suivante (les sessions ne sont pas fermées au changement de numéro) reste exacte.
+- **Reproduire :** changer le numéro d'un compte vérifié par `admin:accounts_user_change`, puis relire `phone_verified_at` (vide).
+
+### Suivi et contrôles non faits
+
+- `User._get_session_auth_hash` est une méthode privée de Django : la revoir à chaque montée de version (les tests de `test_admin_sessions.py` la couvrent).
+- Non faits : `pip-audit` (service externe), `schemathesis` (absent du conteneur), typage, lint et tests du frontend (pas de `node_modules` dans le worktree), bascule réelle entre deux versions en service.
+
