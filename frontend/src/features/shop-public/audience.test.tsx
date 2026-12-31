@@ -199,17 +199,37 @@ describe('copie gardée sur le téléphone', () => {
     return first.storage;
   }
 
-  it('hors ligne : ni vue ni clic ; au retour du réseau, la vue est signalée', async () => {
+  it('lancée hors ligne : ni vue ni clic ; relue avec le réseau, la vue est signalée', async () => {
     const storage = await visited();
     setOnline(false);
-    renderShop({ storage });
+    serveShop(() => HttpResponse.error());
+    renderShop({ storage, timeoutMs: 40 });
     await title();
+    // Les nouvelles tentatives de la lecture épuisées.
+    await waitFor(() => expect(reads).toBe(3), { timeout: 4000 });
     await userEvent.click(call());
     await userEvent.click(whatsapp());
     await settle();
     expect(signals).toEqual([]);
+    serveShop();
     setOnline(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Réessayer' }));
     await waitFor(() => expect(kinds()).toEqual(['view']));
+  });
+
+  it('réseau coupé en cours de route : rien, puis la vue dès la relecture au retour', async () => {
+    const storage = await visited();
+    renderShop({ storage, path: '/shops/8' });
+    await waitFor(() => expect(signals).toHaveLength(1));
+    signals = [];
+    setOnline(false);
+    await act(async () => void history.navigate!('/shops/7'));
+    await title();
+    await userEvent.click(call());
+    await settle();
+    expect(signals).toEqual([]);
+    setOnline(true);
+    await waitFor(() => expect(signals).toEqual([{ shop: '7', kind: 'view', auth: null }]));
   });
 
   it('en panne : ni vue ni clic ; « Réessayer » avec succès signale la vue', async () => {
@@ -375,14 +395,18 @@ describe('aucune trace sur le téléphone', () => {
   it('les signalements n’écrivent rien dans le stockage', async () => {
     const { storage, tabStorage } = renderShop();
     await title();
+    await screen.findByText('Couture et stylisme');
     await waitFor(() => expect(signals).toHaveLength(1));
+    await settle();
     const before = [content(storage), content(tabStorage)];
     await userEvent.click(call());
     await userEvent.click(whatsapp());
     await settle();
     expect(kinds()).toEqual(['view', 'call', 'whatsapp']);
     expect([content(storage), content(tabStorage)]).toEqual(before);
-    expect(before[0]!.map(([key]) => key)).toEqual(['boutik224.shops']);
+    // La copie de la vitrine et celle des référentiels, qui existaient déjà : rien d'autre.
+    const keys = before[0]!.map(([key]) => key!).filter((key) => !key.startsWith('boutik224.ref.'));
+    expect(keys).toEqual(['boutik224.shops']);
     expect(before[1]).toEqual([]);
   });
 });
