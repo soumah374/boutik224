@@ -110,6 +110,67 @@ describe('accès', () => {
     expect(location()).toBe('/administration');
   });
 
+  it('403 après une première lecture : plus aucun chiffre à l’écran', async () => {
+    open();
+    await loaded();
+    await userEvent.click(screen.getByRole('link', { name: '7 jours' }));
+    await waitFor(() => expect(location()).toBe('/administration?days=7'));
+    await loaded();
+    server.use(
+      http.get(DASHBOARD, () =>
+        HttpResponse.json(apiError('permission_denied', 'Interdit'), { status: 403 }),
+      ),
+    );
+    // Les chiffres des 30 jours sont gardés mais périmés : ils sont relus en revenant dessus.
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    await userEvent.click(screen.getByRole('link', { name: '30 jours' }));
+    expect(await screen.findByRole('heading', { name: 'Accès refusé' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
+    expect(screen.queryByText('120')).not.toBeInTheDocument();
+    expect(document.title).toBe('Accès refusé – Boutik224');
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['en cours', () => delay('infinite'), 'status'],
+    [
+      'en erreur',
+      () => HttpResponse.json(apiError('server_error', 'Panne'), { status: 500 }),
+      'alert',
+    ],
+  ] as const)('profil %s : la page et l’onglet ont un titre', async (_, answer, role) => {
+    server.use(http.get(`${API}/api/v1/me/`, async () => (await answer()) as Response));
+    open();
+    await screen.findByRole(role);
+    expect(screen.getByRole('heading', { level: 1, name: 'Administration' })).toBeInTheDocument();
+    expect(document.title).toBe('Administration – Boutik224');
+  });
+
+  it('compte non administrateur : l’onglet nomme la page', async () => {
+    server.use(http.get(`${API}/api/v1/me/`, () => HttpResponse.json(exampleProfile)));
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Réservé aux administrateurs' });
+    expect(document.title).toBe('Réservé aux administrateurs – Boutik224');
+  });
+
+  it('403 dès la première lecture : l’onglet nomme la page', async () => {
+    spyDays(() => HttpResponse.json(apiError('permission_denied', 'Interdit'), { status: 403 }));
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Accès refusé' });
+    expect(document.title).toBe('Accès refusé – Boutik224');
+  });
+
+  it('adresse avec une barre finale : la section reste marquée', async () => {
+    open('/administration/');
+    await loaded();
+    const sections = screen.getByRole('navigation', { name: 'Administration' });
+    expect(within(sections).getByRole('link', { name: 'Tableau de bord' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
   it('401 et rafraîchissement refusé : la connexion, sans chiffres', async () => {
     server.use(
       http.get(DASHBOARD, () =>
@@ -283,6 +344,30 @@ describe('indicateurs', () => {
     expect(card('Net')).toHaveTextContent('Baisse (pas de pourcentage)');
   });
 
+  it.each([
+    [193010, 193000, 'Hausse de moins de 0,1 %'],
+    [192990, 193000, 'Baisse de moins de 0,1 %'],
+  ])('variation infime : %s après %s', async (current, before, text) => {
+    dashboardWith({
+      period: { sms: { sent: current, cost: 1, providers_without_price: [] } },
+      previous: { sms: { sent: before, cost: 1, providers_without_price: [] } },
+    });
+    open();
+    await loaded();
+    expect(card('SMS envoyés')).toHaveTextContent(text);
+  });
+
+  it('l’aide dit qui est compté dans les inscriptions et perdu pour la rétention', async () => {
+    open();
+    await loaded();
+    expect(card('Inscriptions')).toHaveTextContent(
+      'classés par leur rôle actuel, supprimés depuis compris. L’équipe interne n’est pas comptée.',
+    );
+    expect(card('Rétention')).toHaveTextContent(
+      'Une vitrine fermée ou suspendue depuis, ou dont le compte est désactivé, est perdue.',
+    );
+  });
+
   it('une aide dit ce que comptent pro actif, rétention et encaissé', async () => {
     open();
     await loaded();
@@ -326,6 +411,29 @@ describe('indicateurs', () => {
     await loaded();
     expect(screen.getByText('Aucune activité sur ces deux périodes pour le moment.')).toBeVisible();
     expect(card('Inscriptions')).toHaveTextContent('Stable');
+  });
+
+  it('période vide après une période active : la plateforme n’est pas dite vide', async () => {
+    server.use(
+      http.get(DASHBOARD, () =>
+        HttpResponse.json({
+          ...example,
+          period: {
+            ...example.period,
+            signups: { total: 0, client: 0, pro: 0, ambassador: 0 },
+            active_pros: 0,
+            reviews: 0,
+            revenue: { collected: 0, refunded: 0, net: 0 },
+            sms: { sent: 0, cost: 0, providers_without_price: [] },
+          },
+          active_shops: 0,
+          refunds_due: 0,
+        }),
+      ),
+    );
+    open();
+    await loaded();
+    expect(screen.queryByText(/Aucune activité/)).not.toBeInTheDocument();
   });
 
   it('une plateforme active n’est pas dite vide', async () => {
@@ -393,6 +501,8 @@ describe('états', () => {
     expect(
       await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
     ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Administration' })).toBeInTheDocument();
+    expect(document.title).toBe('Administration – Boutik224');
     vi.restoreAllMocks();
     act(() => void window.dispatchEvent(new Event('online')));
   });
@@ -408,6 +518,9 @@ describe('états', () => {
       await screen.findByText('Hors ligne. Cet écran a besoin du réseau.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('120')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('status', { name: 'Chargement des indicateurs' }),
+    ).not.toBeInTheDocument();
     vi.restoreAllMocks();
     act(() => void window.dispatchEvent(new Event('online')));
   });
