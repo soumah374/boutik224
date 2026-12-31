@@ -70,3 +70,9 @@ class InvalidProgramTransitionError(DomainError):
     code = "invalid_transition"
     message = "Ce changement d'état n'est pas autorisé."
     status_code = 409
+
+
+class ProgramNotProfessionalError(DomainError):
+    code = "not_professional"
+    message = "Seul un compte professionnel peut créer ou modifier un programme de fidélité."
+    status_code = 403

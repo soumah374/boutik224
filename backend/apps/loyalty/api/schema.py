@@ -27,6 +27,10 @@ def _error_example(code: str, message: str, status_code: str) -> Any:
 
 
 _NOT_OWNER = _error("`not_owner` ou `account_unavailable`.")
+_WRITE_FORBIDDEN = _error(
+    "`not_owner`, `account_unavailable`, ou `not_professional` : le compte n'est plus "
+    "professionnel."
+)
 _HIDDEN = "`not_found` : vitrine inconnue ou non visible"
 
 retrieve = extend_schema(
@@ -51,13 +55,13 @@ retrieve = extend_schema(
 create = extend_schema(
     tags=[TAG],
     summary="Créer le programme de fidélité",
-    description="Propriétaire seul ; un seul programme actif par vitrine.",
+    description="Propriétaire professionnel seul ; un seul programme actif par vitrine.",
     operation_id="shops_loyalty_program_create",
     request=serializers.ProgramCreateSerializer,
     responses={
         201: serializers.ProgramSerializer,
         400: _error("`validation_error`, champs en cause dans `details`."),
-        403: _NOT_OWNER,
+        403: _WRITE_FORBIDDEN,
         404: _error(f"{_HIDDEN}."),
         409: _error("`loyalty_program_exists` ou `shop_closed`."),
     },
@@ -73,15 +77,15 @@ update = extend_schema(
     tags=[TAG],
     summary="Modifier le programme actif",
     description=(
-        "Propriétaire seul. Champs partiels. Les cartes en cours gardent leurs conditions ; les "
-        "nouvelles prennent les dernières. Le type ne change pas."
+        "Propriétaire professionnel seul. Champs partiels. Les cartes en cours gardent leurs "
+        "conditions ; les nouvelles prennent les dernières. Le type ne change pas."
     ),
     operation_id="shops_loyalty_program_update",
     request=serializers.ProgramUpdateSerializer,
     responses={
         200: serializers.ProgramSerializer,
         400: _error("`validation_error`, champs en cause dans `details`."),
-        403: _NOT_OWNER,
+        403: _WRITE_FORBIDDEN,
         404: _error(f"{_HIDDEN} ; `no_loyalty_program`."),
     },
     examples=[OpenApiExample("Nouvel objectif", value={"goal": 8}, request_only=True)],
