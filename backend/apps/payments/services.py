@@ -121,7 +121,8 @@ def create_order(
         return existing, False
     if product != Product.LISTING_BOOST:
         raise InvalidOrderError(details={"product": ["Ce produit n'est pas encore en vente."]})
-    zone = referential_selectors.active_commune(commune)
+    # Verrou partagé : une désactivation de la commune attend cette commande, puis la compte.
+    zone = referential_selectors.share_lock_active_commune(commune)
     if zone is None:
         raise InvalidOrderError(details={"commune": ["Commune inconnue."]})
     _enforce_quota(buyer.pk)

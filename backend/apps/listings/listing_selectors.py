@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from django.db.models import Q, QuerySet
+from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 
 from apps.shops import services as shop_services
@@ -152,6 +152,19 @@ def _visible_shop() -> Q:
 
 def _boost_rows() -> QuerySet[Listing]:
     return Listing.objects.filter(deleted_at__isnull=True).select_related("shop__owner")
+
+
+def boosts_in_commune(commune_id: int) -> QuerySet[Listing]:
+    """Annonces de la commune à qui il reste du temps de boost, compteur arrêté compris (vendue,
+    suspendue ou vitrine masquée). Ni archivée ni de vitrine fermée : elles ne reviendront pas."""
+    remaining = Q(boost_paused_at__isnull=True, boosted_until__gt=timezone.now()) | Q(
+        boost_paused_at__isnull=False, boosted_until__gt=F("boost_paused_at")
+    )
+    return (
+        Listing.objects.filter(remaining, boost_commune_id=commune_id, deleted_at__isnull=True)
+        .exclude(status=Listing.Status.ARCHIVED)
+        .exclude(shop__status=shop_services.STATE_CLOSED)
+    )
 
 
 def boosts_to_pause(now: datetime) -> QuerySet[Listing]:

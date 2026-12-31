@@ -133,3 +133,13 @@ def usage(item: ReferenceModel) -> dict[str, int]:
             name = _USAGE_NAMES.get(label, label)
             found[name] = found.get(name, 0) + count
     return found
+
+
+def share_lock_active_commune(code: str) -> Commune | None:
+    """Commune active, verrouillée en partage jusqu'à la fin de la transaction de l'appelant : sa
+    désactivation attend, et une désactivation en cours est attendue (la ligne est alors relue)."""
+    rows = Commune.objects.raw(
+        "SELECT id, code, name FROM referentials_commune WHERE code = %s AND is_active FOR SHARE",
+        [code],
+    )
+    return next(iter(rows), None)

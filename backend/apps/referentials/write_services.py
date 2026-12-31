@@ -8,6 +8,7 @@ Le cache public est invalidé par les signaux (`signals.py`), après validation 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +25,20 @@ from .errors import (
 from .models import AdminManagedCode, Category, Commune, ReferenceModel
 
 _LOCK_ID = 224_062
+
+# Un module qui dépend d'un référentiel peut refuser sa désactivation : il s'inscrit ici depuis
+# son `AppConfig.ready`, sans que `referentials` l'importe.
+DeactivationGuard = Callable[[ReferenceModel], None]
+_DEACTIVATION_GUARDS: dict[str, list[DeactivationGuard]] = {}
+
+
+def register_deactivation_guard(kind: str, guard: DeactivationGuard) -> None:
+    """`guard(item)` lève une `DomainError` pour refuser. Appelé ligne verrouillée."""
+    _DEACTIVATION_GUARDS.setdefault(kind, []).append(guard)
+
+
+def deactivation_guards(kind: str) -> list[DeactivationGuard]:
+    return list(_DEACTIVATION_GUARDS.get(kind, ()))
 
 
 @dataclass(frozen=True)
@@ -120,10 +135,23 @@ def create(kind: str, *, code: str, **fields: Any) -> Write:
 
 @transaction.atomic
 def update(kind: str, code: str, **fields: Any) -> Write:
-    """Modifie les champs fournis ; rien n'est écrit si aucun ne change."""
+    """Modifie les champs fournis ; rien n'est écrit si aucun ne change.
+
+    Désactivation : la ligne est verrouillée AVANT les gardes. Une écriture qui prend le verrou
+    partagé (commande de boost) passe entièrement avant, et est comptée, ou après, et voit
+    l'élément inactif. `FOR NO KEY UPDATE` : les contrôles de clé étrangère n'attendent pas."""
     lock_writes()
-    item = selectors.item(kind, code)
+    deactivating = fields.get("is_active") is False
+    rows = selectors.items(kind)
+    if deactivating:
+        rows = rows.select_for_update(of=("self",), no_key=True)
+    item = rows.filter(code=code).first()
+    if item is None:
+        raise ReferenceNotFoundError()
     before = snapshot(item)
+    if deactivating and before["is_active"]:
+        for guard in deactivation_guards(kind):
+            guard(item)
     _assign(item, fields)
     after = snapshot(item)
     if before != after:

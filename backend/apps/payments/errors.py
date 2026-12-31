@@ -198,3 +198,15 @@ class TariffsNotProfessionalError(DomainError):
     code = "not_professional"
     message = "Les prix des boosts sont réservés aux comptes professionnels."
     status_code = 403
+
+
+class CommuneHasBoostsError(DomainError):
+    code = "commune_has_boosts"
+    message = (
+        "Des boosts payés ou en cours de paiement visent cette commune. Attendez leur fin, "
+        "l'échéance des commandes ou leur remboursement avant de la désactiver."
+    )
+    status_code = 409
+
+    def __init__(self, count: int) -> None:
+        super().__init__(details={"boosts": count})

@@ -178,18 +178,26 @@ def _item_view(resource: Resource) -> type[APIView]:
 
 def _state_view(resource: Resource, active: bool) -> type[APIView]:
     verb = "reactivate" if active else "deactivate"
+    description = (
+        "Rejouable. Un élément désactivé sort des listes publiques et des nouveaux choix ; ce "
+        "qui l'utilise déjà le garde."
+    )
+    refusals: dict[int, Any] = {}
+    if resource.kind == "commune" and not active:
+        description += (
+            " Refusé (409, sans écriture ni trace) tant qu'un boost y est en cours, en pause, "
+            "payé en attente ou en cours de paiement : `details.boosts` en donne le nombre."
+        )
+        refusals[409] = error_response("Boosts en cours ou à venir (`commune_has_boosts`).")
 
     class StateView(AdminView):
         @extend_schema(
             operation_id=f"backoffice_{resource.plural}_{verb}",
             tags=[TAG],
             summary=f"{'Réactiver' if active else 'Désactiver'} : {resource.label}",
-            description=(
-                "Rejouable. Un élément désactivé sort des listes publiques et des nouveaux "
-                "choix ; ce qui l'utilise déjà le garde."
-            ),
+            description=description,
             request=None,
-            responses={200: resource.item, 404: _NOT_FOUND, **DENIED},
+            responses={200: resource.item, 404: _NOT_FOUND, **refusals, **DENIED},
         )
         def post(self, request: Request, code: str) -> Response:
             write = referential_services.set_active(actor_of(request), resource.kind, code, active)
