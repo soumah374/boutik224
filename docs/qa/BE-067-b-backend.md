@@ -1,7 +1,14 @@
 # Rapport QA BE-067-b – backend
 
 **Date :** 2026-12-31
-**Commit examiné :** 8289ba2 (base a7ee864)
+**Commit examiné :** b07a903 (contre-revue). Première revue sur 8289ba2.
+**VERDICT : APPROUVÉ** (contre-revue)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (antérieur)
+
+Historique : première revue REJETÉ sur 8289ba2 (1 BLOQUANT · 1 MAJEUR · 2 MINEUR), conservée ci-dessous ; l'état actuel est dans la section « Contre-revue » en fin de rapport.
+
+## Première revue (8289ba2)
+
 **VERDICT : REJETÉ**
 BLOQUANT : 1 · MAJEUR : 1 · MINEUR : 2
 
@@ -100,3 +107,67 @@ n2 est discriminant : les trois contrôles réduits à « pas client » (command
 - Navigateur réel (admin essayée par le client de test).
 - `pip-audit`, `schemathesis`, `mutmut` (mutations manuelles à la place).
 - Frontend : non concerné.
+
+## Contre-revue du 2026-12-31 (b07a903)
+
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (antérieur)
+
+Différence examinée : `0619fc1..b07a903`.
+
+### État des points
+
+| Point | État | Vérification |
+|---|---|---|
+| B1 nom avec retour à la ligne | **Levé** | 600 noms aléatoires écrits directement en base (tous les contrôles, `\r`, `\n`, séparateurs Unicode, BOM, emoji, chevrons), page normalisée comme un navigateur : envoi sans retouche (nom gardé tel quel) et suspension réussissent à chaque fois. Sonde de la première revue rejouée : 9 passés |
+| M1 relecture sous verrou | **Levé** | mutant « sans relecture » tué par `test_a_suspension_committed_before_the_lock_is_seen` |
+| m1 droits ignorés | **Levé** | sonde rejouée : le groupe choisi est appliqué ; le cas inverse (membre retiré) est refusé avec « Rechargez la fiche » |
+| m2 ordre et condition du verrou | **Levé** | mutants « cible seule », « cible verrouillée d'abord » et « sans condition administrateur » tués |
+
+### Autres valeurs bloquantes, champ par champ
+
+Aucune trouvée. Nom : voir B1 ; une valeur plus longue que la colonne ne peut pas exister. Numéro : normalisé à l'écriture. Rôle, langue, droits : valeurs de listes. « actif » : `0` ou `1`. Une valeur écrite hors de l'application dans un format invalide (numéro, langue hors liste) relève de la validation antérieure du modèle, non de la comparaison ; non testé.
+
+### `PATCH /me/`
+
+- Retours à la ligne, tabulation, contrôles et U+2028/U+2029 deviennent une espace ; CRLF en donne une seule. Nom vide ou devenu vide : 200, nom vide.
+- Longueur : mesurée après remplacement et retrait des bords (100 caractères suivis de `\n` : 200 ; 101 caractères : 400 ; 300 000 caractères : 400).
+- Accents, emoji composés et caractères invisibles de format (BOM, U+200B) intacts. Substituts isolés : 400, comme avant.
+- Changement de comportement voulu : un caractère nul, refusé (400) sur 8289ba2, devient une espace (200).
+- Contrat inchangé (`openapi/schema.yml` à jour). Seules entrées du nom : cette route et l'admin Django, qui ne nettoie pas les tabulations ; la fiche reste enregistrable avec de tels noms.
+
+### Droits et comptes supprimés
+
+- **Élévation :** aucune. Les droits apparus sur une fiche réaffichée ne sont appliqués que là où la fiche à jour les offre déjà (administrateur, compte de l'équipe, ni soi ni un superutilisateur pour un non-superutilisateur), avec refus si un collègue les a changés. 900 chaînes aléatoires (ouverture, changement du compte, envoi, fiche réaffichée jusqu'à 4 fois) : aucune écriture par un modérateur, aucun droit sur un compte du public ou sur soi, aucune 5xx.
+- **Saisie ignorée :** aucune, hors les deux cas antérieurs de m3.
+- **Compte supprimé :** aucune donnée personnelle modifiable, sur fiche à jour ou périmée ; 1500 envois falsifiés (actions en masse, historique, suppression, mot de passe compris) n'écrivent au plus que le mot de passe.
+
+### Non-régression
+
+| Vérification | Résultat |
+|---|---|
+| Suite complète sur b07a903 | 7069 passés, 2 ignorés, 7071 collectés, aucun échec ; couverture 99 % |
+| `ruff check`, `ruff format --check`, `mypy` (637 fichiers), `bandit`, migrations, contrat | OK |
+| n1 et gardes de BE-067, BE-068 | 1500 envois aléatoires : 0 violation |
+| Concurrence (60 courses) | aucun interblocage ; fiche contre suppression désormais refusée quand un nom a été saisi |
+| Mutations (34) | 31 tuées. Survivantes sans effet notable : garde des droits d'une fiche sans champs cachés, tri des identifiants, droits apparus sans fiche suivie |
+
+### TDD
+
+Ordre respecté : `3523327` avant `4e7a24e` ; `2d2b0d6` avant `a507907`, `f891a30`, `6dc03cc` ; M1 et m2 (`7df02e5`, `9049d30`) portaient sur un code juste, prouvés par mutation. Tests de la reprise rejoués sur le code de 8289ba2 : **24 échecs**, 72 réussites (le handoff annonce 24 échecs et 63 réussites, sur un jeu de fichiers qu'il ne détaille pas). Aucun test antérieur retiré ni affaibli.
+
+### Point restant
+
+**[MINEUR] m3, antérieur (BE-067) – deux saisies encore remplacées avec un succès.** `backend/apps/accounts/admin.py`, `save_model` et `save_related`.
+- Membre de l'équipe à qui l'on choisit « client » ou « professionnel » : il est retiré de l'équipe avec son ancien rôle, pas celui choisi.
+- Droits choisis dans le même envoi qu'un changement de rôle : non appliqués.
+- Les deux règles sont écrites dans le handoff de BE-067 ; seul le message à l'écran manque.
+
+### Suivi proposé
+
+- m3 : avertir à l'écran.
+- Antérieur, d'après le code : le mot de passe d'un compte supprimé reste définissable dans l'admin (compte inactif, aucune donnée personnelle).
+
+### Contrôles non faits
+
+Navigateur réel (comportement HTML reproduit par transformation de la page), `pip-audit`, `schemathesis`, `mutmut` (mutations manuelles), frontend (non concerné).
