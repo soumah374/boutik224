@@ -120,7 +120,7 @@ def _typed_on_a_field_gone(form: forms.ModelForm, name: str) -> bool:
         posted = ",".join(sorted(data.getlist(name)))
     else:
         posted = _as_text(data.get(name, displayed))
-    return posted != _as_text(displayed)
+    return posted != displayed
 
 
 def _reconcile(form: forms.ModelForm, cleaned: dict[str, Any], name: str) -> None:
@@ -130,7 +130,6 @@ def _reconcile(form: forms.ModelForm, cleaned: dict[str, Any], name: str) -> Non
         if name in RIGHTS_FIELDS and _is_tracked(form):
             _keep(form, cleaned, name)
         return
-    displayed = _as_text(displayed)
     posted = _as_text(cleaned[name])
     current = _as_text(_stored(form.instance, name))
     if posted == displayed:
