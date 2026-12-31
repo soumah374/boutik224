@@ -4,6 +4,8 @@
 }
 .list {
   display: flex;
+  /* Police agrandie avec quatre rubriques : une seconde rangée plutôt qu'un débordement. */
+  flex-wrap: wrap;
   max-width: 40rem;
   margin: 0 auto;
   padding: 0;
@@ -11,7 +13,7 @@
 }
 .item {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
 }
 .link {
   display: flex;
