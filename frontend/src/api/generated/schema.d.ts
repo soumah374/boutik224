@@ -218,6 +218,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backoffice/dashboard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Indicateurs de la plateforme
+         * @description Administrateurs seuls. Chiffres de la période (aujourd'hui compris, jours UTC comme à Conakry) et de la précédente, en un seul appel, sans aucune donnée personnelle. Montants en GNF. Réponse `Cache-Control: private, no-store`.
+         */
+        get: operations["backoffice_dashboard_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/backoffice/moderation/actions/": {
         parameters: {
             query?: never;
@@ -1953,6 +1973,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminDashboard: {
+            period: components["schemas"]["AdminFigures"];
+            /** @description Période de même longueur qui précède. */
+            previous: components["schemas"]["AdminFigures"];
+            /** @description Vitrines actives aujourd'hui. */
+            active_shops: number;
+            /** @description GNF restant à rembourser aujourd'hui, quelle que soit la période. */
+            refunds_due: number;
+        };
+        AdminFigures: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Comptes créés pendant la période, par rôle actuel, hors équipe interne. */
+            signups: components["schemas"]["Signups"];
+            /** @description Vitrines avec une annonce publiée ou un passage confirmé pendant la période. */
+            active_pros: number;
+            /**
+             * Format: double
+             * @description Part (0 à 1) des pros actifs de la période précédente encore actifs sur celle-ci ; `null` si aucun ne l'était.
+             */
+            retention: number | null;
+            /** @description Avis donnés pendant la période et toujours affichés. */
+            reviews: number;
+            /**
+             * Format: double
+             * @description Moyenne de ces avis ; `null` sans avis.
+             */
+            review_average: number | null;
+            revenue: components["schemas"]["Revenue"];
+            sms: components["schemas"]["SmsSpending"];
+        };
         AmbassadorProfile: {
             /** @description Code à communiquer aux professionnels. */
             code: string;
@@ -3234,6 +3287,14 @@ export interface components {
             /** @description Nul si le contenu n'existe plus : `keep` clôt alors ses signalements. */
             readonly content: components["schemas"]["Content"] | null;
         };
+        Revenue: {
+            /** @description GNF des paiements confirmés pendant la période, remboursés depuis compris. */
+            collected: number;
+            /** @description GNF remboursés pendant la période. */
+            refunded: number;
+            /** @description `collected` moins `refunded` ; peut être négatif. */
+            net: number;
+        };
         /** @description Avis public : rien ne désigne son auteur. */
         Review: {
             readonly id: number;
@@ -3424,6 +3485,12 @@ export interface components {
             /** @description Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur. */
             whatsapp?: string | null;
         };
+        Signups: {
+            total: number;
+            client: number;
+            pro: number;
+            ambassador: number;
+        };
         SmsCodeRequest: {
             /** @description Code dicté par le client. */
             code: string;
@@ -3431,6 +3498,13 @@ export interface components {
         SmsInitiateRequest: {
             /** @description Numéro mobile guinéen du client (jamais renvoyé). */
             phone: string;
+        };
+        SmsSpending: {
+            /** @description SMS acceptés par un fournisseur. */
+            sent: number;
+            /** @description Estimation en GNF (un SMS long compte pour un). `null` : inconnu, un fournisseur utilisé n'a pas de prix réglé. */
+            cost: number | null;
+            providers_without_price: string[];
         };
         /**
          * @description * `upcoming` - upcoming
@@ -4296,6 +4370,64 @@ export interface operations {
             };
             /** @description Vérification impossible pour le moment (`otp_unavailable`), réessayer. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    backoffice_dashboard_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Durée de la période en jours. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDashboard"];
+                };
+            };
+            /** @description Durée hors limites (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
