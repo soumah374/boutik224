@@ -5,7 +5,7 @@ from apps.core.exceptions import DomainError
 
 class NotProfessionalError(DomainError):
     code = "not_professional"
-    message = "Seul un compte professionnel peut créer une vitrine."
+    message = "Ce compte ne peut pas créer de vitrine."
     status_code = 403
 
 

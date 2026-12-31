@@ -246,5 +246,13 @@ def lines(
     return found[::-1][:limit]
 
 
+# Actions d'une personne du public sur son propre compte : son nom n'est pas reproduit.
+_SELF_SERVICE = {AuditEntry.Action.ACCOUNT_BECAME_PRO}
+
+
+def shown_name(line: Line, names: dict[int, str]) -> str:
+    return "" if line.action in _SELF_SERVICE else names.get(line.actor_id, "")
+
+
 def actor_names(found: list[Line]) -> dict[int, str]:
     return account_selectors.display_names(sorted({line.actor_id for line in found}))

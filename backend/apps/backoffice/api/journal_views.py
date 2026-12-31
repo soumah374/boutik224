@@ -36,7 +36,7 @@ class JournalFilterSerializer(serializers.Serializer):
 
 class JournalActorSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    name = serializers.CharField()
+    name = serializers.CharField(help_text="Vide quand la personne a agi sur son propre compte.")
 
 
 class JournalEntrySerializer(serializers.Serializer):
@@ -88,7 +88,9 @@ class JournalView(AdminView):
         description=(
             "Toutes les actions d'administration, la plus récente d'abord : modération, tarifs et "
             "durées, référentiels, comptes et rôles, ambassadeurs, remboursements, codes générés "
-            "et écritures de l'admin Django. Lecture seule. Les codes générés sont effacés après "
+            "et écritures de l'admin Django, ainsi que les passages en professionnel à la "
+            "création d'une vitrine (`account.became_pro`, auteur : la personne, sans son nom). "
+            "Lecture seule. Les codes générés sont effacés après "
             "leur durée de conservation."
         ),
         parameters=[
@@ -126,7 +128,7 @@ class JournalView(AdminView):
                 "id": f"{line.source}:{line.position.pk}",
                 "source": line.source,
                 "created_at": line.position.at,
-                "actor": {"id": line.actor_id, "name": names.get(line.actor_id, "")},
+                "actor": {"id": line.actor_id, "name": journal.shown_name(line, names)},
                 "action": line.action,
                 "target_type": line.target_type,
                 "target_id": line.target_id,
