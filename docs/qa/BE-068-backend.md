@@ -1,7 +1,14 @@
 # Rapport QA BE-068 – backend
 
 **Date :** 2026-12-31
-**Commit examiné :** e566579 (base 6d9b4c1)
+**Commit examiné :** 2c0df1d (contre-vérification). Première revue sur e566579.
+**VERDICT : APPROUVÉ** (contre-vérification)
+BLOQUANT : 0 · MAJEUR : 1 (n1, antérieur à BE-068) · MINEUR : 3 (m4, n2, n3)
+
+Historique : première revue APPROUVÉ sur e566579 (0 BLOQUANT · 3 MAJEUR · 4 MINEUR), conservée ci-dessous ; l'état actuel est dans la section « Contre-vérification » en fin de rapport.
+
+## Première revue (e566579)
+
 **VERDICT : APPROUVÉ**
 BLOQUANT : 0 · MAJEUR : 3 · MINEUR : 4
 
@@ -116,3 +123,77 @@ Courses réelles, sans transaction tenue par le test : 40 tours par scénario, d
 - `mutmut` : mutations manuelles à la place.
 - Admin Django essayée par le client de test, pas dans un navigateur.
 - Cahier des charges et diagrammes absents du dépôt : revue sur la fiche, le handoff et le code.
+
+## Contre-vérification du 2026-12-31 (2c0df1d)
+
+Lu : `git diff c86b9ae..75c5b7b`, handoff §6, §9 et §12. La fusion de main (2c0df1d) ne change ni `backend/` ni `openapi/` par rapport à 75c5b7b.
+
+**VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 3
+
+### État des points
+
+| Point | État |
+|---|---|
+| M1 remise en client et vitrine | corrigé pour le boost et le programme ; le reste est une décision écrite au handoff §6 |
+| M2 réinscription | **risque accepté par le responsable produit le 2026-12-31** (rapporté par la coordination) ; n'est plus compté |
+| M3 fiche d'admin périmée | corrigé |
+| m1 dernière entrée du journal | corrigé ; mutant tué |
+| m2 « remettre en client » un client | dit au handoff §6, exact |
+| m3 ancien profil d'ambassadeur | corrigé ; test ajouté (409 `self_referral`) |
+| m4 lien « Ma vitrine » | ouvert, pour FE-030 |
+
+### M3
+
+- Sonde d'origine rejouée (fiche ouverte avant la création, seul le nom corrigé) : 302, rôle `pro` gardé, appareil non révoqué, journal `account.became_pro` puis `account.edited`.
+- Champ caché falsifié ou absent : 720 envois (acteurs administrateur et superutilisateur ; cibles client, pro, ambassadeur, numéro non vérifié, modérateur, administrateur, superutilisateur, soi-même ; valeurs absente, vide, inconnue, balise, chaque rôle). Aucun envoi n'obtient un état qu'on n'obtient pas sans le champ, aucune 5xx. La valeur falsifiée est échappée à l'affichage. Aucune garde de BE-067 n'est contournée ; les gardes restent dans les services.
+
+### M1
+
+| Compte | Nouvelle commande | Nouveau programme | Nouvelle version | Modifier la vitrine |
+|---|---|---|---|---|
+| Commerçant `pro` | 201 | 201 | 200 | 200 |
+| Remis en client | 403 `not_professional` | 403 `not_professional` | 403 `not_professional` | 200 |
+| Membre de l'équipe avec vitrine | 403 `not_professional` | 403 `not_professional` | 403 `not_professional` | 200 |
+
+- Paiement engagé puis remise en client : par webhook et par la tâche de vérification, la commande passe à `paid`, le boost démarre, la commande et le reçu restent lisibles (200).
+- Lancement au résultat inconnu : la commande reste `pending` et la route répond encore 502 `payment_initiation_unknown`, pas 403. Cohérent avec « déjà engagé ».
+- Cartes, passages, récompenses et arrêt du programme : tests verts. Boost en cours : conservé. Le remboursement n'a aucun contrôle de rôle ajouté, et sa suite est verte.
+- Le refus pour l'équipe est conforme au handoff §6 et à BE-067 §6.
+
+### TDD et tests
+
+- Ordre respecté : a18d2b3, 1c82e99, b949eb8, af4c41c et 1464185 précèdent ecd2673, 0abed5a et 40b7c04.
+- Rouge rejoué sur b949eb8 : **10 échecs, 9 réussites** (fiche 5/3, paiements 2/3, fidélité 3/3), conforme au §12. Le neuvième cas de la fiche a été ajouté ensuite (1464185), avant le correctif.
+- Aucun test antérieur affaibli : un seul fichier préexistant touché depuis e566579 (`test_become_pro.py`), par ajouts seuls.
+- Mutations : **15 sur 15 tuées** (première entrée du journal ; 7 sur la fiche ; 5 sur la commande et le paiement ; 2 sur le programme).
+
+### Vérifications automatiques
+
+| Commande | Résultat |
+|---|---|
+| Suite complète, 8 parties | 6 980 passés + 2 ignorés = 6 982 collectés, aucun échec |
+| Couverture combinée | 99 % (seuil 90 %) |
+| ruff, format, mypy, bandit, `makemigrations --check` | OK |
+| `openapi/schema.yml` | à jour |
+| Client TypeScript | régénéré à l'identique ; `tsc --noEmit` rc=0 |
+
+Compatibilité : la réponse 403 de `POST /payments/orders/` et de `.../pay/`, déjà au contrat sous un libellé général, est précisée. Aucun champ retiré. L'application actuelle n'appelle ni ces routes ni celles du programme.
+
+### Nouveaux points
+
+**n1. MAJEUR, antérieur à BE-068 (BE-067) : une fiche périmée réactive un compte suspendu entre-temps.** `backend/apps/accounts/admin.py:287`.
+- Reproduit : fiche ouverte, un autre administrateur suspend le compte, le premier corrige le nom et enregistre. Refus « Le motif est obligatoire », sans dire que le compte vient d'être suspendu ; la case « actif » reste cochée. Il saisit « Correction du nom » et enregistre : 302, compte réactivé, journal `account.reactivated` avec ce motif.
+- Attendu : comme pour le rôle, un champ non touché n'est pas écrit.
+- L'inverse existe aussi : une fiche ouverte pendant la suspension, enregistrée avec un motif après la réactivation, suspend de nouveau.
+- Gravité : deux administrateurs en même temps, motif exigé, action journalisée ; donc pas bloquant ici. À corriger vite, puisque la suspension est l'outil de coupure retenu. Le handoff §9 le signale, sans dire que le message n'avertit pas.
+- Suite : BE-067-b, même traitement que `displayed_role` pour `is_active`.
+
+**n2. MINEUR.** Les nouveaux tests de refus ne couvrent que la remise en client (`backend/apps/payments/services.py:127` et `:281`, `backend/apps/loyalty/services.py:67`), pas le membre de l'équipe avec vitrine.
+
+**n3. MINEUR, pour le frontend.** `frontend/src/api/errors.ts:107` : le message de `not_professional` parle de créer une vitrine ; il serait faux pour un boost ou un programme. À traiter quand ces écrans appelleront l'API.
+
+### Contrôles non faits
+
+- `pip-audit`, `schemathesis`, tests, lint et build du frontend, Playwright, Lighthouse, `mutmut`.
+- Admin Django essayée par le client de test, pas dans un navigateur.
+- Courses réelles non rejouées : `professional.py` et la création de vitrine n'ont pas changé. Pas de course dédiée entre remise en client et commande de boost ; la commande lit le rôle sous le verrou du compte.
