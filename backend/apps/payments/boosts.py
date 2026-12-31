@@ -21,6 +21,7 @@ from apps.core.outbox import publish_event
 from apps.listings import boost_services
 
 from . import selectors
+from .boost_zone import refund_if_commune_closed, require_refund
 from .errors import CommuneHasBoostsError, RefundForbiddenError, RefundNotDueError
 from .models import BoostState, PaymentOrder, Product
 from .services import EVENT_VERSION, lock_order
@@ -28,7 +29,6 @@ from .services import EVENT_VERSION, lock_order
 logger = logging.getLogger(__name__)
 
 EVENT_BOOST_ACTIVATED = "payment.boost_activated"
-EVENT_BOOST_REFUND_DUE = "payment.boost_refund_due"
 BOOST_BATCH_SIZE = 200
 BOOST_SWEEP_MAX_SECONDS = 45  # sous la période de beat
 _Status = PaymentOrder.Status
@@ -74,7 +74,7 @@ def activate_boost(order_id: int) -> None:
     order = lock_order(order_id)
     if order.status != _Status.PAID or order.product != Product.LISTING_BOOST:
         return
-    if order.refund_due_at is not None:
+    if order.refund_due_at is not None or refund_if_commune_closed(order):
         return
     deadline = activation_deadline(order)
     attempt = boost_services.start_boost(
@@ -89,10 +89,7 @@ def activate_boost(order_id: int) -> None:
     elif attempt.result == boost_services.BoostResult.OTHER_ZONE:
         _postpone_deadline(order, deadline, cast(datetime, attempt.ends_at))
     elif attempt.result != boost_services.BoostResult.UNAVAILABLE:
-        order.refund_due_at = timezone.now()
-        order.save(update_fields=["refund_due_at"])
-        publish_event(EVENT_BOOST_REFUND_DUE, {"version": EVENT_VERSION, "order_id": order.pk})
-        logger.warning("payment_boost_refund_due order=%s", order.pk)
+        require_refund(order)
 
 
 def _postpone_deadline(order: PaymentOrder, deadline: datetime, blocked_until: datetime) -> None:

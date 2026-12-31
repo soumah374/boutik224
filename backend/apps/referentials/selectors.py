@@ -143,3 +143,12 @@ def share_lock_active_commune(code: str) -> Commune | None:
         [code],
     )
     return next(iter(rows), None)
+
+
+def share_lock_commune_is_active(commune_id: int) -> bool:
+    """Comme `share_lock_active_commune`, par identifiant et sans écarter la commune désactivée :
+    la ligne est verrouillée en partage, puis relue après toute désactivation en cours."""
+    rows = Commune.objects.raw(
+        "SELECT id, is_active FROM referentials_commune WHERE id = %s FOR SHARE", [commune_id]
+    )
+    return any(commune.is_active for commune in rows)
