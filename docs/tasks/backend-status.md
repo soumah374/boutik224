@@ -104,7 +104,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-063 | Modération | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 2 MINEUR, contre-revue sur cacfc7f) | 2026-12-30 | `docs/handoffs/BE-063.md` · `docs/qa/BE-063-backend.md` ; suivi : temps de boost d’une annonce rétablie (BE-048), factory inutilisée |
 | BE-064 | Ambassadeurs et inscription assistée | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2026-12-30 | `docs/handoffs/BE-064.md` · `docs/qa/BE-064-backend.md` ; suivi : proximité de la visite, rôle modifiable dans l’admin (BE-067), interblocage rare entre visite et scan du QR par l’ambassadeur |
 | BE-064-a | Preuve de présence à la visite de l'ambassadeur | À faire | — | — | fiche : `docs/tasks/BE-064-a.md` |
-| BE-065 | Paramétrage des tarifs et durées | Terminé | APPROUVÉ (sur 87d58ad : 0 BLOQUANT · 2 MAJEUR · 6 MINEUR) | 2026-12-31 | `docs/handoffs/BE-065.md` · `docs/qa/BE-065-backend.md` ; suivi : tester la protection d’une carte et le report d’un boost après changement de durée (M1, M2) ; règles du handoff §9 à valider |
+| BE-065 | Paramétrage des tarifs et durées | Terminé | APPROUVÉ (contre-revue sur bf569cd : 0 BLOQUANT · 0 MAJEUR · 2 MINEUR) | 2026-12-31 | `docs/handoffs/BE-065.md` · `docs/qa/BE-065-backend.md` ; suivi : valeur hors bornes en base (m4), requêtes par élément des tâches (m5, avec BE-048 M3) ; règles du handoff §9 à valider |
 | BE-066 | Tableaux de bord administrateur | À faire | — | — | — |
 | BE-067 | Comptes internes, suspension et audit | À faire | — | — | — |
 

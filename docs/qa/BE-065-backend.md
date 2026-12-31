@@ -100,3 +100,39 @@ Tests existants modifiés (`test_listing_visibility`, `test_listing_photos`, `tr
 - Déploiement : ne rien saisir avant que `api`, `worker`, `beat` et `worker-notifications` soient à jour ; après un retour arrière, l'ancienne version revendrait un tarif retiré.
 - Hors tâche : `npm audit --audit-level=high` signale 2 vulnérabilités hautes et 2 critiques dans des dépendances que la branche ne change pas.
 - Les points « à valider » du handoff (§9) restent à trancher par le responsable ; la QA n'y a relevé aucun défaut.
+
+## Contre-revue (2026-12-31)
+
+**Commit examiné :** bf569cd (diff `0e75eac..bf569cd` : 727635f, 5dc0121, 4540d39, bf569cd)
+**VERDICT : APPROUVÉ** — BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 2 (m4, m5, gardés en dette)
+
+### Constats repris
+| Constat | État | Vérification |
+|---|---|---|
+| M1, M2, m1, m2 | levés | les mutations d'origine sont toutes détectées par les nouveaux tests (protection de carte, report de boost, date d'archivage, instant exact en Python et en SQL, SMS de solde, `is_staff`) |
+| m3 | corrigé | la première saisie égale au défaut est écrite et tracée ; rejeu sans doublon |
+| m6 | corrigé | l'ancienne valeur est le prix applicable à la date d'effet ; limite restante (trace figée) notée en dette, acceptable |
+| m4 | ouvert | dette inscrite au handoff §10 |
+| m5 | ouvert | handoff §6 corrigé ; requêtes par élément à traiter avec BE-048 M3 |
+
+La survivante « création de carte à la valeur courante » subsiste, sans effet observable tant qu'un passage protège la carte.
+
+### Scénarios jetables (hors branche)
+- Ancienne valeur : premier général `null` ; premier communal = général ; communal suivant = communal ; après retrait communal = général ; à venir = général prévu à cette date (y compris au même instant), ou général actuel avant elle ou s'il est annulé ; après retrait général sans remplaçant `null`.
+- Cinq paires de saisies simultanées (général et communal) : sérialisées, anciennes valeurs cohérentes.
+- Saisie du défaut pour les sept durées, deux fois : 7 lignes et 7 traces (`défaut → défaut`), valeur identique à toute date avant et après, donc aucune échéance acquise modifiée.
+- Deux administrateurs en première saisie simultanée : valeurs égales, 1 ligne ; valeurs différentes, 2 lignes chaînées.
+
+Les quatre mutations des correctifs (ancien calcul de m6, prix lu à la saisie, ancienne règle de m3, rejeu réécrit) sont détectées.
+
+**Test existant modifié :** « saisir la valeur courante n'écrit rien » devient « saisir la valeur déjà saisie n'écrit rien ». Légitime : la règle a changé avec m3, l'assertion d'absence de doublon est conservée et un test couvre la nouvelle règle.
+
+**TDD :** 5dc0121 (tests) précède 4540d39 (correctif). 727635f ajoute des tests à un code déjà juste, vérifiés par mutation.
+
+### Résultats automatiques
+| Vérification | Résultat |
+|---|---|
+| `pytest` sur core, payments, backoffice, loyalty, listings, trust | 4716 passed, 2 skipped, 0 échec (11 min 36 s) ; suite complète et couverture laissées à la CI |
+| `ruff check`, `ruff format --check`, `mypy` (576 fichiers), `bandit` | OK |
+| `makemigrations --check` | aucune différence |
+| Schéma OpenAPI et client TypeScript régénérés | identiques ; seule la description de `PUT .../durations/{key}/` a changé depuis la revue ; `typecheck` et `lint` OK |
