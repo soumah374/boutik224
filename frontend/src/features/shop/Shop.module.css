@@ -127,3 +127,14 @@
     flex-direction: column;
   }
 }
+
+/* L'accord, juste avant le bouton qu'il autorise. */
+.consent p {
+  margin: 0 0 0.75rem;
+}
+.notice p {
+  margin: 0 0 0.75rem;
+}
+.notice p:last-child {
+  margin: 0;
+}

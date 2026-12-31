@@ -148,6 +148,10 @@
     "shop": {
       "title": "Votre vitrine",
       "text": "Votre page publique, vos horaires et vos photos."
+    },
+    "present": {
+      "title": "Vous êtes commerçant ou artisan ?",
+      "text": "Ouvrez votre vitrine pour faire connaître votre activité."
     }
   },
   "media": {
@@ -386,21 +390,38 @@
         "activity": "Votre activité",
         "place": "Où vous trouver",
         "contact": "Vous joindre"
-      }
+      },
+      "rateLimited": "Trop de demandes. Réessayez dans {{wait}}. Votre saisie reste à l’écran."
     },
     "notice": {
       "exists": "Vous avez déjà une vitrine : la voici.",
       "created": "Votre vitrine est créée.",
-      "saved": "Vos modifications sont enregistrées."
+      "saved": "Vos modifications sont enregistrées.",
+      "becamePro": "Votre vitrine est créée. Votre compte est maintenant professionnel. Prochaine étape : ajoutez des photos de votre travail.",
+      "addPhotos": "Ajouter des photos"
     },
     "publicLink": "Vue publique",
-    "onlyPro": {
-      "text": "Seuls les comptes professionnels peuvent créer une vitrine.",
-      "later": "L’application ne permet pas encore de passer en compte professionnel."
-    },
     "manage": "Gérer ma vitrine",
     "missing": "Non renseigné : {{fields}}.",
-    "editShort": "Modifier"
+    "editShort": "Modifier",
+    "present": {
+      "title": "Présenter mon activité",
+      "page": "Votre vitrine est une page publique : vos métiers, vos horaires et vos contacts.",
+      "later": "Les annonces et le programme de fidélité sont réservés aux professionnels. Ils arrivent bientôt dans l’application.",
+      "pro": "Votre compte devient professionnel dès la création, sans validation de l’équipe.",
+      "public": "Une fois la vitrine activée, tout le monde verra son nom, son quartier et les numéros saisis dans « Vous joindre ». Le numéro de votre compte n’est pas affiché.",
+      "consent": "J’ai compris : je deviens professionnel et ces informations seront publiques.",
+      "consentRequired": "Cochez la case pour créer votre vitrine."
+    },
+    "refused": {
+      "ambassador": "Un compte ambassadeur ne peut pas ouvrir de vitrine. Pour votre commerce, adressez-vous à l’équipe {{brand}}.",
+      "team": "Un compte de l’équipe {{brand}} ne peut pas ouvrir de vitrine.",
+      "removed_by_admin": "L’équipe {{brand}} a remis ce compte en client : il ne peut pas créer de vitrine. Pour en savoir plus, adressez-vous à l’équipe.",
+      "disabled": "Ce compte est désactivé. Adressez-vous à l’équipe {{brand}}.",
+      "other": "Ce compte ne peut pas créer de vitrine. Adressez-vous à l’équipe {{brand}}.",
+      "profile": "Voir mon profil"
+    },
+    "notPro": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Votre vitrine reste en place et vous pouvez la modifier."
   },
   "ui": {
     "loading": "Chargement",
@@ -592,6 +613,7 @@
     "title": "Vitrines des artisans",
     "how": "La vitrine d’un commerçant s’ouvre avec son lien ou son QR code.",
     "mine": "Vous avez déjà une vitrine ?",
-    "signIn": "Se connecter"
+    "signIn": "Se connecter",
+    "present": "Vous êtes commerçant ou artisan ?"
   }
 }

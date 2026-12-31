@@ -13,6 +13,18 @@ const MINE = `${API}/api/v1/shops/mine/`;
 const PRESENT = 'Présenter mon activité';
 const CONSENT = 'J’ai compris : je deviens professionnel et ces informations seront publiques.';
 
+// Écrans chargés d'avance : le premier test n'attend pas leur transformation.
+beforeAll(
+  () =>
+    Promise.all([
+      import('./ShopCreatePage'),
+      import('./ShopPage'),
+      import('./VitrinesPage'),
+      import('../profile/ProfilePage'),
+    ]),
+  30_000,
+);
+
 /** Serveur simulé : le rôle et la vitrine changent quand la création aboutit. */
 function account(role = 'client', shop = false) {
   const state = { role, shop, meReads: 0, mineReads: 0, posts: [] as unknown[] };
@@ -221,7 +233,10 @@ describe('réponse perdue', () => {
     });
     await fillAndAgree(user);
     await create(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Pas de connexion');
+    // La vérification est une lecture : le client la retente avant de renoncer.
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
+      'Pas de connexion',
+    );
 
     state.role = 'pro';
     server.use(http.get(MINE, () => HttpResponse.json(exampleShop)));

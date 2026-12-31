@@ -1,4 +1,4 @@
-import { House, LogIn, Store } from 'lucide-react';
+import { House, LogIn, Plus, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Redirect } from '../../components/layout/Redirect';
@@ -10,6 +10,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { useStillOnPage } from '../../lib/useStillOnPage';
 import { useSession } from '../auth/useSession';
 import { useProfile } from '../profile/profileApi';
+import { useMyShop } from './shopApi';
 
 /** Au-delà, la page s'affiche sans attendre le rôle. */
 const ROLE_WAIT_MS = 4000;
@@ -24,6 +25,7 @@ export default function VitrinesPage() {
   const { isAuthenticated } = useSession();
   const profile = useProfile({ enabled: isAuthenticated });
   const role = profile.data?.role;
+  const owner = Boolean(useMyShop({ enabled: false }).data);
   const stillOnPage = useStillOnPage();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -47,12 +49,24 @@ export default function VitrinesPage() {
       <div className={styles.column}>
         <PanelMessage icon={Store} title={t('vitrines.title')}>
           <p>{t('vitrines.how')}</p>
-          {isAuthenticated && role === undefined && (
+          {isAuthenticated && (role === undefined || (role === 'client' && owner)) && (
             <ButtonLink icon={Store} to="/vitrine" replace>
               {t('profile.myShop')}
             </ButtonLink>
           )}
         </PanelMessage>
+        {(!isAuthenticated || (role === 'client' && !owner)) && (
+          <section className={styles.card} aria-labelledby="vitrines-present">
+            <h2 id="vitrines-present">{t('vitrines.present')}</h2>
+            <ButtonLink
+              variant={isAuthenticated ? 'primary' : 'secondary'}
+              icon={Plus}
+              to="/vitrine/nouvelle"
+            >
+              {t('shop.present.title')}
+            </ButtonLink>
+          </section>
+        )}
         {!isAuthenticated && (
           <section className={styles.card} aria-labelledby="vitrines-mine">
             <h2 id="vitrines-mine">{t('vitrines.mine')}</h2>

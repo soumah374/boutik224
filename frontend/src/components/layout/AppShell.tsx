@@ -5,6 +5,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import { useSession } from '../../features/auth/useSession';
 import { useProfile } from '../../features/profile/profileApi';
+import { useMyShop } from '../../features/shop/shopApi';
 import { BottomNav } from '../ui/BottomNav';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { OfflineBanner } from '../ui/OfflineBanner';
@@ -55,10 +56,12 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   // Le rôle est lu dans le cache, jamais demandé ici : consulter une page publique n'envoie rien
   // de la session. Les pages qui le lisent (profil, vitrines) le font connaître.
   const role = useProfile({ enabled: false }).data?.role;
+  // Remis en client, on garde le chemin de sa vitrine dès qu'un écran l'a lue.
+  const owner = Boolean(useMyShop({ enabled: false }).data);
   const visitor = demo?.vitrine ?? '/vitrines';
   // Un client voit ce que voit un visiteur.
   const signedIn = role === undefined ? '/vitrines' : visitor;
-  const mine = role === 'pro' ? '/vitrine' : signedIn;
+  const mine = role === 'pro' || owner ? '/vitrine' : signedIn;
   const vitrine = isAuthenticated ? mine : visitor;
   const items = [
     { to: '/', label: t('nav.home'), icon: House },

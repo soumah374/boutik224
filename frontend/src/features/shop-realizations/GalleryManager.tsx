@@ -1,5 +1,5 @@
 import { LogIn, Save, Trash2, Undo2 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { needsReconnect } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
@@ -17,6 +17,8 @@ interface Props {
   shopId: number;
   items: Realization[];
   closed: boolean;
+  /** Ce qui remplace l'ajout quand le compte n'envoie plus de photos. */
+  addRefused?: ReactNode;
   /** Reprend le focus quand l'élément qui l'avait a disparu. */
   focusTitle: () => void;
 }
@@ -28,7 +30,7 @@ function arrange(items: Realization[], order: number[] | null): Realization[] {
   return [...chosen, ...items.filter(({ id }) => !order.includes(id))];
 }
 
-export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
+export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }: Props) {
   const { t } = useTranslation();
   const { add, rename, reorder, remove } = useGallery(shopId);
   const [order, setOrder] = useState<number[] | null>(null);
@@ -111,13 +113,15 @@ export function GalleryManager({ shopId, items, closed, focusTitle }: Props) {
       {closed ? (
         <p className={panels.muted}>{t('realizations.closed')}</p>
       ) : (
-        <AddRealization
-          add={add}
-          full={items.length >= MAX_REALIZATIONS}
-          max={MAX_REALIZATIONS}
-          onAdded={() => announce(t('realizations.added'))}
-          onLost={reportLost}
-        />
+        (addRefused ?? (
+          <AddRealization
+            add={add}
+            full={items.length >= MAX_REALIZATIONS}
+            max={MAX_REALIZATIONS}
+            onAdded={() => announce(t('realizations.added'))}
+            onLost={reportLost}
+          />
+        ))
       )}
       <p className={styles.count}>
         {items.length === 0

@@ -104,7 +104,7 @@ const MESSAGES: Record<string, string> = {
 
 /** Vitrines (FE-003). */
 const SHOP_MESSAGES: Record<string, string> = {
-  not_professional: 'Seuls les comptes professionnels peuvent créer une vitrine.',
+  not_professional: 'Cette action est réservée aux comptes professionnels.',
   shop_exists: 'Vous avez déjà une vitrine.',
   not_owner: "Vous n'êtes pas le propriétaire de cette vitrine.",
 };

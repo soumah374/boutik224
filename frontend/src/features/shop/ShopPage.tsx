@@ -1,4 +1,4 @@
-import { Images, MessageCircle } from 'lucide-react';
+import { ImagePlus, Images, MessageCircle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
@@ -15,6 +15,7 @@ import { ShareButton } from '../shop-public/ShareButton';
 import { SHOP_DEMO, ShopDetails } from '../shop-public/ShopDetails';
 import { DAYS, hoursFromApi } from './hours';
 import { NoShop } from './NoShop';
+import { NotProNotice, useNotPro } from './NotProNotice';
 import shop from './Shop.module.css';
 import { useMyShop, type Shop } from './shopApi';
 
@@ -55,6 +56,7 @@ function MyShop({ mine }: { mine: Shop }) {
   const { t } = useTranslation();
   const shown = parseShop(mine);
   const missing = useMissing(mine, shown?.phone);
+  const notPro = useNotPro();
   const current = mine.status ?? 'registered';
   const active = current === 'active';
   const statusLabel = t(`shop.status.${current}`, { defaultValue: '' });
@@ -71,6 +73,7 @@ function MyShop({ mine }: { mine: Shop }) {
       showOpen={current !== 'closed' && current !== 'suspended'}
       note={
         <>
+          {notPro && <NotProNotice />}
           {whatsapp && (
             <a
               className={cx(button.button, button.secondary, fiche.route)}
@@ -143,9 +146,14 @@ export default function ShopPage() {
   return (
     <main className={fiche.page}>
       {notice && (
-        <p role="status" className={shop.notice}>
-          {t(`shop.notice.${notice}`)}
-        </p>
+        <div className={shop.notice}>
+          <p role="status">{t(`shop.notice.${notice}`)}</p>
+          {notice === 'becamePro' && (
+            <ButtonLink icon={ImagePlus} to="/vitrine/realisations">
+              {t('shop.notice.addPhotos')}
+            </ButtonLink>
+          )}
+        </div>
       )}
       <MyShop mine={mine.data} />
     </main>
