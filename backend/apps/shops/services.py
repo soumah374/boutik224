@@ -13,10 +13,13 @@ from typing import Any
 
 import redis
 from django.conf import settings
+from django.contrib.gis.db.models import PointField
+from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point
 from django.contrib.postgres.search import SearchQuery
 from django.db import IntegrityError, transaction
 from django.db.models import F, QuerySet
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -62,6 +65,7 @@ logger = logging.getLogger(__name__)
 
 MAX_PHOTOS = 10
 SAME_PLACE_DEGREES = 0.001  # environ 100 m : préciser une position ne retire pas le badge
+VISIT_MAX_METERS = 500  # distance au sol, borne incluse : preuve de présence d'un ambassadeur
 MAX_SHORT_CODE_ATTEMPTS = 5
 _UNSET: Any = object()  # distingue « non fourni » de « effacer » (None)
 
@@ -504,6 +508,23 @@ def visit_refusal(shop_id: int) -> str | None:
     if shop is None or shop.status == Shop.Status.CLOSED:
         return "closed"
     return "no_place" if shop.quartier_id is None else None
+
+
+def proximity_refusal(shop_id: int, position: tuple[float, float] | None) -> str | None:
+    """Pourquoi `position` ne prouve pas une présence à la boutique (`no_location` : la vitrine
+    n'en a pas ; `no_position` : aucune donnée ; `too_far`), sinon None.
+
+    Seul le motif sort du module : ni la position de la boutique ni la distance. À appeler après
+    `visit_refusal`, qui verrouille la ligne.
+    """
+    located = Shop.objects.filter(pk=shop_id, location__isnull=False)
+    if not located.exists():
+        return "no_location"
+    if position is None:
+        return "no_position"
+    on_the_ground = Cast("location", output_field=PointField(geography=True))
+    distance = located.values_list(Distance(on_the_ground, _point(position)), flat=True).get()
+    return "too_far" if distance.m > VISIT_MAX_METERS else None
 
 
 @transaction.atomic

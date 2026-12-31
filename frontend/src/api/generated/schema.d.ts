@@ -69,7 +69,7 @@ export interface paths {
         put?: never;
         /**
          * Enregistrer une visite sur place
-         * @description Ambassadeur actif, sur ses propres inscriptions. Pose le badge public « vérifié terrain » de la vitrine (`field_verified`), sauf si l'équipe l'a retiré : elle seule peut alors le rendre. Une visite par jour ; la rejouer répond 200 et ne change rien. La position n'est jamais publiée.
+         * @description Ambassadeur actif, sur ses propres inscriptions, à 500 m au plus de la position enregistrée de la vitrine (preuve de présence) : sinon rien n'est enregistré, ni badge ni commission, et l'on peut réessayer. Après 5 refus pour distance en 24 h sur une inscription, tout nouvel essai répond 429 (`Retry-After`), même sur place. Pose le badge public « vérifié terrain » (`field_verified`), sauf si l'équipe l'a retiré : elle seule peut alors le rendre. Une visite par jour ; rejouer une visite enregistrée répond 200 et ne change rien, d'où que l'on soit. La position n'est jamais publiée.
          */
         post: operations["ambassadors_visit_create"];
         delete?: never;
@@ -3617,11 +3617,11 @@ export interface components {
         };
         /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
         VisitWriteRequest: {
-            /** @description Position `{"lat", "lng"}` de la visite (facultative, jamais publiée). */
-            location?: {
+            /** @description Position `{"lat", "lng"}` de l'ambassadeur pendant la visite (obligatoire, jamais publiée) : 500 m au plus de la boutique. */
+            location: {
                 lat: number;
                 lng: number;
-            } | null;
+            };
         };
         WebhookAck: {
             status: string;
@@ -3822,7 +3822,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["VisitWriteRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["VisitWriteRequest"];
@@ -3846,7 +3846,7 @@ export interface operations {
                     "application/json": components["schemas"]["Visit"];
                 };
             };
-            /** @description Position invalide (`validation_error`). */
+            /** @description Position absente ou invalide (`validation_error`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3882,7 +3882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`). */
+            /** @description Vitrine fermée (`shop_closed`), sans quartier (`shop_place_required`) ou sans position (`shop_location_required` : le professionnel doit d'abord l'enregistrer), ou ambassadeur trop loin (`visit_too_far`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3891,7 +3891,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            /** @description Trop de visites refusées pour distance sur cette inscription, ou trop de requêtes (`rate_limited`) ; attendre `Retry-After` secondes. */
             429: {
                 headers: {
                     [name: string]: unknown;

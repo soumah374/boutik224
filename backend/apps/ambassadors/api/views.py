@@ -76,21 +76,50 @@ class VisitView(APIView):
         tags=[TAG],
         summary="Enregistrer une visite sur place",
         description=(
-            "Ambassadeur actif, sur ses propres inscriptions. Pose le badge public « vérifié "
-            "terrain » de la vitrine (`field_verified`), sauf si l'équipe l'a retiré : elle seule "
-            "peut alors le rendre. Une visite par jour ; la rejouer répond 200 et ne change "
-            "rien. La position n'est jamais publiée."
+            "Ambassadeur actif, sur ses propres inscriptions, à 500 m au plus de la position "
+            "enregistrée de la vitrine (preuve de présence) : sinon rien n'est enregistré, ni "
+            "badge ni commission, et l'on peut réessayer. Après 5 refus pour distance en 24 h sur "
+            "une inscription, tout nouvel essai répond 429 (`Retry-After`), même sur place. Pose "
+            "le badge public « vérifié terrain » (`field_verified`), sauf si l'équipe l'a retiré : "
+            "elle seule peut alors le rendre. Une visite par jour ; rejouer une visite "
+            "enregistrée répond 200 et ne change "
+            "rien, d'où que l'on soit. La position n'est jamais publiée."
         ),
         request=serializers.VisitWriteSerializer,
         responses={
             200: serializers.VisitSerializer,
             201: serializers.VisitSerializer,
-            400: _error("Position invalide (`validation_error`)."),
+            400: _error("Position absente ou invalide (`validation_error`)."),
             401: _error("Non authentifié."),
             403: _error("`not_ambassador` ou `ambassador_inactive`."),
             404: _error("Inscription inconnue ou d'un autre ambassadeur."),
-            409: _error("Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`)."),
+            409: _error(
+                "Vitrine fermée (`shop_closed`), sans quartier (`shop_place_required`) ou sans "
+                "position (`shop_location_required` : le professionnel doit d'abord "
+                "l'enregistrer), ou ambassadeur trop loin (`visit_too_far`)."
+            ),
+            429: _error(
+                "Trop de visites refusées pour distance sur cette inscription, ou trop de "
+                "requêtes (`rate_limited`) ; attendre `Retry-After` secondes."
+            ),
         },
+        examples=[
+            OpenApiExample(
+                "Requête",
+                value={"location": {"lat": 9.5092, "lng": -13.7122}},
+                request_only=True,
+            ),
+            OpenApiExample(
+                "Trop loin",
+                value={
+                    "code": "visit_too_far",
+                    "message": "Vous êtes trop loin de la boutique : la visite se fait sur place.",
+                    "details": {},
+                },
+                response_only=True,
+                status_codes=["409"],
+            ),
+        ],
     )
     def post(self, request: Request, registration_id: int) -> Response:
         profile = services.require_profile(_user(request))

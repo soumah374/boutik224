@@ -184,10 +184,14 @@ paths:
   /api/v1/ambassadors/me/registrations/{registration_id}/visits/:
     post:
       operationId: ambassadors_visit_create
-      description: 'Ambassadeur actif, sur ses propres inscriptions. Pose le badge
-        public « vérifié terrain » de la vitrine (`field_verified`), sauf si l''équipe
-        l''a retiré : elle seule peut alors le rendre. Une visite par jour ; la rejouer
-        répond 200 et ne change rien. La position n''est jamais publiée.'
+      description: 'Ambassadeur actif, sur ses propres inscriptions, à 500 m au plus
+        de la position enregistrée de la vitrine (preuve de présence) : sinon rien
+        n''est enregistré, ni badge ni commission, et l''on peut réessayer. Après
+        5 refus pour distance en 24 h sur une inscription, tout nouvel essai répond
+        429 (`Retry-After`), même sur place. Pose le badge public « vérifié terrain
+        » (`field_verified`), sauf si l''équipe l''a retiré : elle seule peut alors
+        le rendre. Une visite par jour ; rejouer une visite enregistrée répond 200
+        et ne change rien, d''où que l''on soit. La position n''est jamais publiée.'
       summary: Enregistrer une visite sur place
       parameters:
       - in: path
@@ -202,12 +206,19 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VisitWriteRequest'
+            examples:
+              Requête:
+                value:
+                  location:
+                    lat: 9.5092
+                    lng: -13.7122
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/VisitWriteRequest'
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/VisitWriteRequest'
+        required: true
       security:
       - bearerAuth: []
       responses:
@@ -228,7 +239,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Position invalide (`validation_error`).
+          description: Position absente ou invalide (`validation_error`).
         '401':
           content:
             application/json:
@@ -269,14 +280,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine fermée (`shop_closed`) ou sans quartier (`shop_place_required`).
+              examples:
+                TropLoin:
+                  value:
+                    code: visit_too_far
+                    message: 'Vous êtes trop loin de la boutique : la visite se fait
+                      sur place.'
+                    details: {}
+                  summary: Trop loin
+          description: 'Vitrine fermée (`shop_closed`), sans quartier (`shop_place_required`)
+            ou sans position (`shop_location_required` : le professionnel doit d''abord
+            l''enregistrer), ou ambassadeur trop loin (`visit_too_far`).'
         '429':
-          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
-            de secondes de `Retry-After`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de visites refusées pour distance sur cette inscription,
+            ou trop de requêtes (`rate_limited`) ; attendre `Retry-After` secondes.
   /api/v1/ambassadors/referral/:
     post:
       operationId: ambassadors_referral_create
@@ -13725,9 +13746,10 @@ components:
               minimum: -15.2
               maximum: -7.5
           additionalProperties: false
-          nullable: true
-          description: Position `{"lat", "lng"}` de la visite (facultative, jamais
-            publiée).
+          description: 'Position `{"lat", "lng"}` de l''ambassadeur pendant la visite
+            (obligatoire, jamais publiée) : 500 m au plus de la boutique.'
+      required:
+      - location
     WebhookAck:
       type: object
       properties:

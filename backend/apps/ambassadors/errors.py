@@ -95,3 +95,25 @@ class VisitedShopPlaceMissingError(DomainError):
     code = "shop_place_required"
     message = "La vitrine n'a pas encore de quartier."
     status_code = 409
+
+
+class VisitLocationRequiredError(DomainError):
+    code = "visit_location_required"
+    message = "Votre position est nécessaire pour enregistrer la visite."
+    status_code = 400
+
+
+class VisitedShopLocationMissingError(DomainError):
+    """Sans position de la boutique, rien à comparer : celle de l'ambassadeur ne la remplace pas."""
+
+    code = "shop_location_required"
+    message = "Le professionnel doit d'abord enregistrer la position de sa boutique."
+    status_code = 409
+
+
+class VisitTooFarError(DomainError):
+    """Ni la position de la boutique ni la distance ne figurent dans la réponse."""
+
+    code = "visit_too_far"
+    message = "Vous êtes trop loin de la boutique : la visite se fait sur place."
+    status_code = 409

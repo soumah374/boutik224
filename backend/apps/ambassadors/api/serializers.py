@@ -27,9 +27,10 @@ class ReferralSerializer(serializers.Serializer):
 
 class VisitWriteSerializer(StrictFieldsMixin, serializers.Serializer):
     location = LocationField(
-        required=False,
-        allow_null=True,
-        help_text='Position `{"lat", "lng"}` de la visite (facultative, jamais publiée).',
+        help_text=(
+            'Position `{"lat", "lng"}` de l\'ambassadeur pendant la visite (obligatoire, jamais '
+            "publiée) : 500 m au plus de la boutique."
+        ),
     )
 
 
