@@ -19,8 +19,9 @@ const BRODERIE = 'Broderie (désactivé)';
 
 type User = ReturnType<typeof userEvent.setup>;
 
-async function openForm(shop: object = retired) {
+async function openForm(shop: object = retired, trades: object[] = exampleTrades) {
   server.use(
+    http.get(`${API}/api/v1/ref/trades/`, () => HttpResponse.json(trades)),
     ...referentialHandlers,
     http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(shop)),
   );
@@ -67,15 +68,7 @@ describe('métier désactivé détenu', () => {
   });
 
   it('signalé même si le référentiel gardé une heure le liste encore', async () => {
-    server.use(...referentialHandlers);
-    server.use(
-      http.get(`${API}/api/v1/ref/trades/`, () =>
-        HttpResponse.json([...exampleTrades, { code: 'broderie', name: 'Broderie' }]),
-      ),
-    );
-    server.use(http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(retired)));
-    renderApp('/vitrine/modifier', { withSession: true });
-    await screen.findByLabelText('Nom de la vitrine');
+    await openForm(retired, [...exampleTrades, { code: 'broderie', name: 'Broderie' }]);
     expect(screen.getAllByRole('checkbox', { name: /Broderie/ })).toEqual([box(BRODERIE)]);
   });
 
@@ -106,13 +99,16 @@ describe('métier désactivé détenu', () => {
     await waitFor(() => expect(calls).toEqual([{ trades: ['couture', 'broderie', 'coiffure'] }]));
   });
 
-  it('retiré et enregistré : n’est plus proposé, même resté sur la page', async () => {
+  it.each([
+    ['référentiel à jour', exampleTrades],
+    ['référentiel en retard', [...exampleTrades, { code: 'broderie', name: 'Broderie' }]],
+  ])('retiré et enregistré : n’est plus proposé, même resté sur la page (%s)', async (_, ref) => {
     const without = { ...exampleShop, trades: ['couture'], trade_details: [couture] };
     const calls = capturePatch(async () => {
       await delay(50);
       return HttpResponse.json(without);
     });
-    const { user } = await openForm();
+    const { user } = await openForm(retired, ref);
     await user.click(box(BRODERIE));
     await save(user);
     // Saisie reprise pendant l'envoi : la page reste.
