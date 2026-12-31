@@ -28,12 +28,20 @@ class ShopFactory(DjangoModelFactory):
             self.trades.set(extracted)
 
 
+def _ready_media_of(shop: Shop) -> uuid.UUID:
+    # Import tardif : les factories des médias dépendent de celles des vitrines.
+    from apps.listings.tests.factories import ReadyMediaFactory
+
+    return ReadyMediaFactory(owner=shop.owner).pk
+
+
 class ShopPhotoFactory(DjangoModelFactory):
     class Meta:
         model = ShopPhoto
 
     shop = factory.SubFactory(ShopFactory)
-    storage_key = factory.Sequence(lambda n: f"shops/test/photo-{n}.jpg")
+    media_id = factory.LazyAttribute(lambda o: _ready_media_of(o.shop))
+    storage_key = factory.LazyAttribute(lambda o: str(o.media_id))
     position = factory.Sequence(lambda n: n)
 
 

@@ -181,7 +181,7 @@ def test_get_does_not_do_n_plus_one(refs, django_assert_num_queries):
     for _ in range(3):
         give_photo(shop)
     client = client_for(owner)
-    with django_assert_num_queries(3):
+    with django_assert_num_queries(4):  # vitrine, métiers, photos, médias
         assert client.get(shop_url(shop.pk)).status_code == 200
 
 
