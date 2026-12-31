@@ -188,3 +188,71 @@ Mineurs 4, 5 et 6 : ouverts, inchangés.
 | Handoff §8 et §9 | requête et chiffres du quota exacts ; réserve du MINEUR A sur le §9 |
 
 Non vérifié : CI GitHub, schemathesis, pip-audit (aucune dépendance modifiée), tests, lint et build du frontend, Playwright, `mutmut`, Redis lent (l'appel au quota se fait sous les verrous de la visite, délai maximal de 2 s).
+
+---
+
+## Validation finale (2026-12-31)
+
+**Commit examiné :** 79d7290 (depuis 16a8bc6 : 2ede0f1, 4daae31, 7cedfe1, 55acc56, fusion a3b3c85, passation)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 6
+
+### Points de la contre-revue
+| Point | Vérification | État |
+|-------|--------------|------|
+| Majeur 2, test instable | `duration_ms` forcé à 13,6 puis 113,6 : ancien test 2 échecs, nouveau 2 passés ; 9,5 et 9,7 : passés. 150 répétitions des deux cas : 300 passés | corrigé |
+| Mineur A, badge remis par un ambassadeur devenu membre de l'équipe | ci-dessous | corrigé |
+| Mineur B, `Retry-After` et journal sans test | mes deux mutations échouent (1 et 2 tests) | corrigé |
+| Majeur 1 (réduit), preuve déclarative | inchangé | ouvert (BE-067) |
+
+### Correctif du mineur A
+Sonde temporaire (12 cas, sur une copie), modérateur, administrateur et superutilisateur, sur leur propre
+inscription après retrait du badge : rejeu sans position et de loin, action « visite » de l'admin, nouvelle
+visite le lendemain (sans position, loin, sur place), événement d'activation. Dans tous les cas : pas de
+badge, retrait conservé, aucune commission.
+
+- Sans retrait : preuve exigée, puis badge et commission sur place, comme un ambassadeur.
+- Membre de l'équipe sans profil ambassadeur : visite sans position une vitrine non parrainée et celle
+  d'un autre, y lève un retrait et remet le badge (commission due à l'ambassadeur de cette vitrine).
+- Il peut retirer son propre badge, mais pas le remettre ensuite. Un rôle d'équipe sans `is_staff` reste
+  traité en ambassadeur. Un compte d'équipe ne peut pas recevoir de profil ambassadeur.
+- Autres chemins : `record_activation` respecte le retrait ; aucune autre écriture de `field_verified_at`
+  qu'à travers `record_field_visit` ; pas d'admin des vitrines. Ordre des verrous inchangé.
+
+### Mutations du correctif (`apps/ambassadors`, sur copie)
+| Mutation | Résultat |
+|----------|----------|
+| `_acts_as_team` revient à `_is_team` | 7 échecs |
+| `_is_team` au seul contrôle d'accès ; à la levée du retrait ; à la preuve | 1, 4 et 2 échecs |
+| Équipe seulement s'il existe une inscription | 2 échecs |
+| Superutilisateur exempté sur sa propre inscription | **survit** (mineur C) |
+
+### Fusion, TDD, automatisme
+| Vérification | Résultat |
+|--------------|----------|
+| Fusion de `origin/main` (BE-062) | arbre identique à la fusion automatique (`git merge-tree`, 69e862e) : aucune retouche manuelle, rien de perdu |
+| Contrat OpenAPI ; client TypeScript régénéré | à jour ; identique |
+| TDD | 7cedfe1 avant 55acc56 ; rouge rejoué : 5 échecs, 174 passés (chiffres de la passation) ; 2ede0f1 et 4daae31 ne touchent que des tests |
+| `apps/ambassadors` | 179 passés |
+| `apps/backoffice` ; `referentials` et `shops` (sélection) | 214 passés ; 134 passés |
+| Suite complète (journaux fournis, non relancée) | 2735 + 969 + 1324 + 958 + 689 = 6675 passés, 2 ignorés ; 6677 collectés (recompté) ; couverture 99 % relue dans `/tmp/cov.all` du conteneur, les journaux ne la contiennent pas |
+| ruff, format, mypy, bandit, migrations | `static.log` sans erreur |
+
+Non vérifié : CI GitHub, schemathesis, pip-audit, tests, lint et build du frontend, Playwright, `mutmut`,
+concurrence hors tests de la suite (le correctif ne touche pas aux verrous).
+
+### Restent ouverts
+- **[MAJEUR 1, réduit]** Preuve déclarative ; distance et refus invisibles pour l'équipe (BE-067).
+- **[MINEUR 4, 5, 6]** Rejeu après minuit, professionnel complice, types de contenu annoncés.
+- **[MINEUR C] Superutilisateur sans test.** `backend/apps/ambassadors/tests/test_own_registration.py`, fixture
+  `signup` : seul un modérateur est essayé. Observé : remplacer dans `services.py` (`_acts_as_team`)
+  `not own` par `(not own or actor.is_superuser)` laisse les 179 tests verts. Attendu : un test échoue.
+  Reproduire : cette substitution, puis `pytest apps/ambassadors`. Le code actuel est correct.
+- **[MINEUR D] Passation incomplète.** `docs/handoffs/BE-064-a.md` : le §11 s'arrête à 922ef43, le §2 ignore
+  `test_own_registration.py`, l'en-tête cite les chiffres de la première revue (2 majeurs, 6 mineurs).
+  Les chiffres de la fin du §12 et la ligne du §5 sont exacts.
+- **[MINEUR E, antérieur à la tâche] Ses propres commissions.** `services.py`, `mark_commission_paid`,
+  `price_commission`, `cancel_commission`, `set_ambassador_active` : un ambassadeur devenu administrateur
+  peut marquer payée sa propre commission et réactiver son code (vérifié). Attendu : un autre
+  administrateur. Reproduire : `mark_commission_paid(ambassadeur_promu, sa_commission.pk)`. Aucun
+  versement réel ; à trancher avec BE-067.
