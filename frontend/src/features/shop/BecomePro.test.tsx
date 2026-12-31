@@ -255,6 +255,22 @@ describe('réponse perdue', () => {
   });
 });
 
+it('vitrine inconnue à l’ouverture puis réponse perdue : la voici, sans dire qu’elle vient d’être créée', async () => {
+  const { accept, onPost } = account();
+  server.use(
+    http.get(MINE, () => HttpResponse.json(apiError('server_error', 'x'), { status: 500 })),
+  );
+  const { user } = await openForm();
+  onPost(() => {
+    accept();
+    server.use(http.get(MINE, () => HttpResponse.json(exampleShop)));
+    return HttpResponse.error();
+  });
+  await fillAndAgree(user);
+  await create(user);
+  expect(await screen.findByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
+});
+
 const forbidden = (reason: string) => () =>
   HttpResponse.json(apiError('not_professional', 'Refusé.', { reason }), { status: 403 });
 
