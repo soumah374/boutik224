@@ -246,6 +246,18 @@ def test_two_administrators_demoting_each_other_leave_one(monkeypatch, second_mo
     assert User.objects.filter(role=User.Role.ADMIN, is_active=True).count() == 1
 
 
+def test_the_last_administrator_cannot_delete_his_account(api_client):
+    boss = admin()
+    api_client.force_authenticate(boss)
+
+    refused = api_client.delete("/api/v1/me/")
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "last_admin")
+    assert fresh(boss).is_active
+    admin()
+    assert api_client.delete("/api/v1/me/").status_code == 204
+
+
 # ------------------------------------------------------------------------------- API
 def test_the_api_lists_appoints_changes_and_removes(api_client, django_assert_num_queries):
     actor = admin(phone="+224622000001", full_name="Aïssatou")

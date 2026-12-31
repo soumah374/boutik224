@@ -6,6 +6,7 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from freezegun import freeze_time
 
 from apps.accounts import services as account_services
 from apps.accounts import team_services
@@ -275,3 +276,16 @@ def test_the_journal_is_for_administrators(api_client):
     api_client.force_authenticate(UserFactory(role=User.Role.MODERATOR, is_staff=True))
     assert api_client.get(URL).status_code == 403
     assert api_client.post(URL).status_code in (403, 405)
+
+
+def test_lines_written_at_the_same_instant_are_neither_lost_nor_repeated(api_client):
+    actor = boss()
+    with freeze_time("2027-01-04T12:00:00Z"):
+        do_everything(actor)
+    api_client.force_authenticate(actor)
+
+    one_by_one = everything(api_client, limit=1)
+    at_once = read(api_client, limit=100)["results"]
+
+    assert [row["id"] for row in one_by_one] == [row["id"] for row in at_once]
+    assert {row["action"] for row in one_by_one} >= EXPECTED

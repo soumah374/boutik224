@@ -11,7 +11,6 @@ from apps.core.journal import REASON_MAX_LENGTH
 
 from .serializers import MAX_ID
 
-
 TEAM_ROLES = [(role.value, role.label) for role in User.STAFF_ROLES]
 
 
