@@ -5,8 +5,19 @@ from django.conf import settings
 from freezegun import freeze_time
 
 from apps.listings import boost_services
+from apps.referentials.tests.factories import CommuneFactory
 
-from .boost_helpers import T0, boosted, day, reload, reload_order, sweep
+from .boost_helpers import (
+    T0,
+    boosted,
+    confirm,
+    day,
+    deliver_paid,
+    order_for,
+    reload,
+    reload_order,
+    sweep,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -75,3 +86,17 @@ def test_a_listing_that_fails_does_not_stop_the_sweep(monkeypatch):
         sweep()
 
     assert [reload(listing).status for listing, _ in items] == ["boosted", "published"]
+
+
+def test_an_order_is_completed_when_the_running_boost_is_of_another_commune():
+    """La commande suivante démarre avant que la tâche des commandes ait clos la précédente."""
+    with freeze_time(T0):
+        listing, first = boosted()
+    with freeze_time(day(7)):
+        second = order_for(listing, CommuneFactory())
+        confirm(second)
+        deliver_paid(second)
+        sweep()
+
+    assert reload_order(first).status == "completed"
+    assert reload_order(second).status == "service_activated"
