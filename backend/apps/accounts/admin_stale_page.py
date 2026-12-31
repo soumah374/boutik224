@@ -75,11 +75,9 @@ class ReasonInput(forms.TextInput):
 
 
 def remember_displayed(form: forms.ModelForm, widget: ReasonInput) -> None:
-    # Après une erreur, les valeurs d'origine repartent avec la fiche réaffichée.
+    # Seuls les champs montrés. Après une erreur, leurs valeurs d'origine repartent avec la fiche.
     values = (
-        (_key(name), displayed_value(form, name))
-        for name in TRACKED_FIELDS
-        if form.is_bound or name in form.fields
+        (_key(name), displayed_value(form, name)) for name in TRACKED_FIELDS if name in form.fields
     )
     widget.displayed = tuple((key, value) for key, value in values if value is not None)
 
