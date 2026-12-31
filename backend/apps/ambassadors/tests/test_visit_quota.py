@@ -187,3 +187,35 @@ def test_refusals_and_the_quota_are_logged_with_identifiers_only(signup, caplog)
     assert len(lines) == 7
     for secret in ("9.7", "13.6", "9.5092", "13.7122"):
         assert secret not in " ".join(lines)
+
+
+def test_retry_after_is_what_remains_of_the_window(signup, api_client):
+    ambassador, shop, registration = signup
+    api_client.force_authenticate(ambassador)
+    start = timezone.now()
+    with freeze_time(start):
+        exhaust(ambassador, shop)
+
+    with freeze_time(start + timedelta(hours=10)):
+        response = post(api_client, registration, SHOP_POSITION)
+
+    remaining = DAY - 10 * 3600
+    assert response.status_code == 429
+    assert remaining - 60 <= int(response["Retry-After"]) <= remaining
+
+
+@pytest.mark.parametrize(
+    ("change", "position", "reason"),
+    [({}, None, "no_position"), ({"location": None}, FAR, "no_location")],
+)
+def test_a_refusal_without_position_is_logged_too(signup, caplog, change, position, reason):
+    ambassador, shop, registration = signup
+    move(shop, **change)
+
+    with caplog.at_level(logging.WARNING, logger="apps.ambassadors"):
+        attempt(ambassador, shop, position)
+
+    who = f"registration={registration.pk} ambassador={registration.ambassador_id}"
+    assert f"ambassador_visit_refused reason={reason} {who}" in [
+        record.getMessage() for record in caplog.records
+    ]
