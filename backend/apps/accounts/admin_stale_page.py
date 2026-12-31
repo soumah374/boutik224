@@ -11,11 +11,12 @@ compte avant de le charger (`UserAdmin.get_object`).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Model
+from django.http import QueryDict
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
 
@@ -30,6 +31,10 @@ _ROLE_CHANGED = (
 )
 _STATE_CHANGED = (
     "L'état de ce compte vient de changer : il est maintenant « %(value)s ». "
+    "Rien n'a été enregistré. Rechargez la fiche."
+)
+_FIELD_GONE = (
+    "Ce compte a changé depuis l'ouverture de la fiche : « %(label)s » n'y est plus modifiable. "
     "Rien n'a été enregistré. Rechargez la fiche."
 )
 _FIELD_CHANGED = (
@@ -78,23 +83,51 @@ class ReasonInput(forms.TextInput):
 
 def remember_displayed(form: forms.ModelForm, widget: ReasonInput) -> None:
     # Seuls les champs montrés. Après une erreur, leurs valeurs d'origine repartent avec la fiche.
-    values = (
-        (_key(name), displayed_value(form, name)) for name in TRACKED_FIELDS if name in form.fields
-    )
+    values = ((_key(name), _shown(form, name)) for name in TRACKED_FIELDS if name in form.fields)
     widget.displayed = tuple((key, value) for key, value in values if value is not None)
+
+
+def _shown(form: forms.ModelForm, name: str) -> str | None:
+    value = displayed_value(form, name)
+    # Droits apparus sur la fiche réaffichée : aucun choix n'y est coché, c'est ce qui est montré.
+    if value is None and name in RIGHTS_FIELDS and _is_tracked(form):
+        return ""
+    return value
+
+
+def _is_tracked(form: forms.ModelForm) -> bool:
+    return any(_key(name) in form.data for name in TRACKED_FIELDS)
 
 
 def keep_untouched_values(form: forms.ModelForm, cleaned: dict[str, Any]) -> None:
     for name in TRACKED_FIELDS:
         if name in cleaned:
             _reconcile(form, cleaned, name)
+        elif name not in form.fields and _typed_on_a_field_gone(form, name):
+            label = User._meta.get_field(name).verbose_name
+            form.add_error(None, ValidationError(_FIELD_GONE, params={"label": label}))
+
+
+def _typed_on_a_field_gone(form: forms.ModelForm, name: str) -> bool:
+    """Champ montré, retiré de la fiche depuis, et pourtant modifié : la saisie serait perdue."""
+    data = cast(QueryDict, form.data)
+    displayed = data.get(_key(name))
+    if displayed is None:
+        return False
+    if name == "is_active":  # une case décochée n'est pas envoyée
+        posted = _as_text(name in data)
+    elif name in RIGHTS_FIELDS:
+        posted = ",".join(sorted(data.getlist(name)))
+    else:
+        posted = _as_text(data.get(name, displayed))
+    return posted != _as_text(displayed)
 
 
 def _reconcile(form: forms.ModelForm, cleaned: dict[str, Any], name: str) -> None:
     displayed = form.data.get(_key(name))
     if displayed is None:
         # Droits absents d'une fiche suivie : elle ne les montrait pas, ils restent en place.
-        if name in RIGHTS_FIELDS and any(_key(each) in form.data for each in TRACKED_FIELDS):
+        if name in RIGHTS_FIELDS and _is_tracked(form):
             _keep(form, cleaned, name)
         return
     displayed = _as_text(displayed)
