@@ -366,7 +366,9 @@ def _record_visit(
     existing = selectors.visit_on(shop_id, actor.pk, at.date())
     if existing is not None:
         return existing, False
-    if registration is not None and not _is_team(actor):
+    # La visite de l'ambassadeur de la vitrine compte pour sa commission : la preuve est due même
+    # s'il a rejoint l'équipe entre-temps. Les autres visites de l'équipe n'en demandent pas.
+    if registration is not None and registration.ambassador.user_id == actor.pk:
         _ensure_on_the_spot(registration, location)
     visit = FieldVisit.objects.create(
         shop_id=shop_id,
@@ -386,7 +388,8 @@ def record_field_visit(
     commission d'une vitrine déjà active.
 
     Un ambassadeur doit se trouver à 500 m au plus de la position de la vitrine (preuve de
-    présence), sinon rien n'est enregistré. L'équipe n'a aucune position à donner.
+    présence), sinon rien n'est enregistré. L'équipe n'a aucune position à donner, sauf sur une
+    inscription qui est la sienne.
 
     Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
     un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.

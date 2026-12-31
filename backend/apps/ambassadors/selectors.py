@@ -37,7 +37,8 @@ def registration_of_shop(shop_id: int) -> Registration | None:
 
 
 def locked_registration_of_shop(shop_id: int) -> Registration | None:
-    return Registration.objects.select_for_update().filter(shop_id=shop_id).first()
+    rows = Registration.objects.select_for_update(of=("self",)).select_related("ambassador")
+    return rows.filter(shop_id=shop_id).first()
 
 
 def rate_at(moment: datetime) -> CommissionRate | None:
