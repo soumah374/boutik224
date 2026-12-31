@@ -77,6 +77,25 @@ def test_a_future_tariff_waits_for_its_date():
         assert price() == 3_000
 
 
+def test_the_first_tariff_of_a_commune_replaces_the_general_price():
+    zone = CommuneFactory()
+    create(1_000)
+
+    written = create(4_000, commune_id=zone.pk)
+
+    assert written.previous_amount == 1_000
+
+
+def test_the_previous_price_is_the_one_applicable_at_the_date_of_effect():
+    zone = CommuneFactory()
+    create(1_000)
+    create(1_500, effective_from=later(days=1))
+
+    written = create(4_000, commune_id=zone.pk, effective_from=later(days=2))
+
+    assert written.previous_amount == 1_500
+
+
 def test_a_tariff_cannot_start_in_the_past():
     with pytest.raises(InvalidTariffError):
         create(effective_from=later(seconds=-1))

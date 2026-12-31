@@ -68,10 +68,21 @@ def test_the_value_before_the_first_change_survives_a_new_environment_default(se
     assert parameters.schedule("boost_activation").at(before) == timedelta(days=30)
 
 
-def test_entering_the_current_value_writes_nothing():
-    assert write("dispute_window", 7) is None
+def test_entering_the_value_already_entered_writes_nothing():
+    write("dispute_window", 9)
 
-    assert not DurationChange.objects.exists()
+    assert write("dispute_window", 9) is None
+
+    assert DurationChange.objects.count() == 1
+
+
+def test_entering_the_default_value_freezes_it_against_the_environment(settings):
+    assert write("listing_expiry", 60) == (60, 60)
+    assert write("listing_expiry", 60) is None
+
+    settings.LISTING_EXPIRY_DAYS = 10
+
+    assert parameters.current_days("listing_expiry") == 60
 
 
 @pytest.mark.parametrize(("key", "days"), [("listing_expiry", 6), ("dispute_window", 91)])
