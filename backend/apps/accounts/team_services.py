@@ -33,6 +33,7 @@ from .errors import (
     InvalidPhoneError,
     LastAdminError,
     OwnAccountError,
+    SuperuserRequiredError,
     TeamForbiddenError,
 )
 from .models import Device, User
@@ -98,6 +99,8 @@ def _lock_target(
     target = locked.get(user_id)
     if target is None or (is_team_account(target) and not is_administrator(current)):
         raise AccountNotFoundError()
+    if target.is_superuser and not current.is_superuser:  # comme dans l'admin Django
+        raise SuperuserRequiredError()
     if target.is_anonymized:
         raise AccountAnonymizedError()
     return current, target, locked

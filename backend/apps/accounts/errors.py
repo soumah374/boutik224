@@ -116,6 +116,12 @@ class OwnAccountError(DomainError):
     status_code = 403
 
 
+class SuperuserRequiredError(DomainError):
+    code = "superuser_required"
+    message = "Seul un superutilisateur peut agir sur un superutilisateur."
+    status_code = 403
+
+
 class LastAdminError(DomainError):
     code = "last_admin"
     message = "Le dernier administrateur actif ne peut être ni suspendu, ni retiré, ni supprimé."

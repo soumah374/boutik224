@@ -16,7 +16,10 @@ _DENIED = {401: error_response("Non authentifié."), 403: error_response("Réser
 _TARGET_ERRORS = {
     400: error_response("Corps invalide (`validation_error`)."),
     401: error_response("Non authentifié."),
-    403: error_response("Droits insuffisants, ou votre propre compte (`own_account`)."),
+    403: error_response(
+        "Droits insuffisants, votre propre compte (`own_account`), ou compte d'un "
+        "superutilisateur quand vous ne l'êtes pas (`superuser_required`)."
+    ),
     404: error_response("Compte inconnu, ou compte de l'équipe réservé aux administrateurs."),
 }
 
@@ -103,7 +106,10 @@ class TeamPagination(DefaultCursorPagination):
 _TEAM_ERRORS = {
     400: error_response("Corps invalide (`validation_error`)."),
     401: error_response("Non authentifié."),
-    403: error_response("Réservé aux administrateurs, ou votre propre compte (`own_account`)."),
+    403: error_response(
+        "Réservé aux administrateurs, votre propre compte (`own_account`), ou compte d'un "
+        "superutilisateur quand vous ne l'êtes pas (`superuser_required`)."
+    ),
     404: error_response("Compte inconnu, ou hors de l'équipe pour un retrait."),
 }
 

@@ -39,6 +39,12 @@ def _reason_field() -> forms.CharField:
     )
 
 
+APPOINT_LATER = (
+    "Enregistrez d'abord le compte avec son numéro : la personne se connecte une fois, "
+    "puis vous la nommez dans l'équipe."
+)
+
+
 def _limit_roles(form: forms.ModelForm, *extra: str) -> None:
     """Un ambassadeur se nomme depuis son profil, pas depuis le compte."""
     field = form.fields.get("role")
@@ -55,8 +61,6 @@ class UserCreationForm(forms.ModelForm):
         label="Confirmation du mot de passe", widget=forms.PasswordInput, required=False
     )
 
-    team_reason = _reason_field()
-
     class Meta:
         model = User
         fields = ("phone", "role", "language")
@@ -67,9 +71,10 @@ class UserCreationForm(forms.ModelForm):
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
-        self.instance.is_staff = cleaned.get("role") in User.STAFF_ROLES
-        if self.instance.is_staff and not cleaned.get("team_reason", "").strip():
-            self.add_error("team_reason", REASON_REQUIRED)
+        # Même règle que l'API : un compte neuf n'a pas de numéro vérifié. Le tout premier
+        # administrateur se crée avec `createsuperuser`.
+        if cleaned.get("role") in User.STAFF_ROLES:
+            self.add_error("role", APPOINT_LATER)
         if cleaned.get("password1") != cleaned.get("password2"):
             self.add_error("password2", "Les deux mots de passe ne correspondent pas.")
         return cleaned
@@ -105,6 +110,9 @@ class UserChangeForm(DjangoUserChangeForm):
         needs_reason = "is_active" in self.changed_data or (role_changed and team)
         if needs_reason and not cleaned.get("team_reason", "").strip():
             self.add_error("team_reason", REASON_REQUIRED)
+        appointed = role_changed and role in User.STAFF_ROLES and not self.instance.is_staff
+        if appointed and "phone" in self.changed_data:  # le numéro vérifié est l'ancien
+            self.add_error("role", APPOINT_LATER)
         if role_changed:  # cohérence demandée par le modèle ; l'écriture passe par le service
             self.instance.is_staff = role in User.STAFF_ROLES
             self.instance.is_superuser = self.instance.is_superuser and role == User.Role.ADMIN
@@ -164,7 +172,7 @@ class UserAdmin(BaseUserAdmin):
             None,
             {
                 "classes": ("wide",),
-                "fields": ("phone", "role", "language", "team_reason", "password1", "password2"),
+                "fields": ("phone", "role", "language", "password1", "password2"),
             },
         ),
     )
@@ -226,10 +234,8 @@ class UserAdmin(BaseUserAdmin):
         reason = form.cleaned_data.get("team_reason", "")
         if not change:
             obj.save()
-            appointed = obj.role in User.STAFF_ROLES
-            action = journal.Action.TEAM_APPOINTED if appointed else journal.Action.ACCOUNT_CREATED
             team_services.record_account_write(
-                actor, obj.pk, action, reason=reason, details={"to": obj.role}
+                actor, obj.pk, journal.Action.ACCOUNT_CREATED, details={"to": obj.role}
             )
             return
         before = User.objects.get(pk=obj.pk)
