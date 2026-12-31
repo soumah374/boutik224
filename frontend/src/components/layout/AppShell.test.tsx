@@ -22,6 +22,7 @@ beforeAll(() =>
     import('../../demo/DemoShopPage'),
     import('../../features/home/HomePage'),
     import('../../features/loyalty/CardsPage'),
+    import('../../features/shop/VitrinesPage'),
   ]),
 );
 
