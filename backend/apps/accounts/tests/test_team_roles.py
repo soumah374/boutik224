@@ -12,6 +12,7 @@ from apps.accounts.errors import (
 )
 from apps.accounts.models import Device, User
 from apps.accounts.services import anonymize_account
+from apps.ambassadors import services as ambassador_services
 from apps.ambassadors.tests.factories import make_ambassador
 from apps.core.models import AuditEntry
 from apps.payments.tests.threads import meeting, together
@@ -298,3 +299,21 @@ def test_the_team_api_is_for_administrators(api_client):
     assert api_client.get(TEAM).status_code == 403
     assert api_client.put(url, {"role": "admin", "reason": "x"}, format="json").status_code == 403
     assert api_client.post(f"{url}remove/", {"reason": "x"}, format="json").status_code == 403
+
+
+def test_naming_an_ambassador_logs_the_account_out(api_client, sms_outbox):
+    """Changement de rôle public -> ambassadeur : appareils révoqués, une seule fois."""
+    user = UserFactory(phone=PHONE, verified=True)
+    actor = admin()
+    tokens = login(api_client, sms_outbox)
+
+    ambassador_services.grant_ambassador(actor, user)
+
+    assert list_devices(api_client, tokens["access"]).status_code == 401
+    assert refresh(api_client, tokens["refresh"]).status_code == 401
+
+    tokens = login(api_client, sms_outbox)
+    ambassador_services.grant_ambassador(actor, fresh(user))
+
+    assert list_devices(api_client, tokens["access"]).status_code == 200
+    assert refresh(api_client, tokens["refresh"]).status_code == 200
