@@ -2,6 +2,7 @@
 
 import pytest
 from django.contrib.auth.models import Group, Permission
+from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 
@@ -202,18 +203,48 @@ def test_accounts_are_never_deleted():
     assert User.objects.filter(pk=target.pk).exists()
 
 
-@pytest.mark.parametrize(
-    ("role", "action"), [("client", "account.created"), ("admin", "team.appointed")]
-)
-def test_creations_are_journalled(role, action):
-    response = logged(team_user()).post(
-        url("add"),
-        {"phone": "622 12 34 56", "role": role, "language": "fr", "team_reason": "Arrivée."},
+def add(client, **data):
+    return client.post(url("add"), {"phone": "622 12 34 56", "language": "fr", **data})
+
+
+def test_a_creation_is_journalled():
+    assert add(logged(team_user()), role="client").status_code == 302
+    assert not User.objects.get_by_natural_key("+224622123456").is_staff
+    assert actions() == ["account.created"]
+
+
+@pytest.mark.parametrize("role", ["moderator", "admin"])
+def test_nobody_is_added_straight_into_the_team(role):
+    """Numéro pas encore vérifié : même règle que l'API (revue QA m1)."""
+    client = logged(team_user())
+    before = User.objects.count()
+
+    response = add(client, role=role, team_reason="Arrivée.")
+
+    assert response.status_code == 200
+    assert "se connecte une fois" in response.content.decode()
+    assert User.objects.count() == before and actions() == []
+
+
+def test_a_new_number_is_not_appointed_in_the_same_save():
+    target = UserFactory(verified=True)
+
+    response = change(
+        logged(team_user()), target, role="admin", phone="622 77 88 99", team_reason="x"
     )
-    assert response.status_code == 302
-    created = User.objects.get_by_natural_key("+224622123456")
-    assert created.is_staff is (role == "admin")
-    assert actions() == [action]
+
+    assert response.status_code == 200
+    assert (fresh(target).role, fresh(target).is_staff) == ("client", False)
+    assert actions() == []
+
+
+def test_the_first_administrator_is_still_created_from_the_shell(monkeypatch):
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", "Un-mot-de-passe-long-2027")
+
+    call_command("createsuperuser", interactive=False, phone="622 00 00 01", verbosity=0)
+
+    first = User.objects.get_by_natural_key("+224622000001")
+    assert (first.role, first.is_staff, first.is_superuser) == ("admin", True, True)
 
 
 def test_groups_are_managed_by_administrators_only():

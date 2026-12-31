@@ -96,7 +96,7 @@ def test_the_same_role_twice_changes_nothing(api_client, sms_outbox):
 def test_leaving_the_team_drops_every_django_right():
     from django.contrib.auth.models import Group, Permission
 
-    user, actor = UserFactory(verified=True), admin()
+    user, actor = UserFactory(verified=True), admin(is_superuser=True)
     appoint(actor, user, User.Role.ADMIN)
     user.groups.add(Group.objects.create(name="support"))
     user.user_permissions.add(Permission.objects.first())
@@ -123,7 +123,7 @@ def test_rights_planted_before_an_appointment_do_not_come_alive():
 def test_a_demoted_administrator_loses_the_superuser_flag_and_rights():
     target = admin(is_superuser=True)
 
-    appoint(admin(), target, User.Role.MODERATOR)
+    appoint(admin(is_superuser=True), target, User.Role.MODERATOR)
 
     found = fresh(target)
     assert (found.role, found.is_staff, found.is_superuser) == ("moderator", True, False)
@@ -317,3 +317,37 @@ def test_naming_an_ambassador_logs_the_account_out(api_client, sms_outbox):
 
     assert list_devices(api_client, tokens["access"]).status_code == 200
     assert refresh(api_client, tokens["refresh"]).status_code == 200
+
+
+# ------------------------------------------------------------- superutilisateurs (revue QA m2)
+def superuser_acts(boss):
+    url = f"/api/v1/backoffice/accounts/{boss.pk}/"
+    return [
+        ("post", f"{url}suspend/", {"reason": "x"}),
+        ("put", f"{TEAM}{boss.pk}/", {"role": "moderator", "reason": "x"}),
+        ("post", f"{TEAM}{boss.pk}/remove/", {"reason": "x"}),
+        ("post", f"{url}reactivate/", {"reason": "x"}),
+    ]
+
+
+@pytest.mark.parametrize("index", range(4))
+def test_an_ordinary_administrator_does_not_touch_a_superuser(api_client, index):
+    boss = admin(is_superuser=True, is_active=index != 3)
+    api_client.force_authenticate(admin())
+    method, url, body = superuser_acts(boss)[index]
+
+    response = getattr(api_client, method)(url, body, format="json")
+
+    assert (response.status_code, response.json()["code"]) == (403, "superuser_required")
+    found = fresh(boss)
+    assert (found.role, found.is_superuser, found.is_active) == ("admin", True, index != 3)
+    assert not AuditEntry.objects.exists()
+
+
+@pytest.mark.parametrize("index", range(4))
+def test_a_superuser_does(api_client, index):
+    boss = admin(is_superuser=True, is_active=index != 3)
+    api_client.force_authenticate(admin(is_superuser=True))
+    method, url, body = superuser_acts(boss)[index]
+
+    assert getattr(api_client, method)(url, body, format="json").status_code == 200
