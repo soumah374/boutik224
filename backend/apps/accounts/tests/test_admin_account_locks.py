@@ -75,12 +75,9 @@ def test_the_lock_is_taken_in_the_order_of_the_identifiers():
         connection.close()
 
 
-@pytest.mark.django_db(transaction=True)
-def test_a_suspension_committed_before_the_lock_is_seen(monkeypatch):
-    """Validée entre le premier chargement de la fiche et la prise du verrou."""
-    target, client = UserFactory(verified=True), logged(team_user())
+def suspend_just_before_the_lock(monkeypatch, target) -> None:
+    """Suspension validée entre le premier chargement de la fiche et la prise du verrou."""
     colleague = team_user()
-    page = opened(client, target)
     lock = team_services.lock_for_account_edit
 
     def late_lock(actor_id, user_id):
@@ -91,11 +88,21 @@ def test_a_suspension_committed_before_the_lock_is_seen(monkeypatch):
 
     monkeypatch.setattr(team_services, "lock_for_account_edit", late_lock)
 
-    response = save(client, target, page, full_name="Nom")
 
-    assert response.status_code == 302
-    assert (fresh(target).is_active, fresh(target).full_name) == (False, "Nom")
-    assert actions() == ["account.suspended", "account.edited"]
+@pytest.mark.django_db(transaction=True)
+def test_a_suspension_committed_before_the_lock_is_seen(monkeypatch):
+    """La case modifiée est comparée à l'état relu sous verrou : sans relecture, l'envoi serait
+    accepté comme un succès."""
+    target, client = UserFactory(verified=True), logged(team_user())
+    page = {key: value for key, value in opened(client, target).items() if key != "is_active"}
+    suspend_just_before_the_lock(monkeypatch, target)
+
+    response = save(client, target, page, full_name="Nom", team_reason="Fraude.")
+
+    assert response.status_code == 200
+    assert "vient de changer" in response.content.decode()
+    assert (fresh(target).is_active, fresh(target).full_name) == (False, "")
+    assert actions() == ["account.suspended"]
 
 
 @pytest.mark.django_db
