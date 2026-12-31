@@ -12,6 +12,7 @@ import styles from './PublicShop.module.css';
 import { parseShopId } from './publicShop';
 import { SHOP_DEMO, ShopDetails, type DemoOptions } from './ShopDetails';
 import { ShareButton } from './ShareButton';
+import { useAudience } from './useAudience';
 import { usePublicShop } from './usePublicShop';
 
 /** Vitrine entièrement fictive de la maquette, adressée par `/shops/demo-<nom>`. */
@@ -73,6 +74,11 @@ function Shop({ id, demo, fictitious }: { id: number } & DemoOptions) {
   const online = useOnline();
   const query = usePublicShop(id);
   const { data, error, isError, refetch } = query;
+  // La démonstration ne signale rien ; une copie du téléphone non plus.
+  const reportContact = useAudience(id, {
+    enabled: !fictitious,
+    fromServer: data !== undefined && query.isFetchedAfterMount && !isError,
+  });
 
   // Une vitrine retirée n'est plus montrée, même si une copie était à l'écran.
   if (isNotFound(error)) return <NotFound />;
@@ -116,6 +122,7 @@ function Shop({ id, demo, fictitious }: { id: number } & DemoOptions) {
             {...(data.phone && { phone: data.phone })}
             {...(data.whatsapp && { whatsapp: data.whatsapp })}
             fictitious={fictitious}
+            onContact={reportContact}
           />
         }
       />
