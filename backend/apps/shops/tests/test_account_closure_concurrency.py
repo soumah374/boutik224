@@ -14,6 +14,7 @@ from apps.shops import services
 from apps.shops.models import Shop, ShopPhoto, ShopRealization
 
 from .factories import ActiveShopFactory, ShopFactory
+from .helpers import give_photo
 from .test_realizations_concurrency import in_thread
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -28,7 +29,7 @@ def publish(shop, owner):
 
 
 def add_photo(shop, owner):
-    services.add_photo(owner, shop, f"shops/{shop.pk}/tard.jpg")
+    give_photo(shop, owner)
 
 
 def add_realization(shop, owner):
@@ -69,7 +70,8 @@ def test_a_write_started_during_the_deletion_waits_and_is_refused(operation):
         assert thread.is_alive(), "l'écriture n'a pas attendu la suppression du compte"
     thread.join(timeout=10)
 
-    assert results == ["invalid_transition"]
+    refusal = "account_deleted" if operation is add_photo else "invalid_transition"
+    assert results == [refusal]
     closed = Shop.objects.get(pk=shop.pk)
     assert (closed.status, closed.name) == (Shop.Status.CLOSED, "")
     assert not ShopPhoto.objects.filter(shop=closed).exists()
@@ -82,7 +84,7 @@ def test_a_write_in_progress_is_erased_by_the_deletion_that_waited_for_it():
     results, run = outcome_of(lambda: account_services.anonymize_account(owner))
 
     with transaction.atomic():
-        services.add_photo(User.objects.get(pk=owner.pk), shop, f"shops/{shop.pk}/avant.jpg")
+        give_photo(shop, User.objects.get(pk=owner.pk))
         thread = in_thread(run)
         thread.join(timeout=1)
         assert thread.is_alive(), "la suppression n'a pas attendu l'écriture en cours"

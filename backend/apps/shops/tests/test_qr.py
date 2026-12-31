@@ -17,7 +17,7 @@ from apps.core.models import OutboxEvent
 from apps.shops import services
 from apps.shops.models import Shop
 
-from .helpers import OTHER_PHONE, PHOTO_KEY, client_for, make_pro, make_refs, shop_url
+from .helpers import OTHER_PHONE, give_photo, client_for, make_pro, make_refs, shop_url
 
 pytestmark = pytest.mark.django_db
 
@@ -35,7 +35,7 @@ def make_active_shop(refs, owner=None) -> Shop:
     shop = services.create_shop(
         owner, name="Atelier Mariama", trades=[refs["trade"]], quartier=refs["quartier"]
     )
-    services.add_photo(owner, shop, PHOTO_KEY.format(shop_id=shop.pk))
+    give_photo(shop)
     services.activate_shop(owner, shop)
     shop.refresh_from_db()
     return shop
