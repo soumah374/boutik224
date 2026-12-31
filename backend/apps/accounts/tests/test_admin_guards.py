@@ -7,6 +7,7 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.accounts.models import Device, User
+from apps.accounts.services import anonymize_account
 from apps.core.models import AuditEntry
 
 from .factories import UserFactory
@@ -276,3 +277,47 @@ def test_reactivating_and_removing_a_member_go_through_the_services():
     found = fresh(target)
     assert (found.is_active, found.role, found.is_staff) == (True, "client", False)
     assert actions() == ["account.reactivated", "team.removed"]
+
+
+# ---------------------------------------- champs verrouillés, même envoyés à la main (m3)
+def rights():
+    group = Group.objects.create(name="pouvoirs")
+    return group, Permission.objects.get(codename="change_user")
+
+
+def test_nobody_gives_themselves_groups_or_permissions():
+    me = team_user()
+    group, permission = rights()
+    mine = list(me.user_permissions.all())
+
+    change(logged(me), me, groups=[group.pk], user_permissions=[permission.pk])
+
+    assert not fresh(me).groups.exists()
+    assert list(fresh(me).user_permissions.all()) == mine
+
+
+def test_an_account_outside_the_team_gets_no_right():
+    target = UserFactory(verified=True)
+    group, permission = rights()
+
+    change(logged(team_user()), target, groups=[group.pk], user_permissions=[permission.pk])
+
+    assert not fresh(target).groups.exists()
+    assert not fresh(target).user_permissions.exists()
+    assert actions() == []
+
+
+@pytest.mark.parametrize("sent", [{"phone": "622 12 34 56"}, {"full_name": "x", "role": "pro"}])
+def test_an_anonymised_account_takes_no_number_or_role(sent):
+    target = UserFactory(verified=True)
+    anonymize_account(target)
+    before = fresh(target)
+
+    change(logged(team_user()), before, team_reason="x", **sent)
+
+    found = fresh(target)
+    assert (found.phone_hash, found.role, found.is_active) == (
+        before.phone_hash,
+        before.role,
+        False,
+    )
