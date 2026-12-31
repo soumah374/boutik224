@@ -12,7 +12,7 @@ from apps.payments import boosts
 from apps.payments.errors import RefundForbiddenError, RefundNotDueError
 from apps.referentials.tests.factories import CommuneFactory
 
-from .boost_helpers import boosted, confirm, deliver_paid, order_for, reload_order
+from .boost_helpers import boosted, confirm, deliver_paid, order_for, reload, reload_order, sweep
 from .helpers import published_listing
 
 pytestmark = pytest.mark.django_db
@@ -106,3 +106,41 @@ def test_orders_are_neither_added_edited_nor_deleted(admin_user, due):
     assert reload_order(due).status == "paid"
     page = client.get(change).content.decode()
     assert str(due.buyer.phone) not in page
+
+
+def test_a_waiting_order_is_not_refundable_and_still_starts(admin_user):
+    listing = published_listing()
+    order = order_for(listing, CommuneFactory())
+    confirm(order)
+    listing_services.suspend_listing(listing.pk)
+    deliver_paid(order)
+    assert reload_order(order).refund_due_at is None
+
+    with pytest.raises(RefundNotDueError):
+        boosts.mark_refunded(admin_user, order.pk)
+
+    listing_services.reinstate_listing(listing.pk)
+    sweep()
+    assert reload_order(order).status == "service_activated"
+    assert reload(listing).status == "boosted"
+
+
+def test_a_disabled_administrator_marks_nothing(due):
+    disabled = UserFactory(role="admin", is_staff=True, is_superuser=True, is_active=False)
+
+    with pytest.raises(RefundForbiddenError):
+        boosts.mark_refunded(disabled, due.pk)
+
+    assert reload_order(due).status == "paid"
+
+
+def test_an_administrator_without_the_change_permission_marks_nothing(due):
+    """Le rôle suffit au service : c'est l'action de l'admin qui exige le droit de modification."""
+    viewer = UserFactory(role="admin", is_staff=True)
+    viewer.user_permissions.set(Permission.objects.filter(codename="view_paymentorder"))
+
+    response = mark(logged_in(viewer), due)
+
+    assert response.status_code == 200
+    assert reload_order(due).status == "paid"
+    assert not LogEntry.objects.exists()
