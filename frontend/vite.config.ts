@@ -27,9 +27,31 @@ const brandHtml = (): Plugin => ({
   }),
 });
 
+const ADMIN_SOURCES = /\/src\/(features\/admin\/|i18n\/fr\.admin\.json)/;
+
+/**
+ * Tout ce qui vient de l'administration, écrans à venir compris, sort dans `assets/admin/`, que la
+ * copie hors ligne exclut en bloc. Rollup nomme les fichiers JavaScript avant de produire les
+ * feuilles de style : celles-ci suivent le dossier de leur morceau.
+ */
+function adminOutput() {
+  const styleSheets = new Set<string>();
+  return {
+    chunkFileNames: (chunk: { name: string; isEntry: boolean; moduleIds: string[] }) => {
+      // Jamais le morceau d'entrée : le public en a besoin hors ligne.
+      const admin = !chunk.isEntry && chunk.moduleIds.some((id) => ADMIN_SOURCES.test(id));
+      if (admin) styleSheets.add(`${chunk.name}.css`);
+      return `assets/${admin ? 'admin/' : ''}[name]-[hash].js`;
+    },
+    assetFileNames: (asset: { names: string[] }) =>
+      `assets/${asset.names.some((name) => styleSheets.has(name)) ? 'admin/' : ''}[name]-[hash][extname]`,
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
+    build: { rollupOptions: { output: adminOutput() } },
     plugins: [
       react(),
       brandHtml(),
@@ -62,7 +84,7 @@ export default defineConfig(({ mode }) => {
             '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage,ShopRealizationsPage}-*',
             '**/{ShopForm,schemas}-*',
             // L'administration ne pèse pas sur les téléphones du public.
-            '**/{AdminLayout,AdminDashboardPage,adminTexts,AdminRefused}-*',
+            '**/assets/admin/**',
           ],
         },
       }),
