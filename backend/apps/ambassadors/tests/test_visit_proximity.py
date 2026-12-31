@@ -295,3 +295,34 @@ def test_an_ambassador_whose_role_was_changed_still_proves_the_presence(signup):
     ambassador.save(update_fields=["role"])
 
     assert refusal(ambassador, shop, FAR) == "visit_too_far"
+
+
+# ------------------------------------------------- ambassadeur devenu membre de l'équipe (QA)
+def promote(user, role=User.Role.MODERATOR):
+    user.role, user.is_staff = role, True
+    user.save(update_fields=["role", "is_staff"])
+    return user
+
+
+@pytest.mark.parametrize("role", [User.Role.MODERATOR, User.Role.ADMIN])
+def test_an_ambassador_who_joined_the_team_still_proves_the_presence(signup, role):
+    """Sur SA propre inscription, la visite ouvrirait sa commission : la preuve reste due."""
+    ambassador, shop, _ = signup
+    promote(ambassador, role)
+
+    assert refusal(ambassador, shop, None) == "visit_location_required"
+    assert refusal(ambassador, shop, FAR) == "visit_too_far"
+    assert services.record_field_visit(ambassador, shop.pk, location=SHOP_POSITION)[1]
+    assert Commission.objects.count() == 1
+
+
+def test_a_proven_visit_made_before_joining_the_team_still_counts():
+    ambassador, shop = make_ambassador(), make_shop()
+    refer(ambassador, shop)
+    services.record_field_visit(ambassador.user, shop.pk, location=SHOP_POSITION)
+    promote(ambassador.user)
+
+    activate(shop)
+    services.record_activation(shop.pk)
+
+    assert Commission.objects.count() == 1
