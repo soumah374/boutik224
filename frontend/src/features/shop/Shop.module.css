@@ -138,3 +138,6 @@
 .notice p:last-child {
   margin: 0;
 }
+.notice a {
+  text-decoration: none;
+}
