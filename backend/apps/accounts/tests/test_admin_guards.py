@@ -231,3 +231,17 @@ def test_a_demotion_is_not_undone_by_the_rights_still_in_the_form():
     change(logged(team_user()), target, role="moderator", team_reason="x", groups=[group.pk])
 
     assert fresh(target).role == "moderator" and not fresh(target).groups.exists()
+
+
+def test_reactivating_and_removing_a_member_go_through_the_services():
+    target = team_user(User.Role.MODERATOR, perms=False)
+    User.objects.filter(pk=target.pk).update(is_active=False)
+    target = fresh(target)
+    client = logged(team_user())
+
+    change(client, target, is_active="on", team_reason="Retour.")
+    change(client, fresh(target), role="client", team_reason="Départ.")
+
+    found = fresh(target)
+    assert (found.is_active, found.role, found.is_staff) == (True, "client", False)
+    assert actions() == ["account.reactivated", "team.removed"]

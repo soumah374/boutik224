@@ -1,9 +1,10 @@
 """Suspension et réactivation d'un compte (BE-067, F-105)."""
 
 import pytest
+import redis
 from django.utils import timezone
 
-from apps.accounts import services, team_services
+from apps.accounts import otp, services, team_services
 from apps.accounts.errors import (
     AccountAnonymizedError,
     AccountNotFoundError,
@@ -269,3 +270,16 @@ def test_a_token_issued_before_the_suspension_of_a_moderator_is_useless(api_clie
     response = post(api_client, tokens, UserFactory().pk, "suspend", {"reason": "x"})
 
     assert response.status_code == 401
+
+
+def test_a_redis_outage_does_not_stop_a_suspension(monkeypatch, caplog):
+    def broken(*args):
+        raise redis.ConnectionError
+
+    monkeypatch.setattr(otp, "discard_all", broken)
+    user = member()
+
+    suspend(moderator(), user)
+
+    assert not fresh(user).is_active
+    assert "otp_discard_failed" in caplog.messages

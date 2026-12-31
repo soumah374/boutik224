@@ -289,3 +289,24 @@ def test_lines_written_at_the_same_instant_are_neither_lost_nor_repeated(api_cli
 
     assert [row["id"] for row in one_by_one] == [row["id"] for row in at_once]
     assert {row["action"] for row in one_by_one} >= EXPECTED
+
+
+def test_every_kind_of_target_can_be_filtered(api_client):
+    actor = boss()
+    do_everything(actor)
+    settings_services.create_tariff(
+        actor, product="listing_boost", duration_days=3, amount=500, reason="Grille."
+    )
+    api_client.force_authenticate(actor)
+    rows = read(api_client, limit=100)["results"]
+
+    targets = {(row["target_type"], row["target_id"]) for row in rows}
+    assert {kind for kind, _ in targets} >= {"tariff", "duration", "trade", "auth.group"}
+    for kind, target_id in targets:
+        for params in ({"target_type": kind}, {"target_type": kind, "target_id": target_id}):
+            if params.get("target_id", "") is None:
+                continue
+            found = read(api_client, limit=100, **params)["results"]
+            assert found and {row["target_type"] for row in found} == {kind}, params
+    for kind in ("tariff", "account", "shop"):
+        assert read(api_client, target_type=kind, target_id="abc")["results"] == []
