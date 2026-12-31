@@ -1,11 +1,11 @@
 # Rapport QA FE-024 – front
 
 **Date :** 2026-12-31
-**Commit examiné :** 7fd2525 (comparé à `origin/main`, d71f54f)
+**Commit examiné :** 8da1776 (contre-vérification, voir la section 8)
 **VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 6
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 3 (points encore ouverts)
 
-Les critères d'acceptation sont remplis et les chiffres affichés sont ceux de l'API. Les deux points MAJEUR sont à traiter en suivi (le premier peut l'être avant la fusion, il est petit).
+Historique : première revue sur 7fd2525, APPROUVÉ avec 0 BLOQUANT, 2 MAJEUR, 6 MINEUR (sections 1 à 7). Les huit points sont corrigés en 8da1776. Les points ouverts ci-dessus sont nouveaux ou résiduels.
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté |
@@ -140,3 +140,83 @@ La revue de BE-067 lançait pendant ce temps un script de mutations (pytest sur 
 
 ## 7. Non vérifié
 Vrai backend, téléphone réel, lecteur d'écran réel, Firefox, Safari, Lighthouse, `npm audit`.
+
+## 8. Contre-vérification du 2026-12-31, commit 8da1776
+
+### Résultats automatiques
+| Vérification | Résultat |
+|--------------|----------|
+| `npm run lint`, `npm run typecheck`, `npm run build` | sans erreur |
+| `npm run api:generate` | aucune différence |
+| `npx vitest run --coverage` | 1578 sur 1578, 81 fichiers ; lignes 99,27 %, branches 94,89 %, fonctions 97,83 % ; `features/admin` : lignes 100 %, branches 98,09 % |
+| `npx playwright test --workers=3` | 280 sur 280 |
+| JavaScript et CSS initiaux (gzip -9) | 118 667 octets (+9 depuis 7fd2525) |
+| Copie hors ligne | 49 entrées, aucune sous `assets/admin/` ; aucun morceau public n'importe un morceau d'administration |
+
+Aucune suite pytest ne tournait (`docker top be067-run` : `sleep` seul). Aucun échec par délai.
+
+### Discipline TDD
+4e5cad7 et 4cbbe71 (tests) précèdent 3c36f26, 105b6b3 et 5b74af5 (correctifs), qui ne touchent à aucun test. Rouge rejoué : `10 failed | 44 passed (54)` sur 4e5cad7 ; `5 failed, 14 passed` en e2e sur 4cbbe71. Aucun test affaibli : la vérification de `sw.js` par noms de fichiers est remplacée par une vérification du dossier, plus large.
+
+### État des points de la première revue
+| Point | État | Preuve |
+|---|---|---|
+| M1 montants coupés | corrigé | e2e à 360 et 320 px, 150 et 200 % ; captures ; mesure ci-dessous |
+| M2 403 après lecture | corrigé | M17 détectée |
+| m1 « 0 % » | corrigé | « moins de 0,1 % » ; seuil retiré : détecté |
+| m2 squelette, vide | corrigé | M11 et M20 détectées |
+| m3 copie hors ligne | corrigé, avec un effet de bord (N1) | tout fichier sous `features/admin` sort dans `assets/admin/` |
+| m4 titres | corrigé | tests de titres ; `h1` et onglet retirés : détectés |
+| m5 barre finale | corrigé | détecté |
+| m6 aides | corrigé | textes conformes à BE-066 et à `shops/selectors.py` |
+
+Mutations rejouées (28, dans des copies) : 26 détectées par Vitest. Survivent M14 (historique, détectée par Playwright depuis la première revue) et M25 (titre d'onglet du 403 retiré de la page : `AdminRefused` le pose déjà au premier affichage ; sans portée pratique).
+
+### Affichage
+Regardées : 320 et 360 px à 200 % avec 1 250 000 000 GNF (nombre entier, « GNF » seul à la ligne) ; 360 px clair et sombre et 1280 px clair et sombre à 100 %. L'affichage à 100 % est inchangé, hors la nouvelle aide des inscriptions.
+
+Mesure sur « Encaissé » (taille en px, puis nombre de chiffres à partir duquel le nombre se coupe) :
+
+| Écran | Valeur | Positif | Négatif |
+|---|---|---|---|
+| 360 px, 100 % | 28 | jamais (jusqu'à 15) | jamais |
+| 360 px, 150 % | 39,6 au lieu de 42 | 12 | 11 |
+| 360 px, 200 % | 39,6 au lieu de 56 | 12 | 11 |
+| 320 px, 200 % | 35,2 au lieu de 56 | 12 | 11 |
+| 1280 px, 200 % | 56 | jamais | jamais |
+
+Jusqu'à dix chiffres, positifs ou négatifs, rien ne se coupe. La limite annoncée par le développeur est prudente.
+
+### Points ouverts
+
+#### [MAJEUR] N1 – Un écran d'administration homonyme d'un morceau public retire sa feuille de style de la copie hors ligne
+- **Où :** `frontend/vite.config.ts:43-47` (`styleSheets` compare des noms de fichiers, pas des morceaux)
+- **Observé :** avec un écran d'essai `src/features/admin/shops/ShopDetails.tsx` et sa feuille de style, la feuille **publique** `ShopDetails-*.css` sort aussi dans `assets/admin/`, donc hors de la copie hors ligne. La vitrine publique ne se rouvre plus sans réseau : `e2e/public-shop.spec.ts:125` échoue (279 sur 280). Les 19 tests d'administration restent verts.
+- **Attendu :** seules les feuilles des morceaux d'administration changent de dossier, quel que soit leur nom.
+- **Gravité :** sans effet aujourd'hui. À traiter avant le prochain écran d'administration : `ShopDetails`, `CardsPage` ou `HomePage` sont des noms plausibles. La suite complète l'a vu pour `ShopDetails` ; les autres noms n'ont pas été essayés.
+- **Reproduire :** dans une copie, ajouter ce fichier, l'importer par `lazy` dans `AppRoutes.tsx`, puis `npx playwright test`.
+- **Piste :** repérer les feuilles par leur morceau (`chunk.viteMetadata.importedCss`) plutôt que par leur nom, et vérifier en e2e que toute feuille réclamée par un morceau de la copie hors ligne y figure.
+
+#### [MINEUR] N2 – À police agrandie sur écran étroit, les valeurs n'atteignent pas 200 %
+- **Où :** `Admin.module.css:96` et `:108` (`min(…, 11vw)`)
+- **Observé :** à 360 px et 200 % du texte, la valeur passe de 28 à 39,6 px (141 %) ; à 320 px, 35,2 px (126 %). Elle tombe au niveau des titres (32 px). Au sens strict, c'est l'échec type F94 du critère WCAG 1.4.4 (texte borné par une unité de fenêtre).
+- **Jugement :** MINEUR. La valeur reste au moins aussi grande que le texte courant, rien n'est perdu, le zoom par pincement reste permis, et dès environ 510 px de large les 200 % sont atteints. Écran interne.
+- **Au-delà :** un montant de 11 chiffres négatif, ou de 12 positif, se coupe encore à 150 et 200 % (100 milliards de GNF : hors de portée du pilote).
+
+#### [MINEUR] N3 – La mise en garde sous la rétention ne cite pas le compte désactivé
+- **Où :** `frontend/src/i18n/fr.admin.json` (`retentionNote`)
+- **Observé :** « fermées ou suspendues depuis », alors que l'aide juste en dessous ajoute le compte désactivé.
+- **Jugement :** peu gênant. La conclusion (les deux taux ne se comparent pas) reste juste et l'aide est complète. Une incise suffirait.
+
+#### [MINEUR] N4 – Point d'interrogation seul à la ligne
+- **Où :** `frontend/src/i18n/fr.admin.json` (`help.signups.question`)
+- **Observé :** à 360 px et 100 %, « Qui est compté dans les inscriptions » puis « ? » seul.
+- **Attendu :** espace insécable avant « ? ».
+
+### Test intermittent `ShopPage.test.tsx` (hors FE-024, non compté)
+**Préexistant.** « Numéro vérifié » est à la fois le libellé du statut et un badge de la démonstration (`demo/ShopDemo.tsx`), chargée à la demande et active sous Vitest. Si la démonstration est déjà chargée au moment de la lecture, `findByText` trouve deux éléments. En retardant la lecture de 800 ms, le test échoue à coup sûr **sur `main` comme sur la branche** (`Found multiple elements`). La branche ne touche ni ce test, ni la démonstration, ni le badge.
+
+Correction conseillée, essayée dans les mêmes conditions (vert) : `findByText(label, { selector: 'p' })`, le statut étant un `<p>` et le badge un `<span>`. Appliquer la même précision au `getByText('Numéro vérifié')` du test « affiche un squelette puis la vitrine ».
+
+### Non vérifié
+Vrai backend, téléphone réel (dont le réglage de taille du texte d'Android), lecteur d'écran, Firefox, Safari, Lighthouse, `npm audit`.
