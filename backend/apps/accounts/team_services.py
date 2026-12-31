@@ -119,7 +119,8 @@ def suspend_account(actor: User, user_id: int, *, reason: str) -> User:
             return target
         ensure_not_last_admin(target, locked)
         target.is_active = False
-        target.save(update_fields=["is_active"])
+        target.close_admin_sessions()
+        target.save(update_fields=["is_active", "session_version"])
         revoke_devices(Device.objects.filter(user=target))
         # Le temps de boost payé s'arrête tout de suite ; `beat` le relance au retour.
         listing_services.pause_owner_boosts(target.pk)
@@ -146,7 +147,9 @@ def reactivate_account(actor: User, user_id: int, *, reason: str) -> User:
         if target.is_active:
             return target
         target.is_active = True
-        target.save(update_fields=["is_active"])
+        # Aussi au retour : un compte désactivé avant BE-067 gardait ses sessions.
+        target.close_admin_sessions()
+        target.save(update_fields=["is_active", "session_version"])
         journal.record(
             actor.pk,
             journal.Action.ACCOUNT_REACTIVATED,
@@ -224,7 +227,8 @@ def _change_role(
     target.role = role
     target.is_staff = role in User.STAFF_ROLES
     target.is_superuser = target.is_superuser and role == User.Role.ADMIN
-    target.save(update_fields=["role", "is_staff", "is_superuser"])
+    target.close_admin_sessions()
+    target.save(update_fields=["role", "is_staff", "is_superuser", "session_version"])
     if not keep_rights:
         target.groups.clear()
         target.user_permissions.clear()

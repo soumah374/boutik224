@@ -848,7 +848,8 @@ def make_ambassador(user_id: int) -> str | None:
         previous = str(user.role)
         if previous != User.Role.AMBASSADOR:
             user.role = User.Role.AMBASSADOR
-            user.save(update_fields=["role"])
+            user.close_admin_sessions()
+            user.save(update_fields=["role", "session_version"])
             revoke_devices(Device.objects.filter(user=user))
         return previous
 
