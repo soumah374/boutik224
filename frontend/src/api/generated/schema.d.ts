@@ -307,7 +307,7 @@ export interface paths {
         };
         /**
          * Journal d'audit
-         * @description Toutes les actions d'administration, la plus récente d'abord : modération, tarifs et durées, référentiels, comptes et rôles, ambassadeurs, remboursements, codes générés et écritures de l'admin Django. Lecture seule. Les codes générés sont effacés après leur durée de conservation.
+         * @description Toutes les actions d'administration, la plus récente d'abord : modération, tarifs et durées, référentiels, comptes et rôles, ambassadeurs, remboursements, codes générés et écritures de l'admin Django, ainsi que les passages en professionnel à la création d'une vitrine (`account.became_pro`, auteur : la personne, sans son nom). Lecture seule. Les codes générés sont effacés après leur durée de conservation.
          */
         get: operations["journal_list"];
         put?: never;
@@ -1514,7 +1514,7 @@ export interface paths {
         put?: never;
         /**
          * Créer ma vitrine
-         * @description Réservé aux comptes professionnels (rôle `pro`), une vitrine par compte. La vitrine naît `registered`, puis passe à `phone_verified` si le numéro du compte est vérifié (toujours le cas après une connexion OTP). `status` et `owner` ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.
+         * @description Ouvert aux comptes `client` et `pro`, une vitrine par compte. Un client devient professionnel (rôle `pro`) dans la même transaction, sans validation : ses jetons restent valables et les droits de professionnel valent aussitôt (relire `GET /me/`). Si la création échoue, il reste client. Créer la vitrine avant d'envoyer des photos. Sont exclus : l'équipe, les ambassadeurs et un compte qu'un administrateur a remis de professionnel en client. La vitrine naît `registered`, puis passe à `phone_verified` si le numéro du compte est vérifié (toujours le cas après une connexion OTP). `status` et `owner` ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.
          */
         post: operations["shops_create"];
         delete?: never;
@@ -2503,6 +2503,7 @@ export interface components {
         };
         JournalActor: {
             id: number;
+            /** @description Vide quand la personne a agi sur son propre compte. */
             name: string;
         };
         JournalEntry: {
@@ -10050,7 +10051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Compte non professionnel (`not_professional`). */
+            /** @description Compte exclu (`not_professional`, `details.reason` : `team`, `ambassador` ou `removed_by_admin`), ou suspendu pendant la requête (`account_disabled`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10068,7 +10069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            /** @description Trop de demandes de création (`rate_limited`, en-tête `Retry-After`). */
             429: {
                 headers: {
                     [name: string]: unknown;

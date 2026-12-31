@@ -1262,8 +1262,10 @@ paths:
       operationId: journal_list
       description: 'Toutes les actions d''administration, la plus récente d''abord
         : modération, tarifs et durées, référentiels, comptes et rôles, ambassadeurs,
-        remboursements, codes générés et écritures de l''admin Django. Lecture seule.
-        Les codes générés sont effacés après leur durée de conservation.'
+        remboursements, codes générés et écritures de l''admin Django, ainsi que les
+        passages en professionnel à la création d''une vitrine (`account.became_pro`,
+        auteur : la personne, sans son nom). Lecture seule. Les codes générés sont
+        effacés après leur durée de conservation.'
       summary: Journal d'audit
       parameters:
       - in: query
@@ -7425,10 +7427,15 @@ paths:
   /api/v1/shops/:
     post:
       operationId: shops_create
-      description: 'Réservé aux comptes professionnels (rôle `pro`), une vitrine par
-        compte. La vitrine naît `registered`, puis passe à `phone_verified` si le
-        numéro du compte est vérifié (toujours le cas après une connexion OTP). `status`
-        et `owner` ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.'
+      description: 'Ouvert aux comptes `client` et `pro`, une vitrine par compte.
+        Un client devient professionnel (rôle `pro`) dans la même transaction, sans
+        validation : ses jetons restent valables et les droits de professionnel valent
+        aussitôt (relire `GET /me/`). Si la création échoue, il reste client. Créer
+        la vitrine avant d''envoyer des photos. Sont exclus : l''équipe, les ambassadeurs
+        et un compte qu''un administrateur a remis de professionnel en client. La
+        vitrine naît `registered`, puis passe à `phone_verified` si le numéro du compte
+        est vérifié (toujours le cas après une connexion OTP). `status` et `owner`
+        ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.'
       summary: Créer ma vitrine
       tags:
       - Vitrines
@@ -7540,26 +7547,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Compte non professionnel (`not_professional`).
+          description: 'Compte exclu (`not_professional`, `details.reason` : `team`,
+            `ambassador` ou `removed_by_admin`), ou suspendu pendant la requête (`account_disabled`).'
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine déjà existante (`shop_exists`).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de demandes de création (`rate_limited`, en-tête `Retry-After`).
         '503':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Aucun code court libre après plusieurs tirages (`short_code_unavailable`).
-        '429':
-          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
-            de secondes de `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/:
     get:
       operationId: shops_retrieve
@@ -11460,6 +11467,7 @@ components:
           type: integer
         name:
           type: string
+          description: Vide quand la personne a agi sur son propre compte.
       required:
       - id
       - name
