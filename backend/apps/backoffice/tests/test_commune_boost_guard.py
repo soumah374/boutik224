@@ -341,7 +341,8 @@ def test_an_order_waits_for_a_deactivation_in_progress_then_is_refused(monkeypat
 
 @pytest.mark.django_db(transaction=True)
 def test_a_boost_activation_and_a_deactivation_do_not_deadlock(monkeypatch):
-    """L'activation tient commande et annonce ; la désactivation ne les attend jamais."""
+    """L'activation tient commande, commune (partagée) et annonce : la désactivation attend la
+    commune, sans jamais attendre la commande ni l'annonce, donc sans cycle."""
     zone = CommuneFactory()
     order = waiting(zone)
     reached, release = threading.Event(), threading.Event()
@@ -354,7 +355,7 @@ def test_a_boost_activation_and_a_deactivation_do_not_deadlock(monkeypatch):
         return attempt
 
     monkeypatch.setattr(boost_services, "start_boost", start_then_hold)
-    activator, _ = in_thread(lambda: boosts.activate_boost(order.pk))
+    activator, activated = in_thread(lambda: boosts.activate_boost(order.pk))
     deactivator, outcome = in_thread(
         lambda: write_services.update("commune", zone.code, is_active=False)
     )
@@ -362,12 +363,14 @@ def test_a_boost_activation_and_a_deactivation_do_not_deadlock(monkeypatch):
     activator.start()
     assert reached.wait(timeout=20)
     deactivator.start()
-    deactivator.join(timeout=10)
-    finished_without_waiting = not deactivator.is_alive()
+    deactivator.join(timeout=1.5)
+    waited = deactivator.is_alive()
     release.set()
     activator.join(timeout=20)
+    deactivator.join(timeout=20)
 
-    assert finished_without_waiting
+    assert waited
+    assert activated == [None]  # aucune erreur d'interblocage
     assert getattr(outcome[0], "code", None) == "commune_has_boosts"
     assert reload_boost_commune(order) == zone.pk
 
