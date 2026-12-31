@@ -120,3 +120,71 @@ Il la met là où se trouve l'ambassadeur, puis la remet avant l'activation : le
 
 ## 7. Non vérifié
 Cahier des charges et diagrammes (absents) ; CI GitHub ; schemathesis ; tests, lint et build du frontend, Playwright, Lighthouse, `npm audit` ; `mutmut` ; précision GPS réelle sur le terrain ; relais des événements par beat et worker. L'image de test n'a pas été reconstruite depuis `uv.lock` (seuls `colorama` et `tzdata`, propres à Windows, y manquent).
+
+---
+
+## Contre-revue (2026-12-31)
+
+**Commit examiné :** 16a8bc6 (diff `e33eca2..16a8bc6`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 5
+
+### Les points de la première revue
+| Point | Constat | État |
+|-------|---------|------|
+| Majeur 1 : essais illimités | quota de 5 refus pour distance par inscription et 24 h ; mon balayage passe encore au 11e essai jugé, mais dans la 3e fenêtre (48 h au moins au lieu de quelques secondes) | réduit, reste ouvert en partie (ci-dessous) |
+| Majeur 2 : refus avant activation sans test | ma mutation échoue (14 tests) | corrigé |
+| Mineur 1 : ambassadeur devenu modérateur | preuve et quota dus sur sa propre inscription (modérateur et administrateur) ; visite prouvée d'avant conservée ; visites ordinaires de l'équipe inchangées | corrigé, voir nouveau mineur A |
+| Mineur 2 : deux règles sans test | mes deux mutations échouent (1 et 3 tests) | corrigé |
+| Mineur 3 : requête incomplète | requête du §8 exécutée sur des données : toutes les visites d'ambassadeur, visite d'équipe exclue, `due` sur la visite prouvée et active, distance vide sans position | corrigé |
+| Mineurs 4, 5, 6 | annoncés au handoff §9 | ouverts |
+
+### Quota
+| Situation (vrai Redis) | Résultat |
+|------------------------|----------|
+| 40 essais simultanés, lointains, ou lointains et proches mêlés | 5 `visit_too_far`, 35 `rate_limited`, aucune visite |
+| Jonction de deux fenêtres | 9 refus jugés en moins d'une seconde ; 10 si une visite acceptée a ouvert la fenêtre |
+| Autre ambassadeur sur la même inscription | 404 |
+| Même ambassadeur, autre vitrine | quota propre (une inscription par vitrine) ; le professionnel ne peut pas changer d'ambassadeur |
+| `Retry-After` | durée restante de la fenêtre, non prolongée par les essais. Redis arrondit à la seconde la plus proche : un essai à l'échéance exacte peut recevoir un dernier 429 (vu avec une fenêtre de 4 s ; sans effet sur 24 h) |
+| Redis injoignable | 12 essais lointains en 409, essai proche en 201 : quota ouvert, distance vérifiée |
+| 429 et journaux | `{code, message, details: {retry_after}}` ; ni position ni distance, identifiants seulement |
+
+Comptent : les seuls `visit_too_far`. Ne comptent pas : position absente, vitrine sans position ou sans quartier, visite acceptée, rejeu (200 même quota atteint), équipe sur l'inscription d'autrui.
+
+### Problèmes
+
+#### [MAJEUR 1, réduit] La preuve reste déclarative
+La position d'une vitrine active est publique et un GPS peut être simulé : limite acceptée par le coordinateur, avec contrôle avant versement. L'équipe ne voit ni la distance ni les refus dans l'admin : suivi BE-067.
+
+#### [MAJEUR 2] Test instable introduit par la tâche
+- **Où :** `backend/apps/ambassadors/tests/test_visit_proximity.py`, `test_a_refusal_reveals_neither_the_shop_position_nor_the_distance` (recherche de `"13.6,"` dans `record.__dict__`). Présent depuis 818d7e0 : je ne l'avais pas vu à la première revue.
+- **Observé :** le journal d'accès porte `duration_ms` ; une requête de 13,6 ms (ou 113,6, etc.) contient `13.6,` et fait échouer le test. C'est arrivé dans ma suite complète. 1 échec sur 300 exécutions ensuite ; 2 sur 2 en forçant `duration_ms` à 13,6. Le code de production n'est pas en cause.
+- **Attendu :** écarter les champs de temps avant la recherche, ou chercher des valeurs qu'un temps ne peut pas produire.
+- **Reproduire :** remplacer la durée par `13.6` dans `core/middleware.py:51`, puis `pytest apps/ambassadors/tests/test_visit_proximity.py -k reveals`.
+- **Gravité :** à corriger avant fusion de préférence (la CI peut échouer au hasard).
+
+#### [MINEUR A] Un ambassadeur devenu membre de l'équipe peut remettre un badge retiré, et ouvrir sa commission
+- **Où :** `backend/apps/ambassadors/services.py`, `record_field_visit`, branche `if _is_team(actor):`.
+- **Observé :** visite prouvée, badge retiré par l'équipe (aucune commission à l'activation), compte passé `moderator`, puis : rejeu sans position (action de l'admin), rejeu par l'API depuis l'autre bout du pays, ou nouvelle visite un autre jour avec position proche. Dans les trois cas le badge revient, le retrait est effacé et une commission `due` est créée. Témoin resté ambassadeur : rien.
+- **Attendu :** sur sa propre inscription, ne pas lui appliquer la branche « équipe » (ni levée du retrait, ni badge remis).
+- **Gravité :** mineure. Il faut qu'un administrateur fasse de cet ambassadeur un membre de l'équipe, lequel a déjà ces pouvoirs sur les inscriptions des autres, et le versement reste manuel. Le handoff §9 ne cite que le rejeu et le badge : la commission et les nouvelles visites sont aussi concernées, et la ligne « comme un ambassadeur » du §5 est incomplète.
+
+#### [MINEUR B] Deux comportements sans test
+Restent verts : `Retry-After` remplacé par la durée entière de la fenêtre ; journal des refus `no_position` et `no_location` supprimé.
+
+Mineurs 4, 5 et 6 : ouverts, inchangés.
+
+### Vérifications
+| Vérification | Résultat |
+|--------------|----------|
+| TDD | 10ff17c avant bf55c90 (rouge rejoué : 6 échecs, 160 passés) ; 3e5d421 avant 922ef43 (2 échecs, 167 passés) ; tests de 2fe2d67 sur code déjà correct, prouvés par mutation |
+| Suite complète, un passage (`ci_checks.sh tests`) | **6488 passés, 1 échec** (MAJEUR 2), 2 ignorés ; couverture 98,63 %. Le fichier seul : 42 passés. Test absent de `origin/main` |
+| Mutations | 12 : 10 tuées, 2 survivantes (MINEUR B) |
+| Concurrence | 13 paires × 20 tours, aucun interblocage |
+| ruff, format, mypy (583 fichiers), bandit, `makemigrations --check`, contrat OpenAPI | sans erreur |
+| Client frontend régénéré, typage | identique, vert |
+| `.env.example` | les deux variables du quota y sont, avec les bons défauts |
+| Handoff §8 et §9 | requête et chiffres du quota exacts ; réserve du MINEUR A sur le §9 |
+
+Non vérifié : CI GitHub, schemathesis, pip-audit (aucune dépendance modifiée), tests, lint et build du frontend, Playwright, `mutmut`, Redis lent (l'appel au quota se fait sous les verrous de la visite, délai maximal de 2 s).
