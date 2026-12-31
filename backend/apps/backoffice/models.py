@@ -1,4 +1,4 @@
-"""Trace des décisions de modération (F-101)."""
+"""Traces de l'équipe : décisions de modération (F-101) et paramétrage (F-103)."""
 
 from typing import Any, Never
 
@@ -76,3 +76,42 @@ class ModerationAction(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> Never:
         raise TypeError("Une décision de modération ne se supprime pas.")
+
+
+class SettingChange(models.Model):
+    """Un changement de tarif ou de durée, son auteur et son motif (BE-065). Écrit une fois,
+    jamais modifié ni supprimé. Les valeurs appliquées vivent dans leur module : `payments.Tariff`
+    et `core.DurationChange`."""
+
+    class Kind(models.TextChoices):
+        TARIFF_CREATED = "tariff_created", "Tarif saisi"
+        TARIFF_WITHDRAWN = "tariff_withdrawn", "Tarif retiré"
+        DURATION_CHANGED = "duration_changed", "Durée modifiée"
+
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    key = models.CharField(max_length=30, blank=True, default="")  # durée concernée
+    tariff_id = models.BigIntegerField(null=True, blank=True)  # tarif concerné
+    old_value = models.BigIntegerField(null=True, blank=True)  # GNF ou jours
+    new_value = models.BigIntegerField(null=True, blank=True)
+    reason = models.TextField(max_length=500)  # lu par l'équipe seule
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["kind", "-id"], name="settingchange_kind_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(reason=""), name="settingchange_reason_required"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Paramétrage {self.pk} ({self.kind})"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Une trace de paramétrage ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Une trace de paramétrage ne se supprime pas.")

@@ -504,6 +504,7 @@ SPECTACULAR_SETTINGS = {
         "ModerationActionEnum": "apps.backoffice.models.ModerationAction.Action",
         "DisputeStatusEnum": "apps.trust.models.Dispute.Status",
         "RewardStatusEnum": "apps.loyalty.models.Reward.Status",
+        "SettingChangeKindEnum": "apps.backoffice.models.SettingChange.Kind",
         "LoyaltyProgramKindEnum": "apps.loyalty.models.Program.Kind",
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
     },
