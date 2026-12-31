@@ -6,6 +6,8 @@ from django.core.cache import cache
 
 from apps.accounts.models import User
 from apps.accounts.tests.factories import ProUserFactory, UserFactory
+from apps.backoffice import referential_services
+from apps.backoffice.errors import SettingsForbiddenError
 from apps.referentials.tests.factories import (
     CategoryFactory,
     CommuneFactory,
@@ -423,3 +425,26 @@ def test_the_cache_is_dropped_again_after_the_commit(admin, django_capture_on_co
         callback()
 
     assert cache.get("ref:v1:trades") is None
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_unknown_code_is_not_found(admin, kind):
+    client = client_for(admin)
+
+    responses = [
+        client.get(url(kind, "inconnu")),
+        patch(admin, kind, "inconnu", name="X"),
+        delete(admin, kind, "inconnu"),
+        act(admin, kind, "inconnu", "deactivate"),
+    ]
+
+    assert [(r.status_code, r.json()["code"]) for r in responses] == [(404, "not_found")] * 4
+
+
+def test_the_service_refuses_a_non_administrator_without_the_view():
+    trade = TradeFactory()
+
+    with pytest.raises(SettingsForbiddenError):
+        referential_services.delete(staff(User.Role.MODERATOR), "trade", trade.code)
+
+    assert model("trade").objects.filter(pk=trade.pk).exists()
