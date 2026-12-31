@@ -15,7 +15,14 @@ export function Trend({ change, difference }: { change: Change | null; differenc
   if (!change) return <p className={styles.trend}>{t('admin.dashboard.noTrend')}</p>;
   const { direction, percent } = change;
   const Arrow = ARROWS[direction];
-  const amount = difference ?? (percent === null ? undefined : formatRate(Math.abs(percent) / 100));
+  let amount = difference;
+  if (amount === undefined && percent !== null) {
+    // Sous 0,05 %, l'arrondi à une décimale écrirait « 0 % » à côté d'une hausse.
+    amount =
+      Math.abs(percent) < 0.05
+        ? t('admin.dashboard.underTenth')
+        : formatRate(Math.abs(percent) / 100);
+  }
   let text;
   if (direction === 'same') text = t('admin.dashboard.same');
   else if (amount === undefined) text = t(`admin.dashboard.${direction}Only`);
@@ -55,7 +62,11 @@ export function Metric({
   );
 }
 
-export function Help({ topic }: { topic: 'activePros' | 'retention' | 'collected' | 'smsCost' }) {
+export function Help({
+  topic,
+}: {
+  topic: 'signups' | 'activePros' | 'retention' | 'collected' | 'smsCost';
+}) {
   const { t } = useTranslation();
   return (
     <details className={styles.help}>

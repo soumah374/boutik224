@@ -21,6 +21,7 @@
       "upOnly": "Hausse (pas de pourcentage)",
       "downOnly": "Baisse (pas de pourcentage)",
       "same": "Stable",
+      "underTenth": "moins de 0,1 %",
       "noTrend": "Pas d’évolution à calculer",
       "point_one": "{{value}} point",
       "point_other": "{{value}} points",
@@ -55,13 +56,17 @@
       "unknownCostShort": "coût inconnu",
       "unpriced": "Prix non réglé pour : {{providers}}",
       "help": {
+        "signups": {
+          "question": "Qui est compté dans les inscriptions ?",
+          "answer": "Les comptes créés pendant la période, classés par leur rôle actuel, supprimés depuis compris. L’équipe interne n’est pas comptée."
+        },
         "activePros": {
           "question": "Qu’est-ce qu’un pro actif ?",
           "answer": "Une vitrine avec au moins une annonce publiée ou un passage client confirmé pendant la période, même fermée ou suspendue depuis."
         },
         "retention": {
           "question": "Que mesure la rétention ?",
-          "answer": "La part des pros actifs de la période d’avant qui sont encore actifs. Une vitrine fermée ou suspendue depuis est perdue."
+          "answer": "La part des pros actifs de la période d’avant qui sont encore actifs. Une vitrine fermée ou suspendue depuis, ou dont le compte est désactivé, est perdue."
         },
         "collected": {
           "question": "Que veut dire « encaissé » ?",

@@ -72,6 +72,7 @@ function Activity({ period, previous, active_shops }: Dashboard) {
             />
           ))}
         </ul>
+        <Help topic="signups" />
       </Amount>
       <Amount
         label={t('admin.dashboard.activePros')}

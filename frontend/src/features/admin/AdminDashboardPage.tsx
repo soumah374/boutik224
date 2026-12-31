@@ -55,10 +55,11 @@ export default function AdminDashboardPage() {
   const dashboard = useDashboard(days);
   const online = useOnline();
   const data = dashboard.data;
-  useDocumentTitle(t('admin.dashboard.title'));
+  const refused = dashboard.error instanceof ApiError && dashboard.error.status === 403;
+  useDocumentTitle(t(refused ? 'admin.deniedTitle' : 'admin.dashboard.title'));
 
   // Avant les chiffres déjà lus : un accès retiré ne les laisse pas à l'écran.
-  if (dashboard.error instanceof ApiError && dashboard.error.status === 403) {
+  if (refused) {
     return <AdminRefused reason="denied" />;
   }
 
