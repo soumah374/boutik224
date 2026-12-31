@@ -105,7 +105,9 @@ class ListingDetailView(APIView):
     def patch(self, request: Request, listing_id: int) -> Response:
         listing = _listing_or_404(listing_id)
         services.ensure_can_manage(_user(request), listing)  # avant le corps : rien ne filtre
-        body = serializers.ListingUpdateSerializer(data=request.data, partial=True)
+        body = serializers.ListingUpdateSerializer(
+            data=request.data, partial=True, context={"listing": listing}
+        )
         body.is_valid(raise_exception=True)
         services.update_listing(_user(request), listing_id, **body.validated_data)
         return Response(_represent(request, listing_id))

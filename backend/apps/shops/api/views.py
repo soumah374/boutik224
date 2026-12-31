@@ -50,8 +50,10 @@ def _shop_or_404(shop_id: int) -> Shop:
     return shop
 
 
-def _body(request: Request, partial: bool) -> dict[str, Any]:
-    serializer = serializers.ShopWriteSerializer(data=request.data, partial=partial)
+def _body(request: Request, partial: bool, shop: Shop | None = None) -> dict[str, Any]:
+    serializer = serializers.ShopWriteSerializer(
+        data=request.data, partial=partial, context={"shop": shop}
+    )
     serializer.is_valid(raise_exception=True)
     return dict(serializer.validated_data)
 
@@ -174,7 +176,7 @@ class ShopDetailView(APIView):
     def patch(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
         services.ensure_can_manage(_user(request), shop)  # avant le corps : rien ne filtre
-        data = _body(request, partial=True)
+        data = _body(request, partial=True, shop=shop)
         services.update_shop(_user(request), shop, **data)
         return Response(_fresh(shop_id))
 
