@@ -327,3 +327,34 @@ def test_a_redisplayed_page_does_not_empty_rights_it_no_longer_shows():
 
     assert response.status_code == 302, response.content
     assert rights_of(member)[0] == ["support"]
+
+
+def redisplayed_after_an_appointment(client, target) -> dict[str, Any]:
+    """Fiche d'un compte public, nommé modérateur avant l'envoi, refusé faute de motif."""
+    page = opened(client, target)
+    team_services.set_team_role(team_user(), target.pk, User.Role.MODERATOR, reason="Arrivée")
+    refused = submit(client, target, page, is_active=None)
+    assert refused.status_code == 200
+    return shown(refused)
+
+
+def test_a_group_chosen_on_a_redisplayed_page_is_applied():
+    target, client = UserFactory(verified=True), logged(team_user())
+    group = Group.objects.create(name="support")
+    page = redisplayed_after_an_appointment(client, target)
+
+    response = submit(client, target, page, groups=[str(group.pk)], is_active="on")
+
+    assert response.status_code == 302, response.content
+    assert rights_of(target)[0] == ["support"]
+
+
+def test_a_redisplayed_page_left_alone_keeps_the_groups_given_meanwhile():
+    target, client = UserFactory(verified=True), logged(team_user())
+    page = redisplayed_after_an_appointment(client, target)
+    fresh(target).groups.add(Group.objects.create(name="support"))
+
+    response = submit(client, target, page, is_active="on", full_name="Nom")
+
+    assert response.status_code == 302, response.content
+    assert rights_of(target)[0] == ["support"]
