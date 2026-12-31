@@ -10004,13 +10004,14 @@ components:
         active_pros:
           type: integer
           description: Vitrines avec une annonce publiée ou un passage confirmé pendant
-            la période.
+            la période, fermées ou suspendues depuis comprises.
         retention:
           type: number
           format: double
           nullable: true
           description: Part (0 à 1) des pros actifs de la période précédente encore
-            actifs sur celle-ci ; `null` si aucun ne l'était.
+            actifs sur celle-ci ; `null` si aucun ne l'était. Pour la période affichée,
+            une vitrine fermée ou suspendue depuis est perdue.
         reviews:
           type: integer
           description: Avis donnés pendant la période et toujours affichés.

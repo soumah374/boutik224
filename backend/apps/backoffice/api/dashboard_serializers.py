@@ -38,13 +38,17 @@ class AdminFiguresSerializer(serializers.Serializer):
         help_text="Comptes créés pendant la période, par rôle actuel, hors équipe interne."
     )
     active_pros = serializers.IntegerField(
-        help_text="Vitrines avec une annonce publiée ou un passage confirmé pendant la période."
+        help_text=(
+            "Vitrines avec une annonce publiée ou un passage confirmé pendant la période, "
+            "fermées ou suspendues depuis comprises."
+        )
     )
     retention = serializers.FloatField(
         allow_null=True,
         help_text=(
             "Part (0 à 1) des pros actifs de la période précédente encore actifs sur celle-ci ; "
-            "`null` si aucun ne l'était."
+            "`null` si aucun ne l'était. Pour la période affichée, une vitrine fermée ou "
+            "suspendue depuis est perdue."
         ),
     )
     reviews = serializers.IntegerField(
