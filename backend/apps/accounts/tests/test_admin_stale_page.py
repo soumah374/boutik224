@@ -235,11 +235,10 @@ def test_rights_changed_on_both_sides_are_refused(field):
     page = opened(client, member)
     fresh(member).groups.clear()
     fresh(member).user_permissions.clear()
-    extra = (
-        str(Group.objects.create(name="other").pk)
-        if field == "groups"
-        else str(Permission.objects.first().pk)
-    )
+    if field == "groups":
+        extra = str(Group.objects.create(name="other").pk)
+    else:  # une permission que la fiche n'affichait pas comme choisie
+        extra = str(Permission.objects.exclude(pk__in=page[field]).values_list("pk", flat=True)[0])
 
     response = save(client, member, page, **{field: [*page[field], extra]})
 
@@ -300,3 +299,11 @@ def test_a_suspension_waits_for_the_page_being_saved(monkeypatch):
     assert response.status_code == 302
     assert passed_early == [False]
     assert (fresh(target).is_active, fresh(target).full_name) == (False, "Nom")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_post_on_the_history_page_does_not_fail():
+    """Cette page charge aussi le compte, hors transaction : aucun verrou à y prendre."""
+    target, client = UserFactory(verified=True), logged(team_user())
+
+    assert client.post(url("history", target.pk)).status_code == 200
