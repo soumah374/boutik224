@@ -192,3 +192,9 @@ class TariffNotWithdrawableError(DomainError):
     code = "tariff_not_withdrawable"
     message = "Ce tarif est déjà remplacé : seul le tarif en vigueur ou à venir se retire."
     status_code = 409
+
+
+class TariffsNotProfessionalError(DomainError):
+    code = "not_professional"
+    message = "Les prix des boosts sont réservés aux comptes professionnels."
+    status_code = 403
