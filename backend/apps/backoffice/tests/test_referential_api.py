@@ -39,7 +39,7 @@ def admin():
 
 
 def body_for(kind: str, code: str = "nouveau") -> dict:
-    body = {"code": code, "name": "Nouveau"}
+    body: dict[str, object] = {"code": code, "name": "Nouveau"}
     if kind == "quartier":
         body["commune"] = CommuneFactory().code
     return body

@@ -49,7 +49,7 @@ class QuartierItemSerializer(CommuneItemSerializer):
 
 
 class CategoryItemSerializer(ReferenceItemSerializer):
-    parent = serializers.CharField(allow_null=True, help_text="Code de la racine.")
+    parent = serializers.CharField(allow_null=True, help_text="Code de la racine.")  # type: ignore[assignment]  # champ, pas Field.parent
 
 
 class TradeItemSerializer(ReferenceItemSerializer):
@@ -116,11 +116,11 @@ def _parent() -> StrictCharField:
 
 
 class CategoryUpdateSerializer(_UpdateSerializer):
-    parent = _parent()
+    parent = _parent()  # type: ignore[assignment]  # champ, pas Field.parent
 
 
 class CategoryCreateSerializer(_CreateSerializer):
-    parent = _parent()
+    parent = _parent()  # type: ignore[assignment]  # champ, pas Field.parent
 
 
 def _synonyms() -> OneLineField:
@@ -150,7 +150,7 @@ class QuartierFilterSerializer(ActiveFilterSerializer):
 
 
 class CategoryFilterSerializer(ActiveFilterSerializer):
-    parent = serializers.CharField(max_length=60, required=False, help_text="Code de la racine.")
+    parent = serializers.CharField(max_length=60, required=False, help_text="Code de la racine.")  # type: ignore[assignment]  # champ, pas Field.parent
 
 
 class ReferentialChangeSerializer(serializers.ModelSerializer):

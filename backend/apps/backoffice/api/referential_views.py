@@ -16,7 +16,7 @@ from apps.referentials import write_services
 
 from .. import referential_services
 from . import referential_serializers as serializers
-from .settings_views import _DENIED, SettingsView, _actor, _error
+from .admin_base import DENIED, AdminView, actor_of, error_response
 
 TAG = "Référentiels (back-office)"
 
@@ -69,8 +69,8 @@ RESOURCES = (
     ),
 )
 
-_NOT_FOUND = _error("Élément inconnu (`not_found`).")
-_INVALID = _error("Champ invalide, inconnu ou non modifiable (`validation_error`).")
+_NOT_FOUND = error_response("Élément inconnu (`not_found`).")
+_INVALID = error_response("Champ invalide, inconnu ou non modifiable (`validation_error`).")
 
 
 def _data(resource: Resource, item: Any) -> Any:
@@ -78,7 +78,7 @@ def _data(resource: Resource, item: Any) -> Any:
 
 
 def _list_view(resource: Resource) -> type[APIView]:
-    class ListView(SettingsView):
+    class ListView(AdminView):
         @extend_schema(
             operation_id=f"backoffice_{resource.plural}_list",
             tags=[TAG],
@@ -90,8 +90,8 @@ def _list_view(resource: Resource) -> type[APIView]:
                     f"{resource.item.__name__.removesuffix('Serializer')}List",
                     {"results": resource.item(many=True)},
                 ),
-                400: _error("Filtre invalide (`validation_error`)."),
-                **_DENIED,
+                400: error_response("Filtre invalide (`validation_error`)."),
+                **DENIED,
             },
         )
         def get(self, request: Request) -> Response:
@@ -111,15 +111,15 @@ def _list_view(resource: Resource) -> type[APIView]:
             responses={
                 201: resource.item,
                 400: _INVALID,
-                409: _error("Code déjà utilisé (`code_taken`)."),
-                **_DENIED,
+                409: error_response("Code déjà utilisé (`code_taken`)."),
+                **DENIED,
             },
         )
         def post(self, request: Request) -> Response:
             body = resource.create(data=request.data)
             body.is_valid(raise_exception=True)
             write = referential_services.create(
-                _actor(request), resource.kind, **body.validated_data
+                actor_of(request), resource.kind, **body.validated_data
             )
             return Response(_data(resource, write.item), status=status.HTTP_201_CREATED)
 
@@ -127,12 +127,12 @@ def _list_view(resource: Resource) -> type[APIView]:
 
 
 def _item_view(resource: Resource) -> type[APIView]:
-    class ItemView(SettingsView):
+    class ItemView(AdminView):
         @extend_schema(
             operation_id=f"backoffice_{resource.plural}_read",
             tags=[TAG],
             summary=f"Lire : {resource.label}",
-            responses={200: resource.item, 404: _NOT_FOUND, **_DENIED},
+            responses={200: resource.item, 404: _NOT_FOUND, **DENIED},
         )
         def get(self, request: Request, code: str) -> Response:
             return Response(_data(resource, referential_selectors.item(resource.kind, code)))
@@ -143,13 +143,13 @@ def _item_view(resource: Resource) -> type[APIView]:
             summary=f"Modifier : {resource.label}",
             description="Champs fournis seulement. `code` et `is_active` ne se modifient pas ici.",
             request=resource.update,
-            responses={200: resource.item, 400: _INVALID, 404: _NOT_FOUND, **_DENIED},
+            responses={200: resource.item, 400: _INVALID, 404: _NOT_FOUND, **DENIED},
         )
         def patch(self, request: Request, code: str) -> Response:
             body = resource.update(data=request.data, partial=True)
             body.is_valid(raise_exception=True)
             write = referential_services.update(
-                _actor(request), resource.kind, code, **body.validated_data
+                actor_of(request), resource.kind, code, **body.validated_data
             )
             return Response(_data(resource, write.item))
 
@@ -165,12 +165,12 @@ def _item_view(resource: Resource) -> type[APIView]:
             responses={
                 204: None,
                 404: _NOT_FOUND,
-                409: _error("Élément utilisé (`referential_in_use`)."),
-                **_DENIED,
+                409: error_response("Élément utilisé (`referential_in_use`)."),
+                **DENIED,
             },
         )
         def delete(self, request: Request, code: str) -> Response:
-            referential_services.delete(_actor(request), resource.kind, code)
+            referential_services.delete(actor_of(request), resource.kind, code)
             return Response(status=status.HTTP_204_NO_CONTENT)
 
     return ItemView
@@ -179,7 +179,7 @@ def _item_view(resource: Resource) -> type[APIView]:
 def _state_view(resource: Resource, active: bool) -> type[APIView]:
     verb = "reactivate" if active else "deactivate"
 
-    class StateView(SettingsView):
+    class StateView(AdminView):
         @extend_schema(
             operation_id=f"backoffice_{resource.plural}_{verb}",
             tags=[TAG],
@@ -189,10 +189,10 @@ def _state_view(resource: Resource, active: bool) -> type[APIView]:
                 "choix ; ce qui l'utilise déjà le garde."
             ),
             request=None,
-            responses={200: resource.item, 404: _NOT_FOUND, **_DENIED},
+            responses={200: resource.item, 404: _NOT_FOUND, **DENIED},
         )
         def post(self, request: Request, code: str) -> Response:
-            write = referential_services.set_active(_actor(request), resource.kind, code, active)
+            write = referential_services.set_active(actor_of(request), resource.kind, code, active)
             return Response(_data(resource, write.item))
 
     return StateView
@@ -202,7 +202,7 @@ class ChangePagination(DefaultCursorPagination):
     schema_example_url = "http://api.example.org/api/v1/backoffice/referentials/changes/"
 
 
-class ReferentialChangesView(SettingsView):
+class ReferentialChangesView(AdminView):
     pagination_class = ChangePagination
 
     @extend_schema(
@@ -217,8 +217,8 @@ class ReferentialChangesView(SettingsView):
         filters=False,
         responses={
             200: serializers.ReferentialChangeSerializer(many=True),
-            400: _error("Filtre invalide (`validation_error`)."),
-            **_DENIED,
+            400: error_response("Filtre invalide (`validation_error`)."),
+            **DENIED,
         },
     )
     def get(self, request: Request) -> Response:
