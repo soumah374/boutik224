@@ -160,3 +160,98 @@ suppression archive aussi : filtre redondant, non couvert) ; `_default_manager` 
 ## 6. Non vérifié
 Couverture du front, Playwright, schemathesis, Lighthouse, navigateur réel, pile complète avec
 `beat` et `worker`, rouges initiaux rejoués.
+
+---
+
+## 7. Contre-revue (2026-12-31)
+
+**Commit examiné :** 8b079b2 (`c5a0045..8b079b2`)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 (M2, laissé sans règle par l'utilisateur) · MINEUR : 5 (m2, m3, m5, m7, m8)
+
+### Suite donnée aux constats
+| Constat | État | Vérification |
+|---------|------|--------------|
+| M1 paiement tardif | **corrigé** | essai réel ci-dessous |
+| M2 quartier déplacé | ouvert, par décision : consigne de ne pas déplacer un quartier portant des boosts | consigne présente (handoff §8 et §9) ; rien ne l'impose dans le code |
+| m1 erreur 500 | **corrigé** ; mon exemple était faux | voir ci-dessous |
+| m2 `related_name="+"` | noté, non corrigé ; handoff rectifié | lu |
+| m3 500 en suppression concurrente | noté, non corrigé | lu |
+| m4 message de refus | message **corrigé** ; les cas de blocage restent, décrits au handoff §10 | test et lecture |
+| m5 désactivation retardée | noté, non corrigé ; la confirmation et le démarrage ajoutent des verrous partagés | lu |
+| m6 verrou des écritures sans test | **corrigé** | test de deux déplacements simultanés, lu et vert |
+
+### M1 rejoué
+36 cas : commande expirée, échouée, ou échue non balayée × premier achat ou second achat de la même
+annonce × confirmation directe, webhook Orange, vérification Orange, `refresh_order_status`, webhook
+MTN, vérification MTN.
+- 26 cas confirmés : commande `paid` avec `refund_due_at` dès la confirmation, `boost_state =
+  to_refund`, aucun boost. Puis réactivation avant traitement, événements livrés deux fois,
+  confirmation rejouée, balayage : rien ne change. Une seule notification `boost_refund_due`, à
+  l'acheteur, aucune `boost_started`. `mark_refunded` accepte, et se rejoue.
+- 10 cas (commande échouée, hors confirmation directe) : l'opérateur ne peut plus confirmer, la
+  référence d'interrogation ayant été effacée à l'échec. La commande reste `failed` ; le webhook
+  répond 503 et trace l'anomalie `unusable_confirmation`. Comportement antérieur à BE-062, identique
+  quelle que soit la commune.
+- Non touchés : boost en cours dans une autre commune (même annonce), paiement tardif dans une commune
+  active, commande qui n'est pas un boost.
+
+### Concurrence
+- 40 tours avec confirmations, démarrages, trois désactivations et `process_boosts` simultanés :
+  10 désactivations passent et 30 sont refusées ; aucune commune inactive avec un boost restant ou une
+  commande payée sans marque ; aucun interblocage.
+- 3 `load_referentials` pendant 10 confirmations et démarrages : aucune erreur.
+- Désactivation arrêtée avec la commune verrouillée, avant ses comptages, pendant qu'une confirmation
+  ou un démarrage tient la commande : l'autre attend, la désactivation est refusée, aucun
+  interblocage.
+- `test_a_boost_activation_and_a_deactivation_do_not_deadlock` modifié : **pas un affaiblissement**.
+  Il exige toujours l'absence d'interblocage (`activated == [None]`) et le refus ; l'attente exigée
+  découle du verrou partagé voulu. « La désactivation ne verrouille ni commande ni annonce » reste
+  exact ; elle attend la fin de la transaction qui tient la commune, et personne qui tient la commune
+  n'attend la désactivation. La docstring du test (« sans jamais attendre la commande ni l'annonce »)
+  s'entend des verrous de ces lignes, pas de la durée.
+
+### m1 tranché par requêtes brutes (`runserver`, jeton réel)
+| Requête | c5a0045 | 8b079b2 |
+|---------|---------|---------|
+| Substitut dans `name`, `code`, `synonyms` | 400 | 400 |
+| Substitut en nom de champ inconnu (référentiels et `POST /shops/`) | **500** | 400 |
+| Substitut dans `trades`, clés d'`opening_hours` ou `location` | 400 | 400 |
+| Nom de champ inconnu accentué | 400, nom intact | 400, nom intact |
+
+Le développeur a raison : le 500 que j'avais signalé sur `name` venait du client de test, qui échoue
+à l'encodage avant l'envoi. Le seul 500 venait d'un nom de champ inconnu. Aucune régression trouvée.
+
+### Discipline TDD
+Tests avant le code : `cba0daa`, `cb0fd17`, `a5b7b0a`, `d380626`, puis `df14908`, `32430f9`. Rouge
+rejoué sur `d380626` : 18 failed, 42 passed, conforme au handoff. `a258a60` ajoute après coup un test
+(commande non boost), annoncé ; son seul rôle est de fixer une condition déjà écrite.
+
+### Résultats automatiques
+| Vérification | Résultat |
+|--------------|----------|
+| Suite complète avec couverture | 6605 passed, 1 failed, 2 skipped, couverture 98,66 % (28 min 35 s) |
+| Échec | `test_gunicorn_default_metrics.py::test_default_directory_gives_stable_increasing_readings` : `TimeoutError` sous charge, fichier non touché ; relancé seul, 3 passed |
+| `test_celery_log_redaction.py` (instabilité signalée) | 30 exécutions du fichier sous charge : 30 réussies ; non reproduit ; fichier non touché |
+| `ruff`, `ruff format --check`, `mypy` (598 fichiers), `bandit`, `makemigrations --check` | sans erreur |
+| Schéma OpenAPI régénéré | identique ; ni `openapi/` ni `frontend/` modifiés depuis c5a0045 |
+
+### Mutations sur le nouveau code (8)
+5 détectées : `FOR KEY SHARE`, ordre des vérifications au démarrage, marque existante ignorée,
+événement de remboursement absent, désactivation sans verrou de ligne.
+3 survivantes : vérification à la confirmation limitée à `paid_late` (sans effet observable par les
+voies normales, une commande payable bloquant la désactivation), m7 et m8.
+
+#### [MINEUR] m7 – L'ordre des verrous n'est pas fixé par un test
+- **Où :** `backend/apps/payments/boosts.py` `guard_commune_deactivation`.
+- Une garde qui verrouillerait les commandes (`select_for_update`) créerait un cycle avec la
+  confirmation (commande puis commune) ; les 918 tests passent. Le code actuel ne le fait pas.
+
+#### [MINEUR] m8 – Rien ne vérifie que les noms de champs accentués restent intacts
+- **Où :** `backend/apps/core/api/fields.py:44`.
+- Remplacer l'encodage par `encode("ascii", ...)` abîme les noms accentués dans `details` ; aucun
+  test ne le voit (4948 tests). Le comportement actuel est correct.
+
+### Non vérifié
+Front (lint, typage, vitest : aucun fichier modifié depuis la première revue), Playwright,
+schemathesis, pile complète avec `beat`, `worker` et courtier, opérateurs de paiement réels.
