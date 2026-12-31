@@ -1,6 +1,6 @@
 # FE-023 – Passation : signaler les visites d'une vitrine
 
-**Branche :** `feat/FE-023-signaler-visites` · **Statut :** APPROUVÉ par la QA (`docs/qa/FE-023-front.md` : 0 bloquant, 4 majeurs, 2 mineurs) ; M3 et M4 soldés, M1 et M2 à trancher par l'utilisateur · contrat inchangé (`api:generate` sans différence)
+**Branche :** `feat/FE-023-signaler-visites` · **Statut :** APPROUVÉ par la QA (`docs/qa/FE-023-front.md` : 0 bloquant, 4 majeurs, 2 mineurs) ; M3 et M4 soldés, M1 et M2 acceptés par l'utilisateur le 2026-12-31 · contrat inchangé (`api:generate` sans différence)
 
 ## Livré
 - `useAudience.ts` : `view` à l'affichage d'une vitrine publique, `call` et `whatsapp` à l'appui sur les liens. `POST /api/v1/shops/{id}/interactions/` par le client typé, avec `keepalive`, sans attente ; les échecs sont ignorés.
@@ -9,11 +9,11 @@
 
 ## Choix
 - **Aucun rafraîchissement de session pour un signalement.** Le client ordinaire rafraîchit sans accès en mémoire ou sur 401. Ici, cela consommerait le jeton au moment où l'appel ou WhatsApp met la page en arrière-plan (risque de reconnexion forcée), pourrait fermer la session depuis un écran public, et contredirait la règle « la vitrine publique se lit sans toucher à la session ». La requête prend le jeton en mémoire s'il y en a un.
-- **Conséquence à connaître, pour le critère « le propriétaire ne compte pas » (M1, à valider) :**
+- **Conséquence à connaître, pour le critère « le propriétaire ne compte pas » (M1, accepté) :**
   - connecté avec un accès valable (parcours « Ma vitrine » puis page publique) : reconnu, non compté ;
   - après un rechargement ou un lien ouvert à neuf (session gardée, pas d'accès en mémoire) : envoyé **en visiteur**, donc le propriétaire est compté, vue comme clics : une fois par jour, par type **et par couple adresse et navigateur**. Un changement de réseau (Wi-Fi, données mobiles, adresse d'opérateur qui change) le recompte.
   L'autre option, ne rien envoyer sans accès en mémoire, écarterait toujours le propriétaire mais perdrait aussi tous les clients connectés après un rechargement. Si le critère doit s'entendre « jamais compté », il n'est pas rempli.
-- **Accès expiré (15 min) : 401, signalement perdu, sans rejeu anonyme (M2, à trancher avec M1).** Cela vaut pour **tout compte connecté, clients compris**, et pour les **clics « Appeler » et « WhatsApp »** autant que pour la vue. Les écrans publics ne font aucun appel authentifié : la perte dure tant que la personne y reste.
+- **Accès expiré (15 min) : 401, signalement perdu, sans rejeu anonyme (M2, accepté avec M1).** Cela vaut pour **tout compte connecté, clients compris**, et pour les **clics « Appeler » et « WhatsApp »** autant que pour la vue. Les écrans publics ne font aucun appel authentifié : la perte dure tant que la personne y reste.
 - **Copie du téléphone** : rien, ni vue ni clic, tant que le serveur n'a pas répondu pendant cet affichage (réseau lent compris). Une fois la vue partie, les clics comptent même si une relecture échoue ensuite.
 - **Une vue par affichage** : un nouvel affichage (retour sur la vitrine, changement de session) la signale de nouveau. Le serveur n'écarte la répétition que pour une même identité (compte, ou adresse et navigateur) : une connexion ou une déconnexion pendant l'affichage, même depuis un autre onglet, compte pour **deux visiteurs**. De même pour un client vu en visiteur après un rechargement, puis avec son jeton ; et un propriétaire qui se déconnecte sur la page est compté.
 - Chaque appui envoie une requête : répéter sous la même identité est sans effet côté serveur.
