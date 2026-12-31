@@ -1,4 +1,4 @@
-import { LogOut, Store, UserRound } from 'lucide-react';
+import { LayoutDashboard, LogOut, Store, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
@@ -88,6 +88,15 @@ export default function ProfilePage() {
               <p className={styles.muted}>{t('profile.shop.text')}</p>
               <ButtonLink variant="secondary" icon={Store} to="/vitrine">
                 {t('profile.myShop')}
+              </ButtonLink>
+            </section>
+          )}
+          {profile.data?.role === 'admin' && (
+            <section className={styles.card} aria-labelledby="profile-admin-title">
+              <h2 id="profile-admin-title">{t('profile.admin.title')}</h2>
+              <p className={styles.muted}>{t('profile.admin.text')}</p>
+              <ButtonLink variant="secondary" icon={LayoutDashboard} to="/administration">
+                {t('profile.admin.open')}
               </ButtonLink>
             </section>
           )}
