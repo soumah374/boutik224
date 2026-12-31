@@ -221,3 +221,13 @@ def test_groups_are_managed_by_administrators_only():
     assert logged(team_user(User.Role.MODERATOR)).post(add, {"name": "a"}).status_code == 403
     assert logged(team_user()).post(add, {"name": "b"}).status_code == 302
     assert list(Group.objects.values_list("name", flat=True)) == ["b"]
+
+
+def test_a_demotion_is_not_undone_by_the_rights_still_in_the_form():
+    target = team_user(perms=False)
+    group = Group.objects.create(name="support")
+    target.groups.add(group)
+
+    change(logged(team_user()), target, role="moderator", team_reason="x", groups=[group.pk])
+
+    assert fresh(target).role == "moderator" and not fresh(target).groups.exists()
