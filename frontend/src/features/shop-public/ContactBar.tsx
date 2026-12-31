@@ -12,21 +12,27 @@ interface Contact {
   label: string;
   icon: LucideIcon;
   external?: boolean;
+  kind: ContactKind;
 }
+
+export type ContactKind = 'call' | 'whatsapp';
 
 /**
  * « Appeler » et « WhatsApp », rangés avec la navigation basse : toujours visibles, sans rien
  * recouvrir. Un numéro absent ne laisse pas de bouton. Une seule action principale.
  * `fictitious` (démonstration) : aucun lien vers un vrai numéro, et on le dit à l'appui.
+ * `onContact` est prévenu à l'appui d'un vrai lien, sans le retenir.
  */
 export function ContactBar({
   phone,
   whatsapp,
   fictitious,
+  onContact,
 }: {
   phone?: string;
   whatsapp?: string;
   fictitious: boolean;
+  onContact?: (kind: ContactKind) => void;
 }) {
   const { t } = useTranslation();
   const slot = useContext(ContactSlotContext);
@@ -34,14 +40,24 @@ export function ContactBar({
   if ((!phone && !whatsapp) || slot === null) return null;
 
   const contacts: Contact[] = [
-    ...(phone ? [{ href: `tel:${phone}`, label: t('publicShop.call'), icon: Phone }] : []),
+    ...(phone
+      ? [{ kind: 'call' as const, href: `tel:${phone}`, label: t('publicShop.call'), icon: Phone }]
+      : []),
     ...(whatsapp
-      ? [{ href: whatsapp, label: 'WhatsApp', icon: MessageCircle, external: true }]
+      ? [
+          {
+            kind: 'whatsapp' as const,
+            href: whatsapp,
+            label: 'WhatsApp',
+            icon: MessageCircle,
+            external: true,
+          },
+        ]
       : []),
   ];
   const bar = (
     <section className={styles.contact} aria-label={t('publicShop.contact')} data-contact-bar>
-      {contacts.map(({ href, label, icon: Icon, external }, index) => {
+      {contacts.map(({ kind, href, label, icon: Icon, external }, index) => {
         const primary = index === 0;
         const look = {
           'data-primary': primary,
@@ -61,6 +77,7 @@ export function ContactBar({
           <a
             key={label}
             href={href}
+            onClick={() => onContact?.(kind)}
             {...(external && { target: '_blank', rel: 'noopener noreferrer' })}
             {...look}
           >
