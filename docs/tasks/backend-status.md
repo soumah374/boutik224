@@ -110,6 +110,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-066 | Tableaux de bord administrateur | Terminé | APPROUVÉ (contre-revue sur c60e5f4 : 0 BLOQUANT · 0 MAJEUR · 6 MINEUR) | 2026-12-31 | fiche : `docs/tasks/BE-066.md` ; `docs/handoffs/BE-066.md` ; `docs/qa/BE-066-backend.md` ; suivis : avis et revenus de l’équipe à dire au contrat (m2), index non concurrent (m4), SMS en échec sur réponse 2xx (m5), purge future de l’outbox (m6), compte désactivé à nommer au contrat (n1), chiffres anciens dans la passation (n2) ; en production : régler `SMS_UNIT_PRICES_GNF` |
 | BE-067 | Comptes internes, suspension et audit | Terminé | APPROUVÉ (contre-revue sur 6d18184 : 0 BLOQUANT · 0 MAJEUR · 1 MINEUR, corrigé) | 2026-12-31 | fiche : `docs/tasks/BE-067.md` ; `docs/handoffs/BE-067.md` · `docs/qa/BE-067-backend.md` ; récompenses pendant une suspension : BE-042-c |
 | BE-067-a | Visites d’ambassadeur pour l’équipe (distance, refus) et correction d’un code saisi par erreur | À faire (proposée) | — | — | suivis de BE-064 et BE-064-a ; il faut d’abord enregistrer les refus, aujourd’hui au seul journal technique |
+| BE-068 | Devenir professionnel en créant sa vitrine | En revue QA | — | 2026-12-31 | fiche : `docs/tasks/BE-068.md` ; `docs/handoffs/BE-068.md` |
 
 ## S6 – Durcissement avant pilote
 
