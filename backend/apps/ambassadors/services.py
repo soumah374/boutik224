@@ -35,8 +35,11 @@ from .errors import (
     SelfReferralError,
     ShopRequiredError,
     VisitedShopClosedError,
+    VisitedShopLocationMissingError,
     VisitedShopNotFoundError,
     VisitedShopPlaceMissingError,
+    VisitLocationRequiredError,
+    VisitTooFarError,
 )
 from .models import (
     CODE_ALPHABET,
@@ -273,12 +276,44 @@ def _ensure_can_verify(actor: User, registration: Registration | None) -> None:
         raise VisitedShopNotFoundError()
 
 
+_PROXIMITY_ERRORS = {
+    "no_location": VisitedShopLocationMissingError,
+    "no_position": VisitLocationRequiredError,
+    "too_far": VisitTooFarError,
+}
+
+
+def _record_visit(
+    actor: User, shop_id: int, at: datetime, location: tuple[float, float] | None
+) -> tuple[FieldVisit, bool]:
+    """Visite du jour, créée au besoin. Celle d'un ambassadeur n'est enregistrée que sur place ;
+    la rejouer ne redemande aucune preuve et ne change rien. Vitrine verrouillée par l'appelant."""
+    existing = selectors.visit_on(shop_id, actor.pk, at.date())
+    if existing is not None:
+        return existing, False
+    if not _is_team(actor):
+        refusal = shop_services.proximity_refusal(shop_id, location)
+        if refusal is not None:
+            raise _PROXIMITY_ERRORS[refusal]()
+    visit = FieldVisit.objects.create(
+        shop_id=shop_id,
+        visitor=actor,
+        visited_on=at.date(),
+        visited_at=at,
+        location=None if location is None else Point(location[1], location[0], srid=4326),
+    )
+    return visit, True
+
+
 @transaction.atomic
 def record_field_visit(
     actor: User, shop_id: int, *, location: tuple[float, float] | None = None
 ) -> tuple[FieldVisit, bool]:
     """Enregistre la visite (une par personne, vitrine et jour), pose le badge et ouvre la
     commission d'une vitrine déjà active.
+
+    Un ambassadeur doit se trouver à 500 m au plus de la position de la vitrine (preuve de
+    présence), sinon rien n'est enregistré. L'équipe n'a aucune position à donner.
 
     Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
     un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
@@ -292,15 +327,7 @@ def record_field_visit(
     if refusal == "no_place":
         raise VisitedShopPlaceMissingError()
     now = timezone.now()
-    visit, created = FieldVisit.objects.get_or_create(
-        shop_id=shop_id,
-        visitor=actor,
-        visited_on=now.date(),
-        defaults={
-            "visited_at": now,
-            "location": None if location is None else Point(location[1], location[0], srid=4326),
-        },
-    )
+    visit, created = _record_visit(actor, shop_id, now, location)
     if _is_team(actor):
         if registration is not None and registration.badge_revoked_at is not None:
             registration.badge_revoked_at = None
