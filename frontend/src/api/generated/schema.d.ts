@@ -4675,7 +4675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Droits insuffisants, ou votre propre compte (`own_account`). */
+            /** @description Droits insuffisants, votre propre compte (`own_account`), ou compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4756,7 +4756,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Droits insuffisants, ou votre propre compte (`own_account`). */
+            /** @description Droits insuffisants, votre propre compte (`own_account`), ou compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7727,7 +7727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Réservé aux administrateurs, ou votre propre compte (`own_account`). */
+            /** @description Réservé aux administrateurs, votre propre compte (`own_account`), ou compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7808,7 +7808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Réservé aux administrateurs, ou votre propre compte (`own_account`). */
+            /** @description Réservé aux administrateurs, votre propre compte (`own_account`), ou compte d'un superutilisateur quand vous ne l'êtes pas (`superuser_required`). */
             403: {
                 headers: {
                     [name: string]: unknown;
