@@ -277,9 +277,16 @@ def _is_team(actor: User) -> bool:
     return actor.is_superuser or _is_staff(actor)
 
 
+def _acts_as_team(actor: User, registration: Registration | None) -> bool:
+    """Membre de l'équipe agissant comme tel : sur sa propre inscription, il reste un ambassadeur
+    (preuve de présence, code actif, aucun pouvoir sur le retrait du badge)."""
+    own = registration is not None and registration.ambassador.user_id == actor.pk
+    return _is_team(actor) and not own
+
+
 def _ensure_can_verify(actor: User, registration: Registration | None) -> None:
     """L'équipe, ou l'ambassadeur actif sur ses propres inscriptions."""
-    if _is_team(actor):
+    if _acts_as_team(actor, registration):
         return
     profile = require_profile(actor)
     if not profile.is_active:
@@ -366,9 +373,7 @@ def _record_visit(
     existing = selectors.visit_on(shop_id, actor.pk, at.date())
     if existing is not None:
         return existing, False
-    # La visite de l'ambassadeur de la vitrine compte pour sa commission : la preuve est due même
-    # s'il a rejoint l'équipe entre-temps. Les autres visites de l'équipe n'en demandent pas.
-    if registration is not None and registration.ambassador.user_id == actor.pk:
+    if registration is not None and not _acts_as_team(actor, registration):
         _ensure_on_the_spot(registration, location)
     visit = FieldVisit.objects.create(
         shop_id=shop_id,
@@ -388,8 +393,8 @@ def record_field_visit(
     commission d'une vitrine déjà active.
 
     Un ambassadeur doit se trouver à 500 m au plus de la position de la vitrine (preuve de
-    présence), sinon rien n'est enregistré. L'équipe n'a aucune position à donner, sauf sur une
-    inscription qui est la sienne.
+    présence), sinon rien n'est enregistré. L'équipe n'a aucune position à donner. Sur sa propre
+    inscription, un membre de l'équipe est traité comme un ambassadeur.
 
     Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
     un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
@@ -408,7 +413,7 @@ def record_field_visit(
         raise VisitedShopPlaceMissingError()
     now = timezone.now()
     visit, created = _record_visit(actor, shop_id, registration, now, location)
-    if _is_team(actor):
+    if _acts_as_team(actor, registration):
         if registration is not None and registration.badge_revoked_at is not None:
             registration.badge_revoked_at = None
             registration.save(update_fields=["badge_revoked_at"])
