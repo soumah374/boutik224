@@ -5,11 +5,13 @@ forcé : une vitrine « active » de test respecte les mêmes règles qu'en prod
 """
 
 import uuid
+from typing import cast
 
 import factory
 from factory.django import DjangoModelFactory
 
 from apps.accounts.tests.factories import ProUserFactory
+from apps.listings.models import Media
 from apps.referentials.tests.factories import QuartierFactory, TradeFactory
 from apps.shops.models import Shop, ShopPhoto, ShopRealization
 
@@ -32,7 +34,7 @@ def _ready_media_of(shop: Shop) -> uuid.UUID:
     # Import tardif : les factories des médias dépendent de celles des vitrines.
     from apps.listings.tests.factories import ReadyMediaFactory
 
-    return ReadyMediaFactory(owner=shop.owner).pk
+    return cast(Media, ReadyMediaFactory(owner=shop.owner)).pk
 
 
 class ShopPhotoFactory(DjangoModelFactory):

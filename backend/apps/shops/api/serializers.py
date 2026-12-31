@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import Any
+import uuid
+from collections.abc import Iterable, Mapping
+from typing import Any, cast
 
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -160,14 +162,6 @@ class PhotoCreateSerializer(StrictFieldsMixin, serializers.Serializer):
         return super().to_internal_value(data)
 
 
-class PhotoSerializer(serializers.ModelSerializer):
-    key = serializers.CharField(source="storage_key")
-
-    class Meta:
-        model = ShopPhoto
-        fields = ["id", "key"]
-
-
 class _RefSerializer(serializers.Serializer):
     code = serializers.CharField()
     name = serializers.CharField()
@@ -179,69 +173,6 @@ class ShopTradeSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(
         help_text="`false` : métier retiré du référentiel, gardé par cette vitrine."
     )
-
-
-class ShopSerializer(serializers.ModelSerializer):
-    """Lecture compacte ; aucune donnée sur le propriétaire."""
-
-    description = serializers.CharField(read_only=True)
-    trades = serializers.SerializerMethodField()
-    trade_details = ShopTradeSerializer(
-        source="trades",
-        many=True,
-        read_only=True,
-        help_text="Métiers de la vitrine, dans l'ordre de `trades`, désactivés compris.",
-    )
-    quartier = _RefSerializer(allow_null=True)
-    commune = serializers.SerializerMethodField()
-    location = LocationField(read_only=True, allow_null=True)
-    whatsapp_url = serializers.SerializerMethodField()
-    field_verified = serializers.SerializerMethodField(
-        help_text="Vitrine vérifiée sur place par Boutik224 ou son ambassadeur."
-    )
-    photos = PhotoSerializer(many=True)
-    rating_average = serializers.FloatField(
-        read_only=True, allow_null=True, help_text="De 1 à 5 ; nulle sans avis."
-    )
-
-    class Meta:
-        model = Shop
-        fields = [
-            "id",
-            "name",
-            "description",
-            "status",
-            "trades",
-            "trade_details",
-            "quartier",
-            "commune",
-            "location",
-            "opening_hours",
-            "phone",
-            "whatsapp_url",
-            "photos",
-            "rating_average",
-            "rating_count",
-            "field_verified",
-        ]
-        read_only_fields = ["rating_count"]
-
-    def get_field_verified(self, obj: Shop) -> bool:
-        return obj.field_verified_at is not None
-
-    def get_trades(self, obj: Shop) -> list[str]:
-        return [t.code for t in obj.trades.all()]
-
-    def get_commune(self, obj: Shop) -> dict[str, str] | None:
-        if obj.quartier is None:
-            return None
-        commune = obj.quartier.commune
-        return {"code": commune.code, "name": commune.name}
-
-    def get_whatsapp_url(self, obj: Shop) -> str | None:
-        if not obj.whatsapp_phone:
-            return None
-        return f"https://wa.me/{obj.whatsapp_phone.lstrip('+')}"
 
 
 class QrLinksSerializer(serializers.Serializer):
@@ -302,6 +233,107 @@ class ThumbnailsSerializer(serializers.Serializer):
         return {width: ThumbnailSerializer() for width in ("200", "600", "1200")}
 
 
+def _thumbnails(context: Mapping[str, Any], media_id: uuid.UUID) -> dict[str, dict[str, Any]]:
+    """`context["images"]` : résultat de `listings.services.public_images` (un seul appel)."""
+    return {
+        key: {"url": image.url, "width": image.width, "height": image.height}
+        for key, image in context["images"].get(media_id, {}).items()
+    }
+
+
+class PhotoSerializer(serializers.ModelSerializer):
+    """Photo de la vitrine : miniatures publiques."""
+
+    key = serializers.CharField(
+        source="storage_key",
+        help_text="Obsolète (identifiant opaque) : afficher `images`. Retiré en v2.",
+    )
+    images = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShopPhoto
+        fields = ["id", "key", "images"]
+
+    @extend_schema_field(ThumbnailsSerializer)
+    def get_images(self, obj: ShopPhoto) -> dict[str, dict[str, Any]]:
+        return _thumbnails(self.context, cast(uuid.UUID, obj.media_id))
+
+
+def serialize_photos(photos: Iterable[ShopPhoto]) -> list[dict[str, Any]]:
+    """Les photos dont le média est prêt, dans l'ordre reçu ; les autres ne sont pas publiées."""
+    rows = list(photos)
+    images = media_services.public_images([p.media_id for p in rows if p.media_id is not None])
+    visible = [p for p in rows if p.media_id in images]
+    return list(PhotoSerializer(visible, many=True, context={"images": images}).data)
+
+
+class ShopSerializer(serializers.ModelSerializer):
+    """Lecture compacte ; aucune donnée sur le propriétaire."""
+
+    description = serializers.CharField(read_only=True)
+    trades = serializers.SerializerMethodField()
+    trade_details = ShopTradeSerializer(
+        source="trades",
+        many=True,
+        read_only=True,
+        help_text="Métiers de la vitrine, dans l'ordre de `trades`, désactivés compris.",
+    )
+    quartier = _RefSerializer(allow_null=True)
+    commune = serializers.SerializerMethodField()
+    location = LocationField(read_only=True, allow_null=True)
+    whatsapp_url = serializers.SerializerMethodField()
+    field_verified = serializers.SerializerMethodField(
+        help_text="Vitrine vérifiée sur place par Boutik224 ou son ambassadeur."
+    )
+    photos = serializers.SerializerMethodField()
+    rating_average = serializers.FloatField(
+        read_only=True, allow_null=True, help_text="De 1 à 5 ; nulle sans avis."
+    )
+
+    class Meta:
+        model = Shop
+        fields = [
+            "id",
+            "name",
+            "description",
+            "status",
+            "trades",
+            "trade_details",
+            "quartier",
+            "commune",
+            "location",
+            "opening_hours",
+            "phone",
+            "whatsapp_url",
+            "photos",
+            "rating_average",
+            "rating_count",
+            "field_verified",
+        ]
+        read_only_fields = ["rating_count"]
+
+    @extend_schema_field(PhotoSerializer(many=True))
+    def get_photos(self, obj: Shop) -> list[dict[str, Any]]:
+        return serialize_photos(obj.photos.all())
+
+    def get_field_verified(self, obj: Shop) -> bool:
+        return obj.field_verified_at is not None
+
+    def get_trades(self, obj: Shop) -> list[str]:
+        return [t.code for t in obj.trades.all()]
+
+    def get_commune(self, obj: Shop) -> dict[str, str] | None:
+        if obj.quartier is None:
+            return None
+        commune = obj.quartier.commune
+        return {"code": commune.code, "name": commune.name}
+
+    def get_whatsapp_url(self, obj: Shop) -> str | None:
+        if not obj.whatsapp_phone:
+            return None
+        return f"https://wa.me/{obj.whatsapp_phone.lstrip('+')}"
+
+
 class RealizationSerializer(serializers.ModelSerializer):
     """Réalisation de la galerie : légende, rang et miniatures publiques."""
 
@@ -316,11 +348,7 @@ class RealizationSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(ThumbnailsSerializer)
     def get_images(self, obj: ShopRealization) -> dict[str, dict[str, Any]]:
-        images = self.context["images"].get(obj.media_id, {})
-        return {
-            key: {"url": image.url, "width": image.width, "height": image.height}
-            for key, image in images.items()
-        }
+        return _thumbnails(self.context, obj.media_id)
 
 
 class RealizationOrderResponseSerializer(serializers.Serializer):

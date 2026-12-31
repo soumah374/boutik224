@@ -12,6 +12,7 @@ from apps.accounts.models import User
 from apps.core.api.schema_hooks import ERROR_REF, EXTRA_401_PREFIX
 
 from .. import photo_services, selectors, services
+from ..errors import MediaUnknownError
 from ..models import Shop
 from . import serializers
 
@@ -258,8 +259,11 @@ class ShopPhotoCreateView(APIView):
         photo, created = photo_services.add_photo(
             _user(request), shop, body.validated_data["media_id"]
         )
+        items = serializers.serialize_photos([photo])
+        if not items:  # média purgé entre l'écriture et la réponse
+            raise MediaUnknownError()
         return Response(
-            serializers.PhotoSerializer(photo).data,
+            items[0],
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
