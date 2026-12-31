@@ -5096,6 +5096,113 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/dashboard/:
+    get:
+      operationId: shops_dashboard_retrieve
+      description: 'Propriétaire seul. Chiffres de la période (aujourd''hui compris,
+        jours UTC comme à Conakry) et de la précédente, en un seul appel. La fréquentation
+        a une à deux minutes de retard, les clients fidèles quelques secondes. Aucun
+        client n''est désigné. Réponse `Cache-Control: private, no-store`.'
+      summary: Mon tableau de bord
+      parameters:
+      - in: query
+        name: days
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 90
+          default: 30
+        description: Durée de la période en jours.
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Tableau de bord
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+              examples:
+                TrenteJours:
+                  value:
+                    period:
+                      from: '2026-12-02'
+                      to: '2026-12-31'
+                      view: 240
+                      call: 31
+                      whatsapp: 18
+                      transactions: 42
+                      reviews: 6
+                      review_average: 4.5
+                      loyal_customers: 11
+                    previous:
+                      from: '2026-11-02'
+                      to: '2026-12-01'
+                      view: 180
+                      call: 22
+                      whatsapp: 9
+                      transactions: 35
+                      reviews: 0
+                      review_average: null
+                      loyal_customers: 8
+                    rating_average: 4.6
+                    rating_count: 27
+                  summary: Trente jours
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Durée hors limites (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_owner` ou `account_unavailable`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`not_found` : vitrine inconnue ou non visible.'
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/interactions/:
     post:
       operationId: shops_interactions_create
@@ -7979,6 +8086,28 @@ components:
       - last_visit_at
       - name
       - phone
+    Dashboard:
+      type: object
+      properties:
+        period:
+          $ref: '#/components/schemas/Figures'
+        previous:
+          allOf:
+          - $ref: '#/components/schemas/Figures'
+          description: Période de même longueur qui précède.
+        rating_average:
+          type: number
+          format: double
+          nullable: true
+          description: Note actuelle de la vitrine ; `null` sans avis.
+        rating_count:
+          type: integer
+          description: Avis comptés dans la note actuelle.
+      required:
+      - period
+      - previous
+      - rating_average
+      - rating_count
     DayCounts:
       type: object
       properties:
@@ -8149,6 +8278,51 @@ components:
       required:
       - reason
       - value_days
+    Figures:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        view:
+          type: integer
+          description: Visiteurs différents par jour, additionnés.
+        call:
+          type: integer
+          description: Clics « Appeler », comptés comme les vues.
+        whatsapp:
+          type: integer
+          description: Clics « WhatsApp », comptés comme les vues.
+        transactions:
+          type: integer
+          description: Passages confirmés pendant la période, hors passages annulés.
+        reviews:
+          type: integer
+          description: Avis donnés pendant la période et toujours affichés.
+        review_average:
+          type: number
+          format: double
+          nullable: true
+          description: Moyenne de ces avis ; `null` sans avis.
+        loyal_customers:
+          type: integer
+          nullable: true
+          description: Clients avec au moins deux passages crédités sur leur carte
+            à la fin de la période, dont un pendant celle-ci. `null` sans programme
+            de fidélité.
+      required:
+      - call
+      - from
+      - loyal_customers
+      - review_average
+      - reviews
+      - to
+      - transactions
+      - view
+      - whatsapp
     Health:
       type: object
       properties:
