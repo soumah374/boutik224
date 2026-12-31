@@ -58,6 +58,13 @@ const PUBLIC_PATHS = [
  */
 const PUBLIC_SHOP = /\/api\/v1\/shops\/\d+\/$/;
 
+/**
+ * Signalement de fréquentation (FE-023), envoyé en arrière-plan : il prend le jeton d'accès en
+ * mémoire s'il y en a un, et ne rafraîchit jamais. Un compteur ne vaut pas une session, qu'une
+ * rotation coupée par le passage à l'appel ou à WhatsApp pourrait faire perdre.
+ */
+const INTERACTIONS = /\/api\/v1\/shops\/\d+\/interactions\/$/;
+
 /** Refus prononcés avant toute rotation (corps invalide, quota) : le jeton reste valable. */
 const REFRESH_REFUSED_UNUSED = new Set([400, 429]);
 
@@ -138,6 +145,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         method: source.method,
         headers,
         body: hasBody ? await source.arrayBuffer() : null,
+        keepalive: source.keepalive,
         signal: controller.signal,
       });
       return await readBody(response, controller.signal);
@@ -367,8 +375,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       PUBLIC_PATHS.some((p) => pathname.endsWith(p)) ||
       // `credentials: 'omit'` : lecture en visiteur d'une route qui sert aussi à son propriétaire.
       (request.method === 'GET' && (PUBLIC_SHOP.test(pathname) || request.credentials === 'omit'));
-    if (isPublic) {
-      const response = await send(request, null);
+    const background = request.method === 'POST' && INTERACTIONS.test(pathname);
+    if (isPublic || background) {
+      const response = await send(request, background ? tokens.getAccess() : null);
       if (!response.ok) throw await parseErrorResponse(response);
       return response;
     }
