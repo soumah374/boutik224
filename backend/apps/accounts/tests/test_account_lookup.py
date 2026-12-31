@@ -22,7 +22,7 @@ def find(client, **body):
 
 
 def test_an_account_is_found_by_id_number_or_shop(api_client):
-    owner = ProUserFactory(phone="+224622000042", full_name="Sékou")
+    owner = ProUserFactory(phone="+224622000042", full_name="Sékou", verified=True)
     shop = ActiveShopFactory(owner=owner)
     as_role(api_client, User.Role.MODERATOR)
 

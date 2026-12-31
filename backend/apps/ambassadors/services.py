@@ -196,14 +196,20 @@ def record_activation(shop_id: int) -> None:
         _settle_commission(registration)
 
 
+def record_owner_activation(user_id: int) -> None:
+    """Compte réactivé (BE-067) : reprend la commission que sa suspension a différée. Rejouable."""
+    shop = shop_services.owner_shop(user_id)
+    if shop is not None:
+        record_activation(shop.id)
+
+
 def _settle_commission(registration: Registration) -> None:
     """Ouvre la commission quand la vitrine a été activée ET visitée par son ambassadeur, à la date
     où les deux sont réunies. Rien si l'équipe a retiré le badge (visite contestée), si la vitrine
-    est suspendue (ce sera à son rétablissement) ni si l'ambassadeur a supprimé son compte.
-    À appeler avec l'inscription verrouillée."""
-    if registration.badge_revoked_at is not None or not shop_services.is_active(
-        registration.shop_id
-    ):
+    ou le compte du professionnel est suspendu (ce sera au rétablissement) ni si l'ambassadeur a
+    supprimé son compte. À appeler avec l'inscription verrouillée."""
+    shop = shop_services.shop_ref(registration.shop_id)
+    if registration.badge_revoked_at is not None or shop is None or not shop.is_public:
         return
     # Relu sous verrou : une suppression du compte en cours est attendue, puis respectée.
     ambassador = User.objects.select_for_update(no_key=True).get(pk=registration.ambassador.user_id)

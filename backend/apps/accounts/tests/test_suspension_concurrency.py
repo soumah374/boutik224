@@ -27,9 +27,7 @@ def active_admins():
 
 def test_two_administrators_suspending_each_other_leave_one(monkeypatch):
     first, second = admin(), admin()
-    monkeypatch.setattr(
-        team_services, "_lock_accounts", meeting(team_services._lock_accounts)
-    )
+    monkeypatch.setattr(team_services, "_lock_accounts", meeting(team_services._lock_accounts))
 
     outcomes = together(
         lambda: team_services.suspend_account(first, second.pk, reason="x"),

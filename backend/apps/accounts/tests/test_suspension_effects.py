@@ -8,11 +8,10 @@ from freezegun import freeze_time
 from apps.accounts import team_services
 from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
-from apps.ambassadors.models import Commission
-from apps.ambassadors.tests.factories import SHOP_POSITION, activate, make_ambassador
-from apps.ambassadors.tests.factories import make_shop as make_referred_shop
-from apps.ambassadors.tests.factories import refer
 from apps.ambassadors import services as ambassador_services
+from apps.ambassadors.models import Commission
+from apps.ambassadors.tests.factories import SHOP_POSITION, activate, make_ambassador, refer
+from apps.ambassadors.tests.factories import make_shop as make_referred_shop
 from apps.core.events import handlers_for
 from apps.core.models import OutboxEvent
 from apps.listings import boost_services
@@ -82,5 +81,5 @@ def test_no_commission_opens_for_a_suspended_owner_until_reactivation():
     reactivate(shop.owner)
     event = OutboxEvent.objects.get(event_type="account.reactivated")
     for handler in handlers_for("account.reactivated"):
-        handler(str(event.event_id), event.payload)
+        handler(str(event.uid), event.payload)
     assert Commission.objects.count() == 1

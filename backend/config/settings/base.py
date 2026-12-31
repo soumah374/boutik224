@@ -178,6 +178,9 @@ OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
 ADMIN_OTP_WINDOW_SECONDS = env.int("ADMIN_OTP_WINDOW_SECONDS", default=3600)
+# Recherche d'un compte à suspendre (BE-067) : quota par membre de l'équipe.
+ACCOUNT_LOOKUP_LIMIT = env.int("ACCOUNT_LOOKUP_LIMIT", default=100)
+ACCOUNT_LOOKUP_WINDOW_SECONDS = env.int("ACCOUNT_LOOKUP_WINDOW_SECONDS", default=3600)
 # Essais faux, toutes sources confondues, avant de détruire un code de l'équipe (BE-012-b) ;
 # chaque IP n'en a que OTP_MAX_ATTEMPTS.
 ADMIN_OTP_CODE_MAX_ATTEMPTS = env.int("ADMIN_OTP_CODE_MAX_ATTEMPTS", default=30)

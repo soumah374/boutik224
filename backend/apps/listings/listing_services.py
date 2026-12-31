@@ -402,6 +402,18 @@ def delete_listing(actor: User, listing_id: int) -> None:
 
 
 @transaction.atomic
+def pause_owner_boosts(owner_id: int) -> None:
+    """Service public (comptes) : arrête à l'instant le compteur des boosts d'un compte suspendu
+    (BE-048 : le temps est rendu). Le balayage les relance après la réactivation."""
+    selectors.lock_listings_of_owner(owner_id)
+    visible = selectors.listings_of_owner(owner_id).filter(
+        status__in=selectors.PUBLIC_STATES, deleted_at__isnull=True
+    )
+    for listing in visible:
+        boost_services.pause(listing)
+
+
+@transaction.atomic
 def suspend_listing(listing_id: int) -> Listing:
     """Décision de modération (backoffice, BE-063) : publiée ou boostée -> suspendue."""
     listing = _lock(listing_id)

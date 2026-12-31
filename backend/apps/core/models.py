@@ -1,12 +1,14 @@
 import uuid
 from typing import Any, Never
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 from .notifications.models import DeviceToken, Notification
 
 __all__ = [
+    "AuditEntry",
     "DeviceToken",
     "DurationChange",
     "FailedEvent",
@@ -162,3 +164,51 @@ class DurationChange(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> Never:
         raise TypeError("Une ligne d'historique ne se supprime pas.")
+
+
+class AuditQuerySet(models.QuerySet["AuditEntry"]):
+    def update(self, **kwargs: Any) -> int:
+        raise TypeError("Le journal d'audit ne se modifie pas.")
+
+    def bulk_update(self, objs: Any, fields: Any, *args: Any, **kwargs: Any) -> int:
+        raise TypeError("Le journal d'audit ne se modifie pas.")
+
+    def delete(self) -> Never:
+        raise TypeError("Le journal d'audit ne se supprime pas.")
+
+
+class AuditEntry(models.Model):
+    """Action d'administration sans trace propre (BE-067). Écrite une fois, dans la transaction de
+    l'action, par `apps.core.journal.record` ; jamais modifiée ni supprimée. Identifiants et
+    valeurs de paramètres seulement : aucune donnée personnelle."""
+
+    class Action(models.TextChoices):
+        ACCOUNT_SUSPENDED = "account.suspended", "Compte suspendu"
+        ACCOUNT_REACTIVATED = "account.reactivated", "Compte réactivé"
+
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    action = models.CharField(max_length=40, choices=Action.choices)
+    target_type = models.CharField(max_length=20)
+    target_id = models.BigIntegerField(null=True, blank=True)
+    reason = models.TextField(blank=True, default="", max_length=500)  # lu par l'équipe seule
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = AuditQuerySet.as_manager()
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["-created_at", "-id"], name="audit_date_idx"),
+            models.Index(fields=["target_type", "target_id"], name="audit_target_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Entrée {self.pk} ({self.action})"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Le journal d'audit ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Le journal d'audit ne se supprime pas.")
