@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import Any
 
@@ -15,6 +16,19 @@ class StrictCharField(serializers.CharField):
     def to_internal_value(self, data: object) -> str:
         if not isinstance(data, str):
             self.fail("invalid")
+        return super().to_internal_value(data)
+
+
+# Retours à la ligne et autres caractères de contrôle, séparateurs de ligne Unicode compris.
+_CONTROL_CHARACTERS = re.compile("\r\n|[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+class SingleLineCharField(StrictCharField):
+    """Texte d'une seule ligne : un caractère de contrôle devient une espace, sans refus."""
+
+    def to_internal_value(self, data: object) -> str:
+        if isinstance(data, str):
+            data = _CONTROL_CHARACTERS.sub(" ", data)
         return super().to_internal_value(data)
 
 
@@ -173,7 +187,7 @@ class ProfileSerializer(serializers.Serializer):
 class ProfileUpdateSerializer(serializers.Serializer):
     """PATCH partiel : seuls `full_name` et `language`. Tout autre champ est REFUSÉ (400)."""
 
-    full_name = StrictCharField(
+    full_name = SingleLineCharField(
         max_length=100,
         allow_blank=True,
         required=False,
