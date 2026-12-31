@@ -18,7 +18,12 @@ __all__ = [
 
 
 class OutboxEvent(models.Model):
-    """Événement à publier de façon asynchrone, écrit dans la transaction métier."""
+    """Événement à publier de façon asynchrone, écrit dans la transaction métier.
+
+    Aucune purge aujourd'hui. Le tableau de bord administrateur (BE-066) y lit l'historique des
+    publications : une future purge devra garder `listing.published` au moins 270 jours (trois
+    périodes de 90 jours), ou le recopier ailleurs.
+    """
 
     uid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)  # id d'événement
     event_type = models.CharField(max_length=100)
@@ -34,7 +39,8 @@ class OutboxEvent(models.Model):
                 fields=["created_at"],
                 name="outbox_pending_idx",
                 condition=models.Q(published_at__isnull=True),
-            )
+            ),
+            models.Index(fields=["event_type", "created_at"], name="outbox_type_created_idx"),
         ]
 
     def __str__(self) -> str:

@@ -7,6 +7,7 @@ Les messages d'erreur ne citent JAMAIS une valeur secrète, seulement le NOM du 
 import ipaddress
 import re
 from collections.abc import Mapping, Sequence
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
@@ -109,6 +110,37 @@ def validate_int_range(name: str, raw: str, minimum: int, maximum: int) -> int:
     if not minimum <= value <= maximum:
         raise ImproperlyConfigured(f"{name} doit être compris entre {minimum} et {maximum}.")
     return value
+
+
+PRICED_SMS_PROVIDERS = frozenset({"aggregator", "operator"})
+FREE_SMS_PROVIDERS = frozenset({"dev_file", "memory"})  # développement et tests : rien à payer
+MAX_SMS_UNIT_PRICE_GNF = 1_000_000
+
+
+def parse_sms_prices(raw: str) -> dict[str, Decimal]:
+    """Prix unitaire des SMS, « fournisseur:prix » séparés par des virgules (BE-066). Sans prix,
+    le coût d'un fournisseur est inconnu ; une valeur fausse arrête le démarrage."""
+    prices: dict[str, Decimal] = {}
+    for item in raw.split(",") if raw.strip() else []:
+        name, _, value = (part.strip() for part in item.partition(":"))
+        if name not in PRICED_SMS_PROVIDERS:
+            raise ImproperlyConfigured(
+                "SMS_UNIT_PRICES_GNF : fournisseur inconnu ou gratuit ; valeurs acceptées : "
+                f"{', '.join(sorted(PRICED_SMS_PROVIDERS))}."
+            )
+        try:
+            price = Decimal(value)
+        except InvalidOperation:
+            price = Decimal(0)
+        if not (price.is_finite() and 0 < price <= MAX_SMS_UNIT_PRICE_GNF):
+            raise ImproperlyConfigured(
+                f"SMS_UNIT_PRICES_GNF : le prix de {name} doit être un nombre positif, "
+                f"d'au plus {MAX_SMS_UNIT_PRICE_GNF}."
+            )
+        if name in prices:
+            raise ImproperlyConfigured(f"SMS_UNIT_PRICES_GNF : {name} est donné deux fois.")
+        prices[name] = price
+    return prices
 
 
 def validate_allowed_hosts(hosts: Sequence[str]) -> None:

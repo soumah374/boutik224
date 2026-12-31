@@ -1,10 +1,14 @@
 """apps.shops.selectors : lectures."""
 
+import sys
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import Any
 
 from django.contrib.postgres.search import SearchQuery
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, OuterRef, Q, QuerySet
 
 from apps.referentials import selectors as ref_selectors
 
@@ -78,3 +82,57 @@ def shops_left_to_erase() -> QuerySet[Shop]:
         | Q(Exists(ShopRealization.objects.filter(shop_id=OuterRef("pk"))))
     )
     return Shop.objects.filter(leftover, owner__anonymized_at__isnull=False)
+
+
+@dataclass(frozen=True)
+class ProActivity:
+    active_pros: int
+    retained: int  # actifs de la période précédente encore actifs sur celle-ci
+    active_before: int  # actifs de la période précédente
+
+    @property
+    def retention(self) -> float | None:
+        return round(self.retained / self.active_before, 4) if self.active_before else None
+
+
+def pro_activity(
+    activity: Sequence[Sequence[QuerySet[Any, int]]],
+) -> tuple[int, list[ProActivity]]:
+    """Vitrines actives aujourd'hui, et pros actifs par période. En une requête.
+
+    `activity` : de la période affichée à la plus ancienne, les sous-requêtes d'identifiants des
+    vitrines qui ont eu une activité ; une de plus que de périodes rendues, pour la rétention.
+    Même règle pour toutes les périodes : l'activité prouve que la vitrine était ouverte alors,
+    même fermée, suspendue ou désactivée depuis. Elle est en revanche perdue pour la rétention
+    de la période affichée, qui ne retient que les vitrines encore publiques. L'équipe interne
+    est à part.
+    """
+    public = Q(status=Shop.Status.ACTIVE, owner__is_active=True)
+    flags = {"public": ExpressionWrapper(public, output_field=BooleanField())}
+    for index, sources in enumerate(activity):
+        found = Q(pk__in=sources[0])
+        for source in sources[1:]:
+            found |= Q(pk__in=source)
+        flags[f"active{index}"] = ExpressionWrapper(found, output_field=BooleanField())
+    # Un drapeau par vitrine, puis un compte des drapeaux. La tranche n'écarte aucune ligne : elle
+    # empêche PostgreSQL de recopier chaque sous-requête dans chacun des comptes, qui la
+    # reliraient à chaque fois (mesuré : 14 lectures au lieu de 6).
+    counts = {"total_public": Count("pk", filter=Q(public=True))}
+    for index in range(len(activity)):
+        counts[f"total_active{index}"] = Count("pk", filter=Q(**{f"active{index}": True}))
+    for index, (after, before) in enumerate(pairwise(range(len(activity)))):
+        retained = Q(**{f"active{after}": True, f"active{before}": True})
+        if index == 0:
+            retained &= Q(public=True)
+        counts[f"total_retained{index}"] = Count("pk", filter=retained)
+    platform = Shop.objects.filter(owner__is_staff=False, owner__is_superuser=False)
+    rows = platform.annotate(**flags).values(*flags)
+    totals = rows[: sys.maxsize].aggregate(**counts)
+    return totals["total_public"], [
+        ProActivity(
+            totals[f"total_active{i}"],
+            totals[f"total_retained{i}"],
+            totals[f"total_active{i + 1}"],
+        )
+        for i in range(len(activity) - 1)
+    ]

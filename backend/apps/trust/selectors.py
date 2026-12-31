@@ -88,3 +88,30 @@ def shop_activity(shop_id: int, periods: Sequence[Period]) -> list[Activity]:
 
 def _rounded(average: float | None) -> float | None:
     return None if average is None else round(float(average), 2)
+
+
+def visited_shop_ids(period: Period) -> QuerySet[Transaction, int]:
+    """Vitrines avec un passage confirmé pendant la période (sous-requête, BE-066)."""
+    visits = confirmed_visits().filter(confirmed_at__gte=period.start, confirmed_at__lt=period.end)
+    return visits.values_list("shop_id", flat=True).distinct()
+
+
+def review_totals(periods: Sequence[Period]) -> list[tuple[int, float | None]]:
+    """Nombre et moyenne des avis de toute la plateforme pour chaque période, en une requête."""
+    figures: dict[str, Aggregate] = {}
+    for index, period in enumerate(periods):
+        given = Q(created_at__gte=period.start, created_at__lt=period.end)
+        figures[f"count{index}"] = Count("pk", filter=given)
+        figures[f"average{index}"] = Avg("rating", filter=given)
+    found = (
+        counted_reviews()
+        .filter(
+            created_at__gte=min(p.start for p in periods),
+            created_at__lt=max(p.end for p in periods),
+        )
+        .aggregate(**figures)
+    )
+    return [
+        (found[f"count{index}"], _rounded(found[f"average{index}"]))
+        for index in range(len(periods))
+    ]

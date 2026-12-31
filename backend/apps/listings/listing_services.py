@@ -56,7 +56,7 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-EVENT_PUBLISHED = "listing.published"
+EVENT_PUBLISHED = selectors.EVENT_PUBLISHED
 EVENT_VERSION = 1
 DAY_SECONDS = 86_400
 # Demander la publication d'une annonce déjà là est sans effet (rejeu sur réseau instable).
