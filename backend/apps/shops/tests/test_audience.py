@@ -69,6 +69,7 @@ def test_the_public_page_exposes_only_public_fields(shop):
         "description",
         "status",
         "trades",
+        "trade_details",
         "quartier",
         "commune",
         "location",
