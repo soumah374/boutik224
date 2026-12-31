@@ -7,7 +7,7 @@ from datetime import timedelta
 from celery import shared_task
 from django.utils import timezone
 
-from . import providers, reconciliation, services, status_checks
+from . import boosts, providers, reconciliation, services, status_checks
 from .models import Operator
 
 logger = logging.getLogger(__name__)
@@ -19,6 +19,12 @@ def expire_payment_orders() -> None:
     expired = services.expire_due_orders()
     if expired:
         logger.info("payment_orders_expired count=%s", expired)
+
+
+@shared_task(name="apps.payments.tasks.process_boosts")
+def process_boosts() -> None:
+    """Boosts payés : attentes reprises, commandes terminées (beat, chaque minute) ; rejouable."""
+    boosts.process_boosts()
 
 
 @shared_task(name="apps.payments.tasks.check_pending_payments")

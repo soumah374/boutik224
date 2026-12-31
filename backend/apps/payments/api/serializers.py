@@ -2,9 +2,11 @@
 
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from ..models import Operator, PaymentOrder, Product
+from .. import boosts
+from ..models import BoostState, Operator, PaymentOrder, Product
 
 
 class OrderCreateSerializer(serializers.Serializer):
@@ -34,6 +36,16 @@ class OrderSerializer(serializers.ModelSerializer):
     listing_id = serializers.IntegerField(source="target_id", allow_null=True)
     commune = CommuneRefSerializer(allow_null=True)
     currency = serializers.SerializerMethodField()
+    boost_state = serializers.SerializerMethodField(
+        help_text=(
+            "`null` avant le paiement. `waiting` : payé, le boost démarrera dès que l'annonce "
+            "sera boostable ; `active` : démarré (sa date de fin est dans `boost` de "
+            "l'annonce) ; `to_refund` : il ne démarrera pas, l'équipe rembourse."
+        )
+    )
+    activate_before = serializers.SerializerMethodField(
+        help_text="Seulement en `waiting` : au-delà, la commande est à rembourser."
+    )
 
     class Meta:
         model = PaymentOrder
@@ -50,6 +62,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "created_at",
             "expires_at",
             "paid_at",
+            "boost_state",
+            "activate_before",
         ]
         read_only_fields = [
             "id",
@@ -65,6 +79,16 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_currency(self, order: PaymentOrder) -> str:
         return "GNF"
+
+    @extend_schema_field(serializers.ChoiceField(choices=BoostState.choices, allow_null=True))
+    def get_boost_state(self, order: PaymentOrder) -> str | None:
+        return boosts.boost_state(order)
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_activate_before(self, order: PaymentOrder) -> str | None:
+        if boosts.boost_state(order) != BoostState.WAITING:
+            return None
+        return serializers.DateTimeField().to_representation(boosts.activation_deadline(order))
 
 
 class PayRequestSerializer(serializers.Serializer):

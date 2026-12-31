@@ -409,6 +409,11 @@ SIMPLE_JWT = {
 }
 
 # Commandes de paiement (BE-045) : délai pour payer et quota de création par compte.
+# Boost payé mais non applicable : il démarre si l'annonce redevient boostable dans ce délai après
+# le paiement ; au-delà, la commande est à rembourser à la main (BE-048).
+PAYMENT_BOOST_ACTIVATION_DAYS = validate_int_range(
+    "PAYMENT_BOOST_ACTIVATION_DAYS", env("PAYMENT_BOOST_ACTIVATION_DAYS", default="30"), 1, 365
+)
 PAYMENT_ORDER_TTL_SECONDS = env.int("PAYMENT_ORDER_TTL_SECONDS", default=900)
 PAYMENT_ORDER_LIMIT = env.int("PAYMENT_ORDER_LIMIT", default=20)
 PAYMENT_ORDER_WINDOW_SECONDS = env.int("PAYMENT_ORDER_WINDOW_SECONDS", default=3600)
@@ -488,6 +493,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PaymentOrderStatusEnum": "apps.payments.models.PaymentOrder.Status",
         "PaymentProductEnum": "apps.payments.models.Product",
+        "BoostStateEnum": "apps.payments.models.BoostState",
         "TransactionStatusEnum": "apps.trust.models.Transaction.Status",
         "TransactionMethodEnum": "apps.trust.models.Transaction.Method",
         "CommissionStatusEnum": "apps.ambassadors.models.Commission.Status",
@@ -564,6 +570,17 @@ CELERY_BEAT_SCHEDULE = {
     "payments-report-yesterday": {
         "task": "apps.payments.tasks.report_yesterday",
         "schedule": crontab(hour=9, minute=0),
+    },
+    # Boost (BE-048) : fin automatique, puis commandes payées en attente ou terminées.
+    "listings-boosts": {
+        "task": "apps.listings.tasks.sync_listing_boosts",
+        "schedule": 60.0,
+        "options": {"expires": 60},
+    },
+    "payments-boosts": {
+        "task": "apps.payments.tasks.process_boosts",
+        "schedule": 60.0,
+        "options": {"expires": 60},
     },
     "listings-resume-processing": {
         "task": "apps.listings.tasks.resume_processing_listings",

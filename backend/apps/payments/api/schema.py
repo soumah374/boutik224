@@ -30,6 +30,8 @@ _ORDER_EXAMPLE = {
     "created_at": "2026-12-28T10:00:00Z",
     "expires_at": "2026-12-28T10:15:00Z",
     "paid_at": None,
+    "boost_state": None,
+    "activate_before": None,
 }
 
 
@@ -75,7 +77,8 @@ create = extend_schema(
         401: _error(f"{EXTRA_401_PREFIX}`account_deleted`, compte supprimé pendant la requête."),
         404: _error("Annonce inconnue ou d'un autre compte (`not_found`)."),
         409: _error(
-            "Annonce non boostable (`listing_not_boostable`), aucun tarif "
+            "Annonce non boostable (`listing_not_boostable`), déjà boostée dans une autre "
+            "commune (`boost_zone_conflict`, `details.commune`), aucun tarif "
             "(`price_unavailable`), clé déjà utilisée pour une autre demande "
             "(`idempotency_conflict`)."
         ),

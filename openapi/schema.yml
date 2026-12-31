@@ -1557,6 +1557,7 @@ paths:
                       name: Vêtements
                     stock: 3
                     status: published
+                    boost: null
                     publication_error: null
                     photos:
                     - media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
@@ -1657,6 +1658,7 @@ paths:
                       name: Vêtements
                     stock: 3
                     status: published
+                    boost: null
                     publication_error: null
                     photos:
                     - media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
@@ -3043,6 +3045,8 @@ paths:
                     created_at: '2026-12-28T10:00:00Z'
                     expires_at: '2026-12-28T10:15:00Z'
                     paid_at: null
+                    boost_state: null
+                    activate_before: null
           description: ''
         '201':
           content:
@@ -3066,6 +3070,8 @@ paths:
                     created_at: '2026-12-28T10:00:00Z'
                     expires_at: '2026-12-28T10:15:00Z'
                     paid_at: null
+                    boost_state: null
+                    activate_before: null
           description: ''
         '400':
           content:
@@ -3108,8 +3114,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Annonce non boostable (`listing_not_boostable`), aucun tarif
-            (`price_unavailable`), clé déjà utilisée pour une autre demande (`idempotency_conflict`).
+          description: Annonce non boostable (`listing_not_boostable`), déjà boostée
+            dans une autre commune (`boost_zone_conflict`, `details.commune`), aucun
+            tarif (`price_unavailable`), clé déjà utilisée pour une autre demande
+            (`idempotency_conflict`).
         '429':
           content:
             application/json:
@@ -3159,6 +3167,8 @@ paths:
                     created_at: '2026-12-28T10:00:00Z'
                     expires_at: '2026-12-28T10:15:00Z'
                     paid_at: null
+                    boost_state: null
+                    activate_before: null
           description: ''
         '401':
           content:
@@ -3255,6 +3265,8 @@ paths:
                     created_at: '2026-12-28T10:00:00Z'
                     expires_at: '2026-12-28T10:15:00Z'
                     paid_at: null
+                    boost_state: null
+                    activate_before: null
                     payment_url: https://pay.example/p/1
                   summary: Paiement lancé
           description: ''
@@ -7108,6 +7120,14 @@ components:
       required:
       - code
       - is_active
+    BoostStateEnum:
+      enum:
+      - waiting
+      - active
+      - completed
+      - to_refund
+      - refunded
+      type: string
     Category:
       type: object
       properties:
@@ -7615,6 +7635,14 @@ components:
           description: 'Propriétaire seul. Annonce `expired` : date à partir de laquelle
             elle est archivée (définitif) si elle n''est pas remise en vente. `null`
             sinon.'
+        boost:
+          allOf:
+          - $ref: '#/components/schemas/ListingBoost'
+          nullable: true
+          readOnly: true
+          description: Propriétaire seul. Boost payé en cours, y compris d'une annonce
+            vendue (il reprend si elle est remise en vente avant `ends_at`). `null`
+            sinon.
         created_at:
           type: string
           format: date-time
@@ -7625,6 +7653,7 @@ components:
           readOnly: true
       required:
       - archives_at
+      - boost
       - category
       - created_at
       - description
@@ -7640,6 +7669,30 @@ components:
       - stock
       - title
       - updated_at
+    ListingBoost:
+      type: object
+      properties:
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/ListingRef'
+          description: Zone du boost.
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fin prévue ; `null` tant que le compteur est arrêté.
+        paused:
+          type: boolean
+          description: 'Compteur arrêté : annonce suspendue ou vitrine masquée.'
+        remaining_seconds:
+          type: integer
+          nullable: true
+          description: Temps rendu à la reprise ; `null` si le compteur tourne.
+      required:
+      - commune
+      - ends_at
+      - paused
+      - remaining_seconds
     ListingCreateRequest:
       type: object
       description: 'PATCH : champs absents inchangés. Le type (`kind`) et l''état
@@ -8089,8 +8142,26 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        boost_state:
+          description: '`null` avant le paiement. `waiting` : payé, le boost démarrera
+            dès que l''annonce sera boostable ; `active` : démarré (sa date de fin
+            est dans `boost` de l''annonce) ; `to_refund` : il ne démarrera pas, l''équipe
+            rembourse.'
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/BoostStateEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        activate_before:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: 'Seulement en `waiting` : au-delà, la commande est à rembourser.'
       required:
+      - activate_before
       - amount
+      - boost_state
       - commune
       - created_at
       - currency
@@ -8765,12 +8836,30 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        boost_state:
+          description: '`null` avant le paiement. `waiting` : payé, le boost démarrera
+            dès que l''annonce sera boostable ; `active` : démarré (sa date de fin
+            est dans `boost` de l''annonce) ; `to_refund` : il ne démarrera pas, l''équipe
+            rembourse.'
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/BoostStateEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        activate_before:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: 'Seulement en `waiting` : au-delà, la commande est à rembourser.'
         payment_url:
           type: string
           description: Page de paiement à ouvrir ; vide si la demande est à valider
             sur le téléphone.
       required:
+      - activate_before
       - amount
+      - boost_state
       - commune
       - created_at
       - currency

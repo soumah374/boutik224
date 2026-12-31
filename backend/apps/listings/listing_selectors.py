@@ -6,7 +6,8 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
+from django.utils import timezone
 
 from apps.shops import services as shop_services
 
@@ -20,7 +21,7 @@ def listings() -> QuerySet[Listing]:
     """Annonces avec leurs relations d'affichage (pas de N+1)."""
     return (
         Listing.objects.filter(deleted_at__isnull=True)
-        .select_related("shop__owner", "category")
+        .select_related("shop__owner", "category", "boost_commune")
         .defer(*OWNER_DEFERRED)
         .prefetch_related("photos")
     )
@@ -110,8 +111,10 @@ def media_ids_of(listing_ids: Sequence[int]) -> list[uuid.UUID]:
 # ------------------------------------------------------------- expiration et archivage (BE-025)
 def due_to_expire(limit: datetime) -> QuerySet[Listing]:
     """Publiées ou boostées sans mise à jour depuis `limit`. Une vitrine masquée gèle le délai :
-    son propriétaire ne pourrait pas remettre en vente."""
-    return Listing.objects.filter(
+    son propriétaire ne pourrait pas remettre en vente. Un boost en cours repousse l'expiration à
+    sa fin (BE-048)."""
+    boosting = Q(boost_paused_at__isnull=False) | Q(boosted_until__gt=timezone.now())
+    return Listing.objects.exclude(boosting).filter(
         status__in=PUBLIC_STATES,
         refreshed_at__lte=limit,
         deleted_at__isnull=True,
@@ -140,3 +143,35 @@ def lock_free_rows(due: QuerySet[Listing], size: int) -> list[Listing]:
     revérifiées sur la version validée : la tâche n'attend ni n'écrase personne."""
     rows = due.select_for_update(skip_locked=True, of=("self",)).order_by("pk")
     return list(rows[:size])
+
+
+# ----------------------------------------------------------------------------- boost (BE-048)
+def _visible_shop() -> Q:
+    return Q(shop__status=shop_services.STATE_ACTIVE, shop__owner__is_active=True)
+
+
+def _boost_rows() -> QuerySet[Listing]:
+    return Listing.objects.filter(deleted_at__isnull=True).select_related("shop__owner")
+
+
+def boosts_to_pause(now: datetime) -> QuerySet[Listing]:
+    """Compteur qui tourne alors que la vitrine est masquée."""
+    return _boost_rows().filter(
+        ~_visible_shop(),
+        status__in=PUBLIC_STATES,
+        boost_paused_at__isnull=True,
+        boosted_until__gt=now,
+    )
+
+
+def boosts_to_restore(now: datetime) -> QuerySet[Listing]:
+    """Annonces de nouveau visibles : compteur arrêté, ou boost en cours non appliqué."""
+    paused = Q(boost_paused_at__isnull=False)
+    unapplied = Q(status=Listing.Status.PUBLISHED, boosted_until__gt=now)
+    return _boost_rows().filter(paused | unapplied, _visible_shop(), status__in=PUBLIC_STATES)
+
+
+def boosts_to_end(now: datetime) -> QuerySet[Listing]:
+    return _boost_rows().filter(
+        status=Listing.Status.BOOSTED, boost_paused_at__isnull=True, boosted_until__lte=now
+    )

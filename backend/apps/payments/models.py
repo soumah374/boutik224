@@ -36,6 +36,16 @@ class Operator(models.TextChoices):
     MTN_MOMO = "mtn_momo", "MTN MoMo"
 
 
+class BoostState(models.TextChoices):
+    """Lecture seule, déduite de la commande (BE-048)."""
+
+    WAITING = "waiting", "En attente de l'annonce"
+    ACTIVE = "active", "Boost démarré"
+    COMPLETED = "completed", "Boost terminé"
+    TO_REFUND = "to_refund", "À rembourser"
+    REFUNDED = "refunded", "Remboursée"
+
+
 class Tariff(models.Model):
     """Prix d'un produit à partir d'une date. Le tarif en vigueur est le dernier entré en effet ;
     les précédents restent (historique). Aucun tarif n'est chargé par migration (BE-065)."""
@@ -136,6 +146,12 @@ class PaymentOrder(models.Model):
     expires_at = models.DateTimeField()
     status_changed_at = models.DateTimeField(default=timezone.now)
     paid_at = models.DateTimeField(null=True, blank=True)
+    # Dernier passage de la tâche du boost (BE-048) : les moins récemment vues d'abord.
+    boost_checked_at = models.DateTimeField(null=True, blank=True)
+    # Nul : paiement + PAYMENT_BOOST_ACTIVATION_DAYS ; repoussée par l'attente d'un autre boost.
+    activation_deadline = models.DateTimeField(null=True, blank=True)
+    # Boost payé qui ne démarrera pas : à rembourser à la main.
+    refund_due_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -151,6 +167,16 @@ class PaymentOrder(models.Model):
                 condition=models.Q(
                     status__in=["pending", "expired"], initiation_reference__isnull=False
                 ),
+            ),
+            models.Index(
+                fields=["boost_checked_at", "id"],
+                name="paymentorder_boost_idx",
+                condition=models.Q(status__in=["paid", "service_activated"]),
+            ),
+            models.Index(
+                fields=["refund_due_at"],
+                name="paymentorder_refund_idx",
+                condition=models.Q(status="paid", refund_due_at__isnull=False),
             ),
         ]
         constraints = [

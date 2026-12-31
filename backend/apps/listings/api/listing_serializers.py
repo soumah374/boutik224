@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -18,6 +19,7 @@ from apps.core.api.thumbnails import ThumbnailSerializer
 from apps.referentials import selectors as ref_selectors
 from apps.shops import services as shop_services
 
+from .. import boost_services
 from .. import services as media_services
 from ..lifecycle_services import lifecycle_dates
 from ..models import (
@@ -117,6 +119,19 @@ class ListingPhotoSerializer(serializers.Serializer):
     images = ListingImagesSerializer(help_text="Vide tant que `status` != `ready`.")
 
 
+class ListingBoostSerializer(serializers.Serializer):
+    commune = ListingRefSerializer(help_text="Zone du boost.")
+    ends_at = serializers.DateTimeField(
+        allow_null=True, help_text="Fin prévue ; `null` tant que le compteur est arrêté."
+    )
+    paused = serializers.BooleanField(
+        help_text="Compteur arrêté : annonce suspendue ou vitrine masquée."
+    )
+    remaining_seconds = serializers.IntegerField(
+        allow_null=True, help_text="Temps rendu à la reprise ; `null` si le compteur tourne."
+    )
+
+
 class ListingSerializer(serializers.ModelSerializer):
     """Une annonce. `publication_error` explique un retour en brouillon."""
 
@@ -140,6 +155,21 @@ class ListingSerializer(serializers.ModelSerializer):
         )
     )
 
+    def to_representation(self, instance: Listing) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        # Boost fini mais pas encore balayé : jamais présenté comme sponsorisé.
+        ended = instance.boosted_until is not None and boost_services.end_of(instance) is None
+        if instance.status == Listing.Status.BOOSTED and ended:
+            data["status"] = Listing.Status.PUBLISHED.value
+        return data
+
+    boost = serializers.SerializerMethodField(
+        help_text=(
+            "Propriétaire seul. Boost payé en cours, y compris d'une annonce vendue (il reprend "
+            "si elle est remise en vente avant `ends_at`). `null` sinon."
+        )
+    )
+
     class Meta:
         model = Listing
         fields = [
@@ -157,6 +187,7 @@ class ListingSerializer(serializers.ModelSerializer):
             "published_at",
             "expires_at",
             "archives_at",
+            "boost",
             "created_at",
             "updated_at",
         ]
@@ -176,6 +207,25 @@ class ListingSerializer(serializers.ModelSerializer):
     def get_archives_at(self, obj: Listing) -> str | None:
         date = self._owner_dates(obj)[1]
         return None if date is None else serializers.DateTimeField().to_representation(date)
+
+    @extend_schema_field(ListingBoostSerializer(allow_null=True))
+    def get_boost(self, obj: Listing) -> dict[str, Any] | None:
+        if obj.shop.owner_id != self.context["viewer_id"]:
+            return None
+        running = boost_services.in_progress(obj)
+        if running is None:
+            return None
+        left = running.ends_at - timezone.now()
+        return dict(
+            ListingBoostSerializer(
+                {
+                    "commune": {"code": running.commune_code, "name": running.commune_name},
+                    "ends_at": None if running.paused else running.ends_at,
+                    "paused": running.paused,
+                    "remaining_seconds": round(left.total_seconds()) if running.paused else None,
+                }
+            ).data
+        )
 
     @extend_schema_field(ListingShopSerializer)
     def get_shop(self, obj: Listing) -> dict[str, Any]:

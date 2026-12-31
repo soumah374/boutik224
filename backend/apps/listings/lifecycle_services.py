@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from apps.core.outbox import publish_event
 
+from . import boost_services
 from . import listing_selectors as selectors
 from .lifecycle_rules import lifecycle_rules
 from .models import Actor, Listing
@@ -39,7 +40,9 @@ def lifecycle_dates(listing: Listing) -> tuple[datetime | None, datetime | None]
         return None, None
     rules = lifecycle_rules()
     if listing.status in selectors.PUBLIC_STATES:
-        return listing.refreshed_at + rules.expire_after, None
+        expiry = listing.refreshed_at + rules.expire_after
+        boost_end = boost_services.end_of(listing)  # pas d'expiration avant la fin d'un boost
+        return expiry if boost_end is None else max(expiry, boost_end), None
     if listing.status == Listing.Status.EXPIRED:
         return None, listing.status_changed_at + rules.archive_after
     return None, None

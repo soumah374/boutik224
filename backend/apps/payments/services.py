@@ -29,11 +29,12 @@ from apps.core.exceptions import DomainError, RateLimitedError
 from apps.core.outbox import publish_event
 from apps.core.rate_limit import hit
 from apps.core.redis_client import get_redis
-from apps.listings import listing_services
+from apps.listings import boost_services, listing_services
 from apps.referentials import selectors as referential_selectors
 
 from . import metrics, providers, selectors
 from .errors import (
+    BoostZoneConflictError,
     CurrencyMismatchError,
     ForbiddenSourceError,
     IdempotencyConflictError,
@@ -125,6 +126,9 @@ def create_order(
         raise InvalidOrderError(details={"commune": ["Commune inconnue."]})
     _enforce_quota(buyer.pk)
     listing_services.check_boostable(buyer.pk, listing_id)
+    running = boost_services.current_boost(listing_id)
+    if running is not None and running.commune_id != zone.pk:
+        raise BoostZoneConflictError(details={"commune": running.commune_code})
     now = timezone.now()
     tariff = selectors.tariff_in_force(
         product, duration_days=duration_days, commune_id=zone.pk, at=now
@@ -283,7 +287,7 @@ def _claim_initiation(
 # ------------------------------------------------------- service des adaptateurs (BE-046/047)
 # Appelés hors de toute transaction (`durable`) : une expiration ou une anomalie constatée reste
 # enregistrée même quand l'appel est ensuite refusé.
-def _lock(order_id: int) -> PaymentOrder:
+def lock_order(order_id: int) -> PaymentOrder:
     order = PaymentOrder.objects.select_for_update().filter(pk=order_id).first()
     if order is None:
         raise OrderNotFoundError()
@@ -329,7 +333,7 @@ def _record_initiation(
     order_id: int, reference: str, payment_url: str, token: str
 ) -> tuple[PaymentOrder, Exception | None]:
     with transaction.atomic(durable=True):
-        order = _lock(order_id)
+        order = lock_order(order_id)
         _store_initiation(order, reference, payment_url, token)
         if order.initiated_at is None:
             order.initiated_at = timezone.now()
@@ -426,7 +430,7 @@ def _settle(order_id: int, amount: int, reference: str) -> tuple[PaymentOrder, s
     in_range = 0 <= amount <= _MAX_AMOUNT
     usable = in_range and is_reference(reference)
     with transaction.atomic(durable=True):
-        order = _lock(order_id)
+        order = lock_order(order_id)
         kind = (
             _paid_anomaly(order, amount, reference)
             if usable
@@ -453,7 +457,7 @@ def record_anomaly(order: PaymentOrder, kind: str, reference: str, amount: int) 
 def mark_failed(order_id: int) -> PaymentOrder:
     """Paiement refusé ou abandonné. Sans effet si la commande a déjà échoué ou expiré."""
     with transaction.atomic(durable=True):
-        order = _lock(order_id)
+        order = lock_order(order_id)
         if order.is_due():
             order.transition_to(_Status.EXPIRED)
         elif order.status not in (_Status.FAILED, _Status.EXPIRED):
@@ -691,7 +695,7 @@ def refresh_order_status(order_id: int) -> PaymentOrder:
 def _settle_failure(order_id: int) -> None:
     """Refus confirmé : la commande en attente échoue ; expirée, elle oublie son jeton."""
     with transaction.atomic():
-        order = _lock(order_id)
+        order = lock_order(order_id)
         if order.status == _Status.PENDING:
             order.transition_to(_Status.FAILED)
         elif order.status == _Status.EXPIRED:
