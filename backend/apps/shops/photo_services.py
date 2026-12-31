@@ -52,7 +52,7 @@ def add_photo(actor: User, shop: Shop, media_id: uuid.UUID) -> tuple[ShopPhoto, 
     existing = next((photo for photo in photos if photo.media_id == media_id), None)
     if existing is not None:
         return existing, False
-    if len(photos) >= MAX_PHOTOS:
+    if len(locked.usable_photos()) >= MAX_PHOTOS:
         raise PhotoLimitError(details={"max": MAX_PHOTOS})
     photo = ShopPhoto.objects.create(
         shop=locked,
@@ -66,12 +66,17 @@ def add_photo(actor: User, shop: Shop, media_id: uuid.UUID) -> tuple[ShopPhoto, 
 
 @transaction.atomic
 def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
-    """Supprime la photo ; refuse de retirer la dernière d'une vitrine active."""
+    """Retire la photo ; une vitrine active garde au moins une photo disponible.
+
+    Le média reste réutilisable ; inutilisé, il est supprimé après 7 jours (BE-021-d). Permis
+    aussi sur une vitrine fermée et à un compte remis en client.
+    """
     locked = lock_for_media_write(actor, shop)
     photo = locked.photos.filter(pk=photo_id).first()
     if photo is None:
         return False
-    if locked.status == Shop.Status.ACTIVE and locked.photos.count() == 1:
+    last_usable = [item.pk for item in locked.usable_photos()] == [photo.pk]
+    if locked.status == Shop.Status.ACTIVE and last_usable:
         raise ShopIncompleteError(["photo"])
     removed_at = photo.position
     photo.delete()
@@ -85,12 +90,9 @@ def reorder_photos(actor: User, shop: Shop, ids: Sequence[int]) -> list[ShopPhot
     couverture."""
     locked = lock_for_media_write(actor, shop)
     ensure_open(locked)
-    everything = list(locked.photos.all())
-    images = media_services.public_images([p.media_id for p in everything if p.media_id])
-    visible = [photo for photo in everything if photo.media_id in images]
     return apply_order(
-        everything,
-        visible,
+        list(locked.photos.all()),
+        locked.usable_photos(),
         ids,
         "La liste doit contenir chaque photo de la vitrine, une seule fois.",
     )

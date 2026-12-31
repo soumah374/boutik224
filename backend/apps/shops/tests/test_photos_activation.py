@@ -27,7 +27,7 @@ def legacy_photo(shop, name="facade") -> ShopPhoto:
 
 
 def lose_media(photo: ShopPhoto) -> None:
-    Media.objects.get(pk=photo.media_id).transition_to(Media.Status.DELETED)
+    Media.objects.get(pk=str(photo.media_id)).transition_to(Media.Status.DELETED)
 
 
 def activate(shop):
