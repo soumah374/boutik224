@@ -162,6 +162,23 @@ describe('vue d’une vitrine', () => {
     expect(kinds()).toEqual(['view']);
   });
 
+  it('une relecture en échec puis réussie ne la répète pas ; le contact reste compté', async () => {
+    renderShop();
+    await title();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    failShop(500, 'server_error');
+    setOnline(false);
+    setOnline(true);
+    await screen.findByRole('alert', undefined, { timeout: 4000 });
+    // La vitrine à l'écran a été obtenue du serveur pendant cet affichage.
+    await userEvent.click(call());
+    serveShop();
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    await settle();
+    expect(kinds()).toEqual(['view', 'call']);
+  });
+
   it('passer à une autre vitrine signale la nouvelle, et revenir la première de nouveau', async () => {
     renderShop();
     await waitFor(() => expect(signals).toHaveLength(1));
