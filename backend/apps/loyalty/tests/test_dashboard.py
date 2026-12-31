@@ -198,6 +198,7 @@ def test_the_last_second_of_today_belongs_to_the_period(shop):
     ("query", "first", "previous"),
     [
         ({}, "2026-05-17", ("2026-04-17", "2026-05-16")),
+        ({"days": ""}, "2026-05-17", ("2026-04-17", "2026-05-16")),  # vide : absent, comme `stats/`
         ({"days": 1}, "2026-06-15", ("2026-06-14", "2026-06-14")),
         ({"days": 90}, "2026-03-18", ("2025-12-18", "2026-03-17")),
     ],
@@ -332,6 +333,14 @@ def test_a_stopped_program_keeps_its_loyal_customers(shop):
     assert week(shop)["period"]["loyal_customers"] == 1
 
 
+def test_the_program_of_another_shop_does_not_count(shop):
+    without = make_shop()  # `shop`, elle, a un programme
+    body = week(without)
+    assert body["period"]["loyal_customers"] is None
+    assert body["previous"]["loyal_customers"] is None
+    assert week(shop)["period"]["loyal_customers"] == 0
+
+
 # -------------------------------------------------------------------------------- isolement
 def test_each_owner_reads_only_their_shop(shop):
     other = make_shop()
@@ -402,6 +411,15 @@ def test_the_access_rule_is_the_one_of_the_stats(shop, state, who):
         return response.status_code, response.json().get("code")
 
     assert answer(url(shop)) == answer(f"/api/v1/shops/{shop.pk}/stats/")
+
+
+def test_the_route_is_rate_limited(shop, settings):
+    settings.API_THROTTLE_USER_PER_MINUTE = 2
+    client = client_for(shop.owner)
+    assert [client.get(url(shop)).status_code for _ in range(2)] == [200, 200]
+    response = client.get(url(shop))
+    assert (response.status_code, response.json()["code"]) == (429, "rate_limited")
+    assert int(response["Retry-After"]) > 0
 
 
 def test_an_unknown_shop_is_not_found(shop):
