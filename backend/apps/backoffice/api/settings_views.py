@@ -1,50 +1,24 @@
 """Paramétrage des tarifs et des durées (BE-065). Administrateurs seulement."""
 
-from typing import Any, cast
+from typing import Any
 
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
-from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
-from apps.accounts.models import User
 from apps.core import parameters
-from apps.core.api.schema_hooks import ERROR_REF
 from apps.core.pagination import DefaultCursorPagination
 from apps.payments import selectors as payment_selectors
 
 from .. import settings_services
 from ..errors import ContentNotFoundError
 from . import settings_serializers as serializers
+from .admin_base import DENIED, AdminView, actor_of, error_response
 
 TAG = "Paramétrage"
 _BASE = "http://api.example.org/api/v1/backoffice/settings/"
-
-
-def _error(description: str) -> OpenApiResponse:
-    return OpenApiResponse(description=description, response={"$ref": ERROR_REF})
-
-
-_DENIED: dict[int, Any] = {
-    401: _error("Non authentifié."),
-    403: _error("Réservé aux administrateurs."),
-}
-
-
-class IsAdministrator(BasePermission):
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        return settings_services.is_administrator(cast(User, request.user))
-
-
-class SettingsView(APIView):
-    permission_classes = [IsAuthenticated, IsAdministrator]
-
-
-def _actor(request: Request) -> User:
-    return cast(User, request.user)
 
 
 def _tariff(tariff_id: int) -> Any:
@@ -61,7 +35,7 @@ class ChangePagination(DefaultCursorPagination):
     schema_example_url = f"{_BASE}changes/"
 
 
-class TariffsView(SettingsView):
+class TariffsView(AdminView):
     pagination_class = TariffPagination
 
     @extend_schema(
@@ -73,8 +47,8 @@ class TariffsView(SettingsView):
         filters=False,
         responses={
             200: serializers.TariffSerializer(many=True),
-            400: _error("Filtre invalide (`validation_error`)."),
-            **_DENIED,
+            400: error_response("Filtre invalide (`validation_error`)."),
+            **DENIED,
         },
     )
     def get(self, request: Request) -> Response:
@@ -98,9 +72,11 @@ class TariffsView(SettingsView):
         responses={
             200: serializers.TariffSerializer,
             201: serializers.TariffSerializer,
-            400: _error("Montant, durée, commune, date ou motif invalide (`validation_error`)."),
-            409: _error("Autre tarif de cette offre au même instant (`tariff_conflict`)."),
-            **_DENIED,
+            400: error_response(
+                "Montant, durée, commune, date ou motif invalide (`validation_error`)."
+            ),
+            409: error_response("Autre tarif de cette offre au même instant (`tariff_conflict`)."),
+            **DENIED,
         },
         examples=[
             OpenApiExample(
@@ -119,14 +95,14 @@ class TariffsView(SettingsView):
     def post(self, request: Request) -> Response:
         body = serializers.TariffWriteSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        written = settings_services.create_tariff(_actor(request), **body.validated_data)
+        written = settings_services.create_tariff(actor_of(request), **body.validated_data)
         return Response(
             _tariff(written.tariff.pk),
             status=status.HTTP_201_CREATED if written.created else status.HTTP_200_OK,
         )
 
 
-class TariffWithdrawView(SettingsView):
+class TariffWithdrawView(AdminView):
     @extend_schema(
         operation_id="settings_tariffs_withdraw",
         tags=[TAG],
@@ -139,16 +115,16 @@ class TariffWithdrawView(SettingsView):
         request=serializers.TariffWithdrawSerializer,
         responses={
             200: serializers.TariffSerializer,
-            400: _error("Motif invalide (`validation_error`)."),
-            404: _error("Tarif inconnu."),
-            409: _error("Tarif déjà remplacé (`tariff_not_withdrawable`)."),
-            **_DENIED,
+            400: error_response("Motif invalide (`validation_error`)."),
+            404: error_response("Tarif inconnu."),
+            409: error_response("Tarif déjà remplacé (`tariff_not_withdrawable`)."),
+            **DENIED,
         },
     )
     def post(self, request: Request, tariff_id: int) -> Response:
         body = serializers.TariffWithdrawSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        settings_services.withdraw_tariff(_actor(request), tariff_id, **body.validated_data)
+        settings_services.withdraw_tariff(actor_of(request), tariff_id, **body.validated_data)
         return Response(_tariff(tariff_id))
 
 
@@ -167,19 +143,19 @@ def _durations(keys: list[str]) -> list[dict[str, Any]]:
     ]
 
 
-class DurationsView(SettingsView):
+class DurationsView(AdminView):
     @extend_schema(
         operation_id="settings_durations_list",
         tags=[TAG],
         summary="Durées métier réglables, avec leurs bornes",
-        responses={200: serializers.DurationListSerializer, **_DENIED},
+        responses={200: serializers.DurationListSerializer, **DENIED},
     )
     def get(self, request: Request) -> Response:
         rows = _durations(list(parameters.DEFINITIONS))
         return Response(serializers.DurationListSerializer({"results": rows}).data)
 
 
-class DurationView(SettingsView):
+class DurationView(AdminView):
     @extend_schema(
         operation_id="settings_durations_update",
         tags=[TAG],
@@ -194,9 +170,9 @@ class DurationView(SettingsView):
         request=serializers.DurationWriteSerializer,
         responses={
             200: serializers.DurationSerializer,
-            400: _error("Valeur hors bornes ou motif invalide (`validation_error`)."),
-            404: _error("Durée inconnue."),
-            **_DENIED,
+            400: error_response("Valeur hors bornes ou motif invalide (`validation_error`)."),
+            404: error_response("Durée inconnue."),
+            **DENIED,
         },
         examples=[
             OpenApiExample(
@@ -213,12 +189,12 @@ class DurationView(SettingsView):
         body.is_valid(raise_exception=True)
         data = body.validated_data
         settings_services.set_duration(
-            _actor(request), key, data["value_days"], reason=data["reason"]
+            actor_of(request), key, data["value_days"], reason=data["reason"]
         )
         return Response(serializers.DurationSerializer(_durations([key])[0]).data)
 
 
-class SettingChangesView(SettingsView):
+class SettingChangesView(AdminView):
     pagination_class = ChangePagination
 
     @extend_schema(
@@ -233,8 +209,8 @@ class SettingChangesView(SettingsView):
         filters=False,
         responses={
             200: serializers.SettingChangeSerializer(many=True),
-            400: _error("Filtre invalide (`validation_error`)."),
-            **_DENIED,
+            400: error_response("Filtre invalide (`validation_error`)."),
+            **DENIED,
         },
     )
     def get(self, request: Request) -> Response:

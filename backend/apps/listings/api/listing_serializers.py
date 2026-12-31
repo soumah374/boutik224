@@ -80,6 +80,10 @@ class ListingUpdateSerializer(StrictFieldsMixin, serializers.Serializer):
     def validate_category(self, code: str | None) -> Any:
         if code is None:
             return None
+        listing = self.context.get("listing")
+        current = None if listing is None else listing.category
+        if current is not None and current.code == code:
+            return current  # désactivée ou non, l'annonce peut la garder
         category = ref_selectors.active_category(code)
         if category is None:
             raise serializers.ValidationError("Catégorie inconnue ou inactive.")

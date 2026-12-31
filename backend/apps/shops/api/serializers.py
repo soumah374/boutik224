@@ -16,6 +16,7 @@ from apps.core.api.fields import (
     StrictIntegerField,
 )
 from apps.core.api.thumbnails import ThumbnailSerializer
+from apps.core.geo import validate_location
 from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
@@ -63,7 +64,7 @@ class _JsonValidatedField(serializers.Field):
 
 
 class LocationField(_JsonValidatedField):
-    validator = staticmethod(validators.validate_location)
+    validator = staticmethod(validate_location)
 
     def to_representation(self, value: Any) -> dict[str, float]:
         return {"lat": round(value.y, 6), "lng": round(value.x, 6)}
@@ -117,7 +118,10 @@ class ShopWriteSerializer(StrictFieldsMixin, serializers.Serializer):
 
     def validate_trades(self, codes: list[str]) -> list[Any]:
         unique = list(dict.fromkeys(codes))
-        found = {t.code: t for t in ref_selectors.active_trades().filter(code__in=unique)}
+        # La vitrine garde un métier désactivé qu'elle avait déjà : ce n'est pas un nouveau choix.
+        shop = self.context.get("shop")
+        found = {} if shop is None else {t.code: t for t in shop.trades.all()}
+        found |= {t.code: t for t in ref_selectors.active_trades().filter(code__in=unique)}
         unknown = [c for c in unique if c not in found]
         if unknown:
             raise serializers.ValidationError(f"Métier inconnu ou inactif : {', '.join(unknown)}.")
@@ -126,6 +130,9 @@ class ShopWriteSerializer(StrictFieldsMixin, serializers.Serializer):
     def validate_quartier(self, code: str | None) -> Any:
         if code is None:
             return None
+        shop = self.context.get("shop")
+        if shop is not None and shop.quartier is not None and shop.quartier.code == code:
+            return shop.quartier  # désactivé ou non, la vitrine peut le garder
         quartier = ref_selectors.active_quartiers().filter(code=code).first()
         if quartier is None:
             raise serializers.ValidationError("Quartier inconnu ou inactif.")

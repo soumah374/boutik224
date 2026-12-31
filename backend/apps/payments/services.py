@@ -33,6 +33,7 @@ from apps.listings import boost_services, listing_services
 from apps.referentials import selectors as referential_selectors
 
 from . import metrics, providers, selectors
+from .boost_zone import refund_if_commune_closed
 from .errors import (
     BoostZoneConflictError,
     CurrencyMismatchError,
@@ -121,7 +122,8 @@ def create_order(
         return existing, False
     if product != Product.LISTING_BOOST:
         raise InvalidOrderError(details={"product": ["Ce produit n'est pas encore en vente."]})
-    zone = referential_selectors.active_commune(commune)
+    # Verrou partagé : une désactivation de la commune attend cette commande, puis la compte.
+    zone = referential_selectors.share_lock_active_commune(commune)
     if zone is None:
         raise InvalidOrderError(details={"commune": ["Commune inconnue."]})
     _enforce_quota(buyer.pk)
@@ -399,6 +401,8 @@ def _confirm(order: PaymentOrder, reference: str) -> None:
     order.provider_reference = reference
     order.save(update_fields=["provider_reference"])
     order.transition_to(_Status.PAID)
+    # Avant tout événement : une réactivation ne doit pas faire démarrer le boost ensuite.
+    refund_if_commune_closed(order)
     publish_event(EVENT_ORDER_PAID, {"version": EVENT_VERSION, "order_id": order.pk})
     if order.paid_late:
         logger.warning("payment_paid_late order=%s", order.pk)
