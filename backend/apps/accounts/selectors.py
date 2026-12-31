@@ -1,10 +1,13 @@
 """apps.accounts.selectors : lectures."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.db.models import QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
+
+from apps.core.periods import Period
 
 from .models import Device, User
 
@@ -53,3 +56,29 @@ def notification_recipient(user_id: int) -> NotificationRecipient | None:
     if user is None or not user.phone:
         return None
     return NotificationRecipient(phone=user.phone, marketing_consent=user.marketing_consent)
+
+
+# Comptes de la plateforme ; l'équipe (modérateurs, administrateurs, accès à l'admin) est à part.
+SIGNUP_ROLES = (User.Role.CLIENT, User.Role.PRO, User.Role.AMBASSADOR)
+
+
+def signups(periods: Sequence[Period]) -> list[dict[str, int]]:
+    """Pour chaque période, les comptes créés par rôle ACTUEL, supprimés depuis compris. En une
+    requête, hors équipe interne."""
+    counts = {
+        f"{role.value}{index}": Count(
+            "pk", filter=Q(role=role, date_joined__gte=p.start, date_joined__lt=p.end)
+        )
+        for index, p in enumerate(periods)
+        for role in SIGNUP_ROLES
+    }
+    found = User.objects.filter(
+        is_staff=False,
+        is_superuser=False,
+        date_joined__gte=min(p.start for p in periods),
+        date_joined__lt=max(p.end for p in periods),
+    ).aggregate(**counts)
+    return [
+        {role.value: found[f"{role.value}{index}"] for role in SIGNUP_ROLES}
+        for index in range(len(periods))
+    ]

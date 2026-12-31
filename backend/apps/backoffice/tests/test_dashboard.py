@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import cast
 
 import pytest
 from freezegun import freeze_time
@@ -52,7 +53,7 @@ def _prices(settings):
 
 def make_admin(at=OLD) -> User:
     with freeze_time(at):
-        return UserFactory(role=User.Role.ADMIN, is_staff=True)
+        return cast(User, UserFactory(role=User.Role.ADMIN, is_staff=True))
 
 
 def read(**query) -> dict:
@@ -78,7 +79,7 @@ def publish(shop, at=NOW):
 
 def visit(shop, at=NOW, status="confirmed") -> Transaction:
     with freeze_time(OLD):
-        client = UserFactory(verified=True)
+        client = cast(User, UserFactory(verified=True))
     return Transaction.objects.create(
         shop=shop,
         client=client,
@@ -100,7 +101,7 @@ def payment(amount: int, paid_at=NOW, *, refunded_at=None, due=False) -> Payment
     with freeze_time(OLD):
         buyer = ProUserFactory()
     with freeze_time(paid_at):
-        order = PaymentOrderFactory(buyer=buyer, amount=amount)
+        order = cast(PaymentOrder, PaymentOrderFactory(buyer=buyer, amount=amount))
         order.transition_to(PaymentOrder.Status.PENDING)
         order.transition_to(PaymentOrder.Status.PAID)
     if refunded_at is not None:
@@ -123,6 +124,13 @@ def sms(provider: str, at=NOW, status="sent", count=1) -> None:
 def signup(at=NOW, factory=UserFactory, **fields) -> User:
     with freeze_time(at):
         return factory(**fields)
+
+
+def forced(user: User, **fields) -> User:
+    """Comptes que la validation refuse de créer, mais qu'une base peut porter."""
+    User.objects.filter(pk=user.pk).update(**fields)
+    user.refresh_from_db()
+    return user
 
 
 def column(body: dict, key: str) -> tuple:
@@ -403,7 +411,7 @@ def test_a_shop_of_the_internal_team_is_ignored():
     ],
 )
 def test_internal_accounts_are_not_signups(fields):
-    signup(**fields)
+    forced(signup(), **fields)
 
     assert week()["period"]["signups"]["total"] == 0
 
@@ -526,7 +534,7 @@ def test_the_total_cost_is_rounded_half_up_once(settings):
 )
 @pytest.mark.parametrize("query", [{}, {"days": "0"}])
 def test_administrators_only(fields, query):
-    response = client_for(UserFactory(**fields)).get(URL, query)
+    response = client_for(forced(UserFactory(), **fields)).get(URL, query)
 
     assert response.status_code == 403
     assert response.json()["code"] == "permission_denied"

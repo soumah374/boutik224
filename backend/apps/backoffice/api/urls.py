@@ -1,6 +1,6 @@
 from django.urls import path, register_converter
 
-from . import referential_views, settings_views, views
+from . import dashboard_views, referential_views, settings_views, views
 from .serializers import CONTENT_TARGETS
 
 
@@ -17,6 +17,7 @@ class ContentTargetConverter:
 register_converter(ContentTargetConverter, "content_target")
 
 urlpatterns = [
+    path("dashboard/", dashboard_views.AdminDashboardView.as_view(), name="backoffice-dashboard"),
     path("moderation/reports/", views.ReportQueueView.as_view(), name="moderation-reports"),
     path(
         "moderation/contents/<content_target:target>/<int:target_id>/",

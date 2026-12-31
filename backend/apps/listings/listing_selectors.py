@@ -6,15 +6,22 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from django.db.models import F, Q, QuerySet
+from django.db.models import BigIntegerField, F, Q, QuerySet
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Cast
 from django.utils import timezone
 
+from apps.core.models import OutboxEvent
+from apps.core.periods import Period
+from apps.core.selectors import events_between
 from apps.shops import services as shop_services
 
 from .models import Listing, ListingPhoto
 
 OWNER_DEFERRED = [f"shop__{name}" for name in shop_services.OWNER_DEFERRED]
 PUBLIC_STATES = (Listing.Status.PUBLISHED, Listing.Status.BOOSTED)
+# Écrit dans l'outbox à chaque publication aboutie (voir `publishing_shop_ids`).
+EVENT_PUBLISHED = "listing.published"
 
 
 def listings() -> QuerySet[Listing]:
@@ -188,3 +195,14 @@ def boosts_to_end(now: datetime) -> QuerySet[Listing]:
     return _boost_rows().filter(
         status=Listing.Status.BOOSTED, boost_paused_at__isnull=True, boosted_until__lte=now
     )
+
+
+def publishing_shop_ids(period: Period) -> QuerySet[OutboxEvent, int]:
+    """Vitrines qui ont publié une annonce pendant la période (sous-requête, BE-066).
+
+    Lu dans les événements « annonce publiée » : `published_at` ne garde que la dernière
+    publication, et une annonce vendue, supprimée ou suspendue depuis a bien été publiée.
+    """
+    events = events_between(EVENT_PUBLISHED, period.start, period.end)
+    shop_id = Cast(KeyTextTransform("shop_id", "payload"), BigIntegerField())
+    return events.annotate(shop_id=shop_id).values_list("shop_id", flat=True).distinct()

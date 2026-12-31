@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, QuerySet, Value, When
+from django.db.models import Case, CharField, Exists, F, OuterRef, Q, QuerySet, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+
+from apps.core.periods import Period
 
 from .models import PaymentOrder, Tariff
 
@@ -143,3 +147,39 @@ def order_by_initiation(operator: str, fingerprint: str) -> PaymentOrder | None:
     return PaymentOrder.objects.filter(
         operator=operator, initiation_fingerprint=fingerprint
     ).first()
+
+
+@dataclass(frozen=True)
+class Revenue:
+    collected: int  # GNF
+    refunded: int
+
+    @property
+    def net(self) -> int:
+        return self.collected - self.refunded
+
+
+def revenue(periods: Sequence[Period]) -> tuple[list[Revenue], int]:
+    """Encaissé (daté du paiement, remboursé depuis compris) et remboursé (daté du remboursement :
+    `refunded` est final, `status_changed_at` ne bouge plus) pour chaque période, puis les sommes
+    à rembourser aujourd'hui. En une requête."""
+    paid = Q(status__in=PaymentOrder.PAID_STATES)
+    refunded = Q(status=PaymentOrder.Status.REFUNDED)
+    due = Q(status=PaymentOrder.Status.PAID, refund_due_at__isnull=False)
+    sums = {
+        "due": Sum("amount", filter=due, default=0),
+    }
+    for index, p in enumerate(periods):
+        sums[f"collected{index}"] = Sum(
+            "amount", filter=paid & Q(paid_at__gte=p.start, paid_at__lt=p.end), default=0
+        )
+        sums[f"refunded{index}"] = Sum(
+            "amount",
+            filter=refunded & Q(status_changed_at__gte=p.start, status_changed_at__lt=p.end),
+            default=0,
+        )
+    found = PaymentOrder.objects.filter(paid).aggregate(**sums)
+    return [
+        Revenue(found[f"collected{index}"], found[f"refunded{index}"])
+        for index in range(len(periods))
+    ], found["due"]

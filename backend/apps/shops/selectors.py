@@ -2,9 +2,12 @@
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import Any
 
 from django.contrib.postgres.search import SearchQuery
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 
 from apps.referentials import selectors as ref_selectors
 
@@ -78,3 +81,44 @@ def shops_left_to_erase() -> QuerySet[Shop]:
         | Q(Exists(ShopRealization.objects.filter(shop_id=OuterRef("pk"))))
     )
     return Shop.objects.filter(leftover, owner__anonymized_at__isnull=False)
+
+
+@dataclass(frozen=True)
+class ProActivity:
+    active_pros: int
+    retained: int  # actifs de la période précédente encore actifs sur celle-ci
+    active_before: int  # actifs de la période précédente
+
+    @property
+    def retention(self) -> float | None:
+        return round(self.retained / self.active_before, 4) if self.active_before else None
+
+
+def pro_activity(
+    activity: Sequence[Sequence[QuerySet[Any, int]]],
+) -> tuple[int, list[ProActivity]]:
+    """Vitrines actives aujourd'hui, et pros actifs par période. En une requête.
+
+    `activity` : de la période affichée à la plus ancienne, les sous-requêtes d'identifiants des
+    vitrines qui ont eu une activité ; une de plus que de périodes rendues, pour la rétention.
+    La période affichée ne retient que les vitrines encore publiques : une vitrine fermée,
+    suspendue ou désactivée depuis est perdue. Les périodes passées les gardent toutes, leur
+    activité prouvant qu'elles étaient ouvertes alors. L'équipe interne est à part.
+    """
+    public = Q(status=Shop.Status.ACTIVE, owner__is_active=True)
+    active = []
+    for index, sources in enumerate(activity):
+        found = Q(pk__in=sources[0])
+        for source in sources[1:]:
+            found |= Q(pk__in=source)
+        active.append(found & public if index == 0 else found)
+    counts = {"public": Count("pk", filter=public)}
+    for index, found in enumerate(active):
+        counts[f"active{index}"] = Count("pk", filter=found)
+    for index, (found, before) in enumerate(pairwise(active)):
+        counts[f"retained{index}"] = Count("pk", filter=found & before)
+    totals = Shop.objects.filter(owner__is_staff=False).aggregate(**counts)
+    return totals["public"], [
+        ProActivity(totals[f"active{i}"], totals[f"retained{i}"], totals[f"active{i + 1}"])
+        for i in range(len(activity) - 1)
+    ]
