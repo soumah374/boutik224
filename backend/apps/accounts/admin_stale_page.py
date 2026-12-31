@@ -15,7 +15,7 @@ from typing import Any, cast
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.db.models import Model
+from django.db.models import Field, Model
 from django.http import QueryDict
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
@@ -104,7 +104,7 @@ def keep_untouched_values(form: forms.ModelForm, cleaned: dict[str, Any]) -> Non
         if name in cleaned:
             _reconcile(form, cleaned, name)
         elif name not in form.fields and _typed_on_a_field_gone(form, name):
-            label = User._meta.get_field(name).verbose_name
+            label = cast("Field", User._meta.get_field(name)).verbose_name
             form.add_error(None, ValidationError(_FIELD_GONE, params={"label": label}))
 
 
