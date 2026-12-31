@@ -14,6 +14,7 @@ import { TextField } from '../../components/ui/TextField';
 import { HoursEditor } from './HoursEditor';
 import { validateHours, type Day } from './hours';
 import type { Commune, Trade } from './referentialsApi';
+import { communeChoices, NOTHING_HELD, tradeChoices, type Held } from './formChoices';
 import { useShopDraft } from './shopDraft';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -29,6 +30,8 @@ interface Props {
   initial: ShopFormValues;
   communes: Commune[];
   trades: Trade[];
+  /** Ce que la vitrine détient déjà, pour montrer ce qui n'est plus au référentiel. */
+  held?: Held;
   submitLabel: string;
   pendingLabel: string;
   /** Envoie la saisie ; lève l'erreur de l'API, ou renvoie un message d'information. */
@@ -41,6 +44,7 @@ export function ShopForm({
   initial,
   communes,
   trades,
+  held = NOTHING_HELD,
   submitLabel,
   pendingLabel,
   onSubmit,
@@ -75,8 +79,17 @@ export function ShopForm({
   const [geoError, setGeoError] = useState<string>();
 
   const commune = watch('commune');
+  const quartier = watch('quartier');
   const hours = watch('hours');
-  const quartiers = communes.find((c) => c.code === commune)?.quartiers ?? [];
+  const places = communeChoices(communes, held, initial, { commune, quartier });
+  const chosenCommune = places.find((c) => c.code === commune);
+  const quartiers = chosenCommune?.quartiers ?? [];
+  const retiredPlace = {
+    commune: Boolean(chosenCommune?.retired),
+    quartier: Boolean(quartiers.find((q) => q.code === quartier)?.retired),
+  };
+  const choiceName = (choice: { name: string; retired: boolean }, gender: 'm' | 'f' = 'm') =>
+    choice.retired ? t(`shop.form.retired.${gender}`, { name: choice.name }) : choice.name;
   const canLocate = typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
 
   // Après un échec, le focus va au premier champ en erreur (ordre du document), sinon au message.
@@ -128,10 +141,14 @@ export function ShopForm({
     );
   };
 
-  const invalidProps = (name: FieldName) =>
-    errors[name]
-      ? ({ 'aria-invalid': true, 'aria-describedby': `${name}-error` } as const)
-      : ({} as const);
+  /** Erreur du champ et, pour un choix désactivé, la règle qui le concerne. */
+  const describedProps = (name: FieldName, noteId?: string) => {
+    const ids = [errors[name] && `${name}-error`, noteId].filter(Boolean).join(' ');
+    return {
+      ...(errors[name] && { 'aria-invalid': true }),
+      ...(ids && { 'aria-describedby': ids }),
+    };
+  };
   const message = (name: FieldName) => errors[name]?.message as string | undefined;
   const hoursErrorDay = errors.hours
     ? (validateHours(hours)?.day ?? serverHoursDay ?? 'mon')
@@ -171,31 +188,43 @@ export function ShopForm({
           <Controller
             control={control}
             name="trades"
-            render={({ field }) => (
-              <div className={shop.choices}>
-                {trades.map((trade, index) => {
-                  const checked = field.value.includes(trade.code);
-                  return (
-                    <label key={trade.code} className="choice">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={!checked && field.value.length >= MAX_TRADES}
-                        onChange={() =>
-                          field.onChange(
-                            checked
-                              ? field.value.filter((c) => c !== trade.code)
-                              : [...field.value, trade.code],
-                          )
-                        }
-                        {...(index === 0 ? invalidProps('trades') : {})}
-                      />
-                      {trade.name}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
+            render={({ field }) => {
+              const choices = tradeChoices(trades, held, initial.trades, field.value);
+              return (
+                <>
+                  <div className={shop.choices}>
+                    {choices.map((trade, index) => {
+                      const checked = field.value.includes(trade.code);
+                      const noteId = trade.retired ? 'trades-retired' : undefined;
+                      return (
+                        <label key={trade.code} className="choice">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!checked && field.value.length >= MAX_TRADES}
+                            onChange={() =>
+                              field.onChange(
+                                checked
+                                  ? field.value.filter((c) => c !== trade.code)
+                                  : [...field.value, trade.code],
+                              )
+                            }
+                            {...(index === 0 ? describedProps('trades', noteId) : {})}
+                            {...(index > 0 && noteId && { 'aria-describedby': noteId })}
+                          />
+                          {choiceName(trade)}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {choices.some((trade) => trade.retired) && (
+                    <p id="trades-retired" className={shop.retired}>
+                      {t('shop.form.retired.trade')}
+                    </p>
+                  )}
+                </>
+              );
+            }}
           />
           <FieldMessage id="trades-error" error={message('trades')} announce={false} />
         </fieldset>
@@ -208,11 +237,12 @@ export function ShopForm({
             <select
               id="commune"
               {...register('commune', { onChange: () => setValue('quartier', '') })}
+              {...(retiredPlace.commune && { 'aria-describedby': 'place-retired' })}
             >
               <option value="">{t('shop.form.commune.placeholder')}</option>
-              {communes.map((c) => (
+              {places.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.name}
+                  {choiceName(c, 'f')}
                 </option>
               ))}
             </select>
@@ -223,18 +253,23 @@ export function ShopForm({
               id="quartier"
               disabled={!commune}
               {...register('quartier')}
-              {...invalidProps('quartier')}
+              {...describedProps('quartier', retiredPlace.quartier ? 'place-retired' : undefined)}
             >
               <option value="">{t('shop.form.quartier.placeholder')}</option>
               {quartiers.map((q) => (
                 <option key={q.code} value={q.code}>
-                  {q.name}
+                  {choiceName(q)}
                 </option>
               ))}
             </select>
             <FieldMessage id="quartier-error" error={message('quartier')} announce={false} />
           </div>
         </div>
+        {(retiredPlace.commune || retiredPlace.quartier) && (
+          <p id="place-retired" className={shop.retired}>
+            {t('shop.form.retired.place')}
+          </p>
+        )}
 
         <fieldset className={shop.group}>
           <legend>{t('shop.form.position')}</legend>

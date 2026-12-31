@@ -63,6 +63,10 @@
 .field {
   min-width: 0;
 }
+.retired {
+  margin: 0;
+  color: var(--text-muted);
+}
 .field label,
 .time label {
   margin: 0 0 0.25rem;

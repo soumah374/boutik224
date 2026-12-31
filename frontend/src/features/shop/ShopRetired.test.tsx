@@ -186,8 +186,8 @@ describe('quartier et commune désactivés détenus', () => {
   it('commune : montrée avec le seul quartier détenu, sans violation axe', async () => {
     const { container } = await openForm(commune);
     expect(screen.getByLabelText('Commune')).toHaveDisplayValue('Dixinn (désactivée)');
-    expect(screen.getByLabelText('Quartier')).toHaveDisplayValue('Port');
-    expect(options('Quartier')).toEqual(['Port']);
+    expect(screen.getByLabelText('Quartier')).toHaveDisplayValue('Port (désactivé)');
+    expect(options('Quartier')).toEqual(['Port (désactivé)']);
     expect(screen.getByLabelText('Commune')).toHaveAccessibleDescription(
       'Désactivé : une fois remplacé et enregistré, il ne peut plus être repris.',
     );

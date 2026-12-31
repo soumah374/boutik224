@@ -319,6 +319,12 @@
         "hint": "{{max}} caractères au plus. Les numéros de téléphone y sont masqués : indiquez-les dans « Vous joindre ».",
         "tooLong": "{{max}} caractères au plus : retirez-en {{excess}}."
       },
+      "retired": {
+        "m": "{{name}} (désactivé)",
+        "f": "{{name}} (désactivée)",
+        "trade": "Désactivé : une fois retiré et enregistré, il ne peut plus être repris.",
+        "place": "Désactivé : une fois remplacé et enregistré, il ne peut plus être repris."
+      },
       "trades": {
         "legend": "Métiers ({{max}} au plus)",
         "tooMany": "Choisissez 5 métiers au plus."
