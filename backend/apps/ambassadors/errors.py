@@ -124,7 +124,7 @@ class OwnRecordError(DomainError):
 
     code = "own_record"
     message = (
-        "Vous ne pouvez pas agir sur votre propre commission ni sur votre propre code : "
-        "un autre administrateur doit le faire."
+        "Vous ne pouvez pas agir sur votre propre commission, votre propre code ni le barème "
+        "qui la fixe : un autre administrateur doit le faire."
     )
     status_code = 403

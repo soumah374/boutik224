@@ -204,7 +204,7 @@ class CommissionRateAdmin(admin.ModelAdmin):
     fields = ("amount", "effective_from")
 
     def has_add_permission(self, request: HttpRequest) -> bool:
-        return super().has_add_permission(request) and services.is_admin(_actor(request))
+        return super().has_add_permission(request) and services.can_set_rates(_actor(request))
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False

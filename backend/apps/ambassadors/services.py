@@ -76,6 +76,12 @@ def has_profile(user_id: int) -> bool:
     return selectors.profile_of(user_id) is not None
 
 
+def can_set_rates(actor: User) -> bool:
+    """Le barème fixe le montant des commissions : un administrateur qui a un profil
+    d'ambassadeur, même désactivé, n'y touche pas (BE-067)."""
+    return is_admin(actor) and not has_profile(actor.pk)
+
+
 def _journal(actor: User, action: str, target_type: str, target_id: int, **details: object) -> None:
     journal.record(actor.pk, action, target_type=target_type, target_id=target_id, details=details)
 
@@ -330,6 +336,8 @@ def create_commission_rate(
 ) -> CommissionRate:
     """Ajoute une ligne au barème (dès maintenant si aucune date)."""
     ensure_admin(actor)
+    if not can_set_rates(actor):
+        raise OwnRecordError()
     rate = CommissionRate.objects.create(
         amount=amount, effective_from=effective_from or timezone.now()
     )
