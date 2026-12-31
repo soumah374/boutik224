@@ -8,6 +8,9 @@ import { Help, Metric, Trend } from './Metric';
 
 const ROLES = ['client', 'pro', 'ambassador'] as const;
 
+/** Seul « GNF » peut passer à la ligne, jamais les chiffres. */
+const gnf = (amount: number) => formatGnf(amount).replace(/\u00a0GNF$/, ' GNF');
+
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
@@ -127,7 +130,7 @@ function Revenue({ period, previous, refunds_due }: Dashboard) {
         label={t('admin.dashboard.collected')}
         current={period.revenue.collected}
         previous={previous.revenue.collected}
-        format={formatGnf}
+        format={gnf}
       >
         <Help topic="collected" />
       </Amount>
@@ -135,19 +138,19 @@ function Revenue({ period, previous, refunds_due }: Dashboard) {
         label={t('admin.dashboard.refunded')}
         current={period.revenue.refunded}
         previous={previous.revenue.refunded}
-        format={formatGnf}
+        format={gnf}
       />
       <Amount
         label={t('admin.dashboard.net')}
         current={period.revenue.net}
         previous={previous.revenue.net}
-        format={formatGnf}
+        format={gnf}
       >
         {period.revenue.net < 0 && (
           <p className={styles.note}>{t('admin.dashboard.negativeNet')}</p>
         )}
       </Amount>
-      <Metric label={t('admin.dashboard.refundsDue')} value={formatGnf(refunds_due)}>
+      <Metric label={t('admin.dashboard.refundsDue')} value={gnf(refunds_due)}>
         <p className={styles.note}>{t('admin.dashboard.refundsDueNote')}</p>
       </Metric>
     </Section>
@@ -161,7 +164,7 @@ function Sms({ period, previous }: Dashboard) {
   const before =
     previous.sms.cost === null
       ? `${t('admin.dashboard.unknownCostShort')} (${unpriced(previous.sms).replace(/^P/, 'p')})`
-      : formatGnf(previous.sms.cost);
+      : gnf(previous.sms.cost);
   return (
     <Section title={t('admin.dashboard.sections.sms')}>
       <Amount
@@ -171,9 +174,7 @@ function Sms({ period, previous }: Dashboard) {
       />
       <Metric
         label={t('admin.dashboard.smsCost')}
-        value={
-          period.sms.cost === null ? t('admin.dashboard.unknownCost') : formatGnf(period.sms.cost)
-        }
+        value={period.sms.cost === null ? t('admin.dashboard.unknownCost') : gnf(period.sms.cost)}
         previous={before}
       >
         {period.sms.cost === null && <p>{unpriced(period.sms)}</p>}

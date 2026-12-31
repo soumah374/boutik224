@@ -91,8 +91,9 @@
 .metric p {
   margin: 0.25rem 0 0;
 }
+/* Police agrandie sur écran étroit : la taille est bornée par la largeur, un nombre reste entier. */
 .value {
-  font-size: 1.75rem;
+  font-size: min(1.75rem, 11vw);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -104,7 +105,7 @@
   border-top: 1px solid var(--border);
 }
 .roles .value {
-  font-size: 1.25rem;
+  font-size: min(1.25rem, 11vw);
 }
 .trend {
   display: flex;
