@@ -40,6 +40,16 @@ async function mockApi(page: Page) {
   await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
   await page.route('**/api/v1/shops/7/', (r) => r.fulfill({ json: shop }));
   await mockRealizations(page, ['Robe de mariée en bazin', '', 'Boubou brodé '.repeat(15)]);
+  await page.route('**/api/v1/shops/7/interactions/', (r) => r.fulfill({ status: 202 }));
+}
+
+/** Types des signalements de fréquentation partis de la page. */
+function signals(page: Page) {
+  const kinds: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/interactions/')) kinds.push(r.postDataJSON().kind);
+  });
+  return kinds;
 }
 
 async function open(page: Page, url: string) {
@@ -194,7 +204,19 @@ test('téléphone couché : contacts et navigation côte à côte, le contenu re
     await page.screenshot({ path: `${SHOTS}/vitrine-paysage-640.png`, animations: 'disabled' });
 });
 
+test('la visite puis les clics de contact sont signalés', async ({ page }) => {
+  const kinds = signals(page);
+  await open(page, `${PROD}/shops/7`);
+  await expect.poll(() => kinds).toEqual(['view']);
+  // Les liens restent de vrais liens ; on les retient seulement pour ne pas quitter la page.
+  await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault()));
+  await page.getByRole('link', { name: 'Appeler' }).click();
+  await page.getByRole('link', { name: 'WhatsApp' }).press('Enter');
+  await expect.poll(() => kinds).toEqual(['view', 'call', 'whatsapp']);
+});
+
 test('démonstration : numéro fictif, aucun lien d’appel', async ({ page }) => {
+  const kinds = signals(page);
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page, `${DEMO}/shops/7`);
   await expect(page.getByText('+224 6XX XX XX XX')).toBeVisible();
@@ -203,6 +225,7 @@ test('démonstration : numéro fictif, aucun lien d’appel', async ({ page }) =
   await expect(
     page.getByText('Numéro fictif : aucun appel dans cette version d’essai.'),
   ).toBeVisible();
+  expect(kinds).toEqual([]);
 });
 
 test('démonstration : la vitrine d’exemple s’ouvre sans appel à l’API', async ({ page }) => {

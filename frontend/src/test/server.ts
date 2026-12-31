@@ -66,6 +66,8 @@ export const defaultHandlers = [
   http.get(`${API}/api/v1/shops/:id/realizations/`, () =>
     HttpResponse.json({ next: null, previous: null, results: [] }),
   ),
+  // Chaque vitrine publique affichée signale sa visite.
+  http.post(`${API}/api/v1/shops/:id/interactions/`, () => new HttpResponse(null, { status: 202 })),
   http.get(`${API}/api/v1/auth/devices/`, () => HttpResponse.json(exampleDevices)),
   http.post(`${API}/api/v1/auth/logout/`, () => new HttpResponse(null, { status: 204 })),
 ];
