@@ -384,7 +384,11 @@ OTHER_UUIDS = {
     ("listings.Media", "id"),
     ("payments.PaymentOrder", "idempotency_key"),
 }
-MEDIA_FIELDS = {("listings.ListingPhoto", "media_id"), ("shops.ShopRealization", "media_id")}
+MEDIA_FIELDS = {
+    ("listings.ListingPhoto", "media_id"),
+    ("shops.ShopPhoto", "media_id"),
+    ("shops.ShopRealization", "media_id"),
+}
 
 
 def test_every_field_that_may_designate_a_media_is_known_to_the_cleanup():
