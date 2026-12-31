@@ -21,8 +21,12 @@ const shop = {
 };
 
 /** Un compte client dont le serveur change le rôle à la création. */
-async function mockApi(page: Page, create: 'created' | 'lost' | 'refused' = 'created') {
-  const state = { role: 'client', created: false, posts: 0 };
+async function mockApi(
+  page: Page,
+  create: 'created' | 'lost' | 'refused' = 'created',
+  created = false,
+) {
+  const state = { role: 'client', created, posts: 0 };
   await page.route('**/api/v1/auth/otp/', (r) =>
     r.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } }),
   );
@@ -47,6 +51,17 @@ async function mockApi(page: Page, create: 'created' | 'lost' | 'refused' = 'cre
         phone_masked: '+224 ******56',
         marketing_consent: false,
         marketing_consent_at: null,
+      },
+    }),
+  );
+  await page.route('**/api/v1/auth/refresh/', (r) =>
+    r.fulfill({
+      json: {
+        access: 'a2',
+        refresh: 'r2',
+        access_expires_in: 900,
+        refresh_expires_in: 2592000,
+        is_new_user: false,
       },
     }),
   );
@@ -182,6 +197,7 @@ const LOOKS = [
   { name: 'clair-360', theme: 'light', width: 360, font: 16 },
   { name: 'sombre-360', theme: 'dark', width: 360, font: 16 },
   { name: 'clair-1280', theme: 'light', width: 1280, font: 16 },
+  { name: 'sombre-1280', theme: 'dark', width: 1280, font: 16 },
   { name: 'police200-360', theme: 'light', width: 360, font: 32 },
 ] as const;
 
@@ -229,4 +245,36 @@ for (const look of LOOKS) {
     await expect(page.getByRole('alert')).toBeFocused();
     await inspect(page, `${look.name}-refus`, false);
   });
+}
+
+/** Comptes clients : avec la vitrine gardée après une remise en client, ou sans vitrine. */
+for (const look of LOOKS) {
+  for (const kept of [true, false]) {
+    const name = kept ? 'remis-en-client' : 'sans-vitrine';
+    test(`${name} : ${look.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: look.width, height: 740 });
+      await page.emulateMedia({ colorScheme: look.theme });
+      if (look.font !== 16) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Page.setFontSizes', { fontSizes: { standard: look.font } });
+      }
+      await mockApi(page, 'created', kept);
+      await page.goto('/connexion');
+      await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
+      await page.getByRole('button', { name: 'Recevoir le code' }).click();
+      await page.getByLabel('Code reçu par SMS').fill('048213');
+      await page.getByRole('button', { name: 'Se connecter' }).click();
+      await expect(page).not.toHaveURL(/connexion/);
+      if (kept) {
+        await page.getByRole('link', { name: 'Profil' }).first().click();
+        await page.getByRole('link', { name: 'Ma vitrine' }).click();
+        await expect(page.getByText(/vous ne pouvez pas ajouter de photos/)).toBeVisible();
+      } else {
+        // Aucun menu n'y mène pour un client : adresse saisie, la session est reprise.
+        await page.goto('/vitrine');
+        await expect(page.getByRole('link', { name: 'Créer ma vitrine' })).toBeVisible();
+      }
+      await inspect(page, `${look.name}-${name}`, false);
+    });
+  }
 }
