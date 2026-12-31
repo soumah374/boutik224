@@ -89,10 +89,32 @@ describe('« Présenter mon activité » : avant de créer', () => {
     expect(text).toMatch(/annonces/);
     expect(text).toMatch(/fidélité/);
     expect(text).toMatch(/devient professionnel dès la création, sans validation/);
-    expect(text).toMatch(/Une fois la vitrine activée/);
-    expect(text).toMatch(/nom, son quartier et les numéros/);
-    expect(text).toMatch(/numéro de votre compte n’est pas affiché/);
+    expect(text).toMatch(/pas encore visible du public/);
+    expect(text).toMatch(/mise en ligne arrive bientôt dans l’application/);
+    expect(text).toMatch(/il faudra un métier, un quartier et une photo de présentation/);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('l’accord, obligatoire, est lié à tout ce qui sera public', async () => {
+    account();
+    await openForm();
+    const box = screen.getByRole('checkbox', { name: CONSENT });
+    expect(box).toBeRequired();
+    for (const part of [
+      /pas encore visible du public/,
+      /nom/,
+      /description/,
+      /métiers/,
+      /quartier/,
+      /horaires/,
+      /téléphone et WhatsApp/,
+      /position, si vous la donnez/,
+      /photos et réalisations/,
+      /chez vous.+domicile/,
+      /numéro de votre compte n’est pas affiché, sauf si vous le saisissez ici/,
+    ]) {
+      expect(box).toHaveAccessibleDescription(part);
+    }
   });
 
   it('sans accord coché : rien n’est envoyé, la case est signalée et reçoit le focus', async () => {
@@ -103,7 +125,7 @@ describe('« Présenter mon activité » : avant de créer', () => {
     const box = screen.getByRole('checkbox', { name: CONSENT });
     await waitFor(() => expect(box).toHaveFocus());
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(box).toHaveAccessibleDescription('Cochez la case pour créer votre vitrine.');
+    expect(box).toHaveAccessibleDescription(/Cochez la case pour créer votre vitrine\./);
     expect(state.posts).toHaveLength(0);
 
     await user.click(box);
@@ -141,7 +163,9 @@ describe('après la création', () => {
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
     expect(address()).toHaveTextContent(/^\/vitrine$/);
     expect(screen.getByText(/Votre compte est maintenant professionnel/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ajouter des photos' })).toHaveAttribute(
+    expect(screen.getByText(/pas encore visible du public/)).toBeInTheDocument();
+    expect(screen.getByText(/ne remplacent pas la photo de présentation/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ajouter des réalisations' })).toHaveAttribute(
       'href',
       '/vitrine/realisations',
     );
@@ -158,7 +182,7 @@ describe('après la création', () => {
     expect(screen.getByRole('link', { name: 'Ma vitrine' })).toHaveAttribute('href', '/vitrine');
   });
 
-  it('les menus du professionnel sont là même si la relecture du profil échoue', async () => {
+  it('le rôle est professionnel même si la relecture du profil échoue', async () => {
     const { accept, onPost } = account();
     const { user } = await openForm();
     onPost(() => {
@@ -169,10 +193,27 @@ describe('après la création', () => {
     await fillAndAgree(user);
     await create(user);
     await screen.findByRole('heading', { name: 'Atelier Mariama' });
-    expect(within(nav()).getByRole('link', { name: 'Vitrine' })).toHaveAttribute(
-      'href',
-      '/vitrine',
-    );
+    expect(screen.getByText(/Votre compte est maintenant professionnel/)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
+    expect(await screen.findByText('Professionnel', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('le bandeau est annoncé : son texte arrive dans une zone déjà en place', async () => {
+    account();
+    const { user } = await openForm();
+    await fillAndAgree(user);
+    const announced: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (target instanceof HTMLElement && target.getAttribute('role') === 'status') {
+          announced.push(target.textContent ?? '');
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await create(user);
+    await waitFor(() => expect(announced.join()).toMatch(/Votre vitrine est créée/));
+    observer.disconnect();
   });
 
   it('un double appui ne demande qu’une création', async () => {
@@ -255,20 +296,83 @@ describe('réponse perdue', () => {
   });
 });
 
-it('vitrine inconnue à l’ouverture puis réponse perdue : la voici, sans dire qu’elle vient d’être créée', async () => {
-  const { accept, onPost } = account();
+/**
+ * Vitrine inconnue à l’ouverture, réponse perdue, puis retrouvée. `after` règle ce que le serveur
+ * dit ensuite du compte.
+ */
+async function lostWithUnknownShop(after: 'pro' | 'client' | 'unreadable') {
+  const api = account();
   server.use(
     http.get(MINE, () => HttpResponse.json(apiError('server_error', 'x'), { status: 500 })),
   );
+  const view = await openForm();
+  let reads = 0;
+  api.onPost(() => {
+    reads = api.state.meReads;
+    if (after === 'pro') api.accept();
+    api.state.shop = true;
+    server.use(http.get(MINE, () => HttpResponse.json(exampleShop)));
+    if (after === 'unreadable') {
+      server.use(http.get(`${API}/api/v1/me/`, () => HttpResponse.error()));
+    }
+    return HttpResponse.error();
+  });
+  await fillAndAgree(view.user);
+  await create(view.user);
+  await screen.findByText('Vous avez déjà une vitrine : la voici.', {}, { timeout: 5000 });
+  return { ...view, ...api, readSince: () => api.state.meReads - reads };
+}
+
+const NOT_PRO = /n’est pas professionnel/;
+
+describe('vitrine inconnue à l’ouverture puis réponse perdue (B1)', () => {
+  it('devenu professionnel : profil relu, aucun avertissement, ajout possible', async () => {
+    const { user, readSince } = await lostWithUnknownShop('pro');
+    await waitFor(() => expect(readSince()).toBeGreaterThan(0));
+    await act(() => delay(100));
+    expect(screen.queryByText(NOT_PRO)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Gérer mes réalisations' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Ajouter une réalisation' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(NOT_PRO)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
+    expect(await screen.findByText('Professionnel')).toBeInTheDocument();
+  });
+
+  it('remis en client : le serveur le dit, il le lit', async () => {
+    const { readSince } = await lostWithUnknownShop('client');
+    expect(await screen.findByText(NOT_PRO)).toBeInTheDocument();
+    expect(readSince()).toBeGreaterThan(0);
+    expect(screen.queryByText(/maintenant professionnel/)).not.toBeInTheDocument();
+  });
+
+  it('profil illisible : rien n’est affirmé du compte', async () => {
+    const { user } = await lostWithUnknownShop('unreadable');
+    await act(() => delay(100));
+    expect(screen.queryByText(NOT_PRO)).not.toBeInTheDocument();
+    expect(screen.queryByText(/maintenant professionnel/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(screen.queryByText('Client')).not.toBeInTheDocument();
+  });
+});
+
+it('vitrine absente à l’ouverture, réponse perdue, profil illisible : « créée », sans plus', async () => {
+  const { accept, onPost } = account();
   const { user } = await openForm();
   onPost(() => {
     accept();
-    server.use(http.get(MINE, () => HttpResponse.json(exampleShop)));
+    server.use(http.get(`${API}/api/v1/me/`, () => HttpResponse.error()));
     return HttpResponse.error();
   });
   await fillAndAgree(user);
   await create(user);
-  expect(await screen.findByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
+  expect(
+    await screen.findByText(/Votre vitrine est créée/, {}, { timeout: 5000 }),
+  ).toHaveTextContent(/pas encore visible du public/);
+  expect(screen.queryByText(/maintenant professionnel/)).not.toBeInTheDocument();
+  expect(screen.queryByText(NOT_PRO)).not.toBeInTheDocument();
 });
 
 const forbidden = (reason: string) => () =>
@@ -430,6 +534,14 @@ describe('remis en client avec sa vitrine (m4)', () => {
     expect(
       await screen.findByText(/n’est pas professionnel : vous ne pouvez pas ajouter de photos/),
     ).toBeInTheDocument();
+  });
+
+  it('vitrine fermée : l’avertissement ne propose pas de la modifier', async () => {
+    account('client', true);
+    server.use(http.get(MINE, () => HttpResponse.json({ ...exampleShop, status: 'closed' })));
+    renderApp('/vitrine', { withSession: true });
+    const warning = await screen.findByText(NOT_PRO);
+    expect(warning).not.toHaveTextContent('modifier');
   });
 
   it('les réalisations : pas d’ajout, l’explication à la place', async () => {
