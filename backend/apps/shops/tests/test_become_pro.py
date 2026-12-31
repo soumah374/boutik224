@@ -9,6 +9,8 @@ from apps.accounts import team_services
 from apps.accounts.errors import AccountDisabledError
 from apps.accounts.models import Device, User
 from apps.accounts.tests.factories import UserFactory
+from apps.ambassadors.models import Registration
+from apps.ambassadors.tests.factories import make_ambassador
 from apps.core.models import AuditEntry, OutboxEvent
 from apps.shops import services
 from apps.shops.errors import (
@@ -242,6 +244,33 @@ def test_after_a_demotion_the_shop_stays_public_and_the_role_is_not_recovered(re
     assert (again.status_code, again.json()["details"]) == (403, {"reason": "removed_by_admin"})
     assert public.status_code == 200
     assert role_of(user) == User.Role.CLIENT
+
+
+def test_the_last_choice_of_the_administrator_is_the_one_that_counts(refs):
+    """Ambassadeur remis en client, rendu pro, puis remis en client : refusé."""
+    user = make_client(role=User.Role.AMBASSADOR)
+    demote(user)
+    demote(user, User.Role.PRO)
+    demote(user)
+
+    response = post(user, refs)
+
+    assert response.json()["details"] == {"reason": "removed_by_admin"}
+    untouched(user)
+
+
+def test_a_client_with_an_old_ambassador_profile_may_create_but_not_use_his_own_code(refs):
+    ambassador = make_ambassador()
+    user = ambassador.user
+    demote(user)
+
+    assert post(User.objects.get(pk=user.pk), refs).status_code == 201
+    response = client_for(User.objects.get(pk=user.pk)).post(
+        "/api/v1/ambassadors/referral/", {"code": ambassador.code}, format="json"
+    )
+
+    assert (response.status_code, response.json()["code"]) == (409, "self_referral")
+    assert not Registration.objects.exists()
 
 
 # ------------------------------------------------------------------ limite de débit
