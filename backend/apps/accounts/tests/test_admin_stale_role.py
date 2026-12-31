@@ -29,6 +29,7 @@ class _Form(HTMLParser):
         self.data: dict[str, Any] = {}
         self.inside = False
         self.select = ""
+        self.multiple = False
         self.textarea = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -43,9 +44,13 @@ class _Form(HTMLParser):
             if kind not in ("checkbox", "radio") or "checked" in got:
                 self.data[name] = got.get("value") or ("on" if kind == "checkbox" else "")
         elif tag == "select":
-            self.select = name
+            self.select, self.multiple = name, "multiple" in got
         elif tag == "option" and self.select and "selected" in got:
-            self.data[self.select] = got.get("value") or ""
+            value = got.get("value") or ""
+            if self.multiple:  # le navigateur envoie toutes les valeurs choisies
+                self.data.setdefault(self.select, []).append(value)
+            else:
+                self.data[self.select] = value
         elif tag == "textarea":
             self.textarea = name
             self.data[name] = ""
