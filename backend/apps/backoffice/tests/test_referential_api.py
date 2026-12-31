@@ -232,6 +232,7 @@ def test_a_code_is_unique(admin, kind):
         {"name": "   "},
         {"name": "x" * 101},
         {"name": "a\x00b"},
+        {"name": "a\nb"},
         {"position": -1},
         {"position": 32_768},
         {"position": "1"},

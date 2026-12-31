@@ -5,7 +5,8 @@ from django.db.models import Prefetch, Q, QuerySet
 
 from apps.core.search_text import SEARCH_CONFIG, SearchText
 
-from .models import Category, Commune, Quartier, Trade
+from .errors import ReferenceNotFoundError
+from .models import Category, Commune, Quartier, ReferenceModel, Trade
 
 
 def active_communes() -> QuerySet[Commune]:
@@ -77,3 +78,33 @@ def nearest_commune_id(lat: float, lng: float) -> int | None:
 
 def active_commune(code: str) -> Commune | None:
     return Commune.objects.filter(code=code, is_active=True).first()
+
+
+# ------------------------------------------------------------- back-office (BE-062)
+MODELS: dict[str, type[ReferenceModel]] = {
+    "commune": Commune,
+    "quartier": Quartier,
+    "category": Category,
+    "trade": Trade,
+}
+_PARENTS = {"quartier": "commune", "category": "parent"}
+
+
+def items(kind: str, *, is_active: bool | None = None, parent: str | None = None) -> QuerySet:
+    """Tous les éléments, inactifs compris. `parent` : commune d'un quartier, racine d'une
+    catégorie."""
+    rows = MODELS[kind]._default_manager.all()
+    if kind in _PARENTS:
+        rows = rows.select_related(_PARENTS[kind])
+    if is_active is not None:
+        rows = rows.filter(is_active=is_active)
+    if parent is not None:
+        rows = rows.filter(**{f"{_PARENTS[kind]}__code": parent})
+    return rows
+
+
+def item(kind: str, code: str) -> ReferenceModel:
+    found = items(kind).filter(code=code).first()
+    if found is None:
+        raise ReferenceNotFoundError()
+    return found

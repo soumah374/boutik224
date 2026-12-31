@@ -16,6 +16,7 @@ from apps.core.api.fields import (
     StrictIntegerField,
 )
 from apps.core.api.thumbnails import ThumbnailSerializer
+from apps.core.geo import validate_location
 from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
@@ -63,7 +64,7 @@ class _JsonValidatedField(serializers.Field):
 
 
 class LocationField(_JsonValidatedField):
-    validator = staticmethod(validators.validate_location)
+    validator = staticmethod(validate_location)
 
     def to_representation(self, value: Any) -> dict[str, float]:
         return {"lat": round(value.y, 6), "lng": round(value.x, 6)}

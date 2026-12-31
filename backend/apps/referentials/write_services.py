@@ -1,0 +1,130 @@
+"""Écritures des référentiels (BE-062). Appelé par le back-office, qui contrôle les droits et
+trace la décision.
+
+`code` est mémorisé par d'autres modules et par les clients : il ne change jamais. Les écritures
+passent une à une (verrou consultatif), ce qui tient la limite à deux niveaux des catégories.
+Le cache public est invalidé par les signaux (`signals.py`), après validation de la transaction.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from django.contrib.gis.geos import Point
+from django.db import connection, transaction
+
+from . import selectors
+from .errors import CodeTakenError, InvalidReferenceError
+from .models import Category, Commune, ReferenceModel
+
+_LOCK_ID = 224_062
+
+
+@dataclass(frozen=True)
+class Write:
+    item: ReferenceModel
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+
+    @property
+    def changed(self) -> bool:
+        return self.before != self.after
+
+
+def lock_writes() -> None:
+    """Dans une transaction : les écritures des référentiels passent une à une."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_LOCK_ID])
+
+
+def centroid_of(point: Point | None) -> dict[str, float] | None:
+    return None if point is None else {"lat": round(point.y, 6), "lng": round(point.x, 6)}
+
+
+def snapshot(item: Any) -> dict[str, Any]:
+    """État d'un élément, tel que la trace le conserve et que l'API le rend."""
+    data = {
+        "code": item.code,
+        "name": item.name,
+        "position": item.position,
+        "is_active": item.is_active,
+    }
+    kind = item._meta.model_name
+    if kind in ("commune", "quartier"):
+        data["centroid"] = centroid_of(item.centroid)
+    if kind == "quartier":
+        data["commune"] = item.commune.code
+    if kind == "category":
+        data["parent"] = None if item.parent is None else item.parent.code
+    if kind == "trade":
+        data["synonyms"] = item.synonyms
+    return data
+
+
+def _commune(item: Any, code: str) -> Commune:
+    """Commune d'un quartier : la sienne, ou une autre active (nouveau choix)."""
+    commune = Commune.objects.filter(code=code).first()
+    if commune is None or (commune.pk != item.commune_id and not commune.is_active):
+        raise InvalidReferenceError("commune", "Commune inconnue ou inactive.")
+    return commune
+
+
+def _parent(item: Category, code: str | None) -> Category | None:
+    """Racine d'une catégorie : deux niveaux au plus, sans cycle."""
+    if code is None:
+        return None
+    parent = Category.objects.filter(code=code).first()
+    if parent is None or (parent.pk != item.parent_id and not parent.is_active):
+        raise InvalidReferenceError("parent", "Catégorie inconnue ou inactive.")
+    if parent.parent_id is not None or parent.pk == item.pk:
+        raise InvalidReferenceError("parent", "Les catégories sont limitées à deux niveaux.")
+    if item.pk is not None and item.children.exists():
+        raise InvalidReferenceError("parent", "Cette catégorie a des sous-catégories.")
+    return parent
+
+
+def _assign(item: Any, fields: dict[str, Any]) -> None:
+    for name, value in fields.items():
+        if name == "commune":
+            item.commune = _commune(item, value)
+        elif name == "parent":
+            item.parent = _parent(item, value)
+        elif name == "centroid":
+            item.centroid = None if value is None else Point(value[1], value[0], srid=4326)
+        else:
+            setattr(item, name, value)
+
+
+@transaction.atomic
+def create(kind: str, *, code: str, **fields: Any) -> Write:
+    lock_writes()
+    model = selectors.MODELS[kind]
+    if model._default_manager.filter(code=code).exists():
+        raise CodeTakenError()
+    item = model(code=code)
+    _assign(item, fields)
+    item.save()
+    return Write(item, None, snapshot(item))
+
+
+@transaction.atomic
+def update(kind: str, code: str, **fields: Any) -> Write:
+    """Modifie les champs fournis ; rien n'est écrit si aucun ne change."""
+    lock_writes()
+    item = selectors.item(kind, code)
+    before = snapshot(item)
+    _assign(item, fields)
+    after = snapshot(item)
+    if before != after:
+        item.save(update_fields=list(fields))
+    return Write(item, before, after)
+
+
+@transaction.atomic
+def delete(kind: str, code: str) -> Write:
+    lock_writes()
+    item = selectors.item(kind, code)
+    before = snapshot(item)
+    item.delete()
+    return Write(item, before, None)
