@@ -16,6 +16,9 @@ const ShopPage = lazy(() => import('../features/shop/ShopPage'));
 const ShopCreatePage = lazy(() => import('../features/shop/ShopCreatePage'));
 const ShopEditPage = lazy(() => import('../features/shop/ShopEditPage'));
 const VitrinesPage = lazy(() => import('../features/shop/VitrinesPage'));
+// Administration : ni dans le bundle initial, ni dans la copie hors ligne (vite.config.ts).
+const AdminLayout = lazy(() => import('../features/admin/AdminLayout'));
+const AdminDashboardPage = lazy(() => import('../features/admin/AdminDashboardPage'));
 const CardsPage = lazy(() => import('../features/loyalty/CardsPage'));
 const PublicShopPage = lazy(() => import('../features/shop-public/PublicShopPage'));
 // Guide de style : développement et version de démonstration (`vite build --mode demo`) seulement.
@@ -55,6 +58,9 @@ export function AppRoutes() {
               <Route path="/vitrine" element={<ShopPage />} />
               <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
               <Route path="/vitrine/modifier" element={<ShopEditPage />} />
+              <Route path="/administration" element={<AdminLayout />}>
+                <Route index element={<AdminDashboardPage />} />
+              </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

@@ -42,7 +42,7 @@ describe('Ma vitrine', () => {
     const { container } = renderApp('/vitrine', { withSession: true });
     expect(await screen.findByRole('status', { name: 'Chargement de la vitrine' })).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
-    expect(screen.getByText('Numéro vérifié')).toBeInTheDocument();
+    expect(screen.getByText('Numéro vérifié', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
     expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('Ma vitrine', () => {
   ])('affiche le statut %s en français', async (status, label) => {
     server.use(mine({ ...exampleShop, status }));
     renderApp('/vitrine', { withSession: true });
-    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(await screen.findByText(label, { selector: 'p' })).toBeInTheDocument();
   });
 
   it('propose le lien WhatsApp fourni par le serveur', async () => {

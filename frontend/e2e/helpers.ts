@@ -89,7 +89,10 @@ export const hiddenByNav = (page: Page) =>
     }
     const top = nav.getBoundingClientRect().top;
     const bottom = Math.max(
-      ...[...document.querySelectorAll('main *')].map((el) => el.getBoundingClientRect().bottom),
+      ...[...document.querySelectorAll('main *')]
+        // Le texte d'une aide repliée garde une boîte sans être affiché.
+        .filter((el) => el.checkVisibility())
+        .map((el) => el.getBoundingClientRect().bottom),
     );
     window.scrollTo(0, 0);
     return Math.max(0, Math.round(bottom - top));
