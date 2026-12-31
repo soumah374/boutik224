@@ -9,6 +9,7 @@ from django.db import connection
 from django.utils import timezone
 from freezegun import freeze_time
 
+from apps.accounts.models import User
 from apps.ambassadors import services
 from apps.ambassadors.models import Commission, CommissionRate, FieldVisit
 from apps.core.exceptions import DomainError
@@ -260,3 +261,37 @@ def test_a_refusal_reveals_neither_the_shop_position_nor_the_distance(
     logged = " ".join(record.getMessage() + str(record.__dict__) for record in caplog.records)
     for secret in ("9.5092", "13.7122", "13.6,", "POINT"):
         assert secret not in logged
+
+
+# ------------------------------------------------------------------ avant l'activation (QA)
+def test_a_far_visit_before_the_activation_is_refused_and_earns_nothing():
+    """Le cas principal de fraude : visite de loin, commission attendue à l'activation."""
+    CommissionRate.objects.create(amount=1000, effective_from=timezone.now() - timedelta(days=1))
+    ambassador, shop = make_ambassador(), make_shop()
+    refer(ambassador, shop)
+
+    assert refusal(ambassador.user, shop, away(600)) == "visit_too_far"
+    activate(shop)
+    services.record_activation(shop.pk)
+
+    assert_nothing_happened(shop)
+
+
+def test_a_team_visit_the_same_day_does_not_replace_the_ambassadors(signup):
+    ambassador, shop, _ = signup
+    services.record_field_visit(make_admin(), shop.pk)
+
+    with pytest.raises(DomainError) as error:
+        services.record_field_visit(ambassador, shop.pk, location=FAR)
+
+    assert error.value.code == "visit_too_far"
+    assert FieldVisit.objects.count() == 1
+    assert not Commission.objects.exists()
+
+
+def test_an_ambassador_whose_role_was_changed_still_proves_the_presence(signup):
+    ambassador, shop, _ = signup
+    ambassador.role = User.Role.CLIENT
+    ambassador.save(update_fields=["role"])
+
+    assert refusal(ambassador, shop, FAR) == "visit_too_far"
