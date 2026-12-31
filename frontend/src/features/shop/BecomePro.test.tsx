@@ -162,9 +162,13 @@ describe('après la création', () => {
 
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
     expect(address()).toHaveTextContent(/^\/vitrine$/);
-    expect(screen.getByText(/Votre compte est maintenant professionnel/)).toBeInTheDocument();
-    expect(screen.getByText(/pas encore visible du public/)).toBeInTheDocument();
-    expect(screen.getByText(/ne remplacent pas la photo de présentation/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Votre compte est maintenant professionnel/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/pas encore visible du public/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/ne remplacent pas la photo de présentation/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ajouter des réalisations' })).toHaveAttribute(
       'href',
       '/vitrine/realisations',
@@ -193,7 +197,9 @@ describe('après la création', () => {
     await fillAndAgree(user);
     await create(user);
     await screen.findByRole('heading', { name: 'Atelier Mariama' });
-    expect(screen.getByText(/Votre compte est maintenant professionnel/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Votre compte est maintenant professionnel/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Profil' }));
     expect(await screen.findByText('Professionnel', {}, { timeout: 5000 })).toBeInTheDocument();
   });
@@ -245,7 +251,9 @@ describe('réponse perdue', () => {
     await fillAndAgree(user);
     await create(user);
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
-    expect(screen.getByText(/Votre compte est maintenant professionnel/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Votre compte est maintenant professionnel/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(within(nav()).getByRole('link', { name: 'Vitrine' })).toHaveAttribute(
       'href',
@@ -285,7 +293,7 @@ describe('réponse perdue', () => {
     const reads = state.meReads;
     await create(user);
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
-    expect(screen.getByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
+    expect(await screen.findByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
     await waitFor(() => expect(state.meReads).toBeGreaterThan(reads));
     await waitFor(() =>
       expect(within(nav()).getByRole('link', { name: 'Vitrine' })).toHaveAttribute(
@@ -462,6 +470,23 @@ describe('points d’entrée', () => {
       '/vitrine/nouvelle',
     );
     expect(screen.queryByRole('link', { name: 'Ma vitrine' })).not.toBeInTheDocument();
+  });
+
+  it('profil : pas d’invitation tant qu’on ignore si une vitrine existe', async () => {
+    account('client', true);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get(MINE, async () => {
+        await held;
+        return HttpResponse.json(exampleShop);
+      }),
+    );
+    renderApp('/profil', { withSession: true });
+    await screen.findByRole('heading', { name: 'Mariama Diallo' });
+    expect(screen.queryByRole('link', { name: PRESENT })).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole('link', { name: 'Ma vitrine' })).toBeInTheDocument();
   });
 
   it.each(['ambassador', 'moderator'])('profil %s : aucune invitation', async (role) => {

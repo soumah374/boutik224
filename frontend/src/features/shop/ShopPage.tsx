@@ -1,4 +1,5 @@
 import { ImagePlus, Images, MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
@@ -73,7 +74,7 @@ function MyShop({ mine }: { mine: Shop }) {
       showOpen={current !== 'closed' && current !== 'suspended'}
       note={
         <>
-          {notPro && <NotProNotice />}
+          {notPro && <NotProNotice closed={current === 'closed'} />}
           {whatsapp && (
             <a
               className={cx(button.button, button.secondary, fiche.route)}
@@ -104,6 +105,16 @@ function MyShop({ mine }: { mine: Shop }) {
       bar={<OwnerBar id={mine.id} status={mine.status} />}
     />
   );
+}
+
+/**
+ * Un lecteur d'écran n'annonce que ce qui change dans une zone déjà en place : le texte y arrive
+ * après elle.
+ */
+function Announced({ text }: { text: string }) {
+  const [shown, setShown] = useState('');
+  useEffect(() => setShown(text), [text]);
+  return <p role="status">{shown}</p>;
 }
 
 export default function ShopPage() {
@@ -147,11 +158,14 @@ export default function ShopPage() {
     <main className={fiche.page}>
       {notice && (
         <div className={shop.notice}>
-          <p role="status">{t(`shop.notice.${notice}`)}</p>
+          <Announced text={t(`shop.notice.${notice}`)} />
           {notice === 'becamePro' && (
-            <ButtonLink icon={ImagePlus} to="/vitrine/realisations">
-              {t('shop.notice.addPhotos')}
-            </ButtonLink>
+            <>
+              <p>{t('shop.notice.realizations')}</p>
+              <ButtonLink icon={ImagePlus} to="/vitrine/realisations">
+                {t('shop.notice.addRealizations')}
+              </ButtonLink>
+            </>
           )}
         </div>
       )}

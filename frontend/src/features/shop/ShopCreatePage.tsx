@@ -11,16 +11,16 @@ import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useStillOnPage } from '../../lib/useStillOnPage';
-import { useProfile } from '../profile/profileApi';
+import { PROFILE_KEY, useProfile, type Profile } from '../profile/profileApi';
 import { CannotCreate } from './CannotCreate';
 import { PresentActivity } from './PresentActivity';
 import { roleRefusal, serverRefusal, type Refusal } from './refusal';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
 import {
-  becomePro,
   fetchMyShop,
   MY_SHOP_KEY,
+  reloadProfile,
   useCreateShop,
   useMyShop,
   useUpdateShop,
@@ -73,8 +73,8 @@ export default function ShopCreatePage() {
     const found = await fetchMyShop(api).catch(() => null);
     if (!found) throw error;
     queryClient.setQueryData(MY_SHOP_KEY, found);
+    await reloadProfile(queryClient);
     if (!wasAbsent) throw new ApiError({ status: 409, code: 'shop_exists', message: '' });
-    await becomePro(queryClient);
     return found;
   };
 
@@ -175,7 +175,9 @@ export default function ShopCreatePage() {
                   throw error;
                 }
                 if (stillOnPage()) {
-                  const notice = presenting ? 'becamePro' : 'created';
+                  // Dit seulement si le profil le confirme (201, ou relecture réussie).
+                  const now = queryClient.getQueryData<Profile>(PROFILE_KEY)?.role;
+                  const notice = presenting && now === 'pro' ? 'becamePro' : 'created';
                   navigate('/vitrine', { replace: true, state: { notice } });
                 }
               }}

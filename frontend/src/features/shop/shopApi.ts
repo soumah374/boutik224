@@ -42,6 +42,13 @@ export async function becomePro(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
 }
 
+/**
+ * Après une réponse perdue ou un 409, rien n'est supposé du rôle : l'ancien profil est jeté, puis
+ * relu. Si la relecture échoue, aucun écran n'affirme quoi que ce soit du compte.
+ */
+export const reloadProfile = (queryClient: QueryClient) =>
+  queryClient.resetQueries({ queryKey: PROFILE_KEY });
+
 export function useCreateShop() {
   const { api } = useServices();
   const queryClient = useQueryClient();
@@ -59,7 +66,7 @@ export function useCreateShop() {
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'shop_exists') {
         // Le rôle a pu changer avec elle.
-        void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
+        void reloadProfile(queryClient);
         return queryClient.invalidateQueries({ queryKey: MY_SHOP_KEY });
       }
     },

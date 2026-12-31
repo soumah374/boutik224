@@ -11,7 +11,8 @@ export function useNotPro(): boolean {
   return data !== undefined && !isFetching && !isError && data.role !== 'pro';
 }
 
-export function NotProNotice() {
+/** Une vitrine fermée ne se modifie plus : ne pas le proposer. */
+export function NotProNotice({ closed = false }: { closed?: boolean }) {
   const { t } = useTranslation();
-  return <p className={styles.notice}>{t('shop.notPro')}</p>;
+  return <p className={styles.notice}>{t(closed ? 'shop.notProClosed' : 'shop.notPro')}</p>;
 }

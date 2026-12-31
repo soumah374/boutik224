@@ -214,6 +214,8 @@ describe('Appareils connectés', () => {
   it('est accessible', async () => {
     const { container } = renderApp('/profil', { withSession: true });
     await screen.findByText('Tecno Spark');
+    // La vitrine est lue après le profil : attendue avant l'analyse.
+    await screen.findByRole('link', { name: 'Présenter mon activité' });
     expect(await axe(container)).toHaveNoViolations();
     expect(revokedDevice.revoked).toBe(true);
   });

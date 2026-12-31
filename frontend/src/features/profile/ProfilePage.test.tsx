@@ -29,6 +29,8 @@ describe('Profil', () => {
     expect(await screen.findByRole('heading', { name: 'Mariama Diallo' })).toBeInTheDocument();
     expect(screen.getByText('+224 ******56')).toBeInTheDocument();
     expect(screen.getByText('Client')).toBeInTheDocument();
+    // La vitrine est lue après le profil : attendue avant l'analyse.
+    await screen.findByRole('link', { name: 'Présenter mon activité' });
     expect(await axe(container)).toHaveNoViolations();
   });
 

@@ -12,6 +12,7 @@ import { PhoneField } from '../../components/ui/PhoneField';
 import { TextArea } from '../../components/ui/TextArea';
 import { TextField } from '../../components/ui/TextField';
 import { HoursEditor } from './HoursEditor';
+import { PublicInfo } from './PresentActivity';
 import { validateHours, type Day } from './hours';
 import type { Commune, Trade } from './referentialsApi';
 import { communeChoices, NOTHING_HELD, tradeChoices, type Held } from './formChoices';
@@ -370,7 +371,9 @@ export function ShopForm({
       </section>
       {askConsent && (
         <div className={shop.consent}>
-          <p>{t('shop.present.public')}</p>
+          <div id="consent-text">
+            <PublicInfo />
+          </div>
           <label className="choice">
             <input
               type="checkbox"
@@ -379,10 +382,10 @@ export function ShopForm({
                 setAgreed(event.target.checked);
                 setConsentMissing(false);
               }}
-              {...(consentMissing && {
-                'aria-invalid': true,
-                'aria-describedby': 'consent-error',
-              })}
+              required
+              aria-required="true"
+              aria-invalid={consentMissing || undefined}
+              aria-describedby={consentMissing ? 'consent-text consent-error' : 'consent-text'}
             />
             {t('shop.present.consent')}
           </label>
