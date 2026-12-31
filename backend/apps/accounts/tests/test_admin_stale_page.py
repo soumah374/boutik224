@@ -307,3 +307,23 @@ def test_a_post_on_the_history_page_does_not_fail():
     target, client = UserFactory(verified=True), logged(team_user())
 
     assert client.post(url("history", target.pk)).status_code == 200
+
+
+def test_a_redisplayed_page_does_not_empty_rights_it_no_longer_shows():
+    """Après une erreur, un membre retiré n'a plus ses droits à l'écran : renommé ensuite dans
+    l'équipe, l'envoi de cette fiche ne les vide pas."""
+    member, client = member_with_rights(), logged(team_user())
+    group = fresh(member).groups.get()
+    page = opened(client, member)
+    team_services.remove_from_team(team_user(), member.pk, reason="Départ")
+    refused = submit(client, member, page, is_active=None)  # motif manquant
+    assert refused.status_code == 200
+    redisplayed = shown(refused)
+    assert "groups" not in redisplayed
+    team_services.set_team_role(team_user(), member.pk, User.Role.MODERATOR, reason="Retour")
+    fresh(member).groups.add(group)
+
+    response = submit(client, member, redisplayed, is_active="on", full_name="Nom")
+
+    assert response.status_code == 302, response.content
+    assert rights_of(member)[0] == ["support"]
