@@ -23,6 +23,7 @@ beforeAll(() =>
     import('../../features/home/HomePage'),
     import('../../features/loyalty/CardsPage'),
     import('../../features/shop/VitrinesPage'),
+    import('../../features/auth/LoginPage'),
   ]),
 );
 
