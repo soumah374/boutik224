@@ -1262,8 +1262,10 @@ paths:
       operationId: journal_list
       description: 'Toutes les actions d''administration, la plus récente d''abord
         : modération, tarifs et durées, référentiels, comptes et rôles, ambassadeurs,
-        remboursements, codes générés et écritures de l''admin Django. Lecture seule.
-        Les codes générés sont effacés après leur durée de conservation.'
+        remboursements, codes générés et écritures de l''admin Django, ainsi que les
+        passages en professionnel à la création d''une vitrine (`account.became_pro`,
+        auteur : la personne, sans son nom). Lecture seule. Les codes générés sont
+        effacés après leur durée de conservation.'
       summary: Journal d'audit
       parameters:
       - in: query
@@ -6280,7 +6282,9 @@ paths:
         : tout champ non prévu (`amount` compris) est refusé. L''en-tête `Idempotency-Key`
         (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande
         (200). La commande expire 15 minutes après sa création. Le paiement se lance
-        ensuite par `POST /payments/orders/{id}/pay/`.'
+        ensuite par `POST /payments/orders/{id}/pay/`. Une nouvelle commande est réservée
+        aux comptes professionnels ; rejouer une clé déjà servie renvoie la commande
+        existante.'
       summary: Créer une commande de paiement
       parameters:
       - in: header
@@ -6394,6 +6398,12 @@ paths:
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
             une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé
             pendant la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
         '404':
           content:
             application/json:
@@ -6415,12 +6425,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Quota de commandes dépassé (`rate_limited`).
-        '403':
-          description: Accès refusé.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/orders/{order_id}/:
     get:
       operationId: payments_orders_retrieve
@@ -6510,7 +6514,9 @@ paths:
         Ouvrir `payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le
         téléphone de `payer_phone`. Rappeler la route ne lance pas de nouveau paiement.
         Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande.
-        Le retour du client ne vaut pas paiement : relire la commande jusqu''à `paid`.'
+        Le retour du client ne vaut pas paiement : relire la commande jusqu''à `paid`.
+        Lancer un paiement est réservé aux comptes professionnels ; un paiement déjà
+        engagé va à son terme.'
       summary: Lancer le paiement d'une commande
       parameters:
       - in: path
@@ -6590,6 +6596,12 @@ paths:
             cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
             une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel, paiement non engagé (`not_professional`).
         '404':
           content:
             application/json:
@@ -6621,12 +6633,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Opérateur non configuré (`operator_unavailable`).
-        '403':
-          description: Accès refusé.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/orders/{order_id}/receipt/:
     get:
       operationId: payments_orders_receipt
@@ -7425,10 +7431,15 @@ paths:
   /api/v1/shops/:
     post:
       operationId: shops_create
-      description: 'Réservé aux comptes professionnels (rôle `pro`), une vitrine par
-        compte. La vitrine naît `registered`, puis passe à `phone_verified` si le
-        numéro du compte est vérifié (toujours le cas après une connexion OTP). `status`
-        et `owner` ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.'
+      description: 'Ouvert aux comptes `client` et `pro`, une vitrine par compte.
+        Un client devient professionnel (rôle `pro`) dans la même transaction, sans
+        validation : ses jetons restent valables et les droits de professionnel valent
+        aussitôt (relire `GET /me/`). Si la création échoue, il reste client. Créer
+        la vitrine avant d''envoyer des photos. Sont exclus : l''équipe, les ambassadeurs
+        et un compte qu''un administrateur a remis de professionnel en client. La
+        vitrine naît `registered`, puis passe à `phone_verified` si le numéro du compte
+        est vérifié (toujours le cas après une connexion OTP). `status` et `owner`
+        ne sont pas modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`.'
       summary: Créer ma vitrine
       tags:
       - Vitrines
@@ -7540,26 +7551,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Compte non professionnel (`not_professional`).
+          description: 'Compte exclu (`not_professional`, `details.reason` : `team`,
+            `ambassador` ou `removed_by_admin`), ou suspendu pendant la requête (`account_disabled`).'
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Vitrine déjà existante (`shop_exists`).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Trop de demandes de création (`rate_limited`, en-tête `Retry-After`).
         '503':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Aucun code court libre après plusieurs tirages (`short_code_unavailable`).
-        '429':
-          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
-            de secondes de `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/{shop_id}/:
     get:
       operationId: shops_retrieve
@@ -8174,7 +8185,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     post:
       operationId: shops_loyalty_program_create
-      description: Propriétaire seul ; un seul programme actif par vitrine.
+      description: Propriétaire professionnel seul ; un seul programme actif par vitrine.
       summary: Créer le programme de fidélité
       parameters:
       - in: path
@@ -8223,7 +8234,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: '`not_owner` ou `account_unavailable`.'
+          description: '`not_owner`, `account_unavailable`, ou `not_professional`
+            : le compte n''est plus professionnel.'
         '404':
           content:
             application/json:
@@ -8275,9 +8287,9 @@ paths:
                     details: {}
     patch:
       operationId: shops_loyalty_program_update
-      description: Propriétaire seul. Champs partiels. Les cartes en cours gardent
-        leurs conditions ; les nouvelles prennent les dernières. Le type ne change
-        pas.
+      description: Propriétaire professionnel seul. Champs partiels. Les cartes en
+        cours gardent leurs conditions ; les nouvelles prennent les dernières. Le
+        type ne change pas.
       summary: Modifier le programme actif
       parameters:
       - in: path
@@ -8323,7 +8335,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: '`not_owner` ou `account_unavailable`.'
+          description: '`not_owner`, `account_unavailable`, ou `not_professional`
+            : le compte n''est plus professionnel.'
         '404':
           content:
             application/json:
@@ -11460,6 +11473,7 @@ components:
           type: integer
         name:
           type: string
+          description: Vide quand la personne a agi sur son propre compte.
       required:
       - id
       - name

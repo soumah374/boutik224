@@ -42,6 +42,13 @@ PUBLIC_BASE_URL = env("PUBLIC_BASE_URL")
 # heure ; visiteurs anonymes par adresse, par jour, pour un même compteur d'une même vitrine.
 SHOP_AUDIENCE_IP_LIMIT = env.int("SHOP_AUDIENCE_IP_LIMIT", default=300)
 SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT = env.int("SHOP_AUDIENCE_ADDRESS_DAILY_LIMIT", default=50)
+# BE-068 : créations de vitrine demandées par personne, échecs compris.
+SHOP_CREATE_LIMIT = validate_int_range(
+    "SHOP_CREATE_LIMIT", env("SHOP_CREATE_LIMIT", default="10"), 1, 1000
+)
+SHOP_CREATE_WINDOW_SECONDS = validate_int_range(
+    "SHOP_CREATE_WINDOW_SECONDS", env("SHOP_CREATE_WINDOW_SECONDS", default="3600"), 60, 86_400
+)
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
 # Ambassadeurs (BE-064) : essais de saisie d'un code, par compte et par IP.

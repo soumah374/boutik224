@@ -200,6 +200,12 @@ class TariffsNotProfessionalError(DomainError):
     status_code = 403
 
 
+class BoostNotProfessionalError(DomainError):
+    code = "not_professional"
+    message = "Seul un compte professionnel peut commander ou payer un boost."
+    status_code = 403
+
+
 class CommuneHasBoostsError(DomainError):
     code = "commune_has_boosts"
     message = (

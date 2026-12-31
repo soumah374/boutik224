@@ -18,6 +18,7 @@ from .errors import (
     NoActiveProgramError,
     NotShopOwnerError,
     ProgramExistsError,
+    ProgramNotProfessionalError,
     ShopClosedError,
     ShopNotFoundError,
 )
@@ -63,6 +64,13 @@ def lock_managed_shop(actor: User, shop_id: int) -> shop_services.ShopRef:
     return check_managed_shop(actor, shop_id)
 
 
+def _require_professional(actor: User) -> None:
+    """Rôle relu en base, compte verrouillé par `lock_managed_shop` (BE-068). Arrêter un programme
+    et servir les cartes ouvertes restent permis."""
+    if not User.objects.filter(pk=actor.pk, role=User.Role.PRO).exists():
+        raise ProgramNotProfessionalError()
+
+
 def check_managed_shop(actor: User, shop_id: int) -> shop_services.ShopRef:
     """Contrôle d'accès seul, pour une lecture."""
     shop = shop_services.shop_ref(shop_id)
@@ -94,6 +102,7 @@ def create_program(
     points_per_visit: int | None = None,
 ) -> ProgramVersion:
     shop = lock_managed_shop(actor, shop_id)
+    _require_professional(actor)
     if shop.status == shop_services.STATE_CLOSED:
         raise ShopClosedError()
     if points_per_visit is None and kind == Program.Kind.STAMPS:
@@ -129,6 +138,7 @@ def update_program(
 ) -> ProgramVersion:
     """Nouvelle version des conditions si elles changent ; les cartes existantes gardent la leur."""
     lock_managed_shop(actor, shop_id)
+    _require_professional(actor)
     program = _lock_active_program(shop_id)
     if program is None:
         raise NoActiveProgramError()

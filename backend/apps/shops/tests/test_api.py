@@ -67,8 +67,8 @@ def test_create_requires_authentication(refs):
     assert client_for(None).post(SHOPS_URL, valid_payload(refs), format="json").status_code == 401
 
 
-def test_create_refused_for_non_professional(refs):
-    response = create(client_for(make_pro(role="client")), refs)
+def test_create_refused_for_an_ambassador(refs):
+    response = create(client_for(make_pro(role="ambassador")), refs)
     assert response.status_code == 403
     assert response.json()["code"] == "not_professional"
 

@@ -251,8 +251,9 @@ PUBLIC_ROLES_SET_BY_HAND = (User.Role.CLIENT, User.Role.PRO)
 
 
 def set_public_role(actor: User, user_id: int, role: str, *, reason: str = "") -> User:
-    """Client ou professionnel, par un administrateur (aucun autre moyen de devenir pro
-    aujourd'hui). Appareils révoqués, journalisé."""
+    """Client ou professionnel, par un administrateur. Appareils révoqués, journalisé. Un compte
+    remis de professionnel en client ne redevient pas professionnel en créant une vitrine
+    (`professional.lock_shop_creator`)."""
     if role not in PUBLIC_ROLES_SET_BY_HAND:
         raise ValueError("Seuls client et professionnel se choisissent à la main.")
     with transaction.atomic():

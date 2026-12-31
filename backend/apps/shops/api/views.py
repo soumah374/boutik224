@@ -69,8 +69,13 @@ class ShopCreateView(APIView):
         tags=[TAG],
         summary="Créer ma vitrine",
         description=(
-            "Réservé aux comptes professionnels (rôle `pro`), une vitrine par compte. La vitrine "
-            "naît `registered`, puis passe à `phone_verified` si le numéro du compte est vérifié "
+            "Ouvert aux comptes `client` et `pro`, une vitrine par compte. Un client devient "
+            "professionnel (rôle `pro`) dans la même transaction, sans validation : ses jetons "
+            "restent valables et les droits de professionnel valent aussitôt (relire `GET /me/`). "
+            "Si la création échoue, il reste client. Créer la vitrine avant d'envoyer des "
+            "photos. Sont exclus : l'équipe, les ambassadeurs et un compte qu'un administrateur "
+            "a remis de professionnel en client. La vitrine naît "
+            "`registered`, puis passe à `phone_verified` si le numéro du compte est vérifié "
             "(toujours le cas après une connexion OTP). `status` et `owner` ne sont pas "
             "modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`."
         ),
@@ -81,8 +86,12 @@ class ShopCreateView(APIView):
             401: _error(
                 f"{EXTRA_401_PREFIX}`account_deleted`, compte supprimé pendant la requête."
             ),
-            403: _error("Compte non professionnel (`not_professional`)."),
+            403: _error(
+                "Compte exclu (`not_professional`, `details.reason` : `team`, `ambassador` ou "
+                "`removed_by_admin`), ou suspendu pendant la requête (`account_disabled`)."
+            ),
             409: _error("Vitrine déjà existante (`shop_exists`)."),
+            429: _error("Trop de demandes de création (`rate_limited`, en-tête `Retry-After`)."),
             503: _error(
                 "Aucun code court libre après plusieurs tirages (`short_code_unavailable`)."
             ),

@@ -22,6 +22,8 @@ from django.db.models import F, QuerySet
 from django.db.models.functions import Cast
 from django.utils import timezone
 
+from apps.accounts import professional
+from apps.accounts.errors import AccountDisabledError
 from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
@@ -109,12 +111,32 @@ def _lock(shop: Shop) -> Shop:
     return _locked_shops().get(pk=shop.pk)
 
 
-def _lock_live_account(user: User) -> None:
-    """Verrou du compte avant de créer sa vitrine : attend une suppression en cours, qui ne
-    pourrait pas voir une vitrine insérée après son passage."""
-    live = User.objects.select_for_update().filter(pk=user.pk, anonymized_at__isnull=True)
-    if live.first() is None:
+def _enforce_creation_quota(user: User) -> None:
+    """Créations demandées par personne, échecs compris. Ouvert si Redis est indisponible."""
+    try:
+        result = hit(
+            f"shop:create:quota:user:{user.pk}",
+            limit=int(settings.SHOP_CREATE_LIMIT),
+            window_seconds=int(settings.SHOP_CREATE_WINDOW_SECONDS),
+        )
+    except redis.RedisError:
+        logger.error("shop_create_quota_unavailable")
+        return
+    if not result.allowed:
+        raise RateLimitedError(retry_after=result.retry_after)
+
+
+def _lock_creator(user: User) -> User:
+    """Compte relu sous verrou avant de créer sa vitrine : attend une suppression, une suspension
+    ou un changement de rôle en cours."""
+    creator, refusal = professional.lock_shop_creator(user.pk)
+    if refusal is professional.Refusal.DELETED:
         raise AccountDeletedError()
+    if refusal is professional.Refusal.SUSPENDED:
+        raise AccountDisabledError()
+    if refusal is not None:
+        raise NotProfessionalError(details={"reason": refusal.value})
+    return creator
 
 
 def ensure_can_manage(actor: User, shop: Shop) -> None:
@@ -161,12 +183,12 @@ def create_shop(
     phone: str = "",
     whatsapp_phone: str = "",
 ) -> Shop:
-    """Crée la vitrine du professionnel ; elle passe à « numéro vérifié » si son numéro l'est."""
-    if owner.role != User.Role.PRO:
-        raise NotProfessionalError()
-    _lock_live_account(owner)
+    """Crée la vitrine ; un client devient professionnel dans la même transaction (BE-068). Elle
+    passe à « numéro vérifié » si le numéro du compte l'est."""
+    _enforce_creation_quota(owner)
+    creator = _lock_creator(owner)
     shop = _insert_shop(
-        owner,
+        creator,
         name=name,
         description=_clean_description(description),
         quartier=quartier,
@@ -175,9 +197,10 @@ def create_shop(
         phone=phone,
         whatsapp_phone=whatsapp_phone,
     )
+    professional.make_professional(creator)
     shop.trades.set(trades)
     publish_event("shop.created", {"shop_id": shop.pk})
-    if owner.is_phone_verified:
+    if creator.is_phone_verified:
         _change_status(shop, Shop.Status.PHONE_VERIFIED)
     return shop
 

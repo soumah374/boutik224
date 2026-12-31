@@ -178,7 +178,8 @@ class AuditQuerySet(models.QuerySet["AuditEntry"]):
 
 
 class AuditEntry(models.Model):
-    """Action d'administration sans trace propre (BE-067). Écrite une fois, dans la transaction de
+    """Action d'administration sans trace propre (BE-067), et passage en professionnel à la
+    création d'une vitrine (BE-068). Écrite une fois, dans la transaction de
     l'action, par `apps.core.journal.record` ; jamais modifiée ni supprimée. Identifiants et
     valeurs de paramètres seulement : aucune donnée personnelle."""
 
@@ -202,6 +203,7 @@ class AuditEntry(models.Model):
         ACCOUNT_EDITED = "account.edited", "Compte modifié dans l'admin"
         ACCOUNT_PASSWORD_SET = "account.password_set", "Mot de passe défini"
         ACCOUNT_ROLE_CHANGED = "account.role_changed", "Rôle public changé"
+        ACCOUNT_BECAME_PRO = "account.became_pro", "Devenu professionnel"
 
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     action = models.CharField(max_length=40, choices=Action.choices)
