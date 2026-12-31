@@ -1,5 +1,6 @@
 """apps.shops.selectors : lectures."""
 
+import sys
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -7,7 +8,7 @@ from itertools import pairwise
 from typing import Any
 
 from django.contrib.postgres.search import SearchQuery
-from django.db.models import Count, Exists, OuterRef, Q, QuerySet
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, OuterRef, Q, QuerySet
 
 from apps.referentials import selectors as ref_selectors
 
@@ -106,19 +107,31 @@ def pro_activity(
     activité prouvant qu'elles étaient ouvertes alors. L'équipe interne est à part.
     """
     public = Q(status=Shop.Status.ACTIVE, owner__is_active=True)
-    active = []
+    flags = {"public": ExpressionWrapper(public, output_field=BooleanField())}
     for index, sources in enumerate(activity):
         found = Q(pk__in=sources[0])
         for source in sources[1:]:
             found |= Q(pk__in=source)
-        active.append(found & public if index == 0 else found)
-    counts = {"public": Count("pk", filter=public)}
-    for index, found in enumerate(active):
-        counts[f"active{index}"] = Count("pk", filter=found)
-    for index, (found, before) in enumerate(pairwise(active)):
-        counts[f"retained{index}"] = Count("pk", filter=found & before)
-    totals = Shop.objects.filter(owner__is_staff=False).aggregate(**counts)
-    return totals["public"], [
-        ProActivity(totals[f"active{i}"], totals[f"retained{i}"], totals[f"active{i + 1}"])
+        flags[f"active{index}"] = ExpressionWrapper(
+            found & public if index == 0 else found, output_field=BooleanField()
+        )
+    # Un drapeau par vitrine, puis un compte des drapeaux. La tranche n'écarte aucune ligne : elle
+    # empêche PostgreSQL de recopier chaque sous-requête dans chacun des comptes, qui la
+    # reliraient à chaque fois (mesuré : 14 lectures au lieu de 6).
+    counts = {"total_public": Count("pk", filter=Q(public=True))}
+    for index in range(len(activity)):
+        counts[f"total_active{index}"] = Count("pk", filter=Q(**{f"active{index}": True}))
+    for index, (after, before) in enumerate(pairwise(range(len(activity)))):
+        counts[f"total_retained{index}"] = Count(
+            "pk", filter=Q(**{f"active{after}": True, f"active{before}": True})
+        )
+    rows = Shop.objects.filter(owner__is_staff=False).annotate(**flags).values(*flags)
+    totals = rows[: sys.maxsize].aggregate(**counts)
+    return totals["total_public"], [
+        ProActivity(
+            totals[f"total_active{i}"],
+            totals[f"total_retained{i}"],
+            totals[f"total_active{i + 1}"],
+        )
         for i in range(len(activity) - 1)
     ]
