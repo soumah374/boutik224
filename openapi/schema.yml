@@ -6282,7 +6282,9 @@ paths:
         : tout champ non prévu (`amount` compris) est refusé. L''en-tête `Idempotency-Key`
         (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande
         (200). La commande expire 15 minutes après sa création. Le paiement se lance
-        ensuite par `POST /payments/orders/{id}/pay/`.'
+        ensuite par `POST /payments/orders/{id}/pay/`. Une nouvelle commande est réservée
+        aux comptes professionnels ; rejouer une clé déjà servie renvoie la commande
+        existante.'
       summary: Créer une commande de paiement
       parameters:
       - in: header
@@ -6396,6 +6398,12 @@ paths:
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
             une fois puis rejouer la requête. Aussi : `account_deleted`, compte supprimé
             pendant la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel (`not_professional`).
         '404':
           content:
             application/json:
@@ -6417,12 +6425,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Quota de commandes dépassé (`rate_limited`).
-        '403':
-          description: Accès refusé.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/orders/{order_id}/:
     get:
       operationId: payments_orders_retrieve
@@ -6512,7 +6514,9 @@ paths:
         Ouvrir `payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le
         téléphone de `payer_phone`. Rappeler la route ne lance pas de nouveau paiement.
         Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande.
-        Le retour du client ne vaut pas paiement : relire la commande jusqu''à `paid`.'
+        Le retour du client ne vaut pas paiement : relire la commande jusqu''à `paid`.
+        Lancer un paiement est réservé aux comptes professionnels ; un paiement déjà
+        engagé va à son terme.'
       summary: Lancer le paiement d'une commande
       parameters:
       - in: path
@@ -6592,6 +6596,12 @@ paths:
             cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
             et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
             une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte non professionnel, paiement non engagé (`not_professional`).
         '404':
           content:
             application/json:
@@ -6623,12 +6633,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Opérateur non configuré (`operator_unavailable`).
-        '403':
-          description: Accès refusé.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/payments/orders/{order_id}/receipt/:
     get:
       operationId: payments_orders_receipt
@@ -8181,7 +8185,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     post:
       operationId: shops_loyalty_program_create
-      description: Propriétaire seul ; un seul programme actif par vitrine.
+      description: Propriétaire professionnel seul ; un seul programme actif par vitrine.
       summary: Créer le programme de fidélité
       parameters:
       - in: path
@@ -8230,7 +8234,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: '`not_owner` ou `account_unavailable`.'
+          description: '`not_owner`, `account_unavailable`, ou `not_professional`
+            : le compte n''est plus professionnel.'
         '404':
           content:
             application/json:
@@ -8282,9 +8287,9 @@ paths:
                     details: {}
     patch:
       operationId: shops_loyalty_program_update
-      description: Propriétaire seul. Champs partiels. Les cartes en cours gardent
-        leurs conditions ; les nouvelles prennent les dernières. Le type ne change
-        pas.
+      description: Propriétaire professionnel seul. Champs partiels. Les cartes en
+        cours gardent leurs conditions ; les nouvelles prennent les dernières. Le
+        type ne change pas.
       summary: Modifier le programme actif
       parameters:
       - in: path
@@ -8330,7 +8335,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: '`not_owner` ou `account_unavailable`.'
+          description: '`not_owner`, `account_unavailable`, ou `not_professional`
+            : le compte n''est plus professionnel.'
         '404':
           content:
             application/json:

@@ -1273,7 +1273,7 @@ export interface paths {
         put?: never;
         /**
          * Créer une commande de paiement
-         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement se lance ensuite par `POST /payments/orders/{id}/pay/`.
+         * @description Le montant est fixé par le serveur d'après le tarif en vigueur : tout champ non prévu (`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le rejouer avec la même demande renvoie la même commande (200). La commande expire 15 minutes après sa création. Le paiement se lance ensuite par `POST /payments/orders/{id}/pay/`. Une nouvelle commande est réservée aux comptes professionnels ; rejouer une clé déjà servie renvoie la commande existante.
          */
         post: operations["payments_orders_create"];
         delete?: never;
@@ -1310,7 +1310,7 @@ export interface paths {
         put?: never;
         /**
          * Lancer le paiement d'une commande
-         * @description Montant, références et adresses de retour sont fixés par le serveur. Ouvrir `payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le téléphone de `payer_phone`. Rappeler la route ne lance pas de nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour du client ne vaut pas paiement : relire la commande jusqu'à `paid`.
+         * @description Montant, références et adresses de retour sont fixés par le serveur. Ouvrir `payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le téléphone de `payer_phone`. Rappeler la route ne lance pas de nouveau paiement. Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour du client ne vaut pas paiement : relire la commande jusqu'à `paid`. Lancer un paiement est réservé aux comptes professionnels ; un paiement déjà engagé va à son terme.
          */
         post: operations["payments_orders_pay"];
         delete?: never;
@@ -1662,7 +1662,7 @@ export interface paths {
         put?: never;
         /**
          * Créer le programme de fidélité
-         * @description Propriétaire seul ; un seul programme actif par vitrine.
+         * @description Propriétaire professionnel seul ; un seul programme actif par vitrine.
          */
         post: operations["shops_loyalty_program_create"];
         /**
@@ -1674,7 +1674,7 @@ export interface paths {
         head?: never;
         /**
          * Modifier le programme actif
-         * @description Propriétaire seul. Champs partiels. Les cartes en cours gardent leurs conditions ; les nouvelles prennent les dernières. Le type ne change pas.
+         * @description Propriétaire professionnel seul. Champs partiels. Les cartes en cours gardent leurs conditions ; les nouvelles prennent les dernières. Le type ne change pas.
          */
         patch: operations["shops_loyalty_program_update"];
         trace?: never;
@@ -9160,7 +9160,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Accès refusé. */
+            /** @description Compte non professionnel (`not_professional`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9298,7 +9298,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Accès refusé. */
+            /** @description Compte non professionnel, paiement non engagé (`not_professional`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10626,7 +10626,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_owner` ou `account_unavailable`. */
+            /** @description `not_owner`, `account_unavailable`, ou `not_professional` : le compte n'est plus professionnel. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10763,7 +10763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_owner` ou `account_unavailable`. */
+            /** @description `not_owner`, `account_unavailable`, ou `not_professional` : le compte n'est plus professionnel. */
             403: {
                 headers: {
                     [name: string]: unknown;
