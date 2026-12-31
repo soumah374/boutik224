@@ -150,3 +150,25 @@ def test_a_visit_and_the_activation_event_do_not_deadlock(monkeypatch):
     assert not event.is_alive()
     assert errors == []
     assert Commission.objects.count() == 1
+
+
+def test_simultaneous_attempts_never_exceed_the_refusal_quota():
+    ambassador, shop = make_ambassador(), make_shop()
+    refer(ambassador, shop)
+    actor = User.objects.get(pk=ambassador.user_id)
+    start = threading.Barrier(8)
+    errors: list[BaseException] = []
+
+    def far_visit() -> None:
+        start.wait(timeout=10)
+        services.record_field_visit(actor, shop.pk, location=(10.5, -12.0))
+
+    threads = [in_thread(far_visit, errors) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    codes = sorted(getattr(error, "code", repr(error)) for error in errors)
+    assert codes == ["rate_limited"] * 3 + ["visit_too_far"] * 5
+    assert not FieldVisit.objects.exists()
