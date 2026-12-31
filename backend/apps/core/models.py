@@ -1,11 +1,14 @@
 import uuid
+from typing import Any, Never
 
 from django.db import models
+from django.utils import timezone
 
 from .notifications.models import DeviceToken, Notification
 
 __all__ = [
     "DeviceToken",
+    "DurationChange",
     "FailedEvent",
     "Notification",
     "OutboxEvent",
@@ -124,3 +127,32 @@ class SmsLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.purpose} {self.status} #{self.pk}"
+
+
+class DurationChange(models.Model):
+    """Valeur d'une durée métier à partir d'une date (BE-065, voir `core.parameters`). Écrite une
+    fois, jamais modifiée ni supprimée. Qui et pourquoi : `backoffice.SettingChange`."""
+
+    key = models.CharField(max_length=30)
+    days = models.PositiveIntegerField()
+    previous_days = models.PositiveIntegerField()
+    effective_from = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["key", "effective_from"], name="durationchange_key_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(days__gt=0, previous_days__gt=0), name="durationchange_positive"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.key} : {self.days} j"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Une ligne d'historique ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Une ligne d'historique ne se supprime pas.")
