@@ -143,9 +143,7 @@ class UserChangeForm(DjangoUserChangeForm):
             self.changed_data.remove("role")
         elif displayed != current:
             label = User.Role(current).label
-            self.add_error(
-                "role", ValidationError(ROLE_CHANGED_MEANWHILE, params={"role": label})
-            )
+            self.add_error("role", ValidationError(ROLE_CHANGED_MEANWHILE, params={"role": label}))
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
