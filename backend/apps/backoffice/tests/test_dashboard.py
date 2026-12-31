@@ -336,7 +336,8 @@ def _disable(shop):
 
 
 @pytest.mark.parametrize("leave", [_close, _suspend, _disable])
-def test_a_shop_gone_since_is_lost_not_forgotten(leave):
+def test_a_shop_gone_since_keeps_its_activity_and_is_lost_for_retention(leave):
+    """Même règle pour les deux périodes : sa disparition ne se lit que dans la rétention."""
     kept, gone = make_shop(), make_shop()
     for shop in (kept, gone):
         publish(shop, EARLIER)
@@ -345,7 +346,7 @@ def test_a_shop_gone_since_is_lost_not_forgotten(leave):
 
     body = week()
 
-    assert column(body, "active_pros") == (1, 2)
+    assert column(body, "active_pros") == (2, 2)
     assert body["period"]["retention"] == 0.5
     assert body["active_shops"] == 1
 
@@ -399,9 +400,10 @@ def test_retention_is_rounded_to_four_decimals():
 
 
 # --------------------------------------------------------- comptes et équipe interne
-def test_a_shop_of_the_internal_team_is_ignored():
+@pytest.mark.parametrize("flag", ["is_staff", "is_superuser"])
+def test_a_shop_of_the_internal_team_is_ignored(flag):
     shop = make_shop()
-    User.objects.filter(pk=shop.owner_id).update(is_staff=True)
+    User.objects.filter(pk=shop.owner_id).update(**{flag: True})
     visit(shop)
     visit(shop, EARLIER)
 
@@ -585,3 +587,14 @@ def test_the_number_of_queries_does_not_grow(django_assert_num_queries):
         fill()
     with django_assert_num_queries(5):
         assert admin.get(URL).json()["period"]["active_pros"] == 5
+
+
+def test_the_activity_is_read_once_per_shop(django_assert_num_queries):
+    """Sans la tranche de `pro_activity`, PostgreSQL relit chaque source dans chaque compte."""
+    admin = client_for(make_admin())
+
+    with django_assert_num_queries(5) as captured:
+        admin.get(URL)
+
+    (query,) = [q["sql"] for q in captured if "total_retained0" in q["sql"]]
+    assert "LIMIT" in query
