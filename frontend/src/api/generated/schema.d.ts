@@ -322,6 +322,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backoffice/settings/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trace du paramétrage
+         * @description La plus récente d'abord : auteur, date, ancienne et nouvelle valeur (GNF ou jours), motif. Ni modifiable ni supprimable.
+         */
+        get: operations["settings_changes_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/settings/durations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Durées métier réglables, avec leurs bornes */
+        get: operations["settings_durations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/settings/durations/{key}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changer une durée
+         * @description Vaut pour la suite seulement : chaque droit garde la durée en vigueur quand il est né (annonce : dernière mise à jour ; archivage : expiration ; récompense : déblocage ; carte : chaque passage ; contestation et avis : confirmation ; boost : paiement). Redemander la valeur courante n'écrit rien.
+         */
+        put: operations["settings_durations_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/settings/tariffs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tarifs en vigueur, à venir, passés et retirés
+         * @description Le plus récemment saisi d'abord ; `state` filtre.
+         */
+        get: operations["settings_tariffs_list"];
+        put?: never;
+        /**
+         * Saisir un tarif
+         * @description S'applique aux commandes créées à partir de sa date d'effet ; les commandes existantes gardent leur montant. Le même prix déjà en vigueur, ou déjà prévu au même instant, répond 200 sans rien écrire.
+         */
+        post: operations["settings_tariffs_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backoffice/settings/tariffs/{tariff_id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retirer un tarif
+         * @description Définitif, la ligne reste. Tarif à venir : annulé. Tarif en vigueur : l'offre s'arrête (aucun prix précédent ne revient ; une commune retombe sur le tarif général). Rejouable. Les commandes existantes ne changent pas.
+         */
+        post: operations["settings_tariffs_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -702,6 +803,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/tariffs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prix des boosts en vigueur dans une commune
+         * @description Comptes professionnels. Un prix par durée en vente, la plus courte d'abord : celui de la commune s'il existe, sinon le général. Liste vide : aucun boost n'est en vente. Le montant qui fait foi est celui de la commande, figé à sa création.
+         */
+        get: operations["payments_tariffs_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/webhooks/{operator}/{reference}/": {
         parameters: {
             query?: never;
@@ -817,7 +938,7 @@ export interface paths {
         put?: never;
         /**
          * Donner mon avis sur une prestation
-         * @description Client d'une prestation confirmée, dans les 30 jours. Un seul avis par prestation, publié tout de suite et non modifiable. `reviewable` dans `GET /transactions/` indique les prestations concernées.
+         * @description Client d'une prestation confirmée, dans le délai en vigueur à la confirmation (30 jours par défaut, réglable). Un seul avis par prestation, publié tout de suite et non modifiable. `reviewable` dans `GET /transactions/` indique les prestations concernées.
          */
         post: operations["reviews_create"];
         delete?: never;
@@ -1258,7 +1379,7 @@ export interface paths {
         put?: never;
         /**
          * Remettre une récompense
-         * @description Propriétaire seul, une seule fois, dans les 60 jours. Le coût de la récompense est retiré de la carte ; les tampons en plus restent. Le client est prévenu.
+         * @description Propriétaire seul, une seule fois, avant `expires_at` (60 jours après le déblocage par défaut, durée réglable). Le coût de la récompense est retiré de la carte ; les tampons en plus restent. Le client est prévenu.
          */
         post: operations["shops_rewards_use"];
         delete?: never;
@@ -1383,7 +1504,7 @@ export interface paths {
         put?: never;
         /**
          * Contester une prestation
-         * @description Le client de la transaction, dans les 7 jours après la confirmation, une seule fois. La transaction reste confirmée jusqu'à la décision de la modération.
+         * @description Le client de la transaction, dans le délai en vigueur à la confirmation (7 jours par défaut, réglable), une seule fois. La transaction reste confirmée jusqu'à la décision de la modération.
          */
         post: operations["transactions_dispute"];
         delete?: never;
@@ -1440,6 +1561,17 @@ export interface components {
             /** @description Code à communiquer aux professionnels. */
             code: string;
             is_active: boolean;
+        };
+        BoostPrice: {
+            duration_days: number;
+            /** @description Code de la commune si le prix lui est propre ; `null` : général. */
+            commune: string | null;
+            /** @description Montant en GNF. */
+            amount: number;
+            currency: string;
+        };
+        BoostPriceList: {
+            results: components["schemas"]["BoostPrice"][];
         };
         /** @enum {string} */
         BoostStateEnum: "waiting" | "active" | "completed" | "to_refund" | "refunded";
@@ -1617,6 +1749,25 @@ export interface components {
          * @enum {string}
          */
         DisputeStatusEnum: "open" | "accepted" | "rejected";
+        Duration: {
+            key: string;
+            label: string;
+            /** @description Valeur appliquée aux droits qui naissent. */
+            value_days: number;
+            /** @description Valeur tant que rien n'est saisi. */
+            default_days: number;
+            min_days: number;
+            max_days: number;
+        };
+        DurationList: {
+            results: components["schemas"]["Duration"][];
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        DurationWriteRequest: {
+            value_days: number;
+            /** @description Motif, lu par l'équipe seule. Aucune donnée personnelle. */
+            reason: string;
+        };
         Health: {
             status: components["schemas"]["HealthStatusEnum"];
             checks: {
@@ -2094,6 +2245,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Review"][];
         };
+        PaginatedSettingChangeList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/settings/changes/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/settings/changes/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["SettingChange"][];
+        };
         PaginatedShopTransactionList: {
             /**
              * Format: uri
@@ -2106,6 +2270,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["ShopTransaction"][];
+        };
+        PaginatedTariffList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/settings/tariffs/?cursor=cD0yMDI2
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/api/v1/backoffice/settings/tariffs/?cursor=cj0xJnA9MjAyNg
+             */
+            previous?: string | null;
+            results: components["schemas"]["Tariff"][];
         };
         PaginatedUsableRewardList: {
             /**
@@ -2550,6 +2727,25 @@ export interface components {
             rating_average: number | null;
             rating_count: number;
         };
+        SettingChange: {
+            readonly id: number;
+            readonly kind: components["schemas"]["SettingChangeKindEnum"];
+            readonly key: string;
+            readonly tariff_id: number | null;
+            readonly old_value: number | null;
+            readonly new_value: number | null;
+            readonly reason: string;
+            readonly author_id: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /**
+         * @description * `tariff_created` - Tarif saisi
+         *     * `tariff_withdrawn` - Tarif retiré
+         *     * `duration_changed` - Durée modifiée
+         * @enum {string}
+         */
+        SettingChangeKindEnum: "tariff_created" | "tariff_withdrawn" | "duration_changed";
         /** @description Lecture compacte ; aucune donnée sur le propriétaire. */
         Shop: {
             readonly id: number;
@@ -2644,6 +2840,14 @@ export interface components {
             /** @description Numéro mobile guinéen du client (jamais renvoyé). */
             phone: string;
         };
+        /**
+         * @description * `upcoming` - upcoming
+         *     * `in_force` - in_force
+         *     * `past` - past
+         *     * `withdrawn` - withdrawn
+         * @enum {string}
+         */
+        StateEnum: "upcoming" | "in_force" | "past" | "withdrawn";
         SubCategory: {
             code: string;
             name: string;
@@ -2655,6 +2859,54 @@ export interface components {
          * @enum {string}
          */
         TargetEnum: "review" | "listing" | "shop";
+        Tariff: {
+            id: number;
+            product: string;
+            duration_days: number;
+            /** @description `null` : toutes les communes. */
+            commune: components["schemas"]["TariffCommune"] | null;
+            /** @description Montant en GNF. */
+            amount: number;
+            readonly currency: string;
+            /** Format: date-time */
+            effective_from: string;
+            /** Format: date-time */
+            created_at: string;
+            state: components["schemas"]["StateEnum"];
+            /** Format: date-time */
+            readonly withdrawn_at: string | null;
+        };
+        TariffCommune: {
+            code: string;
+            name: string;
+        };
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        TariffWithdrawRequest: {
+            /** @description Motif, lu par l'équipe seule. Aucune donnée personnelle. */
+            reason: string;
+        };
+        /**
+         * @description * `listing_boost` - Boost d'annonce
+         * @enum {string}
+         */
+        TariffWriteProductEnum: "listing_boost";
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        TariffWriteRequest: {
+            /** @default listing_boost */
+            product: components["schemas"]["TariffWriteProductEnum"];
+            duration_days: number;
+            /** @description Code de commune ; absent ou `null` : toutes les communes. */
+            commune?: string | null;
+            /** @description Montant en GNF. */
+            amount: number;
+            /**
+             * Format: date-time
+             * @description Date d'effet, jamais passée ; absente : tout de suite.
+             */
+            effective_from?: string;
+            /** @description Motif, lu par l'équipe seule. Aucune donnée personnelle. */
+            reason: string;
+        };
         Thumbnail: {
             /** Format: uri */
             url: string;
@@ -3820,6 +4072,416 @@ export interface operations {
             };
             /** @description Réservé à l'équipe. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_changes_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /**
+                 * @description * `tariff_created` - Tarif saisi
+                 *     * `tariff_withdrawn` - Tarif retiré
+                 *     * `duration_changed` - Durée modifiée
+                 */
+                kind?: "tariff_created" | "tariff_withdrawn" | "duration_changed";
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedSettingChangeList"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_durations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DurationList"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_durations_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DurationWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DurationWriteRequest"];
+                "multipart/form-data": components["schemas"]["DurationWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Duration"];
+                };
+            };
+            /** @description Valeur hors bornes ou motif invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Durée inconnue. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_tariffs_list: {
+        parameters: {
+            query?: {
+                /** @description La valeur du curseur de pagination. */
+                cursor?: string;
+                /** @description Nombre de résultats à retourner par page. */
+                limit?: number;
+                /**
+                 * @description * `upcoming` - upcoming
+                 *     * `in_force` - in_force
+                 *     * `past` - past
+                 *     * `withdrawn` - withdrawn
+                 */
+                state?: "upcoming" | "in_force" | "past" | "withdrawn";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTariffList"];
+                };
+            };
+            /** @description Filtre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_tariffs_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TariffWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TariffWriteRequest"];
+                "multipart/form-data": components["schemas"]["TariffWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tariff"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tariff"];
+                };
+            };
+            /** @description Montant, durée, commune, date ou motif invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Autre tarif de cette offre au même instant (`tariff_conflict`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_tariffs_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tariff_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TariffWithdrawRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TariffWithdrawRequest"];
+                "multipart/form-data": components["schemas"]["TariffWithdrawRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tariff"];
+                };
+            };
+            /** @description Motif invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux administrateurs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tarif inconnu. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tarif déjà remplacé (`tariff_not_withdrawable`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5384,6 +6046,64 @@ export interface operations {
             };
             /** @description Commande non payée (`receipt_unavailable`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payments_tariffs_list: {
+        parameters: {
+            query: {
+                /** @description Code de la commune visée. */
+                commune: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoostPriceList"];
+                };
+            };
+            /** @description Commune absente ou inconnue (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Réservé aux professionnels (`not_professional`). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
