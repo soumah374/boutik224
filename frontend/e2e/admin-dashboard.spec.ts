@@ -131,6 +131,53 @@ test('police agrandie à 200 % : rien ne sort de l’écran', async ({ page }) =
   await shot(page, '360-police-200');
 });
 
+/** Nombres écrits sur plusieurs lignes ; seul ce qui les suit (« GNF ») peut passer à la suivante. */
+const brokenNumbers = (page: Page) =>
+  page.evaluate(() => {
+    const broken: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (const found of node.textContent!.matchAll(/-?\d+(\u00a0\d+)*(,\d+)?/g)) {
+        const range = document.createRange();
+        range.setStart(node, found.index);
+        range.setEnd(node, found.index + found[0].length);
+        const tops = [...range.getClientRects()].map((r) => Math.round(r.top));
+        if (new Set(tops).size > 1) broken.push(found[0].replace(/\u00a0/g, ' '));
+      }
+    }
+    return broken;
+  });
+
+for (const width of [360, 320]) {
+  for (const size of ['150%', '200%']) {
+    test(`à ${width} px et ${size}, aucun nombre n’est coupé`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const loss = { collected: 50000000, refunded: 1300000000, net: -1250000000 };
+      await mock(page, {
+        body: { ...dashboard, previous: { ...dashboard.previous, revenue: loss } },
+      });
+      await page.goto('/administration');
+      await loaded(page);
+      await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+      await expect(metric(page, 'Encaissé')).toContainText(/1\s250\s000\s000\sGNF/);
+      expect(await brokenNumbers(page)).toEqual([]);
+      await shot(page, `${width}-police-${parseInt(size)}`);
+    });
+  }
+}
+
+test('le montant courant négatif à dix chiffres tient aussi d’un seul tenant', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const revenue = { collected: 0, refunded: 1250000000, net: -1250000000 };
+  await mock(page, { body: { ...dashboard, period: { ...dashboard.period, revenue } } });
+  await page.goto('/administration');
+  await loaded(page);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await expect(metric(page, 'Net')).toContainText(/-1\s250\s000\s000\sGNF/);
+  expect(await brokenNumbers(page)).toEqual([]);
+});
+
 test('aucune évolution n’est colorée comme une bonne nouvelle', async ({ page }) => {
   await mock(page);
   await page.goto('/administration');
@@ -177,13 +224,31 @@ test('403 : une page claire, sans boucle', async ({ page }) => {
   await shot(page, 'refus');
 });
 
-test('le public ne télécharge rien de l’administration', async ({ page, request }) => {
-  const loadedFiles: string[] = [];
-  page.on('request', (r) => loadedFiles.push(r.url()));
+test('les fichiers de l’administration sont à part, hors de la copie hors ligne', async ({
+  page,
+  request,
+}) => {
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await mock(page);
+  await page.goto('/administration');
+  await loaded(page);
+  // Tout ce que l'administration a de propre vient du même dossier, feuille de style comprise.
+  const own = asked.filter((path) => path.startsWith('/assets/admin/'));
+  expect(own.filter((path) => path.endsWith('.js')).length).toBeGreaterThanOrEqual(2);
+  expect(own.filter((path) => path.endsWith('.css')).length).toBeGreaterThanOrEqual(1);
+  expect(asked.filter((path) => /admin[^/]*$/i.test(path) && !own.includes(path))).toEqual([
+    '/administration',
+  ]);
+  const worker = await (await request.get('/sw.js')).text();
+  expect(worker).toContain('assets/index-');
+  expect(worker).not.toContain('assets/admin/');
+});
+
+test('le public ne télécharge rien de l’administration', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(r.url()));
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  expect(loadedFiles.filter((url) => /admin/i.test(url))).toEqual([]);
-  const worker = await (await request.get('/sw.js')).text();
-  expect(worker).toContain('index-');
-  expect(worker).not.toMatch(/admin(Texts|Layout|DashboardPage|Refused)/i);
+  expect(asked.filter((url) => /admin/i.test(url))).toEqual([]);
 });
