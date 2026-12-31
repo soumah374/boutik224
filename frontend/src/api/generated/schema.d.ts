@@ -491,7 +491,7 @@ export interface paths {
         put?: never;
         /**
          * Désactiver : commune
-         * @description Rejouable. Un élément désactivé sort des listes publiques et des nouveaux choix ; ce qui l'utilise déjà le garde.
+         * @description Rejouable. Un élément désactivé sort des listes publiques et des nouveaux choix ; ce qui l'utilise déjà le garde. Refusé (409, sans écriture ni trace) tant qu'un boost y est en cours, en pause, payé en attente ou en cours de paiement : `details.boosts` en donne le nombre.
          */
         post: operations["backoffice_communes_deactivate"];
         delete?: never;
@@ -5568,6 +5568,15 @@ export interface operations {
             };
             /** @description Élément inconnu (`not_found`). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Boosts en cours ou à venir (`commune_has_boosts`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
