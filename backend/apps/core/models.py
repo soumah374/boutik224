@@ -185,6 +185,9 @@ class AuditEntry(models.Model):
     class Action(models.TextChoices):
         ACCOUNT_SUSPENDED = "account.suspended", "Compte suspendu"
         ACCOUNT_REACTIVATED = "account.reactivated", "Compte réactivé"
+        TEAM_APPOINTED = "team.appointed", "Membre nommé"
+        TEAM_ROLE_CHANGED = "team.role_changed", "Rôle interne changé"
+        TEAM_REMOVED = "team.removed", "Membre retiré de l'équipe"
 
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     action = models.CharField(max_length=40, choices=Action.choices)

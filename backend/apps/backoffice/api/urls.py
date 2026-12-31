@@ -29,6 +29,13 @@ urlpatterns = [
         account_views.ReactivateView.as_view(),
         name="accounts-reactivate",
     ),
+    path("team/", account_views.TeamView.as_view(), name="team"),
+    path("team/<int:account_id>/", account_views.TeamMemberView.as_view(), name="team-member"),
+    path(
+        "team/<int:account_id>/remove/",
+        account_views.TeamRemovalView.as_view(),
+        name="team-removal",
+    ),
     path("moderation/reports/", views.ReportQueueView.as_view(), name="moderation-reports"),
     path(
         "moderation/contents/<content_target:target>/<int:target_id>/",

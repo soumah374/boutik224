@@ -32,3 +32,9 @@ def record(
         reason=mask_free_text(reason.strip())[:REASON_MAX_LENGTH],
         details=details or {},
     )
+
+
+def last_details(action: str, *, target_type: str, target_id: int) -> dict[str, Any]:
+    """`details` de la dernière entrée de ce type sur cette cible ; vide si aucune."""
+    rows = AuditEntry.objects.filter(action=action, target_type=target_type, target_id=target_id)
+    return rows.order_by("-pk").values_list("details", flat=True).first() or {}

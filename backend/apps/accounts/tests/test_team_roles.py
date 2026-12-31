@@ -164,7 +164,7 @@ def test_an_ambassador_gets_his_role_and_profile_back():
 
 
 def test_a_member_appointed_outside_the_journal_falls_back_on_his_data():
-    owner = ProUserFactory()
+    owner = ProUserFactory(verified=True)
     ActiveShopFactory(owner=owner)
     profile = make_ambassador()
     plain = moderator()

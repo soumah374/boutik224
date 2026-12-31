@@ -5,9 +5,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.accounts import team_services
+from apps.core.pagination import DefaultCursorPagination
 
 from . import account_serializers as serializers
-from .admin_base import actor_of, error_response
+from .admin_base import DENIED, AdminView, actor_of, error_response
 from .views import ModerationView
 
 TAG = "Comptes"
@@ -92,4 +93,80 @@ class ReactivateView(ModerationView):
         body = serializers.ReasonSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         team_services.reactivate_account(actor_of(request), account_id, **body.validated_data)
+        return account_response(account_id)
+
+
+class TeamPagination(DefaultCursorPagination):
+    schema_example_url = "http://api.example.org/api/v1/backoffice/team/"
+
+
+_TEAM_ERRORS = {
+    400: error_response("Corps invalide (`validation_error`)."),
+    401: error_response("Non authentifié."),
+    403: error_response("Réservé aux administrateurs, ou votre propre compte (`own_account`)."),
+    404: error_response("Compte inconnu, ou hors de l'équipe pour un retrait."),
+}
+
+
+class TeamView(AdminView):
+    pagination_class = TeamPagination
+
+    @extend_schema(
+        operation_id="team_list",
+        tags=[TAG],
+        summary="Comptes internes",
+        description="Modérateurs et administrateurs, suspendus compris.",
+        responses={200: serializers.TeamMemberSerializer(many=True), **DENIED},
+    )
+    def get(self, request: Request) -> Response:
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(team_services.team(), request, view=self)
+        return paginator.get_paginated_response(
+            serializers.TeamMemberSerializer(page, many=True).data
+        )
+
+
+class TeamMemberView(AdminView):
+    @extend_schema(
+        operation_id="team_set_role",
+        tags=[TAG],
+        summary="Nommer un membre ou changer son rôle",
+        description=(
+            "Le compte doit exister, être actif et avoir un numéro vérifié pour être nommé. Ses "
+            "appareils sont révoqués. Rejouable."
+        ),
+        request=serializers.TeamRoleSerializer,
+        responses={
+            200: serializers.AccountSerializer,
+            **_TEAM_ERRORS,
+            409: error_response("`account_not_eligible`, `account_anonymized` ou `last_admin`."),
+        },
+    )
+    def put(self, request: Request, account_id: int) -> Response:
+        body = serializers.TeamRoleSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        team_services.set_team_role(actor_of(request), account_id, **body.validated_data)
+        return account_response(account_id)
+
+
+class TeamRemovalView(AdminView):
+    @extend_schema(
+        operation_id="team_remove",
+        tags=[TAG],
+        summary="Retirer un membre de l'équipe",
+        description=(
+            "Rend le rôle public (professionnel, ambassadeur ou client) : vitrine et profil sont "
+            "conservés. Appareils révoqués."
+        ),
+        request=serializers.ReasonSerializer,
+        responses={
+            200: serializers.AccountSerializer,
+            **_TEAM_ERRORS,
+            409: error_response("`account_anonymized` ou `last_admin`."),
+        },
+    )
+    def post(self, request: Request, account_id: int) -> Response:
+        body = serializers.ReasonSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        team_services.remove_from_team(actor_of(request), account_id, **body.validated_data)
         return account_response(account_id)

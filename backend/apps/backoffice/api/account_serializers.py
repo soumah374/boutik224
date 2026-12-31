@@ -4,6 +4,7 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.accounts import team_services
 from apps.accounts.models import User
 from apps.core.api.fields import PlainTextField, StrictFieldsMixin, StrictIntegerField
 from apps.core.journal import REASON_MAX_LENGTH
@@ -31,6 +32,22 @@ class AccountSerializer(serializers.Serializer):
     is_anonymized = serializers.BooleanField()
     date_joined = serializers.DateTimeField()
     shop_id = serializers.IntegerField(allow_null=True)
+
+
+class TeamRoleSerializer(StrictFieldsMixin, serializers.Serializer):
+    role = serializers.ChoiceField(choices=[(role.value, role.label) for role in User.STAFF_ROLES])
+    reason = reason_field()
+
+
+class TeamMemberSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    role = serializers.ChoiceField(choices=User.Role.choices)
+    name = serializers.CharField(source="full_name")
+    phone_hint = serializers.SerializerMethodField(help_text="Deux derniers chiffres.")
+    is_active = serializers.BooleanField()
+
+    def get_phone_hint(self, obj: User) -> str:
+        return team_services.phone_hint(obj)
 
 
 class AccountLookupSerializer(StrictFieldsMixin, serializers.Serializer):

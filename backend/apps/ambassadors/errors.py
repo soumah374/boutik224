@@ -117,3 +117,14 @@ class VisitTooFarError(DomainError):
     code = "visit_too_far"
     message = "Vous êtes trop loin de la boutique : la visite se fait sur place."
     status_code = 409
+
+
+class OwnRecordError(DomainError):
+    """Ambassadeur devenu membre de l'équipe (BE-067) : un autre administrateur agit."""
+
+    code = "own_record"
+    message = (
+        "Vous ne pouvez pas agir sur votre propre commission ni sur votre propre code : "
+        "un autre administrateur doit le faire."
+    )
+    status_code = 403

@@ -9,13 +9,14 @@ puis annonces.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
 import redis
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 
 from apps.core import journal
 from apps.core.crypto import blind_index
@@ -26,6 +27,7 @@ from apps.shops import services as shop_services
 from . import otp
 from .errors import (
     AccountAnonymizedError,
+    AccountNotEligibleError,
     AccountNotFoundError,
     InvalidPhoneError,
     LastAdminError,
@@ -82,11 +84,13 @@ def lock_for_removal(user_id: int) -> None:
         ensure_not_last_admin(user, locked)
 
 
-def _lock_target(actor: User, user_id: int) -> tuple[User, User, dict[int, User]]:
+def _lock_target(
+    actor: User, user_id: int, *, allowed: Callable[[User], bool] = is_team_member
+) -> tuple[User, User, dict[int, User]]:
     """(auteur, cible, comptes verrouillés), droits de l'auteur vérifiés sur la version en base."""
     locked = _lock_accounts(actor.pk, user_id)
     current = locked.get(actor.pk)
-    if current is None or not is_team_member(current):
+    if current is None or not allowed(current):
         raise TeamForbiddenError()
     if user_id == actor.pk:
         raise OwnAccountError()
@@ -153,7 +157,98 @@ def reactivate_account(actor: User, user_id: int, *, reason: str) -> User:
     return target
 
 
+# ------------------------------------------------------------------------- rôles internes
+def set_team_role(actor: User, user_id: int, role: str, *, reason: str) -> User:
+    """Nomme un membre ou change son rôle (administrateur seul). Rejouable : le même rôle ne
+    change rien. Tout changement révoque les appareils du compte."""
+    reason = _required(reason)
+    if role not in User.STAFF_ROLES:
+        raise ValueError("Ce rôle n'est pas un rôle de l'équipe.")
+    with transaction.atomic():
+        _, target, locked = _lock_target(actor, user_id, allowed=is_administrator)
+        member = is_team_account(target)
+        if member and target.role == role and target.is_staff:
+            return target
+        if not member and not (target.is_active and target.is_phone_verified):
+            raise AccountNotEligibleError()
+        if role != User.Role.ADMIN:
+            ensure_not_last_admin(target, locked)
+        action = journal.Action.TEAM_ROLE_CHANGED if member else journal.Action.TEAM_APPOINTED
+        # Droits Django posés avant la nomination, ou liés au rôle perdu : ils ne suivent pas.
+        _change_role(
+            actor, target, role, action, reason, keep_rights=role == User.Role.ADMIN and member
+        )
+    return target
+
+
+def remove_from_team(actor: User, user_id: int, *, reason: str) -> User:
+    """Rend au membre son rôle public ; vitrine et profil d'ambassadeur sont intacts."""
+    reason = _required(reason)
+    with transaction.atomic():
+        _, target, locked = _lock_target(actor, user_id, allowed=is_administrator)
+        if not is_team_account(target):
+            raise AccountNotFoundError()
+        ensure_not_last_admin(target, locked)
+        role = _public_role(target)
+        _change_role(actor, target, role, journal.Action.TEAM_REMOVED, reason, keep_rights=False)
+    return target
+
+
+def _public_role(user: User) -> str:
+    """Rôle public d'un membre qui quitte l'équipe : professionnel s'il a une vitrine ou l'était
+    à sa nomination, ambassadeur s'il en a le profil, sinon client."""
+    from apps.ambassadors import services as ambassador_services  # cycle d'imports
+
+    before = journal.last_details(
+        journal.Action.TEAM_APPOINTED, target_type="account", target_id=user.pk
+    ).get("from")
+    if shop_services.owner_shop(user.pk) is not None or before == User.Role.PRO:
+        return User.Role.PRO
+    if ambassador_services.has_profile(user.pk):
+        return User.Role.AMBASSADOR
+    return User.Role.CLIENT
+
+
+def _change_role(
+    actor: User,
+    target: User,
+    role: str,
+    action: str,
+    reason: str,
+    *,
+    keep_rights: bool,
+) -> None:
+    """Seule écriture d'un rôle interne. Dans la transaction, compte verrouillé."""
+    previous = str(target.role)
+    target.role = role
+    target.is_staff = role in User.STAFF_ROLES
+    target.is_superuser = target.is_superuser and role == User.Role.ADMIN
+    target.save(update_fields=["role", "is_staff", "is_superuser"])
+    if not keep_rights:
+        target.groups.clear()
+        target.user_permissions.clear()
+    revoke_devices(Device.objects.filter(user=target))
+    journal.record(
+        actor.pk,
+        action,
+        target_type="account",
+        target_id=target.pk,
+        reason=reason,
+        details={"from": previous, "to": str(role)},
+    )
+
+
 # ------------------------------------------------------------------------------ lectures
+def team() -> QuerySet[User]:
+    """Comptes de l'équipe, supprimés exclus."""
+    members = Q(is_staff=True) | Q(is_superuser=True) | Q(role__in=User.STAFF_ROLES)
+    return User.objects.filter(members, anonymized_at__isnull=True)
+
+
+def phone_hint(user: User) -> str:
+    return f"**{user.phone[-2:]}" if user.phone else ""
+
+
 @dataclass(frozen=True)
 class AccountCard:
     """Ce que l'équipe voit d'un compte : jamais le numéro entier."""
@@ -175,7 +270,7 @@ def account_card(user_id: int) -> AccountCard:
         id=user.pk,
         role=user.role,
         name=user.full_name,
-        phone_hint=f"**{user.phone[-2:]}" if user.phone else "",
+        phone_hint=phone_hint(user),
         is_active=user.is_active,
         is_anonymized=user.is_anonymized,
         date_joined=user.date_joined,

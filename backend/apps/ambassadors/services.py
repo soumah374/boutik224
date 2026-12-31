@@ -31,6 +31,7 @@ from .errors import (
     InvalidAmbassadorCodeError,
     NotAmbassadorError,
     NotProfessionalError,
+    OwnRecordError,
     ReferralTooLateError,
     SelfReferralError,
     ShopRequiredError,
@@ -46,6 +47,7 @@ from .models import (
     CODE_LENGTH,
     AmbassadorProfile,
     Commission,
+    CommissionRate,
     FieldVisit,
     Registration,
 )
@@ -62,6 +64,15 @@ def is_admin(actor: User) -> bool:
 def ensure_admin(actor: User) -> None:
     if not is_admin(actor):
         raise AdminRequiredError()
+
+
+def _ensure_not_own(actor: User, ambassador_user_id: int) -> None:
+    if actor.pk == ambassador_user_id:
+        raise OwnRecordError()
+
+
+def has_profile(user_id: int) -> bool:
+    return selectors.profile_of(user_id) is not None
 
 
 def is_eligible(user: User) -> bool:
@@ -101,6 +112,7 @@ def grant_ambassador(actor: User, user: User) -> AmbassadorProfile:
 def set_ambassador_active(actor: User, profile_id: int, active: bool) -> AmbassadorProfile:
     ensure_admin(actor)
     profile = AmbassadorProfile.objects.select_for_update().get(pk=profile_id)
+    _ensure_not_own(actor, profile.user_id)
     profile.is_active = active
     profile.save(update_fields=["is_active"])
     return profile
@@ -231,16 +243,19 @@ def _amount_at(moment: datetime) -> int | None:
     return None if rate is None else rate.amount
 
 
-def _locked_commission(commission_id: int) -> Commission:
-    return Commission.objects.select_for_update().get(pk=commission_id)
+def _locked_commission(actor: User, commission_id: int) -> Commission:
+    """Commission verrouillée, sur laquelle `actor` peut agir : jamais la sienne."""
+    ensure_admin(actor)
+    commission = Commission.objects.select_for_update().get(pk=commission_id)
+    _ensure_not_own(actor, commission.registration.ambassador.user_id)
+    return commission
 
 
 @transaction.atomic
 def price_commission(actor: User, commission_id: int) -> Commission:
     """Pose le montant d'une commission en attente : barème en vigueur à sa date
     (`earned_at`), à défaut celui d'aujourd'hui. Un montant déjà posé ne change pas."""
-    ensure_admin(actor)
-    commission = _locked_commission(commission_id)
+    commission = _locked_commission(actor, commission_id)
     if commission.amount is None and commission.status == Commission.Status.DUE:
         amount = _amount_at(commission.earned_at) or _amount_at(timezone.now())
         if amount is None:
@@ -253,18 +268,27 @@ def price_commission(actor: User, commission_id: int) -> Commission:
 @transaction.atomic
 def mark_commission_paid(actor: User, commission_id: int) -> Commission:
     """Constate un versement fait hors de la plateforme (aucun versement réel ici)."""
-    ensure_admin(actor)
-    commission = _locked_commission(commission_id)
+    commission = _locked_commission(actor, commission_id)
     commission.transition_to(Commission.Status.PAID)
     return commission
 
 
 @transaction.atomic
 def cancel_commission(actor: User, commission_id: int) -> Commission:
-    ensure_admin(actor)
-    commission = _locked_commission(commission_id)
+    commission = _locked_commission(actor, commission_id)
     commission.transition_to(Commission.Status.CANCELLED)
     return commission
+
+
+@transaction.atomic
+def create_commission_rate(
+    actor: User, *, amount: int, effective_from: datetime | None
+) -> CommissionRate:
+    """Ajoute une ligne au barème (dès maintenant si aucune date)."""
+    ensure_admin(actor)
+    return CommissionRate.objects.create(
+        amount=amount, effective_from=effective_from or timezone.now()
+    )
 
 
 # ------------------------------------------------------------------------ vérification terrain
