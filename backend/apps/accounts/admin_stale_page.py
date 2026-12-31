@@ -55,11 +55,13 @@ def _stored(account: Model, name: str) -> Any:
 
 
 def _as_text(value: Any) -> str:
-    """Forme comparable d'une valeur du compte ou du formulaire."""
+    """Forme comparable d'une valeur affichée, envoyée ou en base. Le navigateur retire les retours
+    à la ligne d'un champ texte et change ceux d'un champ caché en CRLF, puis le formulaire ôte
+    les espaces de bord : aucun de ces écarts n'est une modification."""
     if isinstance(value, bool):
         return "1" if value else "0"
     if value is None or isinstance(value, str):
-        return (value or "").strip()
+        return (value or "").replace("\r", "").replace("\n", "").strip()
     return ",".join(sorted(str(each.pk) for each in value))
 
 
@@ -95,6 +97,7 @@ def _reconcile(form: forms.ModelForm, cleaned: dict[str, Any], name: str) -> Non
         if name in RIGHTS_FIELDS and any(_key(each) in form.data for each in TRACKED_FIELDS):
             _keep(form, cleaned, name)
         return
+    displayed = _as_text(displayed)
     posted = _as_text(cleaned[name])
     current = _as_text(_stored(form.instance, name))
     if posted == displayed:
