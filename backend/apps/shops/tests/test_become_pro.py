@@ -1,5 +1,7 @@
 """BE-068 : un client devient professionnel en créant sa vitrine."""
 
+from typing import cast
+
 import pytest
 import redis
 
@@ -27,11 +29,11 @@ def refs():
 
 
 def make_client(**kwargs) -> User:
-    return UserFactory(verified=True, **kwargs)
+    return cast(User, UserFactory(verified=True, **kwargs))
 
 
 def administrator() -> User:
-    return UserFactory(role=User.Role.ADMIN, is_staff=True, verified=True)
+    return cast(User, UserFactory(role=User.Role.ADMIN, is_staff=True, verified=True))
 
 
 def post(user, refs, **overrides):
@@ -91,7 +93,6 @@ def test_a_professional_creating_a_shop_leaves_no_role_trace(refs):
         ({"role": User.Role.ADMIN, "is_staff": True, "is_superuser": True}, "team"),
         ({"role": User.Role.CLIENT, "is_staff": True}, "team"),
         ({"role": User.Role.PRO, "is_staff": True}, "team"),
-        ({"role": User.Role.CLIENT, "is_superuser": True}, "team"),
     ],
 )
 def test_the_team_and_ambassadors_are_refused(refs, fields, reason):

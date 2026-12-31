@@ -2,13 +2,11 @@
 
 import pytest
 
-from apps.accounts import selectors as account_selectors
 from apps.accounts import services as account_services
 from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
+from apps.backoffice import dashboard_selectors
 from apps.core.models import AuditEntry
-from apps.core.periods import Period
-from apps.shops import selectors as shop_selectors
 from apps.shops import services as shop_services
 from apps.trust.tests.helpers import client_for
 
@@ -60,16 +58,15 @@ def test_the_account_can_still_be_deleted_and_the_trace_remains():
     assert read(actor_id=user.pk)[0]["actor"] == {"id": user.pk, "name": ""}
 
 
-def test_the_signups_count_the_account_once_as_professional():
-    """BE-066 : inscriptions par rôle actuel ; l'activité ne vient que des annonces et passages."""
-    period = [Period.last(7)]
+def test_the_dashboard_counts_the_account_once_as_professional():
+    """BE-066 : inscriptions par rôle actuel ; un pro sans activité ne compte pas comme actif."""
     user = UserFactory(verified=True)
-    [before] = account_selectors.signups(period)
+    before = dashboard_selectors.dashboard(7).period
 
     shop_services.create_shop(user, name="Atelier")
-    [after] = account_selectors.signups(period)
-    active_shops, [activity] = shop_selectors.pro_activity([[], []])
+    after = dashboard_selectors.dashboard(7).period
 
-    assert sum(after.values()) == sum(before.values())
-    assert (after["client"], after["pro"]) == (before["client"] - 1, before["pro"] + 1)
-    assert (active_shops, activity.active_pros, activity.retention) == (0, 0, None)
+    assert after.signups.total == before.signups.total
+    assert after.signups.client == before.signups.client - 1
+    assert after.signups.pro == before.signups.pro + 1
+    assert (after.active_pros, after.retention) == (0, None)
