@@ -174,11 +174,23 @@ def _attach(owner: User, raw_code: str) -> tuple[Registration, bool]:
         return Registration.objects.create(ambassador=ambassador, shop_id=shop.id), True
 
 
+# ------------------------------------------------------------------------- ordre des verrous
+def _lock_accounts(*user_ids: int) -> None:
+    """Toujours en premier : compte, puis vitrine, puis inscription. C'est l'ordre du scan du QR
+    et de la suppression d'un compte ; prendre le compte après provoque un interblocage."""
+    accounts = User.objects.select_for_update(no_key=True).filter(pk__in=user_ids)
+    list(accounts.order_by("pk"))
+
+
 # ------------------------------------------------------------------------------ commissions
 @transaction.atomic
 def record_activation(shop_id: int) -> None:
     """Vitrine activée : commission due si l'ambassadeur l'a visitée. Rejouable : la vitrine
     suspendue puis rétablie, ou l'événement redélivré, ne créent rien de plus."""
+    found = selectors.registration_of_shop(shop_id)
+    if found is None:
+        return
+    _lock_accounts(found.ambassador.user_id)
     registration = selectors.locked_registration_of_shop(shop_id)
     if registration is not None:
         _settle_commission(registration)
@@ -318,7 +330,11 @@ def record_field_visit(
     Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
     un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
     """
-    # Vitrine puis inscription, comme le retrait du badge : les deux se suivent, sans interblocage.
+    # Comptes (auteur et ambassadeur de la vitrine), puis vitrine, puis inscription. Lue ici sans
+    # verrou : une inscription ne change pas d'ambassadeur, et une vitrine rattachée entre-temps
+    # n'a jamais été active, donc sans commission à ouvrir.
+    found = selectors.registration_of_shop(shop_id)
+    _lock_accounts(actor.pk, *([] if found is None else [found.ambassador.user_id]))
     refusal = shop_services.visit_refusal(shop_id)
     registration = selectors.locked_registration_of_shop(shop_id)
     _ensure_can_verify(actor, registration)
