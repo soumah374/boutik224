@@ -13,7 +13,10 @@ export function ProfileShop({ role }: { role: string }) {
   const pro = role === 'pro';
   const mine = useMyShop({ enabled: !pro });
   const owner = pro || Boolean(mine.data);
-  if (!owner && role !== 'client') return null;
+  // Tant que la lecture est en cours, ne pas inviter à créer ce qui existe peut-être déjà. En
+  // échec ou hors ligne, l'entrée s'affiche : l'écran de création contrôle à son tour.
+  const reading = !pro && mine.isPending && mine.fetchStatus === 'fetching';
+  if (reading || (!owner && role !== 'client')) return null;
   return (
     <section className={styles.card} aria-labelledby="profile-shop-title">
       <h2 id="profile-shop-title">{t(owner ? 'profile.shop.title' : 'profile.present.title')}</h2>

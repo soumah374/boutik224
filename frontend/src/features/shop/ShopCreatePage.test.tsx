@@ -347,7 +347,7 @@ describe('Création de la vitrine', () => {
       await user.type(screen.getByLabelText('Nom de la vitrine'), 'A');
       await submit(user);
       expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
-      const notice = screen.getByText(/Vous avez déjà une vitrine/);
+      const notice = await screen.findByText(/Vous avez déjà une vitrine/);
       expect(notice).toHaveAttribute('role', 'status');
     });
 
@@ -501,7 +501,8 @@ describe('professionnel qui a déjà une vitrine', () => {
     renderApp('/vitrine/nouvelle', { withSession: true });
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/);
-    expect(screen.getByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
+    // Le bandeau arrive dans sa zone d'annonce un instant après elle.
+    expect(await screen.findByText('Vous avez déjà une vitrine : la voici.')).toBeInTheDocument();
     expect(name()).not.toBeInTheDocument();
   });
 
