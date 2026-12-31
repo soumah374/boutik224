@@ -298,6 +298,7 @@ def test_a_start_waits_for_a_deactivation_in_progress(monkeypatch):
     zone = CommuneFactory()
     listing = published_listing()
     order = order_for(listing, zone)
+    expired(order)  # sinon la désactivation serait refusée
     reached, release = pause_the_deactivation(monkeypatch)
 
     def pay_without_lock_then_start():
