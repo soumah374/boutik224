@@ -11,7 +11,7 @@ from apps.ambassadors import services
 from apps.ambassadors.models import Commission
 from apps.shops import services as shop_services
 
-from .factories import activate, make_ambassador, make_shop, refer
+from .factories import SHOP_POSITION, activate, make_ambassador, make_shop, refer
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -42,14 +42,14 @@ def test_nothing_is_due_when_the_ambassador_is_deleting_the_account(trigger):
     ambassador, shop = make_ambassador(), make_shop()
     refer(ambassador, shop)
     if trigger == "event":
-        services.record_field_visit(ambassador.user, shop.pk)
+        services.record_field_visit(ambassador.user, shop.pk, location=SHOP_POSITION)
     activate(shop)
     actor = User.objects.get(pk=ambassador.user_id)
 
     def run() -> None:
         try:
             if trigger == "visit":
-                services.record_field_visit(actor, shop.pk)
+                services.record_field_visit(actor, shop.pk, location=SHOP_POSITION)
             else:
                 services.record_activation(shop.pk)
         finally:

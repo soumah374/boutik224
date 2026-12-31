@@ -9,11 +9,19 @@ from apps.ambassadors.models import FieldVisit
 from apps.core.exceptions import DomainError
 from apps.shops import services as shop_services
 
-from .factories import activate, make_admin, make_ambassador, make_shop, refer
+from .factories import (
+    SHOP_POSITION,
+    activate,
+    make_admin,
+    make_ambassador,
+    make_shop,
+    refer,
+)
 
 pytestmark = pytest.mark.django_db
 
-POSITION = (9.5092, -13.7122)
+POSITION = SHOP_POSITION
+NEARBY = (9.5111, -13.7122)  # environ 210 m
 
 
 def referred():
@@ -50,8 +58,8 @@ def test_the_ambassador_of_the_shop_verifies_it():
 
 def test_a_second_visit_the_same_day_is_not_duplicated():
     ambassador, shop, _ = referred()
-    first, _ = services.record_field_visit(ambassador.user, shop.pk)
-    again, created = services.record_field_visit(ambassador.user, shop.pk)
+    first, _ = services.record_field_visit(ambassador.user, shop.pk, location=POSITION)
+    again, created = services.record_field_visit(ambassador.user, shop.pk, location=POSITION)
     assert (created, again.pk) == (False, first.pk)
 
 
@@ -78,7 +86,7 @@ def test_a_closed_shop_is_not_verified():
 
 def test_staff_revoke_the_badge():
     ambassador, shop, _ = referred()
-    services.record_field_visit(ambassador.user, shop.pk)
+    services.record_field_visit(ambassador.user, shop.pk, location=POSITION)
     with pytest.raises(DomainError):
         services.revoke_field_verification(ambassador.user, shop.pk)
     services.revoke_field_verification(make_admin(), shop.pk)
@@ -91,7 +99,7 @@ def test_staff_revoke_the_badge():
 )
 def test_a_moved_shop_loses_its_badge(change, kept):
     ambassador, shop, _ = referred()
-    services.record_field_visit(ambassador.user, shop.pk)
+    services.record_field_visit(ambassador.user, shop.pk, location=POSITION)
     shop_services.update_shop(shop.owner, shop, **change)
     assert is_verified(shop) is kept
 
@@ -101,10 +109,11 @@ def test_the_badge_is_public_but_not_the_visit_position(api_client):
     activate(shop)
     path = f"/api/v1/shops/{shop.pk}/"
     assert api_client.get(path).json()["field_verified"] is False
-    services.record_field_visit(ambassador.user, shop.pk, location=POSITION)
-    body = api_client.get(path).json()
-    assert body["field_verified"] is True
-    assert body["location"] is None
+    services.record_field_visit(ambassador.user, shop.pk, location=NEARBY)
+    response = api_client.get(path)
+    assert response.json()["field_verified"] is True
+    assert response.json()["location"] == {"lat": POSITION[0], "lng": POSITION[1]}
+    assert str(NEARBY[0]) not in response.content.decode()
 
 
 def test_api_records_a_visit(api_client):
@@ -114,7 +123,7 @@ def test_api_records_a_visit(api_client):
     response = api_client.post(url(registration), payload, format="json")
     assert response.status_code == 201
     assert set(response.json()) == {"visited_at"}
-    assert api_client.post(url(registration), {}, format="json").status_code == 200
+    assert api_client.post(url(registration), payload, format="json").status_code == 200
     assert is_verified(shop)
 
 
@@ -136,6 +145,6 @@ def test_api_hides_the_registrations_of_others(api_client):
 def test_resending_the_same_position_keeps_the_badge(new_position, kept):
     ambassador, shop, _ = referred()
     shop_services.update_shop(shop.owner, shop, location=(9.5092000004, -13.7122000004))
-    services.record_field_visit(ambassador.user, shop.pk)
+    services.record_field_visit(ambassador.user, shop.pk, location=POSITION)
     shop_services.update_shop(shop.owner, shop, location=new_position)
     assert is_verified(shop) is kept
