@@ -9,7 +9,7 @@ from celery.schedules import crontab
 from kombu import Exchange, Queue
 
 from .database import connection_options
-from .prod_checks import validate_int_range, validate_trusted_proxy_count
+from .prod_checks import parse_sms_prices, validate_int_range, validate_trusted_proxy_count
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -213,6 +213,9 @@ SMS_FAILOVER_BUDGET_SECONDS = env.float("SMS_FAILOVER_BUDGET_SECONDS", default=1
 SMS_CIRCUIT_THRESHOLD = env.int("SMS_CIRCUIT_THRESHOLD", default=5)
 SMS_CIRCUIT_WINDOW_SECONDS = env.int("SMS_CIRCUIT_WINDOW_SECONDS", default=60)
 SMS_CIRCUIT_COOLDOWN_SECONDS = env.int("SMS_CIRCUIT_COOLDOWN_SECONDS", default=60)
+# Prix unitaire d'un SMS en GNF par fournisseur (« aggregator:250,operator:180.5 »), pour le coût
+# estimé du tableau de bord (BE-066). Sans prix, le coût d'un fournisseur utilisé est inconnu.
+SMS_UNIT_PRICES_GNF = parse_sms_prices(env("SMS_UNIT_PRICES_GNF", default=""))
 
 # Adaptateurs HTTP (contrats HYPOTHÉTIQUES, à caler sur le fournisseur retenu, voir BE-014.md).
 # Aucune valeur par défaut pour l'URL, la clé et l'expéditeur : requis dès que l'alias est utilisé.
