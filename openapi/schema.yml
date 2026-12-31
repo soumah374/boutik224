@@ -6855,6 +6855,10 @@ paths:
                     status: phone_verified
                     trades:
                     - couture
+                    trade_details:
+                    - code: couture
+                      name: Couture
+                      is_active: true
                     quartier:
                       code: almamya
                       name: Almamya
@@ -13234,6 +13238,13 @@ components:
           items:
             type: string
           readOnly: true
+        trade_details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopTrade'
+          readOnly: true
+          description: Métiers de la vitrine, dans l'ordre de `trades`, désactivés
+            compris.
         quartier:
           allOf:
           - $ref: '#/components/schemas/_Ref'
@@ -13296,6 +13307,7 @@ components:
       - quartier
       - rating_average
       - rating_count
+      - trade_details
       - trades
       - whatsapp_url
     ShopStats:
@@ -13332,6 +13344,20 @@ components:
         * `active` - Active
         * `suspended` - Suspendue
         * `closed` - Fermée
+    ShopTrade:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        is_active:
+          type: boolean
+          description: '`false` : métier retiré du référentiel, gardé par cette vitrine.'
+      required:
+      - code
+      - is_active
+      - name
     ShopTransaction:
       type: object
       properties:

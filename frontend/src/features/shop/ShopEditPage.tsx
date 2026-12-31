@@ -8,6 +8,7 @@ import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useStillOnPage } from '../../lib/useStillOnPage';
+import { heldFrom, mergeHeld } from './formChoices';
 import { NoShop } from './NoShop';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
@@ -24,6 +25,9 @@ function EditForm({ shop }: { shop: Shop }) {
   // Ce que le formulaire montrait à l'ouverture, et non la vitrine relue depuis : sinon un champ
   // resté tel quel serait renvoyé et annulerait un enregistrement plus récent.
   const [initial, setInitial] = useState(() => valuesFromShop(shop));
+  // Gardé de l'ouverture : la réponse à un retrait ne nomme plus ce qui peut encore être recoché.
+  const [heldAtOpen] = useState(() => heldFrom(shop));
+  const held = mergeHeld(heldFrom(shop), heldAtOpen);
 
   return (
     <ReferentialsGate>
@@ -32,6 +36,7 @@ function EditForm({ shop }: { shop: Shop }) {
           initial={initial}
           communes={communes}
           trades={trades}
+          held={held}
           submitLabel={t('shop.form.save')}
           pendingLabel={t('shop.form.saving')}
           onSubmit={async (values) => {

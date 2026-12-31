@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockRealizations } from './helpers';
+import { mockRealizations, overflow, violations } from './helpers';
 
 const tokens = {
   access: 'a1',
@@ -33,6 +33,7 @@ const shop = {
   name: 'Atelier Mariama',
   status: 'phone_verified',
   trades: ['couture'],
+  trade_details: [{ code: 'couture', name: 'Couture et stylisme', is_active: true }],
   quartier: { code: 'kaloum-almamya', name: 'Almamya' },
   commune: { code: 'kaloum', name: 'Kaloum' },
   location: { lat: 9.5092, lng: -13.7122 },
@@ -108,3 +109,63 @@ test('un professionnel crée sa vitrine', async ({ page }) => {
     opening_hours: { mon: [['08:00', '18:00']] },
   });
 });
+
+const SHOTS = process.env.SHOTS_DIR;
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`métier désactivé détenu : affiché, signalé, puis retiré (${theme}, 360 px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.emulateMedia({ colorScheme: theme });
+    // « Broderie » n'est plus au référentiel ; la vitrine le détient encore.
+    let mine = {
+      ...shop,
+      trades: ['couture', 'broderie'],
+      trade_details: [
+        ...shop.trade_details,
+        { code: 'broderie', name: 'Broderie', is_active: false },
+      ],
+    };
+    let patchBody: unknown;
+    await page.route('**/api/v1/auth/otp/', (r) =>
+      r.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } }),
+    );
+    await page.route('**/api/v1/auth/verify/', (r) => r.fulfill({ json: tokens }));
+    await page.route('**/api/v1/me/', (r) => r.fulfill({ json: profile }));
+    await page.route('**/api/v1/ref/communes/', (r) => r.fulfill({ json: communes }));
+    await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
+    await mockRealizations(page);
+    await page.route('**/api/v1/shops/mine/', (r) => r.fulfill({ json: mine }));
+    await page.route('**/api/v1/shops/7/', async (r) => {
+      patchBody = r.request().postDataJSON();
+      mine = { ...shop };
+      await r.fulfill({ json: mine });
+    });
+
+    await page.goto('/connexion');
+    await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
+    await page.getByRole('button', { name: 'Recevoir le code' }).click();
+    await page.getByLabel('Code reçu par SMS').fill('048213');
+    await page.getByRole('button', { name: 'Se connecter' }).click();
+    await page.getByRole('link', { name: 'Ma vitrine' }).click();
+
+    const shown = page.getByRole('list', { name: 'Métiers' });
+    await expect(shown.getByRole('listitem')).toHaveText(['Couture et stylisme', 'Broderie']);
+    await page.getByRole('link', { name: 'Modifier ma vitrine' }).click();
+
+    const retired = page.getByRole('checkbox', { name: 'Broderie (désactivé)' });
+    await expect(retired).toBeChecked();
+    expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
+    // Page entière : la navigation collée en bas ne recouvre alors aucun champ.
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({ width: 360, height });
+    expect(await violations(page)).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/metier-desactive-${theme}-360.png` });
+
+    await retired.uncheck();
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(shown.getByRole('listitem')).toHaveText(['Couture et stylisme']);
+    expect(patchBody).toEqual({ trades: ['couture'] });
+  });
+}

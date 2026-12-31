@@ -48,6 +48,7 @@ export const exampleShop = {
   description: 'Couture sur mesure et retouches.',
   status: 'phone_verified',
   trades: ['couture'],
+  trade_details: [{ code: 'couture', name: 'Couture et stylisme', is_active: true }],
   quartier: { code: 'kaloum-almamya', name: 'Almamya' },
   commune: { code: 'kaloum', name: 'Kaloum' },
   location: { lat: 9.5092, lng: -13.7122 },
