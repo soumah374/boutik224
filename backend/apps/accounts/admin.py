@@ -25,6 +25,7 @@ from apps.core.exceptions import DomainError, RateLimitedError
 from . import services, team_services
 from .admin_stale_page import (
     RIGHTS_FIELDS,
+    TRACKED_FIELDS,
     ReasonInput,
     displayed_value,
     keep_untouched_values,
@@ -197,9 +198,9 @@ class UserAdmin(BaseUserAdmin):
         fields = tuple(super().get_readonly_fields(request, obj))
         if obj is None:
             return fields
-        # Compte anonymisé : plus de numéro, et on ne le réactive pas depuis l'admin.
+        # Compte anonymisé : plus aucune donnée personnelle à saisir, et aucune réactivation.
         if obj.is_anonymized:
-            return (*fields, "phone", "is_active", "role", *RIGHTS_FIELDS)
+            return (*fields, *TRACKED_FIELDS)
         if obj.pk == request.user.pk:  # ni son rôle, ni sa suspension, ni ses droits
             return (*fields, "role", "is_active", *RIGHTS_FIELDS)
         # Tel que chargé : la validation d'une nomination modifie l'instance avant le réaffichage.
