@@ -7,7 +7,7 @@ from apps.accounts.tests.factories import UserFactory
 from apps.ambassadors import services
 from apps.ambassadors.models import CommissionRate
 
-from .factories import activate, make_admin, make_ambassador, make_shop, refer
+from .factories import SHOP_POSITION, activate, make_admin, make_ambassador, make_shop, refer
 
 pytestmark = pytest.mark.django_db
 
@@ -22,7 +22,7 @@ def signup(ambassador, *, active: bool = False):
     shop.save(update_fields=["phone"])
     refer(ambassador, shop)
     if active:
-        services.record_field_visit(ambassador.user, shop.pk)
+        services.record_field_visit(ambassador.user, shop.pk, location=SHOP_POSITION)
         activate(shop)
         services.record_activation(shop.pk)
     return shop

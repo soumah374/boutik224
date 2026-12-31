@@ -20,7 +20,7 @@ from apps.ambassadors.models import (
 )
 from apps.core.models import OutboxEvent
 
-from .factories import activate, make_ambassador, make_shop, refer
+from .factories import SHOP_POSITION, activate, make_ambassador, make_shop, refer
 
 pytestmark = pytest.mark.django_db
 
@@ -30,7 +30,7 @@ def signup():
     CommissionRate.objects.create(amount=1000, effective_from=timezone.now())
     ambassador, shop = make_ambassador(), make_shop()
     refer(ambassador, shop)
-    services.record_field_visit(ambassador.user, shop.pk, location=(9.5, -13.7))
+    services.record_field_visit(ambassador.user, shop.pk, location=SHOP_POSITION)
     activate(shop)
     services.record_activation(shop.pk)
     return ambassador, shop

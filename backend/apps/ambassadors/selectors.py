@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from django.db.models import QuerySet
 
@@ -37,7 +37,8 @@ def registration_of_shop(shop_id: int) -> Registration | None:
 
 
 def locked_registration_of_shop(shop_id: int) -> Registration | None:
-    return Registration.objects.select_for_update().filter(shop_id=shop_id).first()
+    rows = Registration.objects.select_for_update(of=("self",)).select_related("ambassador")
+    return rows.filter(shop_id=shop_id).first()
 
 
 def rate_at(moment: datetime) -> CommissionRate | None:
@@ -52,6 +53,10 @@ def rate_at(moment: datetime) -> CommissionRate | None:
 def first_visit(shop_id: int, visitor_id: int) -> datetime | None:
     visits = FieldVisit.objects.filter(shop_id=shop_id, visitor_id=visitor_id)
     return visits.order_by("visited_at").values_list("visited_at", flat=True).first()
+
+
+def visit_on(shop_id: int, visitor_id: int, day: date) -> FieldVisit | None:
+    return FieldVisit.objects.filter(shop_id=shop_id, visitor_id=visitor_id, visited_on=day).first()
 
 
 def profile_of(user_id: int) -> AmbassadorProfile | None:

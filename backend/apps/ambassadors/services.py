@@ -18,7 +18,7 @@ from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
-from apps.core.rate_limit import hit, refund
+from apps.core.rate_limit import RateLimitResult, hit, refund
 from apps.shops import services as shop_services
 
 from . import selectors
@@ -35,8 +35,11 @@ from .errors import (
     SelfReferralError,
     ShopRequiredError,
     VisitedShopClosedError,
+    VisitedShopLocationMissingError,
     VisitedShopNotFoundError,
     VisitedShopPlaceMissingError,
+    VisitLocationRequiredError,
+    VisitTooFarError,
 )
 from .models import (
     CODE_ALPHABET,
@@ -171,11 +174,23 @@ def _attach(owner: User, raw_code: str) -> tuple[Registration, bool]:
         return Registration.objects.create(ambassador=ambassador, shop_id=shop.id), True
 
 
+# ------------------------------------------------------------------------- ordre des verrous
+def _lock_accounts(*user_ids: int) -> None:
+    """Toujours en premier : compte, puis vitrine, puis inscription. C'est l'ordre du scan du QR
+    et de la suppression d'un compte ; prendre le compte après provoque un interblocage."""
+    accounts = User.objects.select_for_update(no_key=True).filter(pk__in=user_ids)
+    list(accounts.order_by("pk"))
+
+
 # ------------------------------------------------------------------------------ commissions
 @transaction.atomic
 def record_activation(shop_id: int) -> None:
     """Vitrine activée : commission due si l'ambassadeur l'a visitée. Rejouable : la vitrine
     suspendue puis rétablie, ou l'événement redélivré, ne créent rien de plus."""
+    found = selectors.registration_of_shop(shop_id)
+    if found is None:
+        return
+    _lock_accounts(found.ambassador.user_id)
     registration = selectors.locked_registration_of_shop(shop_id)
     if registration is not None:
         _settle_commission(registration)
@@ -262,15 +277,112 @@ def _is_team(actor: User) -> bool:
     return actor.is_superuser or _is_staff(actor)
 
 
+def _acts_as_team(actor: User, registration: Registration | None) -> bool:
+    """Membre de l'équipe agissant comme tel : sur sa propre inscription, il reste un ambassadeur
+    (preuve de présence, code actif, aucun pouvoir sur le retrait du badge)."""
+    own = registration is not None and registration.ambassador.user_id == actor.pk
+    return _is_team(actor) and not own
+
+
 def _ensure_can_verify(actor: User, registration: Registration | None) -> None:
     """L'équipe, ou l'ambassadeur actif sur ses propres inscriptions."""
-    if _is_team(actor):
+    if _acts_as_team(actor, registration):
         return
     profile = require_profile(actor)
     if not profile.is_active:
         raise AmbassadorInactiveError()
     if registration is None or registration.ambassador_id != profile.pk:
         raise VisitedShopNotFoundError()
+
+
+_PROXIMITY_ERRORS = {
+    "no_location": VisitedShopLocationMissingError,
+    "no_position": VisitLocationRequiredError,
+    "too_far": VisitTooFarError,
+}
+
+
+def _count_visit_attempt(registration: Registration) -> tuple[str, RateLimitResult] | None:
+    """Compte l'essai avant de le juger : la limite tient sous concurrence. Ouvert si Redis est
+    indisponible, comme le quota du code."""
+    key = f"ambassadors:visit:refusals:registration:{registration.pk}"
+    try:
+        result = hit(
+            key,
+            limit=int(settings.AMBASSADOR_VISIT_REFUSAL_LIMIT),
+            window_seconds=int(settings.AMBASSADOR_VISIT_REFUSAL_WINDOW_SECONDS),
+        )
+    except redis.RedisError:
+        logger.error("ambassador_visit_quota_unavailable")
+        return None
+    return key, result
+
+
+def _refund_visit_attempt(key: str) -> None:
+    """Seuls les refus pour distance comptent."""
+    try:
+        refund(key, window_seconds=int(settings.AMBASSADOR_VISIT_REFUSAL_WINDOW_SECONDS))
+    except redis.RedisError:
+        logger.error("ambassador_visit_quota_refund_failed")
+
+
+def _log_refusal(reason: str, registration: Registration) -> None:
+    """Identifiants seulement : ni position ni distance."""
+    logger.warning(
+        "ambassador_visit_refused reason=%s registration=%s ambassador=%s",
+        reason,
+        registration.pk,
+        registration.ambassador_id,
+    )
+
+
+def _ensure_on_the_spot(registration: Registration, location: tuple[float, float] | None) -> None:
+    """Preuve de présence, avec un quota de refus pour distance par inscription : une fois atteint,
+    même un essai proche attend, sans quoi des essais répétés finiraient par tomber juste."""
+    refusal = shop_services.proximity_refusal(registration.shop_id, location)
+    if refusal is not None and refusal != "too_far":
+        _log_refusal(refusal, registration)
+        raise _PROXIMITY_ERRORS[refusal]()
+    counted = _count_visit_attempt(registration)
+    if counted is not None and not counted[1].allowed:
+        _log_refusal("rate_limited", registration)
+        raise RateLimitedError(retry_after=counted[1].retry_after)
+    if refusal is None:
+        if counted is not None:
+            _refund_visit_attempt(counted[0])
+        return
+    _log_refusal(refusal, registration)
+    if counted is not None and counted[1].count == int(settings.AMBASSADOR_VISIT_REFUSAL_LIMIT):
+        logger.warning(
+            "ambassador_visit_quota_reached registration=%s ambassador=%s",
+            registration.pk,
+            registration.ambassador_id,
+        )
+    raise VisitTooFarError()
+
+
+def _record_visit(
+    actor: User,
+    shop_id: int,
+    registration: Registration | None,
+    at: datetime,
+    location: tuple[float, float] | None,
+) -> tuple[FieldVisit, bool]:
+    """Visite du jour, créée au besoin. Celle d'un ambassadeur n'est enregistrée que sur place ;
+    la rejouer ne redemande aucune preuve et ne change rien. Vitrine verrouillée par l'appelant."""
+    existing = selectors.visit_on(shop_id, actor.pk, at.date())
+    if existing is not None:
+        return existing, False
+    if registration is not None and not _acts_as_team(actor, registration):
+        _ensure_on_the_spot(registration, location)
+    visit = FieldVisit.objects.create(
+        shop_id=shop_id,
+        visitor=actor,
+        visited_on=at.date(),
+        visited_at=at,
+        location=None if location is None else Point(location[1], location[0], srid=4326),
+    )
+    return visit, True
 
 
 @transaction.atomic
@@ -280,10 +392,18 @@ def record_field_visit(
     """Enregistre la visite (une par personne, vitrine et jour), pose le badge et ouvre la
     commission d'une vitrine déjà active.
 
+    Un ambassadeur doit se trouver à 500 m au plus de la position de la vitrine (preuve de
+    présence), sinon rien n'est enregistré. L'équipe n'a aucune position à donner. Sur sa propre
+    inscription, un membre de l'équipe est traité comme un ambassadeur.
+
     Rejouer la visite du jour ne change rien, sauf pour l'équipe, qui peut remettre un badge. Après
     un retrait par l'équipe, les visites de l'ambassadeur sont tracées sans rendre le badge.
     """
-    # Vitrine puis inscription, comme le retrait du badge : les deux se suivent, sans interblocage.
+    # Comptes (auteur et ambassadeur de la vitrine), puis vitrine, puis inscription. Lue ici sans
+    # verrou : une inscription ne change pas d'ambassadeur, et une vitrine rattachée entre-temps
+    # n'a jamais été active, donc sans commission à ouvrir.
+    found = selectors.registration_of_shop(shop_id)
+    _lock_accounts(actor.pk, *([] if found is None else [found.ambassador.user_id]))
     refusal = shop_services.visit_refusal(shop_id)
     registration = selectors.locked_registration_of_shop(shop_id)
     _ensure_can_verify(actor, registration)
@@ -292,16 +412,8 @@ def record_field_visit(
     if refusal == "no_place":
         raise VisitedShopPlaceMissingError()
     now = timezone.now()
-    visit, created = FieldVisit.objects.get_or_create(
-        shop_id=shop_id,
-        visitor=actor,
-        visited_on=now.date(),
-        defaults={
-            "visited_at": now,
-            "location": None if location is None else Point(location[1], location[0], srid=4326),
-        },
-    )
-    if _is_team(actor):
+    visit, created = _record_visit(actor, shop_id, registration, now, location)
+    if _acts_as_team(actor, registration):
         if registration is not None and registration.badge_revoked_at is not None:
             registration.badge_revoked_at = None
             registration.save(update_fields=["badge_revoked_at"])

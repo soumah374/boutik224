@@ -17,7 +17,7 @@ from apps.ambassadors.models import Commission, CommissionRate, FieldVisit
 from apps.core.models import OutboxEvent
 from apps.shops import services as shop_services
 
-from .factories import activate, make_admin, make_ambassador, make_shop, refer
+from .factories import SHOP_POSITION, activate, make_admin, make_ambassador, make_shop, refer
 
 pytestmark = pytest.mark.django_db
 
@@ -41,13 +41,13 @@ def referred(visited: bool = True):
     ambassador = make_ambassador()
     refer(ambassador, shop)
     if visited:
-        services.record_field_visit(ambassador.user, shop.pk)
+        services.record_field_visit(ambassador.user, shop.pk, location=SHOP_POSITION)
     return shop
 
 
 def visit(shop, visitor=None) -> None:
     owner = shop.ambassador_registration.ambassador.user
-    services.record_field_visit(visitor or owner, shop.pk)
+    services.record_field_visit(visitor or owner, shop.pk, location=SHOP_POSITION)
 
 
 def earned(amount: int | None = 1000) -> Commission:
