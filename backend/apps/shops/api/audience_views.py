@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.client_ip import get_client_ip
+from apps.core.periods import DEFAULT_DAYS, MAX_DAYS, Period
 from apps.core.throttling import DefaultRateThrottle
 
 from .. import audience, selectors, services
@@ -23,7 +24,7 @@ class InteractionSerializer(serializers.Serializer):
 
 
 class StatsQuerySerializer(serializers.Serializer):
-    days = serializers.IntegerField(min_value=1, max_value=90, default=30)
+    days = serializers.IntegerField(min_value=1, max_value=MAX_DAYS, default=DEFAULT_DAYS)
 
 
 class InteractionCountsSerializer(serializers.Serializer):
@@ -120,5 +121,5 @@ class ShopStatsView(APIView):
         services.ensure_can_manage(_user(request), shop)
         query = StatsQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
-        found = audience.audience_of(shop.pk, query.validated_data["days"])
+        found = audience.audience_of(shop.pk, Period.last(query.validated_data["days"]))
         return Response(ShopStatsSerializer(found).data)

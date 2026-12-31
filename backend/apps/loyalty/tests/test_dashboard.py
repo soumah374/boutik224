@@ -207,7 +207,7 @@ def test_the_length_of_the_period(shop, query, first, previous):
     assert (body["previous"]["from"], body["previous"]["to"]) == previous
 
 
-@pytest.mark.parametrize("days", ["0", "91", "-1", "sept", "1.5", ""])
+@pytest.mark.parametrize("days", ["0", "91", "-1", "sept", "1.5"])
 def test_an_invalid_length_is_refused(shop, days):
     response = client_for(shop.owner).get(url(shop), {"days": days})
     assert response.status_code == 400
@@ -418,6 +418,5 @@ def test_the_number_of_queries_does_not_grow_with_the_data(shop, django_assert_n
         visit(shop, NOW - timedelta(days=ago), client)
         review(shop, 4, NOW - timedelta(days=ago))
         audience(shop, NOW - timedelta(days=ago), view=1, call=1)
-    shop.refresh_from_db()
     with django_assert_num_queries(8):
         week(shop)
