@@ -114,16 +114,28 @@ class Schedule:
         return reduce(or_, periods)
 
 
-def schedule(key: str) -> Schedule:
-    rows = list(
-        DurationChange.objects.filter(key=key)
+def schedules(*keys: str) -> list[Schedule]:
+    """Les historiques de plusieurs durées, dans l'ordre demandé, en une seule requête."""
+    rows: dict[str, list[tuple[datetime, int, int]]] = {key: [] for key in keys}
+    found = (
+        DurationChange.objects.filter(key__in=keys)
         .order_by("effective_from", "pk")
-        .values_list("effective_from", "days", "previous_days")
+        .values_list("key", "effective_from", "days", "previous_days")
     )
+    for key, since, days, previous in found:
+        rows[key].append((since, days, previous))
+    return [_schedule(key, rows[key]) for key in keys]
+
+
+def _schedule(key: str, rows: list[tuple[datetime, int, int]]) -> Schedule:
     if not rows:
         return Schedule(DEFINITIONS[key].default())
     # La valeur d'avant le premier changement est figée par lui, quel que soit l'environnement.
     return Schedule(rows[0][2], tuple((since, days) for since, days, _ in rows))
+
+
+def schedule(key: str) -> Schedule:
+    return schedules(key)[0]
 
 
 def current_days(key: str) -> int:

@@ -46,7 +46,7 @@ def test_client_list_has_no_n_plus_one(django_assert_num_queries):
     client = make_client()
     make_transaction(make_shop(), client)
     api = client_for(client)
-    with django_assert_num_queries(3) as captured:
+    with django_assert_num_queries(4) as captured:
         api.get(URL)
     for _ in range(4):
         make_transaction(make_shop(), client)

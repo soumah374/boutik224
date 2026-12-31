@@ -88,7 +88,10 @@ class OrderSerializer(serializers.ModelSerializer):
     def get_activate_before(self, order: PaymentOrder) -> str | None:
         if boosts.boost_state(order) != BoostState.WAITING:
             return None
-        return serializers.DateTimeField().to_representation(boosts.activation_deadline(order))
+        if "activation_windows" not in self.context:  # une lecture pour toute la liste
+            self.context["activation_windows"] = boosts.activation_windows()
+        deadline = boosts.activation_deadline(order, self.context["activation_windows"])
+        return serializers.DateTimeField().to_representation(deadline)
 
 
 class PayRequestSerializer(serializers.Serializer):

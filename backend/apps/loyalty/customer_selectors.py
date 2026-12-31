@@ -6,9 +6,10 @@ from django.db.models import Exists, OuterRef, Q, QuerySet, Subquery
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.core import parameters
 
 from . import services
-from .models import REWARD_VALIDITY, Card, Credit, Reward
+from .models import Card, Credit, Reward
 
 
 def customers(
@@ -30,10 +31,11 @@ def customers(
         .order_by("-transaction__confirmed_at")
         .values("transaction__confirmed_at")[:1]
     )
+    validity = parameters.schedule(parameters.REWARD_VALIDITY)
     reward = Reward.objects.filter(
+        validity.running("unlocked_at", timezone.now()),
         card=OuterRef("pk"),
         status=Reward.Status.UNLOCKED,
-        unlocked_at__gt=timezone.now() - REWARD_VALIDITY,
     )
     rows = (
         Card.objects.filter(shop_id=shop_id)

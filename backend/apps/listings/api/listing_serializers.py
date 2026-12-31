@@ -21,6 +21,7 @@ from apps.shops import services as shop_services
 
 from .. import boost_services
 from .. import services as media_services
+from ..lifecycle_rules import lifecycle_rules
 from ..lifecycle_services import lifecycle_dates
 from ..models import (
     DESCRIPTION_MAX_LENGTH,
@@ -196,7 +197,9 @@ class ListingSerializer(serializers.ModelSerializer):
     def _owner_dates(self, obj: Listing) -> tuple[datetime | None, datetime | None]:
         if obj.shop.owner_id != self.context["viewer_id"]:
             return None, None
-        return lifecycle_dates(obj)
+        if "lifecycle_rules" not in self.context:  # une lecture pour toute la liste
+            self.context["lifecycle_rules"] = lifecycle_rules()
+        return lifecycle_dates(obj, self.context["lifecycle_rules"])
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))
     def get_expires_at(self, obj: Listing) -> str | None:

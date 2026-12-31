@@ -2,7 +2,7 @@
 
 from typing import cast
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core import parameters
 from apps.core.pagination import DefaultCursorPagination
 
 from .. import reward_services
@@ -19,12 +20,19 @@ from .schema import _HIDDEN, _NOT_OWNER, TAG, _error
 
 class RewardSerializer(serializers.ModelSerializer):
     reward = serializers.CharField(source="version.reward", help_text="Ce qui est offert.")
-    expires_at = serializers.DateTimeField(read_only=True)
+    expires_at = serializers.SerializerMethodField()
 
     class Meta:
         model = Reward
         fields = ["id", "reward", "status", "unlocked_at", "expires_at", "used_at"]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.DateTimeField())
+    def get_expires_at(self, obj: Reward) -> str:
+        if "validity" not in self.context:  # une lecture pour toute la liste
+            self.context["validity"] = parameters.schedule(parameters.REWARD_VALIDITY)
+        validity = self.context["validity"]
+        return serializers.DateTimeField().to_representation(obj.expires_at(validity))
 
 
 class UsableRewardSerializer(RewardSerializer):
@@ -91,7 +99,8 @@ class RewardUseView(APIView):
         tags=[TAG],
         summary="Remettre une récompense",
         description=(
-            "Propriétaire seul, une seule fois, dans les 60 jours. Le coût de la récompense est "
+            "Propriétaire seul, une seule fois, avant `expires_at` (60 jours après le "
+            "déblocage par défaut, durée réglable). Le coût de la récompense est "
             "retiré de la carte ; les tampons en plus restent. Le client est prévenu."
         ),
         request=None,

@@ -90,12 +90,13 @@ class ClientTransactionSerializer(serializers.Serializer):
 def client_representation(items: list[Transaction]) -> list[dict[str, Any]]:
     """Vitrines résumées en deux requêtes pour toute la page (pas de N+1)."""
     shops = shop_services.shop_summaries([item.shop_id for item in items])
+    windows = review_services.review_windows()
     return [
         {
             **ShopTransactionSerializer(item).data,
             "shop": {"id": item.shop_id, "name": shops[item.shop_id].name},
             "dispute_status": getattr(getattr(item, "dispute", None), "status", None),
-            "reviewable": review_services.is_reviewable(item),
+            "reviewable": review_services.is_reviewable(item, windows),
         }
         for item in items
     ]

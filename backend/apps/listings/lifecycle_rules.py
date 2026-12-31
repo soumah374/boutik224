@@ -1,20 +1,18 @@
-"""Durées du cycle de vie (BE-025). Seul point de lecture : un réglage en base (BE-065)
-remplacera le corps de `lifecycle_rules`, sans toucher à ses appelants."""
+"""Durées du cycle de vie (BE-025, réglables en base depuis BE-065). Seul point de lecture."""
 
 from dataclasses import dataclass
-from datetime import timedelta
 
-from django.conf import settings
+from apps.core import parameters
 
 
 @dataclass(frozen=True)
 class LifecycleRules:
-    expire_after: timedelta  # sans mise à jour du propriétaire
-    archive_after: timedelta  # après l'expiration
+    expire_after: parameters.Schedule  # sans mise à jour du propriétaire, selon sa date
+    archive_after: parameters.Schedule  # après l'expiration, selon sa date
 
 
 def lifecycle_rules() -> LifecycleRules:
-    return LifecycleRules(
-        expire_after=timedelta(days=int(settings.LISTING_EXPIRY_DAYS)),
-        archive_after=timedelta(days=int(settings.LISTING_ARCHIVE_AFTER_DAYS)),
+    expiry, archiving = parameters.schedules(
+        parameters.LISTING_EXPIRY, parameters.LISTING_ARCHIVE
     )
+    return LifecycleRules(expire_after=expiry, archive_after=archiving)

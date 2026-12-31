@@ -4,13 +4,15 @@ Un programme (tampons ou points) est actif ou arrêté. Ses conditions sont dans
 immuables : les modifier ajoute une version, une carte garde celle sous laquelle elle a commencé.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, ClassVar
 
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+
+from apps.core import parameters
 
 from .errors import InvalidProgramTransitionError
 
@@ -24,7 +26,6 @@ __all__ = [
 ]
 
 REWARD_MAX_LENGTH = 200
-REWARD_VALIDITY = timedelta(days=60)
 MIN_GOAL = 2
 MAX_STAMP_GOAL = 50
 MAX_POINT_GOAL = 100_000
@@ -222,6 +223,7 @@ class Reward(models.Model):
     def __str__(self) -> str:
         return f"Récompense {self.pk} ({self.status})"
 
-    @property
-    def expires_at(self) -> datetime:
-        return self.unlocked_at + REWARD_VALIDITY
+    def expires_at(self, validity: parameters.Schedule) -> datetime:
+        """`validity` : `parameters.schedule(parameters.REWARD_VALIDITY)` ; la durée en vigueur
+        au déblocage, qu'aucun changement ne raccourcit."""
+        return self.unlocked_at + validity.at(self.unlocked_at)

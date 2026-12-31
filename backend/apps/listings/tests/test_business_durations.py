@@ -10,7 +10,6 @@ from freezegun import freeze_time
 from apps.accounts.tests.factories import ProUserFactory
 from apps.core.tests.durations import enter
 from apps.listings import lifecycle_services
-from apps.listings.models import Listing
 from apps.shops.tests.factories import ActiveShopFactory
 from apps.trust.tests.helpers import client_for
 
@@ -92,6 +91,6 @@ def test_the_list_reads_the_durations_once(shop):
     for _ in range(3):
         published_at_time(shop, day(1) - timedelta(hours=1))
     with CaptureQueriesContext(connection) as four:
-        assert len(client.get(MINE).json()["results"]) == Listing.objects.count() == 4
+        assert len(client.get(MINE).json()["results"]) == 4
 
     assert len(four) == len(one)

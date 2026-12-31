@@ -137,7 +137,7 @@ def test_my_listings_need_an_account_and_are_empty_without_a_shop(s3, anonymous)
     assert listed(client_for(ProUserFactory(verified=True)).get(MINE_URL)) == []
 
 
-@pytest.mark.parametrize(("url", "queries"), [("shop", 7), ("mine", 6)])
+@pytest.mark.parametrize(("url", "queries"), [("shop", 8), ("mine", 7)])
 def test_lists_cost_the_same_whatever_their_size(
     shop, client, url, queries, django_assert_num_queries
 ):

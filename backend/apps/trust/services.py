@@ -22,6 +22,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.models import User
 from apps.accounts.phone import PhoneNumberError, normalize_phone
+from apps.core import parameters
 from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import DomainError, RateLimitedError
 from apps.core.outbox import publish_event
@@ -58,7 +59,6 @@ logger = logging.getLogger(__name__)
 EVENT_VERSION = 1
 CODE_TTL = timedelta(hours=24)  # celle de la transaction en attente ; reprise dans le SMS
 CODE_MAX_ATTEMPTS = 3
-DISPUTE_WINDOW = timedelta(days=7)
 REASON_MAX_LENGTH = 500
 _QR_PATH = re.compile(r"/q/([^/]+)/?\Z")
 # Une prestation acquise : elle compte dans l'historique du client.
@@ -481,7 +481,8 @@ def clean_reason(reason: str) -> str:
 
 
 def open_dispute(client: User, transaction_id: int, reason: str) -> Dispute:
-    """Le client conteste sa prestation confirmée, dans les 7 jours. Rien n'est annulé ici."""
+    """Le client conteste sa prestation confirmée, dans le délai en vigueur à sa confirmation
+    (7 jours par défaut). Rien n'est annulé ici."""
     with transaction.atomic():
         _lock_live_account(client)
         subject = (
@@ -495,8 +496,9 @@ def open_dispute(client: User, transaction_id: int, reason: str) -> Dispute:
             raise DisputeExistsError()
         if subject.status != Transaction.Status.CONFIRMED or subject.confirmed_at is None:
             raise NotDisputableError()
-        if timezone.now() > subject.confirmed_at + DISPUTE_WINDOW:
-            raise DisputeWindowClosedError()
+        window = parameters.schedule(parameters.DISPUTE_WINDOW).at(subject.confirmed_at)
+        if timezone.now() > subject.confirmed_at + window:
+            raise DisputeWindowClosedError(window.days)
         return Dispute.objects.create(transaction=subject, reason=clean_reason(reason))
 
 

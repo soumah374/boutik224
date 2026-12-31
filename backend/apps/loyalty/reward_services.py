@@ -6,7 +6,6 @@ Utilisée ou expirée, une récompense emporte son coût, et lui seul : les pass
 
 import logging
 from collections.abc import Callable, Iterable
-from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
@@ -14,17 +13,17 @@ from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.core import parameters
 from apps.core.outbox import publish_event
 
 from . import cards, services
 from .errors import RewardNotFoundError, RewardUnavailableError
-from .models import REWARD_VALIDITY, Card, Credit, Reward
+from .models import Card, Credit, Reward
 
 logger = logging.getLogger(__name__)
 
 EVENT_USED = "loyalty.reward_used"
 EVENT_VERSION = 1
-INACTIVITY = timedelta(days=365)
 BATCH = 500
 
 
@@ -39,10 +38,11 @@ def usable_rewards(
         .order_by("-transaction__confirmed_at")
         .values("transaction__confirmed_at")[:1]
     )
+    validity = parameters.schedule(parameters.REWARD_VALIDITY)
     rows = Reward.objects.filter(
+        validity.running("unlocked_at", timezone.now()),
         card__shop_id=shop_id,
         status=Reward.Status.UNLOCKED,
-        unlocked_at__gt=timezone.now() - REWARD_VALIDITY,
     )
     if transaction_id is not None:
         rows = rows.filter(card__credits__transaction_id=transaction_id)
@@ -64,10 +64,11 @@ def _lock_reward(shop_id: int, reward_id: int) -> tuple[Card, Reward]:
 
 @transaction.atomic
 def use_reward(actor: User, shop_id: int, reward_id: int) -> Reward:
-    """Le professionnel remet la récompense : une seule fois, dans les 60 jours."""
+    """Le professionnel remet la récompense : une seule fois, avant son échéance."""
     services.lock_managed_shop(actor, shop_id)
     card, reward = _lock_reward(shop_id, reward_id)
-    if reward.status != Reward.Status.UNLOCKED or reward.expires_at <= timezone.now():
+    validity = parameters.schedule(parameters.REWARD_VALIDITY)
+    if reward.status != Reward.Status.UNLOCKED or reward.expires_at(validity) <= timezone.now():
         raise RewardUnavailableError()
     reward.used_at = timezone.now()
     _settle(reward, card, Reward.Status.USED)
@@ -105,9 +106,10 @@ def _each(rows: Iterable[int], settle: Callable[[int], int], failure: str) -> in
 
 
 def expire_rewards() -> int:
-    """Passage périodique : récompenses de plus de 60 jours."""
+    """Passage périodique : récompenses dont la validité est passée."""
+    validity = parameters.schedule(parameters.REWARD_VALIDITY)
     due = Reward.objects.filter(
-        status=Reward.Status.UNLOCKED, unlocked_at__lte=timezone.now() - REWARD_VALIDITY
+        validity.elapsed("unlocked_at", timezone.now()), status=Reward.Status.UNLOCKED
     )
     ids = list(due.order_by("unlocked_at").values_list("pk", flat=True)[:BATCH])
     return _each(ids, _expire, "loyalty_reward_expiry_failed")
@@ -126,15 +128,17 @@ def _expire(reward_id: int) -> int:
 
 # --------------------------------------------------------------------------- cartes inactives
 def _inactive_cards() -> QuerySet[Card]:
-    """Sans passage crédité depuis 12 mois, ni récompense encore valable."""
-    limit = timezone.now() - INACTIVITY
-    recent = Credit.objects.filter(card=OuterRef("pk"), created_at__gt=limit)
+    """Aucun passage crédité qui protège encore la carte (chacun vaut la durée en vigueur à sa
+    date : 12 mois par défaut), ni récompense encore valable."""
+    inactivity = parameters.schedule(parameters.CARD_INACTIVITY)
+    now = timezone.now()
+    recent = Credit.objects.filter(inactivity.running("created_at", now), card=OuterRef("pk"))
     due = Reward.objects.filter(card=OuterRef("pk"), status=Reward.Status.UNLOCKED)
     return Card.objects.filter(
+        inactivity.elapsed("created_at", now),
         ~Exists(recent),
         ~Exists(due),
         Q(balance__gt=0) | Q(client__isnull=True),
-        created_at__lte=limit,
     )
 
 

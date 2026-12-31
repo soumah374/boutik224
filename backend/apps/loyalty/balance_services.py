@@ -9,6 +9,7 @@ import logging
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from apps.core import parameters
 from apps.core.notifications import templates
 from apps.core.notifications.services import notify
 from apps.core.notifications.sms_quota import allow_balance_sms
@@ -18,7 +19,7 @@ from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 from apps.trust.sms_codes import sms_safe_name
 
-from .models import REWARD_VALIDITY, Card, Credit, Program, Reward
+from .models import Card, Credit, Program, Reward
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +47,13 @@ def _live_credit(credit_id: int) -> Credit | None:
 
 def _deadline(card: Card) -> str:
     """Date limite de la récompense à retirer ; vide s'il n'y en a pas ou si elle est passée."""
+    validity = parameters.schedule(parameters.REWARD_VALIDITY)
     usable = card.rewards.filter(
-        status=Reward.Status.UNLOCKED, unlocked_at__gt=timezone.now() - REWARD_VALIDITY
+        validity.running("unlocked_at", timezone.now()), status=Reward.Status.UNLOCKED
     )
-    reward = usable.order_by("unlocked_at").first()
-    return f"{reward.expires_at:%d/%m}" if reward else ""
+    # Les validités peuvent différer d'une récompense à l'autre : la première à échoir.
+    ends = [reward.expires_at(validity) for reward in usable]
+    return f"{min(ends):%d/%m}" if ends else ""
 
 
 def _context(credit: Credit) -> dict[str, int | str]:

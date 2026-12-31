@@ -67,7 +67,8 @@ class ReviewCreateView(APIView):
         tags=[TAG],
         summary="Donner mon avis sur une prestation",
         description=(
-            "Client d'une prestation confirmée, dans les 30 jours. Un seul avis par prestation, "
+            "Client d'une prestation confirmée, dans le délai en vigueur à la confirmation (30 "
+            "jours par défaut, réglable). Un seul avis par prestation, "
             "publié tout de suite et non modifiable. `reviewable` dans `GET /transactions/` "
             "indique les prestations concernées."
         ),

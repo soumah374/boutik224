@@ -10,12 +10,12 @@ from datetime import datetime, timedelta
 from time import monotonic
 from typing import cast
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.core import parameters
 from apps.core.notifications import services as notification_services
 from apps.core.outbox import publish_event
 from apps.listings import boost_services
@@ -34,11 +34,23 @@ BOOST_SWEEP_MAX_SECONDS = 45  # sous la période de beat
 _Status = PaymentOrder.Status
 
 
-def activation_deadline(order: PaymentOrder) -> datetime:
-    """Au-delà, un boost qui n'a pas pu démarrer est à rembourser."""
-    window = timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
+def activation_windows() -> parameters.Schedule:
+    """Attentes successives ; celle d'une commande est en vigueur à son paiement."""
+    return parameters.schedule(parameters.BOOST_ACTIVATION)
+
+
+def _window(order: PaymentOrder, windows: parameters.Schedule | None = None) -> timedelta:
     # `paid_at` est garanti par la contrainte paymentorder_paid_has_receipt.
-    return order.activation_deadline or cast(datetime, order.paid_at) + window
+    return (windows or activation_windows()).at(cast(datetime, order.paid_at))
+
+
+def activation_deadline(
+    order: PaymentOrder, windows: parameters.Schedule | None = None
+) -> datetime:
+    """Au-delà, un boost qui n'a pas pu démarrer est à rembourser."""
+    if order.activation_deadline:
+        return order.activation_deadline
+    return cast(datetime, order.paid_at) + _window(order, windows)
 
 
 def boost_state(order: PaymentOrder) -> str | None:
@@ -86,7 +98,7 @@ def activate_boost(order_id: int) -> None:
 def _postpone_deadline(order: PaymentOrder, deadline: datetime, blocked_until: datetime) -> None:
     """L'attente d'un boost d'une autre commune ne condamne pas la commande : l'échéance repart
     de la fin de ce boost."""
-    later = blocked_until + timedelta(days=int(settings.PAYMENT_BOOST_ACTIVATION_DAYS))
+    later = blocked_until + _window(order)
     if later > deadline:
         order.activation_deadline = later
         order.save(update_fields=["activation_deadline"])
