@@ -146,19 +146,18 @@ class ShopWriteSerializer(StrictFieldsMixin, serializers.Serializer):
         return attrs
 
 
-class PhotoCreateSerializer(serializers.Serializer):
-    key = StrictCharField(
-        max_length=200,
-        help_text="Clé d'objet de la photo déjà téléversée : `shops/<id_vitrine>/<fichier>.jpg`.",
+class PhotoCreateSerializer(StrictFieldsMixin, serializers.Serializer):
+    """Média à ajouter aux photos de la vitrine."""
+
+    media_id = serializers.UUIDField(
+        help_text="Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`)."
     )
 
-    def validate_key(self, key: str) -> str:
-        match = validators.PHOTO_KEY.match(key)
-        if match is None or int(match["shop_id"]) != self.context["shop_id"]:
-            raise serializers.ValidationError(
-                "Clé invalide : attendu shops/<id de la vitrine>/<fichier>.(jpg|jpeg|png|webp)."
-            )
-        return key
+    def to_internal_value(self, data: Any) -> Any:
+        if isinstance(data, dict) and "key" in data:
+            message = "`key` n'est plus acceptée : envoyez le fichier puis son `media_id`."
+            raise serializers.ValidationError({"key": [message]})
+        return super().to_internal_value(data)
 
 
 class PhotoSerializer(serializers.ModelSerializer):

@@ -156,10 +156,16 @@ class Shop(models.Model):
 
 
 class ShopPhoto(models.Model):
-    """Photo d'une vitrine : référence (clé d'objet) vers le stockage média, jamais le fichier."""
+    """Photo de présentation d'une vitrine : un média, sans clé étrangère (frontière de module).
+
+    Son propriétaire et son état sont contrôlés à l'ajout. `media_id` est nul pour les photos
+    à clé libre d'avant BE-077, qui ne désignent aucun fichier et ne sont plus publiées.
+    """
 
     shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="photos")
+    # Identifiant du média en texte (exposé en `key`, obsolète) ; clé libre avant BE-077.
     storage_key = models.CharField(max_length=200)
+    media_id = models.UUIDField(null=True, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -167,6 +173,11 @@ class ShopPhoto(models.Model):
         ordering = ["position", "id"]
         constraints = [
             models.UniqueConstraint(fields=["shop", "storage_key"], name="uniq_photo_key_per_shop"),
+            models.UniqueConstraint(
+                fields=["media_id"],
+                condition=models.Q(media_id__isnull=False),
+                name="uniq_photo_media",
+            ),
         ]
 
     def __str__(self) -> str:

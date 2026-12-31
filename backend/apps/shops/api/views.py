@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.core.api.schema_hooks import ERROR_REF, EXTRA_401_PREFIX
 
-from .. import selectors, services
+from .. import photo_services, selectors, services
 from ..models import Shop
 from . import serializers
 
@@ -253,10 +253,15 @@ class ShopPhotoCreateView(APIView):
     def post(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
         services.ensure_can_manage(_user(request), shop)  # avant le corps : rien ne filtre
-        body = serializers.PhotoCreateSerializer(data=request.data, context={"shop_id": shop_id})
+        body = serializers.PhotoCreateSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        photo = services.add_photo(_user(request), shop, body.validated_data["key"])
-        return Response(serializers.PhotoSerializer(photo).data, status=status.HTTP_201_CREATED)
+        photo, created = photo_services.add_photo(
+            _user(request), shop, body.validated_data["media_id"]
+        )
+        return Response(
+            serializers.PhotoSerializer(photo).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
 
 class ShopPhotoDeleteView(APIView):
@@ -277,6 +282,6 @@ class ShopPhotoDeleteView(APIView):
     )
     def delete(self, request: Request, shop_id: int, photo_id: int) -> Response:
         shop = _shop_or_404(shop_id)
-        if not services.remove_photo(_user(request), shop, photo_id):
+        if not photo_services.remove_photo(_user(request), shop, photo_id):
             raise Http404
         return Response(status=status.HTTP_204_NO_CONTENT)

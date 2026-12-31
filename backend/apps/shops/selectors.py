@@ -62,8 +62,12 @@ def realizations_of(shop_id: int) -> QuerySet[ShopRealization]:
 
 
 def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    """Médias d'une réalisation ou d'une photo de vitrine."""
     used = ShopRealization.objects.filter(media_id__in=media_ids)
-    return set(used.values_list("media_id", flat=True))
+    photos = ShopPhoto.objects.filter(media_id__in=media_ids)
+    return set(
+        used.values_list("media_id", flat=True).union(photos.values_list("media_id", flat=True))
+    )
 
 
 def shops_left_to_erase() -> QuerySet[Shop]:

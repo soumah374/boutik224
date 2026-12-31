@@ -17,7 +17,7 @@ from apps.core.models import OutboxEvent
 from apps.shops import services
 from apps.shops.models import Shop
 
-from .helpers import OTHER_PHONE, give_photo, client_for, make_pro, make_refs, shop_url
+from .helpers import OTHER_PHONE, client_for, give_photo, make_pro, make_refs, shop_url
 
 pytestmark = pytest.mark.django_db
 
