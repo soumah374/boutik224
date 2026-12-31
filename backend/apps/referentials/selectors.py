@@ -108,3 +108,28 @@ def item(kind: str, code: str) -> ReferenceModel:
     if found is None:
         raise ReferenceNotFoundError()
     return found
+
+
+# Nom, dans la réponse de refus, de chaque relation qui retient un référentiel.
+_USAGE_NAMES = {
+    "referentials.quartier": "quartiers",
+    "referentials.category": "subcategories",
+    "shops.shop": "shops",
+    "listings.listing": "listings",
+    "payments.tariff": "tariffs",
+    "payments.paymentorder": "payment_orders",
+}
+
+
+def usage(item: ReferenceModel) -> dict[str, int]:
+    """Ce qui désigne l'élément, lignes supprimées logiquement comprises. Parcourt les relations
+    inverses du modèle : aucune n'est oubliée, et aucun module n'est importé."""
+    found: dict[str, int] = {}
+    for relation in item._meta.related_objects:
+        related = relation.related_model
+        count = related._base_manager.filter(**{relation.field.name: item.pk}).count()
+        if count:
+            label = related._meta.label_lower
+            name = _USAGE_NAMES.get(label, label)
+            found[name] = found.get(name, 0) + count
+    return found

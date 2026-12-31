@@ -21,3 +21,12 @@ class InvalidReferenceError(DomainError):
 
     def __init__(self, field: str, reason: str) -> None:
         super().__init__(details={field: [reason]})
+
+
+class ReferenceInUseError(DomainError):
+    code = "referential_in_use"
+    message = "Cet élément est utilisé : désactivez-le au lieu de le supprimer."
+    status_code = 409
+
+    def __init__(self, usage: dict[str, int]) -> None:
+        super().__init__(details={"usage": usage})

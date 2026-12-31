@@ -15,7 +15,12 @@ from django.contrib.gis.geos import Point
 from django.db import connection, transaction
 
 from . import selectors
-from .errors import CodeTakenError, InvalidReferenceError
+from .errors import (
+    CodeTakenError,
+    InvalidReferenceError,
+    ReferenceInUseError,
+    ReferenceNotFoundError,
+)
 from .models import Category, Commune, ReferenceModel
 
 _LOCK_ID = 224_062
@@ -123,8 +128,18 @@ def update(kind: str, code: str, **fields: Any) -> Write:
 
 @transaction.atomic
 def delete(kind: str, code: str) -> Write:
+    """Suppression d'un élément inutilisé.
+
+    La ligne est verrouillée AVANT le comptage : une écriture concurrente qui la désigne attend
+    la fin de cette transaction (contrôle de clé étrangère) puis échoue. Sans ce verrou, Django
+    effacerait sans rien dire un lien vitrine-métier posé après le comptage."""
     lock_writes()
-    item = selectors.item(kind, code)
+    item = selectors.items(kind).select_for_update(of=("self",)).filter(code=code).first()
+    if item is None:
+        raise ReferenceNotFoundError()
+    in_use = selectors.usage(item)
+    if in_use:
+        raise ReferenceInUseError(in_use)
     before = snapshot(item)
     item.delete()
     return Write(item, before, None)

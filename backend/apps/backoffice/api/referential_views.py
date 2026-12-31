@@ -157,7 +157,17 @@ def _item_view(resource: Resource) -> type[APIView]:
             operation_id=f"backoffice_{resource.plural}_delete",
             tags=[TAG],
             summary=f"Supprimer : {resource.label}",
-            responses={204: None, 404: _NOT_FOUND, **_DENIED},
+            description=(
+                "Seulement un élément que rien n'utilise. Sinon 409, avec `details.usage` : "
+                "nombre par usage (`quartiers`, `subcategories`, `shops`, `listings`, `tariffs`, "
+                "`payment_orders`), lignes supprimées ou fermées comprises. Désactiver alors."
+            ),
+            responses={
+                204: None,
+                404: _NOT_FOUND,
+                409: _error("Élément utilisé (`referential_in_use`)."),
+                **_DENIED,
+            },
         )
         def delete(self, request: Request, code: str) -> Response:
             referential_services.delete(_actor(request), resource.kind, code)
