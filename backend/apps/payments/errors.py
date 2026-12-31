@@ -166,3 +166,29 @@ class PayloadTooLargeError(DomainError):
     code = "payload_too_large"
     message = "Corps trop volumineux."
     status_code = 413
+
+
+class InvalidTariffError(DomainError):
+    code = "validation_error"
+    message = "Données invalides."
+
+
+class TariffConflictError(DomainError):
+    code = "tariff_conflict"
+    message = (
+        "Un autre tarif de cette offre commence déjà à cet instant (même retiré) : "
+        "choisissez une autre date."
+    )
+    status_code = 409
+
+
+class TariffNotFoundError(DomainError):
+    code = "not_found"
+    message = "Ressource introuvable."
+    status_code = 404
+
+
+class TariffNotWithdrawableError(DomainError):
+    code = "tariff_not_withdrawable"
+    message = "Ce tarif est déjà remplacé : seul le tarif en vigueur ou à venir se retire."
+    status_code = 409
