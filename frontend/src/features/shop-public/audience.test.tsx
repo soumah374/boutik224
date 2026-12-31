@@ -190,6 +190,30 @@ describe('vue d’une vitrine', () => {
     expect(signals.map((signal) => signal.shop)).toEqual(['7', '8', '7']);
   });
 
+  it('retour sur une vitrine en cache : rien avant la réponse du serveur, puis la vue', async () => {
+    renderShop();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await act(async () => void history.navigate!('/shops/8'));
+    await waitFor(() => expect(signals).toHaveLength(2));
+    signals = [];
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    serveShop(async () => {
+      await gate;
+      return HttpResponse.json({ ...exampleShop, id: 7, status: 'active' });
+    });
+    await act(async () => void history.navigate!('/shops/7'));
+    // La vitrine est déjà à l'écran, tirée du cache.
+    await title();
+    await userEvent.click(call());
+    await settle();
+    expect(signals).toEqual([]);
+    release();
+    await waitFor(() => expect(signals).toEqual([{ shop: '7', kind: 'view', auth: null }]));
+    await settle();
+    expect(kinds()).toEqual(['view']);
+  });
+
   it.each([
     ['introuvable', () => failShop(404, 'not_found')],
     ['en panne', () => failShop(500, 'server_error')],
@@ -315,6 +339,19 @@ describe('contacts', () => {
     call().focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(kinds()).toEqual(['call']));
+  });
+
+  it('vue et clics partent avec `keepalive`, pour survivre à l’arrière-plan', async () => {
+    const sent = vi.spyOn(globalThis, 'fetch');
+    const user = userEvent.setup();
+    await ready();
+    await user.click(call());
+    await user.click(whatsapp());
+    await waitFor(() => expect(signals).toHaveLength(2));
+    const keepalive = sent.mock.calls
+      .filter(([url]) => String(url).endsWith('/interactions/'))
+      .map(([, init]) => init?.keepalive);
+    expect(keepalive).toEqual([true, true, true]);
   });
 
   it('le lien s’ouvre sans attendre la réponse', async () => {
