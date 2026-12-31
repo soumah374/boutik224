@@ -23,6 +23,10 @@ const shop = {
   name: 'Atelier de couture Mariama Diallo',
   status: 'active',
   trades: ['couture', 'teinturerie-blanchisserie'],
+  trade_details: [
+    { code: 'couture', name: 'Couture et stylisme', is_active: true },
+    { code: 'teinturerie-blanchisserie', name: 'Teinturerie et blanchisserie', is_active: false },
+  ],
   quartier: { code: 'matam-madina', name: 'Madina' },
   commune: { code: 'matam', name: 'Matam' },
   location: { lat: 9.5412, lng: -13.6701 },
@@ -31,10 +35,7 @@ const shop = {
   whatsapp_url: 'https://wa.me/224622123456',
   photos: [{ id: 3, key: 'shops/7/facade.jpg' }],
 };
-const trades = [
-  { code: 'couture', name: 'Couture et stylisme' },
-  { code: 'teinturerie-blanchisserie', name: 'Teinturerie et blanchisserie' },
-];
+const trades = [{ code: 'couture', name: 'Couture et stylisme' }];
 
 async function mockApi(page: Page) {
   await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
@@ -59,6 +60,7 @@ async function open(page: Page, url: string) {
   await page.goto(url);
   await page.getByRole('heading', { level: 1, name: shop.name }).waitFor();
   await page.getByText('Couture et stylisme').waitFor();
+  await page.getByText('Teinturerie et blanchisserie').waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -128,6 +130,7 @@ test('service worker actif : hors ligne, la vitrine consultée se rouvre', async
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await page.getByText('Couture et stylisme').waitFor();
+  await page.getByText('Teinturerie et blanchisserie').waitFor();
   await page.unroute('**/api/v1/shops/7/');
   await page.unroute('**/api/v1/ref/trades/');
   await context.setOffline(true);

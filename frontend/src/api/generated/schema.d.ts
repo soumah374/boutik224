@@ -3345,6 +3345,8 @@ export interface components {
             readonly description: string;
             status?: components["schemas"]["ShopStatusEnum"];
             readonly trades: string[];
+            /** @description Métiers de la vitrine, dans l'ordre de `trades`, désactivés compris. */
+            readonly trade_details: components["schemas"]["ShopTrade"][];
             quartier: components["schemas"]["_Ref"] | null;
             readonly commune: {
                 [key: string]: string;
@@ -3383,6 +3385,12 @@ export interface components {
          * @enum {string}
          */
         ShopStatusEnum: "registered" | "phone_verified" | "active" | "suspended" | "closed";
+        ShopTrade: {
+            code: string;
+            name: string;
+            /** @description `false` : métier retiré du référentiel, gardé par cette vitrine. */
+            is_active: boolean;
+        };
         ShopTransaction: {
             readonly id: number;
             readonly method: components["schemas"]["TransactionMethodEnum"];

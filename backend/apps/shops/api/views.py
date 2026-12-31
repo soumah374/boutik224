@@ -22,6 +22,7 @@ _SHOP_EXAMPLE = {
     "description": "Couture sur mesure et retouches, avec un essai avant chaque finition.",
     "status": "phone_verified",
     "trades": ["couture"],
+    "trade_details": [{"code": "couture", "name": "Couture", "is_active": True}],
     "quartier": {"code": "almamya", "name": "Almamya"},
     "commune": {"code": "kaloum", "name": "Kaloum"},
     "location": {"lat": 9.5092, "lng": -13.7122},

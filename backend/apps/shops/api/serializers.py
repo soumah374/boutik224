@@ -174,11 +174,25 @@ class _RefSerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
+class ShopTradeSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    name = serializers.CharField()
+    is_active = serializers.BooleanField(
+        help_text="`false` : métier retiré du référentiel, gardé par cette vitrine."
+    )
+
+
 class ShopSerializer(serializers.ModelSerializer):
     """Lecture compacte ; aucune donnée sur le propriétaire."""
 
     description = serializers.CharField(read_only=True)
     trades = serializers.SerializerMethodField()
+    trade_details = ShopTradeSerializer(
+        source="trades",
+        many=True,
+        read_only=True,
+        help_text="Métiers de la vitrine, dans l'ordre de `trades`, désactivés compris.",
+    )
     quartier = _RefSerializer(allow_null=True)
     commune = serializers.SerializerMethodField()
     location = LocationField(read_only=True, allow_null=True)
@@ -199,6 +213,7 @@ class ShopSerializer(serializers.ModelSerializer):
             "description",
             "status",
             "trades",
+            "trade_details",
             "quartier",
             "commune",
             "location",
