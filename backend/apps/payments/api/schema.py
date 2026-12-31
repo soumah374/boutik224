@@ -58,7 +58,8 @@ create = extend_schema(
         "(`amount` compris) est refusé. L'en-tête `Idempotency-Key` (UUID) est obligatoire : le "
         "rejouer avec la même demande renvoie la même commande (200). La commande expire 15 "
         "minutes après sa création. Le paiement se lance ensuite par "
-        "`POST /payments/orders/{id}/pay/`."
+        "`POST /payments/orders/{id}/pay/`. Une nouvelle commande est réservée aux comptes "
+        "professionnels ; rejouer une clé déjà servie renvoie la commande existante."
     ),
     parameters=[
         OpenApiParameter(
@@ -75,6 +76,7 @@ create = extend_schema(
         201: serializers.OrderSerializer,
         400: _error("Saisie invalide ou en-tête absent (`validation_error`)."),
         401: _error(f"{EXTRA_401_PREFIX}`account_deleted`, compte supprimé pendant la requête."),
+        403: _error("Compte non professionnel (`not_professional`)."),
         404: _error("Annonce inconnue ou d'un autre compte (`not_found`)."),
         409: _error(
             "Annonce non boostable (`listing_not_boostable`), déjà boostée dans une autre "
@@ -166,13 +168,15 @@ pay = extend_schema(
         "`payment_url` ; vide (MTN MoMo), le payeur valide la demande sur le téléphone de "
         "`payer_phone`. Rappeler la route ne lance pas de nouveau paiement. "
         "Sur `payment_initiation_unknown`, ne pas créer aussitôt une autre commande. Le retour "
-        "du client ne vaut pas paiement : relire la commande jusqu'à `paid`."
+        "du client ne vaut pas paiement : relire la commande jusqu'à `paid`. Lancer un paiement "
+        "est réservé aux comptes professionnels ; un paiement déjà engagé va à son terme."
     ),
     request=serializers.PayRequestSerializer,
     responses={
         200: serializers.PaymentStartSerializer,
         400: _error("Numéro du payeur absent ou invalide (`validation_error`)."),
         401: _error("Non authentifié."),
+        403: _error("Compte non professionnel, paiement non engagé (`not_professional`)."),
         404: _NOT_FOUND,
         409: _error("Commande expirée (`order_expired`) ou close (`order_not_payable`)."),
         502: _error(

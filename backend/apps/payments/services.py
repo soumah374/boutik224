@@ -35,6 +35,7 @@ from apps.referentials import selectors as referential_selectors
 from . import metrics, providers, selectors
 from .boost_zone import refund_if_commune_closed
 from .errors import (
+    BoostNotProfessionalError,
     BoostZoneConflictError,
     CurrencyMismatchError,
     ForbiddenSourceError,
@@ -105,7 +106,8 @@ def create_order(
     renvoie la commande existante, quelles que soient les conditions depuis."""
     # Verrou du compte : une demande à la fois par acheteur, et jamais après sa suppression.
     live = User.objects.select_for_update().filter(pk=buyer.pk, anonymized_at__isnull=True)
-    if live.first() is None:
+    account = live.first()
+    if account is None:
         raise OrderAccountDeletedError()
     existing = selectors.order_by_key(buyer.pk, idempotency_key)
     if existing is not None:
@@ -122,6 +124,8 @@ def create_order(
         return existing, False
     if product != Product.LISTING_BOOST:
         raise InvalidOrderError(details={"product": ["Ce produit n'est pas encore en vente."]})
+    if account.role != User.Role.PRO:  # lu sous verrou (BE-068)
+        raise BoostNotProfessionalError()
     # Verrou partagé : une désactivation de la commune attend cette commande, puis la compte.
     zone = referential_selectors.share_lock_active_commune(commune)
     if zone is None:
@@ -273,6 +277,9 @@ def _claim_initiation(
             return order, None, unknown
         if order.status != _Status.CREATED:
             return order, None, OrderNotPayableError()
+        # Un paiement déjà engagé (en attente, ci-dessus) va à son terme.
+        if not User.objects.filter(pk=buyer_id, role=User.Role.PRO).exists():
+            return order, None, BoostNotProfessionalError()
         provider = providers.get_provider(order.operator)
         if provider is None:
             return order, None, OperatorUnavailableError()
