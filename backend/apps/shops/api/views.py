@@ -268,6 +268,36 @@ class ShopPhotoCreateView(APIView):
         )
 
 
+class ShopPhotoOrderView(APIView):
+    @extend_schema(
+        operation_id="shops_photos_order",
+        tags=[TAG],
+        summary="Réordonner mes photos",
+        description=(
+            "`ids` contient TOUTES les photos lues, une fois chacune, dans le nouvel ordre : la "
+            "première devient la couverture. Sinon 400 `invalid_order` (`details` : `missing`, "
+            "`unknown`, `duplicates`) et rien ne change : relire la vitrine puis recommencer."
+        ),
+        request=serializers.PhotoOrderSerializer,
+        responses={
+            200: serializers.PhotoOrderResponseSerializer,
+            400: _error("Ordre incomplet ou invalide (`invalid_order`, `validation_error`)."),
+            401: _error("Non authentifié."),
+            403: _error("Pas le propriétaire (`not_owner`)."),
+            404: _error("Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire."),
+            409: _error("Vitrine fermée (`invalid_transition`)."),
+        },
+        examples=[OpenApiExample("Requête", value={"ids": [5, 3, 4]}, request_only=True)],
+    )
+    def put(self, request: Request, shop_id: int) -> Response:
+        shop = _shop_or_404(shop_id)
+        services.ensure_can_manage(_user(request), shop)  # avant le corps : rien ne filtre
+        body = serializers.PhotoOrderSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        ordered = photo_services.reorder_photos(_user(request), shop, body.validated_data["ids"])
+        return Response({"results": serializers.serialize_photos(ordered)})
+
+
 class ShopPhotoDeleteView(APIView):
     @extend_schema(
         operation_id="shops_photos_delete",

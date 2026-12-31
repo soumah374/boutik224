@@ -59,6 +59,7 @@ from .models import (
     DESCRIPTION_MAX_LENGTH,
     MAX_REALIZATIONS,
     Shop,
+    ShopPhoto,
     ShopRealization,
 )
 
@@ -381,8 +382,16 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     ensure_open(locked)
     everything = list(locked.realizations.all())
     images = media_services.public_images([item.media_id for item in everything])
-    items = {item.pk: item for item in everything if item.media_id in images}
-    hidden = [item for item in everything if item.media_id not in images]
+    visible = [item for item in everything if item.media_id in images]
+    return apply_order(everything, visible, ids)
+
+
+def apply_order[Item: (ShopPhoto, ShopRealization)](
+    everything: Sequence[Item], visible: Sequence[Item], ids: Sequence[int], message: str = ""
+) -> list[Item]:
+    """Range les éléments `visible` dans l'ordre de `ids`, liste complète et sans doublon de ceux-ci
+    (tout ou rien), et le reste après. Vitrine verrouillée par l'appelant."""
+    items = {item.pk: item for item in visible}
     requested = set(ids)
     details = {
         "missing": [pk for pk in items if pk not in requested],
@@ -390,8 +399,9 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
         "duplicates": [pk for pk, count in Counter(ids).items() if count > 1],
     }
     if any(details.values()):
-        raise InvalidOrderError(details=details)
-    ordered = [items[pk] for pk in ids]
+        raise InvalidOrderError(message or None, details=details)
+    ordered: list[Item] = [items[pk] for pk in ids]
+    hidden: list[Item] = [item for item in everything if item.pk not in items]
     for position, item in enumerate([*ordered, *hidden]):
         if item.position != position:
             item.position = position

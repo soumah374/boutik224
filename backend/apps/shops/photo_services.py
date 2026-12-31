@@ -7,8 +7,10 @@ par sa limite (10) et parce qu'une vitrine n'est activée qu'avec elle.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from django.db import transaction
+from django.db.models import F
 
 from apps.accounts import professional
 from apps.accounts.errors import AccountDisabledError
@@ -17,7 +19,7 @@ from apps.listings import services as media_services
 
 from .errors import AccountDeletedError, NotProfessionalError, PhotoLimitError, ShopIncompleteError
 from .models import Shop, ShopPhoto
-from .services import ensure_media_attachable, ensure_open, lock_for_media_write
+from .services import apply_order, ensure_media_attachable, ensure_open, lock_for_media_write
 
 MAX_PHOTOS = 10
 
@@ -71,5 +73,24 @@ def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
         return False
     if locked.status == Shop.Status.ACTIVE and locked.photos.count() == 1:
         raise ShopIncompleteError(["photo"])
+    removed_at = photo.position
     photo.delete()
+    locked.photos.filter(position__gt=removed_at).update(position=F("position") - 1)
     return True
+
+
+@transaction.atomic
+def reorder_photos(actor: User, shop: Shop, ids: Sequence[int]) -> list[ShopPhoto]:
+    """Applique l'ordre de `ids`, liste complète des photos publiées : la première est la
+    couverture."""
+    locked = lock_for_media_write(actor, shop)
+    ensure_open(locked)
+    everything = list(locked.photos.all())
+    images = media_services.public_images([p.media_id for p in everything if p.media_id])
+    visible = [photo for photo in everything if photo.media_id in images]
+    return apply_order(
+        everything,
+        visible,
+        ids,
+        "La liste doit contenir chaque photo de la vitrine, une seule fois.",
+    )

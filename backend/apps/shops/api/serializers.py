@@ -22,7 +22,7 @@ from apps.core.geo import validate_location
 from apps.listings import services as media_services
 from apps.referentials import selectors as ref_selectors
 
-from .. import validators
+from .. import photo_services, validators
 from ..models import (
     CAPTION_MAX_LENGTH,
     DESCRIPTION_MAX_LENGTH,
@@ -162,6 +162,17 @@ class PhotoCreateSerializer(StrictFieldsMixin, serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class PhotoOrderSerializer(StrictFieldsMixin, serializers.Serializer):
+    """Nouvel ordre des photos."""
+
+    ids = serializers.ListField(
+        child=StrictIntegerField(min_value=1),
+        allow_empty=True,
+        max_length=photo_services.MAX_PHOTOS,
+        help_text="Identifiants de toutes les photos, la couverture en premier.",
+    )
+
+
 class _RefSerializer(serializers.Serializer):
     code = serializers.CharField()
     name = serializers.CharField()
@@ -257,6 +268,10 @@ class PhotoSerializer(serializers.ModelSerializer):
     @extend_schema_field(ThumbnailsSerializer)
     def get_images(self, obj: ShopPhoto) -> dict[str, dict[str, Any]]:
         return _thumbnails(self.context, cast(uuid.UUID, obj.media_id))
+
+
+class PhotoOrderResponseSerializer(serializers.Serializer):
+    results = PhotoSerializer(many=True)
 
 
 def serialize_photos(photos: Iterable[ShopPhoto]) -> list[dict[str, Any]]:
