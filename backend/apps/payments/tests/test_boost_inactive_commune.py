@@ -19,7 +19,7 @@ from apps.core.models import OutboxEvent
 from apps.listings import boost_services
 from apps.listings.models import Listing
 from apps.payments import boosts, services, tasks
-from apps.payments.models import BoostState, PaymentOrder
+from apps.payments.models import BoostState, PaymentOrder, Product
 from apps.referentials import write_services
 from apps.referentials.models import Commune
 from apps.referentials.tests.factories import CommuneFactory
@@ -34,6 +34,7 @@ from .boost_helpers import (
     reload_order,
     sweep,
 )
+from .factories import PaymentOrderFactory
 from .helpers import published_listing
 
 pytestmark = pytest.mark.django_db
@@ -208,6 +209,16 @@ def test_a_late_payment_in_an_active_commune_still_boosts():
 
     assert reload_order(order).refund_due_at is None
     assert reload(listing).status == Listing.Status.BOOSTED
+
+
+def test_an_order_that_is_not_a_boost_is_never_to_refund():
+    order = PaymentOrderFactory(product=Product.SUBSCRIPTION, commune=None, target_id=None)
+    services.mark_pending(order.pk, initiation_reference="ABO-1")
+
+    confirm(order)
+
+    order = reload_order(order)
+    assert (order.status, order.refund_due_at) == (_Status.PAID, None)
 
 
 # ------------------------------------------------------------------------ concurrence
