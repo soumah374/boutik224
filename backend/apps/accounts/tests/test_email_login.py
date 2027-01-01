@@ -264,10 +264,28 @@ def test_sms_failure_on_both_keeps_the_emailed_code(api_client, email_outbox, se
     assert verify_otp(api_client, code).status_code == 200
 
 
-def test_sms_failure_still_discards_an_unbound_code(api_client, settings):
-    account("without_email")
-    InMemorySmsSender.failure = SmsPermanentError("refus")
-    ask(api_client, "both")
+@pytest.mark.parametrize("channel", ["email", "both"])
+def test_an_sms_outage_does_not_tell_who_has_an_address(api_client, settings, channel):
+    """Quotas rendus et codes supprimés diraient qui reçoit par e-mail : ni l'un ni l'autre."""
+    settings.OTP_SMS_RETRY_DELAY = 0
+    account("with_email", PHONE)
+    account("without_email", "+224622999888", email="x@example.com")
+    InMemorySmsSender.failure = SmsPermanentError("panne")
+    seen = []
+    for index, phone in enumerate((PHONE, "+224622999888")):
+        assert ask(api_client, channel, phone=phone, ip=f"10.6.6.{index}").status_code == 202
+        phone_hash = blind_index(phone)
+        day = get_redis().get(f"otp:quota:phone-day:{phone_hash}")
+        seen.append((day, len(get_redis().keys(f"otp:code:{phone_hash}:*"))))
+    assert seen[0] == seen[1] == ("1", 1)
+
+
+def test_the_sms_channel_still_gives_the_request_back(api_client, settings):
+    settings.OTP_SMS_RETRY_DELAY = 0
+    account("with_email")
+    InMemorySmsSender.failure = SmsPermanentError("panne")
+    ask(api_client, "sms")
+    assert get_redis().get(f"otp:quota:phone-day:{blind_index(PHONE)}") == "0"
     assert get_redis().keys(f"otp:code:{blind_index(PHONE)}:*") == []
 
 
