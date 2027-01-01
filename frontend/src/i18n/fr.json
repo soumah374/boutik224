@@ -754,5 +754,10 @@
     "photoAdd": "La connexion a coupé : nous ne savons pas si la photo a été ajoutée. Ne l’envoyez pas une seconde fois.",
     "photoRemove": "La connexion a coupé : nous ne savons pas si la photo a été retirée.",
     "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré."
+  },
+  "help": {
+    "link": "Aide et contact",
+    "fromLogin": "Aide : code non reçu ou compte bloqué",
+    "short": "Aide"
   }
 }
