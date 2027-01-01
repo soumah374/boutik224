@@ -19,9 +19,11 @@ import pytest
 ENV_SHARD = "BOUTIK_TEST_SHARD"
 ENV_DIR = "BOUTIK_TEST_SHARD_DIR"
 
-# Un test qui écrit réellement en base (transaction=True) vide les tables après lui : il coûte
-# bien plus qu'un test annulé par rollback. Sert seulement à équilibrer les parties.
-TRANSACTIONAL_WEIGHT = 10
+# Poids relatifs d'un test, pour équilibrer les parties (1 = sans base). Ordres de grandeur
+# mesurés sur la suite (BE-078) : un test avec base coûte bien plus qu'un test pur, et un test
+# qui écrit réellement (transaction=True, tables vidées après lui) bien plus encore.
+DB_WEIGHT = 10
+TRANSACTIONAL_WEIGHT = 30
 
 
 def parse_shard(spec: str) -> tuple[int, int]:
@@ -52,7 +54,7 @@ def item_weight(item: pytest.Item) -> int:
     fixtures = getattr(item, "fixturenames", ())
     if transactional or "transactional_db" in fixtures or "live_server" in fixtures:
         return TRANSACTIONAL_WEIGHT
-    return 1
+    return DB_WEIGHT if marker is not None or "db" in fixtures else 1
 
 
 def _file_of(nodeid: str) -> str:
