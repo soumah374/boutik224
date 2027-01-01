@@ -7,7 +7,7 @@ import { axe } from 'vitest-axe';
 import { AppProviders } from '../../app/AppProviders';
 import { createServices } from '../../app/services';
 import '../../i18n';
-import { memoryStorage } from '../../test/render';
+import { memoryStorage, renderApp } from '../../test/render';
 import { API, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
 import PublicShopPage from './PublicShopPage';
@@ -240,5 +240,44 @@ describe('copie hors ligne', () => {
     expect(slot().querySelector('img')).toBeNull();
     expect(section()).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('visite répétée', () => {
+  const kept = () => {
+    const storage = memoryStorage();
+    saveShop(storage, parseShop({ ...exampleShop, photos: photos(3) })!);
+    return storage;
+  };
+
+  it('la place des autres photos est prise avant la réponse', async () => {
+    server.use(http.get(SHOP, () => new Promise<never>(() => {})));
+    open(kept());
+    await title();
+    expect(within(section()!).getAllByRole('listitem', { hidden: true })).toHaveLength(2);
+    expect(within(section()!).queryByRole('button')).not.toBeInTheDocument();
+    expect(section()!.querySelector('img')).toBeNull();
+  });
+
+  it('hors ligne : aucune place vide', async () => {
+    const storage = kept();
+    connection(false);
+    open(storage);
+    await title();
+    expect(section()).not.toBeInTheDocument();
+  });
+});
+
+describe('retour du téléphone', () => {
+  it('ferme la vue en grand et laisse sur la vitrine', async () => {
+    const user = userEvent.setup();
+    serve(photos(3));
+    const { back } = renderApp('/shops/7');
+    await title();
+    await user.click(screen.getByRole('button', { name: 'Agrandir la photo 2 sur 3' }));
+    await user.click(screen.getByRole('button', { name: 'Photo suivante' }));
+    await back();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await title()).toBeInTheDocument();
   });
 });

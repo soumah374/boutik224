@@ -1,7 +1,8 @@
 /** Le QR code de la vitrine : l'afficher, le télécharger, l'imprimer, le renouveler (FE-049). */
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { QueryClient } from '@tanstack/react-query';
+import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { renderApp } from '../../test/render';
@@ -26,6 +27,8 @@ function account(status = 'active', role = 'pro') {
     reads: 0,
     rotations: 0,
     downloads: 0,
+    /** Coupure : le QR code ne se lit plus. */
+    down: false,
     rotate: () => HttpResponse.json(links(++version)),
     bump: () => ++version,
   };
@@ -35,7 +38,7 @@ function account(status = 'active', role = 'pro') {
     http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json({ ...exampleShop, status })),
     http.get(QR, () => {
       state.reads++;
-      return HttpResponse.json(links(version));
+      return state.down ? HttpResponse.error() : HttpResponse.json(links(version));
     }),
     http.post(`${QR}rotate/`, () => {
       state.rotations++;
@@ -255,5 +258,110 @@ describe('renouveler', () => {
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent(/Réessayez/);
     await user.click(within(dialog()).getByRole('button', { name: 'Annuler' }));
     expect(await drawing()).toBe(before);
+  });
+});
+
+const online = () => act(async () => void window.dispatchEvent(new Event('online')));
+const picture = () => screen.queryByRole('img', { name: 'QR code de votre vitrine' });
+
+/** Le code est renouvelé, mais ni la réponse ni la relecture n'arrivent. */
+async function lost() {
+  const state = account();
+  state.rotate = () => {
+    state.bump();
+    state.down = true;
+    return HttpResponse.error();
+  };
+  const view = await open();
+  const before = await drawing();
+  await view.user.click(button('Renouveler le QR code'));
+  await view.user.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Renouveler' }),
+  );
+  await screen.findByText(/nous ne savons pas si le QR code a été renouvelé/);
+  return { state, before, ...view };
+}
+
+describe('réponse et relecture perdues', () => {
+  it('l’ancien code n’est plus montré, ni imprimable, ni renouvelable', async () => {
+    const { state, container } = await lost();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(picture()).not.toBeInTheDocument();
+    expect(sheet()).toBeNull();
+    for (const name of ['Télécharger', 'Imprimer', 'Renouveler le QR code']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    const reads = state.reads;
+    await act(() => delay(200));
+    expect(state.reads).toBe(reads);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('le réseau revenu : le nouveau code, sans second renouvellement', async () => {
+    const { state, before } = await lost();
+    state.down = false;
+    await online();
+    expect(await drawing()).not.toBe(before);
+    expect(state.rotations).toBe(1);
+  });
+
+  it('par le bouton « Vérifier »', async () => {
+    const { state, user } = await lost();
+    state.down = false;
+    await user.click(button('Vérifier'));
+    expect(await code()).toBeInTheDocument();
+  });
+});
+
+describe('renouvelé ailleurs', () => {
+  it('relu au retour sur la page', async () => {
+    const state = account();
+    await open();
+    const before = await drawing();
+    state.bump();
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(async () => expect(await drawing()).not.toBe(before));
+  });
+});
+
+describe('page quittée pendant le renouvellement', () => {
+  it('le jeton n’est pas gardé en mémoire', async () => {
+    const state = account();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { user, visit } = await open();
+    await code();
+    server.use(
+      http.post(`${QR}rotate/`, async () => {
+        state.rotations++;
+        await held;
+        return HttpResponse.json(links(2));
+      }),
+    );
+    const set = vi.spyOn(QueryClient.prototype, 'setQueryData');
+    await user.click(button('Renouveler le QR code'));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Renouveler' }),
+    );
+    await visit('/vitrine');
+    release();
+    await act(() => delay(100));
+    expect(set.mock.calls.filter(([key]) => String(key).startsWith('shop-qr'))).toEqual([]);
+  });
+});
+
+describe('session à reconnecter', () => {
+  it('« Télécharger » le dit', async () => {
+    account();
+    server.use(
+      http.get(`${QR}image.png`, () => fail('invalid_token', 401)),
+      http.post(`${API}/api/v1/auth/refresh/`, () => fail('server_error', 500)),
+    );
+    const { user } = await open();
+    await code();
+    await user.click(button('Télécharger'));
+    expect(await screen.findByRole('button', { name: 'Se reconnecter' })).toBeInTheDocument();
   });
 });

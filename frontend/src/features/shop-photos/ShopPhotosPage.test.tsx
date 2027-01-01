@@ -31,6 +31,7 @@ const fail = (code: string, status: number, details = {}) =>
 function shop(initial: Photo[], status = 'phone_verified') {
   let list = initial;
   const calls: [string, unknown?][] = [];
+  const link = { down: false, reads: 0 };
   const attach = (mediaId: string) => {
     const known = list.find((item) => item.key === mediaId);
     const added = known ?? photo(9, mediaId);
@@ -38,7 +39,12 @@ function shop(initial: Photo[], status = 'phone_verified') {
     return HttpResponse.json(added, { status: known ? 200 : 201 });
   };
   server.use(
-    http.get(MINE, () => HttpResponse.json({ ...exampleShop, status, photos: list })),
+    http.get(MINE, () => {
+      link.reads++;
+      return link.down
+        ? HttpResponse.error()
+        : HttpResponse.json({ ...exampleShop, status, photos: list });
+    }),
     http.post(PHOTOS, async ({ request }) => {
       const body = (await request.json()) as { media_id: string };
       calls.push(['POST', body]);
@@ -58,6 +64,7 @@ function shop(initial: Photo[], status = 'phone_verified') {
   );
   return {
     calls,
+    link,
     attach,
     set: (next: Photo[]) => (list = next),
   };
@@ -447,5 +454,175 @@ describe('retrait', () => {
     await user.click(confirm());
     expect(await screen.findByText('1 photo sur 10')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+});
+
+const online = () => act(async () => void window.dispatchEvent(new Event('online')));
+const picker = () => screen.queryByLabelText('Choisir une photo');
+const unsure = (text: RegExp) => screen.findByText(text, undefined, slow);
+
+describe('réponse et relecture perdues', () => {
+  /** La photo est rattachée, mais ni la réponse ni la relecture n'arrivent. */
+  async function lostAdd(taken = true) {
+    const state = shop([]);
+    server.use(
+      http.post(PHOTOS, async ({ request }) => {
+        const body = (await request.json()) as { media_id: string };
+        state.calls.push(['POST', body]);
+        if (taken) state.attach(body.media_id);
+        state.link.down = true;
+        return HttpResponse.error();
+      }),
+    );
+    const view = await open();
+    await upload(view.user);
+    await unsure(/nous ne savons pas si la photo a été ajoutée/);
+    return { state, ...view };
+  }
+
+  it('ajout : ni « aucune photo », ni second envoi possible', async () => {
+    const { state, container } = await lostAdd();
+    expect(screen.queryByText(/Aucune photo/)).not.toBeInTheDocument();
+    expect(picker()).not.toBeInTheDocument();
+    expect(noButton('Réessayer l’ajout')).not.toBeInTheDocument();
+    const reads = state.link.reads;
+    await act(() => delay(200));
+    expect(state.link.reads).toBe(reads);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('ajout : le réseau revenu, la photo est là, une seule fois', async () => {
+    const { state } = await lostAdd();
+    state.link.down = false;
+    await online();
+    expect(await screen.findByText('1 photo sur 10')).toBeInTheDocument();
+    expect(screen.getByText('Photo ajoutée à votre vitrine.')).toBeInTheDocument();
+    expect(picker()).toBeInTheDocument();
+    expect(state.calls).toHaveLength(1);
+  });
+
+  it('ajout qui n’était pas passé : le même envoi est proposé de nouveau', async () => {
+    const { state, user } = await lostAdd(false);
+    state.link.down = false;
+    await user.click(button('Vérifier'));
+    expect(
+      await screen.findByRole('button', { name: 'Réessayer l’ajout' }, slow),
+    ).toBeInTheDocument();
+  });
+
+  async function lostRemoval() {
+    const state = shop(photos(2));
+    server.use(
+      http.delete(`${PHOTOS}:id/`, () => {
+        state.set([photo(2)]);
+        state.link.down = true;
+        return HttpResponse.error();
+      }),
+    );
+    const view = await open();
+    await screen.findByText('2 photos sur 10');
+    await view.user.click(button('Retirer la photo 1'));
+    await view.user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer' }),
+    );
+    await unsure(/nous ne savons pas si la photo a été retirée/);
+    return { state, ...view };
+  }
+
+  it('retrait : fenêtre fermée, rien à retirer ni à ordonner tant que ce n’est pas vérifié', async () => {
+    const { state } = await lostRemoval();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('2 photos sur 10')).not.toBeInTheDocument();
+    expect(button('Retirer la photo 1')).toBeDisabled();
+    expect(button('Descendre la photo 1')).toBeDisabled();
+    expect(picker()).not.toBeInTheDocument();
+    state.link.down = false;
+    await online();
+    expect(await screen.findByText('1 photo sur 10')).toBeInTheDocument();
+    expect(sources()).toEqual([src(2)]);
+  });
+
+  it('retrait sans réponse mais relecture possible : la photo disparaît, sans erreur', async () => {
+    const state = shop(photos(2));
+    server.use(
+      http.delete(`${PHOTOS}:id/`, () => {
+        state.set([photo(2)]);
+        return HttpResponse.error();
+      }),
+    );
+    const { user } = await open();
+    await screen.findByText('2 photos sur 10');
+    await user.click(button('Retirer la photo 1'));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer' }),
+    );
+    expect(await screen.findByText('Photo retirée.', undefined, slow)).toBeInTheDocument();
+    expect(items()).toHaveLength(1);
+  });
+
+  async function reorderLost(down: boolean) {
+    const state = shop(photos(2));
+    server.use(
+      http.put(`${PHOTOS}order/`, () => {
+        state.set([photo(2), photo(1)]);
+        state.link.down = down;
+        return HttpResponse.error();
+      }),
+    );
+    const view = await open();
+    await screen.findByText('2 photos sur 10');
+    await view.user.click(button('Descendre la photo 1'));
+    await view.user.click(button('Enregistrer l’ordre'));
+    return { state, ...view };
+  }
+
+  it('ordre : « Annuler » n’est pas proposé ; le réseau revenu, l’ordre du serveur', async () => {
+    const { state } = await reorderLost(true);
+    await unsure(/nous ne savons pas si le nouvel ordre a été enregistré/);
+    expect(noButton('Annuler l’ordre')).not.toBeInTheDocument();
+    state.link.down = false;
+    await online();
+    await waitFor(() => expect(sources()).toEqual([src(2), src(1)]), slow);
+    expect(noButton('Annuler l’ordre')).not.toBeInTheDocument();
+  });
+
+  it('ordre sans réponse mais relecture possible : dit enregistré', async () => {
+    await reorderLost(false);
+    expect(await screen.findByText('Ordre enregistré.', undefined, slow)).toBeInTheDocument();
+    expect(sources()).toEqual([src(2), src(1)]);
+  });
+});
+
+describe('ajout', () => {
+  it('une photo déjà dans la liste n’y entre pas deux fois', async () => {
+    shop(photos(2));
+    server.use(http.post(PHOTOS, () => HttpResponse.json(photo(1), { status: 200 })));
+    const { user } = await open();
+    await screen.findByText('2 photos sur 10');
+    await upload(user);
+    expect(
+      await screen.findByText('Photo ajoutée à votre vitrine.', undefined, slow),
+    ).toBeInTheDocument();
+    expect(items()).toHaveLength(2);
+  });
+
+  it('un nouvel envoi efface l’alerte de la photo refusée', async () => {
+    shop([]);
+    server.use(http.post(PHOTOS, () => fail('media_failed', 422)));
+    const { user } = await open();
+    await upload(user);
+    const alert = /n’a pas pu être utilisée/;
+    expect(await screen.findByText(alert, undefined, slow)).toBeInTheDocument();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post(`${API}/api/v1/media/upload-url/`, async () => {
+        await held;
+        return fail('server_error', 500);
+      }),
+    );
+    await upload(user);
+    await waitFor(() => expect(screen.queryByText(alert)).not.toBeInTheDocument());
+    release();
   });
 });

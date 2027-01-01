@@ -20,6 +20,9 @@ function account(initial: object = {}, role = 'pro') {
   let current: Record<string, unknown> = { ...exampleShop, ...initial };
   const state = {
     posts: 0,
+    reads: 0,
+    /** Coupure : la vitrine ne se lit plus. */
+    down: false,
     set: (next: object) => (current = { ...current, ...next }),
     activate: () => {
       state.set({ status: 'active' });
@@ -29,7 +32,10 @@ function account(initial: object = {}, role = 'pro') {
   server.use(
     ...referentialHandlers,
     http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role })),
-    http.get(MINE, () => HttpResponse.json(current)),
+    http.get(MINE, () => {
+      state.reads++;
+      return state.down ? HttpResponse.error() : HttpResponse.json(current);
+    }),
     http.post(ACTIVATE, () => {
       state.posts++;
       return state.activate();
@@ -61,6 +67,9 @@ const missing = () =>
     .queryAllByRole('listitem')
     .map((item) => [item.textContent, item.querySelector('a')?.getAttribute('href')]);
 const done = () => screen.findByRole('heading', { name: DONE });
+
+// Chargés d'avance : à froid et sous charge, un écran différé dépasse l'attente d'un test.
+beforeAll(() => Promise.all([import('./ShopEditPage'), import('./ShopPage')]));
 
 describe('ce qui manque', () => {
   it('une ligne par élément, menant au bon écran ; rien ne part', async () => {
@@ -162,8 +171,10 @@ describe('mise en ligne', () => {
 
   it('double appui : une seule demande, même en quittant puis en revenant', async () => {
     const state = account();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
     answer(state, async () => {
-      await delay(1500);
+      await held;
       return state.activate();
     });
     const { user, back } = await open();
@@ -179,9 +190,10 @@ describe('mise en ligne', () => {
       await screen.findByRole('region', { name: 'Mise en ligne' }),
     ).findByRole('button', { name: 'Mise en ligne…' });
     await user.click(again);
-    expect(await screen.findByText('En ligne', { selector: 'p' }, { timeout: 5000 })).toBeVisible();
+    release();
+    expect(await screen.findByText('En ligne', { selector: 'p' })).toBeVisible();
     expect(state.posts).toBe(1);
-  }, 15000);
+  });
 
   it('réponse perdue alors qu’elle est en ligne : l’état est relu, aucune erreur', async () => {
     const state = account();
@@ -320,5 +332,128 @@ describe('états de la vitrine', () => {
     await open();
     expect(screen.queryByRole('link', { name: 'Mon QR code' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Photos de ma vitrine' })).toBeInTheDocument();
+  });
+});
+
+const online = () => act(async () => void window.dispatchEvent(new Event('online')));
+
+/** La vitrine passe en ligne, mais ni la réponse ni la relecture n'arrivent. */
+async function lost() {
+  const state = account();
+  answer(state, () => {
+    state.activate();
+    state.down = true;
+    return HttpResponse.error();
+  });
+  const view = await open();
+  await view.user.click(submit());
+  await screen.findByRole('heading', { name: 'Mise en ligne à vérifier' });
+  return { state, ...view };
+}
+
+describe('réponse et relecture perdues', () => {
+  it('rien n’est affirmé ni proposé à nouveau', async () => {
+    const { state, container } = await lost();
+    expect(card()).toHaveTextContent(/nous ne savons pas si votre vitrine est en ligne/);
+    expect(container.querySelector('main')).not.toHaveTextContent(
+      /pas encore en ligne|Vous seul la voyez|Tout le monde peut la voir/,
+    );
+    expect(screen.queryByRole('button', { name: SUBMIT })).not.toBeInTheDocument();
+    expect(screen.getByText('À vérifier', { selector: 'p' })).toBeInTheDocument();
+    expect(state.posts).toBe(1);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('pas de boucle : rien ne se relit tout seul tant que rien ne change', async () => {
+    const { state } = await lost();
+    const reads = state.reads;
+    await act(() => delay(200));
+    expect(state.reads).toBe(reads);
+  });
+
+  it.each(['online', 'focus'])('relit au retour (%s), puis dit en ligne', async (event) => {
+    const { state } = await lost();
+    state.down = false;
+    await act(async () => {
+      window.dispatchEvent(new Event(event));
+    });
+    expect(await done()).toBeInTheDocument();
+    expect(state.posts).toBe(1);
+  });
+
+  it('« Vérifier » : encore coupé, il le dit ; puis le réseau revenu, en ligne', async () => {
+    const { state, user } = await lost();
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    expect(await within(card()).findByText(/Pas de connexion/)).toBeInTheDocument();
+    state.down = false;
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    expect(await done()).toBeInTheDocument();
+  });
+
+  it('la demande n’était pas passée : le bouton revient', async () => {
+    const state = account();
+    answer(state, () => {
+      state.down = true;
+      return HttpResponse.error();
+    });
+    const { user } = await open();
+    await user.click(submit());
+    await screen.findByRole('heading', { name: 'Mise en ligne à vérifier' });
+    state.down = false;
+    await online();
+    expect(await within(card()).findByRole('button', { name: SUBMIT })).toBeEnabled();
+  });
+
+  it('en quittant la page puis en revenant, toujours à vérifier, et relu', async () => {
+    const { state, user, back } = await lost();
+    await user.click(screen.getByRole('link', { name: 'Modifier ma vitrine' }));
+    await screen.findByRole('heading', { name: 'Modifier ma vitrine' });
+    state.down = false;
+    await back();
+    expect(await screen.findByText('En ligne', { selector: 'p' })).toBeInTheDocument();
+  });
+});
+
+describe('refus qui rend l’écran périmé', () => {
+  it('422 : la vitrine est relue, la photo disparue compte', async () => {
+    const state = account();
+    answer(state, () => {
+      state.set({ photos: [] });
+      return fail('shop_incomplete', 422, { missing: ['photo'] });
+    });
+    const { user } = await open();
+    await user.click(submit());
+    await waitFor(() => expect(submit()).toBeDisabled());
+  });
+});
+
+describe('remis en client, selon l’état de la vitrine', () => {
+  const notice = () => screen.findByText(/n’est pas professionnel/);
+
+  it.each([
+    ['phone_verified', {}, /la mettre en ligne et afficher son QR code/],
+    ['phone_verified', { photos: [] }, /Sans photo de présentation.*ne peut pas être mise en ligne/],
+    ['active', {}, /reste en ligne/],
+    ['suspended', {}, /reste cachée du public tant qu’elle est suspendue/],
+    ['closed', {}, /Vous pouvez encore en retirer/],
+  ])('%s %j', async (status, patch, text) => {
+    account({ status, ...patch }, 'client');
+    await open();
+    const shown = await notice();
+    expect(shown).toHaveTextContent(text);
+    if (status !== 'phone_verified') expect(shown).not.toHaveTextContent(/mettre en ligne/);
+  });
+});
+
+describe('session à reconnecter', () => {
+  it('le bouton le dit', async () => {
+    const state = account();
+    answer(state, () => fail('invalid_token', 401));
+    server.use(http.post(`${API}/api/v1/auth/refresh/`, () => fail('server_error', 500)));
+    const { user } = await open();
+    await user.click(submit());
+    expect(
+      await within(card()).findByRole('button', { name: 'Se reconnecter' }),
+    ).toBeInTheDocument();
   });
 });
