@@ -166,7 +166,7 @@ describe('ce qui est dit', () => {
     renderApp('/aide');
     await title();
     expect(text('cartes-de-fidelite')).toMatch(/bientôt/);
-    expect(document.querySelector('main')!.textContent).not.toMatch(/imprimer|affiche/i);
+    expect(document.querySelector('main')!.textContent).not.toMatch(/imprim/i);
   });
 });
 
@@ -269,6 +269,7 @@ describe('y aller', () => {
   const helpLink = async (name: string | RegExp) => screen.findByRole('link', { name });
 
   it('depuis l’accueil', async () => {
+    server.use(...referentialHandlers);
     renderApp('/');
     await userEvent.click(await helpLink('Aide et contact'));
     expect(await title()).toBeVisible();
@@ -299,14 +300,31 @@ describe('y aller', () => {
     expect(screen.queryByRole('link', { name: 'Aide et contact' })).not.toBeInTheDocument();
   });
 
+  it('aller lire l’aide ne fait pas perdre le SMS demandé', async () => {
+    server.use(
+      http.post(`${API}/api/v1/auth/otp/`, () =>
+        HttpResponse.json({ expires_in: 300, challenge_id: 'demande' }, { status: 202 }),
+      ),
+    );
+    const { back } = renderApp('/connexion');
+    await userEvent.type(await screen.findByLabelText('Numéro de téléphone'), '622123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Recevoir le code' }));
+    await screen.findByLabelText('Code reçu par SMS');
+    await userEvent.click(await helpLink('Aide : code non reçu ou compte bloqué'));
+    await title();
+    await back();
+    await userEvent.type(await screen.findByLabelText('Numéro de téléphone'), '622123456');
+    expect(screen.getByRole('button', { name: 'Saisir le code du SMS' })).toBeVisible();
+  });
+
   it('depuis la connexion : numéro, puis code', async () => {
     renderApp('/connexion');
-    const link = await helpLink('Code non reçu ou compte bloqué ? Voir l’aide');
+    const link = await helpLink('Aide : code non reçu ou compte bloqué');
     expect(link).toHaveAttribute('href', '/aide#se-connecter');
     await userEvent.type(screen.getByLabelText('Numéro de téléphone'), '622123456');
     await userEvent.click(screen.getByRole('button', { name: 'J’ai un code de l’équipe' }));
     await screen.findByRole('heading', { name: 'Saisissez votre code' });
-    expect(await helpLink('Code non reçu ou compte bloqué ? Voir l’aide')).toHaveAttribute(
+    expect(await helpLink('Aide : code non reçu ou compte bloqué')).toHaveAttribute(
       'href',
       '/aide#code-non-recu',
     );

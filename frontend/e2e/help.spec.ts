@@ -1,13 +1,6 @@
 /** FE-042 : aide et contact. Aucun appel d'API, coordonnées de la configuration livrée. */
 import { expect, test, type Page } from '@playwright/test';
-import {
-  brokenWords,
-  hiddenByNav,
-  overflow,
-  smallTargets,
-  smallText,
-  violations,
-} from './helpers';
+import { brokenWords, hiddenByNav, overflow, smallTargets, smallText, violations } from './helpers';
 
 const SHOTS = process.env.SHOTS_DIR;
 test.use({ deviceScaleFactor: 1 });
@@ -22,6 +15,15 @@ async function open(page: Page, url = '/aide') {
 
 const openAll = (page: Page) =>
   page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+
+/** Page entière à l'écran : la navigation collée ne passe sur aucune cible pendant le contrôle. */
+async function audit(page: Page) {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: 5000 });
+  const found = await violations(page);
+  await page.setViewportSize(size);
+  return found;
+}
 
 async function fits(page: Page) {
   expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
@@ -38,12 +40,12 @@ for (const theme of ['light', 'dark'] as const) {
       await fits(page);
       expect(await smallTargets(page)).toEqual([]);
       expect(await smallText(page)).toEqual([]);
-      expect(await violations(page)).toEqual([]);
+      expect(await audit(page)).toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/aide-${theme}-${width}.png` });
       await openAll(page);
       await fits(page);
       expect(await smallTargets(page)).toEqual([]);
-      expect(await violations(page)).toEqual([]);
+      expect(await audit(page)).toEqual([]);
       if (SHOTS)
         await page.screenshot({ path: `${SHOTS}/aide-${theme}-${width}-tout.png`, fullPage: true });
     });
@@ -57,8 +59,7 @@ for (const theme of ['light', 'dark'] as const) {
     await fits(page);
     await openAll(page);
     await fits(page);
-    if (SHOTS)
-      await page.screenshot({ path: `${SHOTS}/aide-${theme}-200.png`, fullPage: true });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/aide-${theme}-200.png`, fullPage: true });
   });
 }
 
@@ -99,7 +100,7 @@ test('depuis le bas de l’accueil : la page s’ouvre en haut', async ({ page }
 
 test('depuis la connexion', async ({ page }) => {
   await page.goto('/connexion');
-  await page.getByRole('link', { name: 'Code non reçu ou compte bloqué ? Voir l’aide' }).click();
+  await page.getByRole('link', { name: 'Aide : code non reçu ou compte bloqué' }).click();
   await title(page).waitFor();
   await expect(page).toHaveURL(/\/aide#se-connecter$/);
 });

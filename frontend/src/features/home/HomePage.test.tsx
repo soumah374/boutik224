@@ -367,9 +367,11 @@ describe('production : ce qu’on peut vraiment faire', () => {
     expect(document.querySelector('[data-primary], [data-variant="primary"]')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Créer ma vitrine' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Commerçant ou artisan/)).not.toBeInTheDocument();
-    // Un seul lien, discret : revoir l'accueil des nouveaux venus (FE-044), un écran qui existe.
+    // Deux liens discrets, vers des écrans qui existent : l'accueil des nouveaux venus (FE-044)
+    // et l'aide (FE-042).
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/bienvenue',
+      '/aide',
     ]);
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
