@@ -117,21 +117,20 @@ export function Publication({ shop, notPro, publication }: Props) {
     return <Pending shop={shop} notPro={notPro} publication={publication} />;
   }
   if (status === 'active') {
-    const { published } = publication;
+    // Ensuite, la fiche le dit elle-même et reste à la place que lui donne le modèle.
+    if (!publication.published) return null;
     return (
-      <Card title={t('shop.publish.onlineTitle')} focus={published}>
-        <p>{t(published ? 'shop.publish.done' : 'shop.publish.online')}</p>
-        {published && (
-          <div className={panels.actions}>
-            <ButtonLink icon={Eye} to={`/shops/${shop.id}`}>
-              {t('shop.publish.view')}
-            </ButtonLink>
-            <ShareButton id={shop.id} title={shop.name ?? t('publicShop.unnamed')} />
-            <ButtonLink variant="secondary" icon={QrCode} to="/vitrine/qr">
-              {t('shop.publish.qr')}
-            </ButtonLink>
-          </div>
-        )}
+      <Card title={t('shop.publish.onlineTitle')} focus>
+        <p>{t('shop.publish.done')}</p>
+        <div className={panels.actions}>
+          <ButtonLink icon={Eye} to={`/shops/${shop.id}`}>
+            {t('shop.publish.view')}
+          </ButtonLink>
+          <ShareButton id={shop.id} title={shop.name ?? t('publicShop.unnamed')} />
+          <ButtonLink variant="secondary" icon={QrCode} to="/vitrine/qr">
+            {t('shop.publish.qr')}
+          </ButtonLink>
+        </div>
       </Card>
     );
   }

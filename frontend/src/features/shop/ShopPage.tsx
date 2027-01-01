@@ -123,9 +123,10 @@ function MyShop({ mine }: { mine: Shop }) {
             >
               {t('realizations.manage')}
             </ButtonLink>
-            {missing && (
+            {(missing || (active && !publication.published)) && (
               <div className={fiche.help}>
-                <p>{t('shop.missing', { fields: missing })}</p>
+                {active && !publication.published && <p>{t('shop.publish.online')}</p>}
+                {missing && <p>{t('shop.missing', { fields: missing })}</p>}
               </div>
             )}
           </>
