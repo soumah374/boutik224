@@ -13,8 +13,9 @@ ROUTES = [
     ("patch", "", {"name": "Pirate"}),
     ("patch", "", {"status": "active"}),  # corps invalide : rien ne doit filtrer
     ("post", "activate/", None),
-    ("post", "photos/", {"key": "shops/1/x.jpg"}),
+    ("post", "photos/", {"media_id": "5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11"}),
     ("post", "photos/", {}),
+    ("put", "photos/order/", {"ids": [1]}),
     ("delete", "photos/1/", None),
     ("get", "qr/", None),
     ("post", "qr/rotate/", None),

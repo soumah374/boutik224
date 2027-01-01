@@ -14,6 +14,7 @@ from .views import (
     ShopDetailView,
     ShopPhotoCreateView,
     ShopPhotoDeleteView,
+    ShopPhotoOrderView,
 )
 
 urlpatterns = [
@@ -43,5 +44,6 @@ urlpatterns = [
     path("<int:shop_id>/qr/image.png", ShopQrPngView.as_view(), name="shops-qr-png"),
     path("<int:shop_id>/qr/image.svg", ShopQrSvgView.as_view(), name="shops-qr-svg"),
     path("<int:shop_id>/photos/", ShopPhotoCreateView.as_view(), name="shops-photos"),
+    path("<int:shop_id>/photos/order/", ShopPhotoOrderView.as_view(), name="shops-photos-order"),
     path("<int:shop_id>/photos/<int:photo_id>/", ShopPhotoDeleteView.as_view(), name="shops-photo"),
 ]

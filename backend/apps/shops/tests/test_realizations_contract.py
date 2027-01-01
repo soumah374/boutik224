@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 SCHEMA = yaml.safe_load(
@@ -25,3 +26,18 @@ def test_every_field_of_a_realization_is_always_present():
     item = SCHEMA["components"]["schemas"]["Realization"]
     assert set(item["required"]) == {"id", "caption", "position", "images"}
     assert "listings" not in item.get("description", "")
+
+
+@pytest.mark.parametrize(
+    ("path", "method"),
+    [
+        (LIST, "post"),
+        (f"{LIST}{{realization_id}}/", "patch"),
+        ("/api/v1/shops/{shop_id}/photos/", "post"),
+    ],
+)
+def test_publishing_documents_the_refusal_of_a_former_professional(path, method):
+    description = SCHEMA["paths"][path][method]["responses"]["403"]["description"]
+
+    assert "`not_professional`" in description
+    assert "details.reason" in description

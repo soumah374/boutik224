@@ -1,11 +1,8 @@
 /**
  * Adaptateur isolé du rattachement des photos à la vitrine.
  *
- * Contrat actuel (openapi/schema.yml) : `POST /shops/{id}/photos/` attend `{ key }` au format
- * `shops/<id_vitrine>/<fichier>`, alors que les médias de BE-021 sont identifiés par `media_id`
- * et vivent sous `media/<uuid>/…`. Aucun champ ne relie les deux : on n'invente pas de clé.
- * Quand le backend acceptera `media_id` (voir docs/handoffs/FE-004-front.md, §7), seul
- * `attachMediaToShop` change ; la page et l'envoi d'image restent identiques.
+ * Le contrat attend `{ media_id }` (`POST /shops/{id}/photos/`, BE-077) ; l'écran qui s'en sert
+ * reste à faire (FE-049) : seul `attachMediaToShop` et la page changeront.
  */
 import type { ApiClient } from '../../api/client';
 import type { components } from '../../api/generated/schema';
@@ -20,20 +17,7 @@ export class AttachmentUnsupportedError extends Error {
   }
 }
 
-export async function attachPhotoByKey(
-  api: ApiClient,
-  shopId: number,
-  key: string,
-): Promise<ShopPhoto> {
-  const { data } = await api.POST('/api/v1/shops/{shop_id}/photos/', {
-    params: { path: { shop_id: shopId } },
-    body: { key },
-  });
-  if (!data) throw new Error('Réponse vide.');
-  return data;
-}
-
-/** Rattache un média prêt à la vitrine. Impossible tant que le contrat n'accepte que `key`. */
+/** Rattache un média prêt à la vitrine : pas encore branché (FE-049). */
 export function attachMediaToShop(
   ...args: [api: ApiClient, shopId: number, media: Media]
 ): Promise<ShopPhoto> {

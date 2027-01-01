@@ -213,7 +213,8 @@ def test_marking_walks_through_every_batch(shop, settings):
 
     run()
 
-    assert not Media.objects.filter(unused_since__isnull=True).exists()
+    in_use = shop.photos.values_list("media_id", flat=True)  # la photo de la vitrine
+    assert not Media.objects.exclude(pk__in=in_use).filter(unused_since__isnull=True).exists()
 
 
 def test_media_of_a_deleted_account_are_left_to_the_account_purge(shop, photo):
@@ -384,7 +385,11 @@ OTHER_UUIDS = {
     ("listings.Media", "id"),
     ("payments.PaymentOrder", "idempotency_key"),
 }
-MEDIA_FIELDS = {("listings.ListingPhoto", "media_id"), ("shops.ShopRealization", "media_id")}
+MEDIA_FIELDS = {
+    ("listings.ListingPhoto", "media_id"),
+    ("shops.ShopPhoto", "media_id"),
+    ("shops.ShopRealization", "media_id"),
+}
 
 
 def test_every_field_that_may_designate_a_media_is_known_to_the_cleanup():
