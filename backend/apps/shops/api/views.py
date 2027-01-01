@@ -17,6 +17,17 @@ from ..models import Shop
 from . import serializers
 
 TAG = "Vitrines"
+_MEDIA_ID = "5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11"
+_MEDIA_URL = f"https://media.boutik224.example/media/{_MEDIA_ID}"
+_PHOTO_EXAMPLE = {
+    "id": 3,
+    "key": _MEDIA_ID,
+    "images": {
+        "200": {"url": f"{_MEDIA_URL}/200.webp", "width": 200, "height": 150},
+        "600": {"url": f"{_MEDIA_URL}/600.webp", "width": 600, "height": 450},
+        "1200": {"url": f"{_MEDIA_URL}/1200.webp", "width": 1200, "height": 900},
+    },
+}
 _SHOP_EXAMPLE = {
     "id": 7,
     "name": "Atelier Mariama",
@@ -30,7 +41,7 @@ _SHOP_EXAMPLE = {
     "opening_hours": {"mon": [["08:00", "18:00"]]},
     "phone": "+224622123456",
     "whatsapp_url": "https://wa.me/224622123456",
-    "photos": [{"id": 3, "key": "shops/7/facade.jpg"}],
+    "photos": [_PHOTO_EXAMPLE],
     "rating_average": 4.6,
     "rating_count": 12,
     "field_verified": False,
@@ -153,7 +164,9 @@ class ShopDetailView(APIView):
         summary="Consulter une vitrine",
         description=(
             "Publique pour une vitrine `active` ; sinon visible de son seul propriétaire "
-            "(404 pour les autres, sans révéler son existence)."
+            "(404 pour les autres, sans révéler son existence). `photos` est dans l'ordre choisi, "
+            "la première étant la couverture ; la liste peut être vide, même sur une vitrine "
+            "`active` si un fichier a disparu."
         ),
         responses={200: serializers.ShopSerializer, 404: _error("Introuvable ou non publique.")},
     )
@@ -199,7 +212,8 @@ class ShopActivateView(APIView):
         summary="Activer ma vitrine",
         description=(
             "`phone_verified` -> `active`, uniquement si la vitrine a un nom, au moins un métier, "
-            "un quartier et au moins une photo. Sinon 422 `shop_incomplete` avec "
+            "un quartier et au moins une photo (`POST /shops/{id}/photos/`). Sinon 422 "
+            "`shop_incomplete` avec "
             "`details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`). "
             "Toute autre origine : 409 `invalid_transition`."
         ),
@@ -235,21 +249,44 @@ class ShopPhotoCreateView(APIView):
     @extend_schema(
         operation_id="shops_photos_create",
         tags=[TAG],
-        summary="Rattacher une photo à ma vitrine",
+        summary="Ajouter une photo à ma vitrine",
         description=(
-            "Enregistre la référence d'une photo déjà téléversée (`key` = `shops/<id>/<fichier>`). "
-            "Le téléversement du fichier lui-même est hors périmètre de cette tâche. 10 photos "
-            "au plus (400 `photo_limit`)."
+            "Propriétaire professionnel uniquement. `media_id` : un de ses médias à l'état "
+            "`ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre `ready`). "
+            "La photo est placée après les autres ; la première est la couverture. Rejouer la "
+            "même demande renvoie 200 sans doublon. 10 photos au plus. L'ancien champ `key` est "
+            "refusé (400)."
         ),
         request=serializers.PhotoCreateSerializer,
         responses={
+            200: serializers.PhotoSerializer,
             201: serializers.PhotoSerializer,
-            400: _error("Clé invalide ou limite atteinte."),
+            400: _error("Saisie invalide (`validation_error`) ou limite atteinte (`photo_limit`)."),
             401: _error("Non authentifié."),
-            403: _error("Pas le propriétaire (`not_owner`)."),
-            404: _error("Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire."),
-            409: _error("Vitrine fermée."),
+            403: _error(
+                "Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel "
+                "(`not_professional`)."
+            ),
+            404: _error("Vitrine (`not_found`) ou média (`media_not_found`) introuvable."),
+            409: _error(
+                "Média en traitement (`media_not_ready`) ou vitrine fermée (`invalid_transition`)."
+            ),
+            422: _error("Image refusée au traitement (`media_failed`)."),
         },
+        examples=[
+            OpenApiExample("Requête", value={"media_id": _MEDIA_ID}, request_only=True),
+            OpenApiExample("Photo", value=_PHOTO_EXAMPLE, response_only=True, status_codes=["201"]),
+            OpenApiExample(
+                "Limite atteinte",
+                value={
+                    "code": "photo_limit",
+                    "message": "Nombre maximal de photos atteint.",
+                    "details": {"max": 10},
+                },
+                response_only=True,
+                status_codes=["400"],
+            ),
+        ],
     )
     def post(self, request: Request, shop_id: int) -> Response:
         shop = _shop_or_404(shop_id)
@@ -303,7 +340,10 @@ class ShopPhotoDeleteView(APIView):
         operation_id="shops_photos_delete",
         tags=[TAG],
         summary="Retirer une photo de ma vitrine",
-        description="Refuse de retirer la dernière photo d'une vitrine active (422).",
+        description=(
+            "Une vitrine active garde au moins une photo disponible (422). Le média peut être "
+            "rajouté pendant 7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé."
+        ),
         responses={
             204: None,
             401: _error("Non authentifié."),

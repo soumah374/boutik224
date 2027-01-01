@@ -1532,7 +1532,7 @@ export interface paths {
         };
         /**
          * Consulter une vitrine
-         * @description Publique pour une vitrine `active` ; sinon visible de son seul propriétaire (404 pour les autres, sans révéler son existence).
+         * @description Publique pour une vitrine `active` ; sinon visible de son seul propriétaire (404 pour les autres, sans révéler son existence). `photos` est dans l'ordre choisi, la première étant la couverture ; la liste peut être vide, même sur une vitrine `active` si un fichier a disparu.
          */
         get: operations["shops_retrieve"];
         put?: never;
@@ -1558,7 +1558,7 @@ export interface paths {
         put?: never;
         /**
          * Activer ma vitrine
-         * @description `phone_verified` -> `active`, uniquement si la vitrine a un nom, au moins un métier, un quartier et au moins une photo. Sinon 422 `shop_incomplete` avec `details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`). Toute autre origine : 409 `invalid_transition`.
+         * @description `phone_verified` -> `active`, uniquement si la vitrine a un nom, au moins un métier, un quartier et au moins une photo (`POST /shops/{id}/photos/`). Sinon 422 `shop_incomplete` avec `details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`). Toute autre origine : 409 `invalid_transition`.
          */
         post: operations["shops_activate"];
         delete?: never;
@@ -1689,8 +1689,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Rattacher une photo à ma vitrine
-         * @description Enregistre la référence d'une photo déjà téléversée (`key` = `shops/<id>/<fichier>`). Le téléversement du fichier lui-même est hors périmètre de cette tâche. 10 photos au plus (400 `photo_limit`).
+         * Ajouter une photo à ma vitrine
+         * @description Propriétaire professionnel uniquement. `media_id` : un de ses médias à l'état `ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre `ready`). La photo est placée après les autres ; la première est la couverture. Rejouer la même demande renvoie 200 sans doublon. 10 photos au plus. L'ancien champ `key` est refusé (400).
          */
         post: operations["shops_photos_create"];
         delete?: never;
@@ -1711,9 +1711,29 @@ export interface paths {
         post?: never;
         /**
          * Retirer une photo de ma vitrine
-         * @description Refuse de retirer la dernière photo d'une vitrine active (422).
+         * @description Une vitrine active garde au moins une photo disponible (422). Le média peut être rajouté pendant 7 jours ; s'il ne sert plus nulle part, il est ensuite supprimé.
          */
         delete: operations["shops_photos_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shops/{shop_id}/photos/order/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Réordonner mes photos
+         * @description `ids` contient TOUTES les photos lues, une fois chacune, dans le nouvel ordre : la première devient la couverture. Sinon 400 `invalid_order` (`details` : `missing`, `unknown`, `duplicates`) et rien ne change : relire la vitrine puis recommencer.
+         */
+        put: operations["shops_photos_order"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3233,13 +3253,28 @@ export interface components {
             /** Format: date-time */
             readonly expires_at: string | null;
         };
+        /** @description Photo de la vitrine : miniatures publiques. */
         Photo: {
             readonly id: number;
+            /** @description Obsolète (identifiant opaque) : afficher `images`. Retiré en v2. */
             key: string;
+            readonly images: components["schemas"]["Thumbnails"];
         };
+        /** @description Média à ajouter aux photos de la vitrine. */
         PhotoCreateRequest: {
-            /** @description Clé d'objet de la photo déjà téléversée : `shops/<id_vitrine>/<fichier>.jpg`. */
-            key: string;
+            /**
+             * Format: uuid
+             * @description Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`).
+             */
+            media_id: string;
+        };
+        /** @description Nouvel ordre des photos. */
+        PhotoOrderRequest: {
+            /** @description Identifiants de toutes les photos, la couverture en premier. */
+            ids: number[];
+        };
+        PhotoOrderResponse: {
+            results: components["schemas"]["Photo"][];
         };
         PresignedPost: {
             url: string;
@@ -3635,7 +3670,7 @@ export interface components {
             opening_hours?: unknown;
             phone?: string;
             readonly whatsapp_url: string | null;
-            photos: components["schemas"]["Photo"][];
+            readonly photos: components["schemas"]["Photo"][];
             /**
              * Format: double
              * @description De 1 à 5 ; nulle sans avis.
@@ -10809,6 +10844,14 @@ export interface operations {
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -10817,7 +10860,7 @@ export interface operations {
                     "application/json": components["schemas"]["Photo"];
                 };
             };
-            /** @description Clé invalide ou limite atteinte. */
+            /** @description Saisie invalide (`validation_error`) ou limite atteinte (`photo_limit`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10835,7 +10878,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas le propriétaire (`not_owner`). */
+            /** @description Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel (`not_professional`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10844,7 +10887,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
+            /** @description Vitrine (`not_found`) ou média (`media_not_found`) introuvable. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10853,8 +10896,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine fermée. */
+            /** @description Média en traitement (`media_not_ready`) ou vitrine fermée (`invalid_transition`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Image refusée au traitement (`media_failed`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10921,6 +10973,87 @@ export interface operations {
             };
             /** @description Dernière photo d'une vitrine active (`shop_incomplete`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shops_photos_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shop_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoOrderRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PhotoOrderRequest"];
+                "multipart/form-data": components["schemas"]["PhotoOrderRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoOrderResponse"];
+                };
+            };
+            /** @description Ordre incomplet ou invalide (`invalid_order`, `validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pas le propriétaire (`not_owner`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine inconnue, ou non publique et vous n'en êtes pas le propriétaire. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vitrine fermée (`invalid_transition`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
