@@ -1,7 +1,10 @@
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-type Filter = 'q' | 'metier' | 'commune' | 'quartier';
+/** Les filtres de l'accueil, dans l'adresse. */
+export const FILTERS = ['q', 'metier', 'commune', 'quartier'] as const;
+
+type Filter = (typeof FILTERS)[number];
 
 /**
  * Choix faits sur l'accueil, gardés dans l'adresse : ils survivent au retour arrière et se

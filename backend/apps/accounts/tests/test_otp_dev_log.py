@@ -8,6 +8,7 @@ import stat
 import pytest
 
 from apps.accounts import services
+from apps.core.tests.log_helpers import records_text
 from apps.core.tests.prod_env import import_prod
 
 from .admin_otp_helpers import REASON, make_issuer
@@ -40,7 +41,7 @@ def root_records():
 
 
 def _everything(records) -> str:
-    return "\n".join(f"{r.getMessage()} {r.__dict__}" for r in records)
+    return records_text(records)
 
 
 def _lines(path) -> list[dict]:

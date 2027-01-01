@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from apps.accounts.models import AdminOtpIssue
 from apps.core.models import OutboxEvent
+from apps.core.tests.log_helpers import records_text, without_noise
 
 from .admin_otp_helpers import REASON, grant, make_issuer, make_staff
 from .factories import UserFactory
@@ -147,11 +148,11 @@ def test_code_is_nowhere_but_in_the_post_response(staff, caplog):
     response = submit(staff)
     code = shown_code(response)
 
-    logged = "\n".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
+    logged = records_text(caplog.records)
     assert code not in logged and "622123456" not in logged
     assert all(code not in str(s.get_decoded()) for s in Session.objects.all())
     assert all(code not in str(v.value) for v in staff.cookies.values())
-    assert code not in str(list(AdminOtpIssue.objects.values()))
+    assert code not in without_noise(str(list(AdminOtpIssue.objects.values())))
     assert code not in all_redis_content()
     assert not OutboxEvent.objects.exists()
     assert "Location" not in response

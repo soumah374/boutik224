@@ -27,7 +27,9 @@
 .skip:focus {
   transform: none;
 }
-.content:focus {
+/* Contenu et titre focalisés par l'application, pour être annoncés : rien à activer. */
+.content:focus,
+.content h1[data-announced]:focus {
   outline: none;
 }
 /* Passe à la ligne quand la police est agrandie, au lieu de sortir de l'écran. */
