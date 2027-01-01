@@ -63,3 +63,14 @@ def test_name_search_uses_the_trigram_index(api_client):
         plan = "\n".join(row[0] for row in cursor.fetchall())
 
     assert "shop_name_trgm_idx" in plan, plan
+
+
+@pytest.mark.parametrize(
+    "typed", ["ﷺ" * 100, " ".join(f"{letter}x" for letter in "abcdefghijklmnopqrstuvwxyzabcdefg")]
+)
+def test_the_cost_of_a_query_stays_bounded(api_client, typed):
+    """Cent caractères peuvent en donner bien plus une fois décomposés, ou trente-trois mots."""
+    with CaptureQueriesContext(connection) as queries:
+        assert search(api_client, q=typed).status_code == 200
+
+    assert max(len(query["sql"]) for query in queries.captured_queries) < 12_000
