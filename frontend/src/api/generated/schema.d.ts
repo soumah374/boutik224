@@ -1208,7 +1208,7 @@ export interface paths {
         put?: never;
         /**
          * Accepter les conditions et la politique de confidentialité
-         * @description Enregistre l'accord aux DEUX documents, dans la version montrée à la personne, en une fois ou pas du tout. Seule la version en ligne est admise. Rejouable sans doublon : la première date est gardée. Un accord ne se modifie ni ne se retire par l'API. Quota : 20 demandes par heure (réglable), rejeux compris.
+         * @description Enregistre l'accord aux documents EN ATTENTE (`legal.pending` de `GET /me/`), en une fois ou pas du tout : envoyer la version montrée de chacun. Rien n'est écrit pour un document déjà couvert, même cité. Seule la version en ligne est admise. Rejouable sans doublon : la première date est gardée. Un accord ne se modifie ni ne se retire par l'API. Quota : 20 demandes par heure (réglable), rejeux et refus compris.
          */
         post: operations["me_legal_acceptances_create"];
         delete?: never;
@@ -2601,10 +2601,10 @@ export interface components {
         LanguageEnum: "fr";
         /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
         LegalAcceptanceRequestRequest: {
-            /** @description Version des conditions d'utilisation montrée à la personne. */
-            terms_version: string;
-            /** @description Version de la politique de confidentialité montrée. */
-            privacy_version: string;
+            /** @description Version des conditions d'utilisation montrée à la personne. Obligatoire si elles sont dans `legal.pending`, ignorée sinon. */
+            terms_version?: string;
+            /** @description Version de la politique de confidentialité montrée. Obligatoire si elle est dans `legal.pending`, ignorée sinon. */
+            privacy_version?: string;
         };
         /**
          * @description * `terms` - Conditions d'utilisation
@@ -8902,7 +8902,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["LegalAcceptanceRequestRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["LegalAcceptanceRequestRequest"];
@@ -8945,7 +8945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `legal_not_published` : rien de publié. `legal_version_outdated` : version inconnue ou dépassée, `details` donne les versions en ligne. */
+            /** @description `legal_not_published` : rien de publié. `legal_document_missing` : un document en attente manque. `legal_version_outdated` : sa version est inconnue ou dépassée. Dans ces deux cas `details` donne la version en ligne des documents concernés, par champ, et rien n'est enregistré. */
             409: {
                 headers: {
                     [name: string]: unknown;
