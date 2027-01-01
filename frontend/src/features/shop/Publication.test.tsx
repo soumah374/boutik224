@@ -271,8 +271,17 @@ describe('mise en ligne', () => {
 });
 
 describe('états de la vitrine', () => {
+  it('en ligne : dit dans la fiche, qui garde la place du modèle', async () => {
+    account({ status: 'active' });
+    await open();
+    expect(screen.getByText('En ligne', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Tout le monde peut la voir.')).toBeInTheDocument();
+    // Rien au-dessus de la fiche : la carte n'apparaît qu'avec la confirmation.
+    expect(screen.queryByRole('region', { name: 'Mise en ligne' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: SUBMIT })).not.toBeInTheDocument();
+  });
+
   it.each([
-    ['active', 'En ligne', DONE, /Tout le monde peut la voir/],
     ['suspended', 'Suspendue', 'Votre vitrine est suspendue', /adressez-vous à l’équipe/],
     ['closed', 'Fermée', 'Votre vitrine est fermée', /ne peut plus être modifiée/],
     [
