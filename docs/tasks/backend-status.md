@@ -120,6 +120,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-070 | Tests de charge | À faire | — | — | — |
 | BE-071 | Revue de sécurité | À faire | — | — | — |
 | BE-072 | Données de démonstration et documentation | À faire | — | — | — |
+| BE-078 | Tests backend de la CI en parties parallèles | En revue QA | — | 2027-01-01 | fiche : `docs/tasks/BE-078.md` ; `docs/handoffs/BE-078.md` ; à mesurer sur la PR : durées réelles ; suivi : test de masquage instable (horodatage contenant `621`) |
 
 ## V1 – Après le pilote
 
