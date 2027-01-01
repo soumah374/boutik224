@@ -56,7 +56,13 @@ async function mockApi(page: Page, { count = 0, status = 'phone_verified', lost 
   );
   await page.route('**/api/v1/me/', (r) =>
     r.fulfill({
-      json: { id: 42, full_name: 'Mariama', language: 'fr', role: 'pro', phone_masked: '+224 **56' },
+      json: {
+        id: 42,
+        full_name: 'Mariama',
+        language: 'fr',
+        role: 'pro',
+        phone_masked: '+224 **56',
+      },
     }),
   );
   await page.route('**/api/v1/ref/**', (r) => r.fulfill({ json: [] }));
