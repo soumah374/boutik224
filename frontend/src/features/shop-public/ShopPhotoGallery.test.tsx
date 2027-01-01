@@ -171,7 +171,10 @@ describe('en grand', () => {
     expect(dialog()).toHaveAccessibleName('Photo 1 sur 3');
     expect(shown()).toHaveAttribute('src', url(1, 1200));
     expect(shown()).toHaveAccessibleName(`${NAME} : photo 1 sur 3`);
-    expect(within(dialog()).getByRole('button', { name: 'Photo précédente' })).toBeDisabled();
+    expect(within(dialog()).getByRole('button', { name: 'Photo précédente' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.click(within(dialog()).getByRole('button', { name: 'Photo suivante' }));
     expect(dialog()).toHaveAccessibleName('Photo 2 sur 3');
     await user.keyboard('{ArrowRight}{ArrowRight}');
