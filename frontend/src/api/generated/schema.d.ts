@@ -1543,6 +1543,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/shops/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rechercher des vitrines par nom
+         * @description Public. Seules les vitrines en ligne. Accents, casse, apostrophes, traits d'union et ponctuation sont ignorés ; un début de mot suffit ; à partir de quatre lettres, une petite faute de frappe est tolérée. « Chez », « Le », « La »... sont facultatifs. Ordre : nom exact, début du nom, autres noms contenant tous les mots, noms ressemblants ; à rang égal, le nom le plus proche de la saisie, puis la vitrine la plus récemment inscrite. Sans `q`, les dernières vitrines mises en ligne d'abord. Aucun boost n'agit sur cet ordre. Pagination : suivre `next` (20 par défaut, `limit` jusqu'à 100) ; un curseur vaut 24 h.
+         */
+        get: operations["search_shops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shops/": {
         parameters: {
             query?: never;
@@ -3759,6 +3779,29 @@ export interface components {
             readonly rating_count: number;
             /** @description Vitrine vérifiée sur place par Boutik224 ou son ambassadeur. */
             readonly field_verified: boolean;
+        };
+        ShopCard: {
+            id: number;
+            name: string;
+            quartier: components["schemas"]["SearchRef"] | null;
+            commune: components["schemas"]["SearchRef"] | null;
+            trades: string[];
+            /**
+             * Format: double
+             * @description `null` sans avis.
+             */
+            rating_average: number | null;
+            rating_count: number;
+            /** @description Photo de couverture, comme sur la page de la vitrine ; vide sans photo. */
+            readonly images: components["schemas"]["_Images"];
+        };
+        ShopCardPage: {
+            /**
+             * Format: uri
+             * @description Page suivante, ou `null`.
+             */
+            next: string | null;
+            results: components["schemas"]["ShopCard"][];
         };
         ShopStats: {
             /** Format: date */
@@ -10194,6 +10237,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            /** @description Paramètre invalide (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Curseur invalide ou périmé (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    search_shops: {
+        parameters: {
+            query?: {
+                /** @description Code de commune. */
+                commune?: string;
+                /** @description Valeur opaque reprise de `next`. */
+                cursor?: string;
+                /** @description Taille de page : 20, au plus 100. */
+                limit?: number;
+                /** @description Nom cherché : 2 lettres ou chiffres au moins, 100 caractères au plus, 8 mots porteurs de sens. Vide : pas de recherche par nom. */
+                q?: string;
+                /** @description Code de quartier. */
+                quartier?: string;
+                /** @description Code de métier. */
+                trade?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopCardPage"];
                 };
             };
             /** @description Paramètre invalide (`validation_error`). */
