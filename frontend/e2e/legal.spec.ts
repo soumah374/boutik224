@@ -18,7 +18,8 @@ const PAGES = [
 ];
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
-const banner = (page: Page) => page.getByText('Projet, non validé');
+// Le bandeau, pas le rappel réservé à l'impression.
+const banner = (page: Page) => page.getByRole('note').getByText('Projet, non validé');
 
 async function open(page: Page, path: string, title: string) {
   await page.goto(path);
@@ -79,7 +80,7 @@ for (const { path, title, document } of PAGES) {
   }) => {
     await open(page, path, title);
     await page.emulateMedia({ media: 'print' });
-    await expect(banner(page).first()).toBeVisible({ visible: !document.validated });
+    await expect(banner(page)).toBeVisible({ visible: !document.validated });
     await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeHidden();
     await expect(page.getByRole('contentinfo')).toHaveCount(0);
     // Rien de posé par-dessus le texte : aucun élément visible hors du fil de la page.
