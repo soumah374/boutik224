@@ -221,7 +221,7 @@
       "cancel": "Annuler l’ordre",
       "saved": "Ordre enregistré.",
       "cancelled": "L’ordre enregistré est rétabli.",
-      "unchanged": "L’ordre n’a pas changé."
+      "unchanged": "Le nouvel ordre n’apparaît pas pour l’instant."
     },
     "confirm": {
       "title": "Retirer cette photo ?",
@@ -238,8 +238,8 @@
       "media": "Cette photo n’a pas pu être utilisée. Choisissez-en une autre.",
       "notReady": "La photo est encore en préparation. Réessayez dans un instant."
     },
-    "notRemoved": "La photo n’a pas été retirée.",
-    "notAdded": "La photo n’a pas été ajoutée."
+    "notRemoved": "La photo est encore là pour l’instant. Le retrait peut encore aboutir : vérifiez plus tard.",
+    "notAdded": "La photo n’apparaît pas pour l’instant."
   },
   "realizations": {
     "title": "Mes réalisations",
@@ -762,7 +762,7 @@
       "text": "L’ancien QR code imprimé cessera de marcher : il faudra imprimer le nouveau. Le lien de partage ne change pas.",
       "yes": "Renouveler"
     },
-    "unchanged": "Le QR code n’a pas changé."
+    "unchanged": "Le renouvellement n’apparaît pas pour l’instant : le code peut encore changer. Revenez sur cette page avant de l’imprimer."
   },
   "doubt": {
     "check": "Vérifier",
