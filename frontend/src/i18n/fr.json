@@ -504,7 +504,21 @@
     "search": "La recherche arrive bientôt",
     "listing": "Le détail des annonces arrive bientôt"
   },
+  "welcome": {
+    "document": "Bienvenue",
+    "title": "Bienvenue sur {{brand}}",
+    "skip": "Passer",
+    "lead": "Pour les commerces et les artisans de Guinée.",
+    "today": "Aujourd’hui",
+    "open": "Ouvrir la vitrine d’un commerçant avec son lien ou son QR code.",
+    "prepare": "Préparer la vitrine de votre activité.",
+    "soon": "Bientôt : la recherche et la mise en ligne des vitrines.",
+    "seek": "Je cherche un commerce ou un artisan",
+    "present": "Je présente mon activité",
+    "free": "Ce choix ne vous engage à rien."
+  },
   "home": {
+    "discover": "Découvrir {{brand}}",
     "title": "Trouvez les bonnes mains, près de chez vous.",
     "where": "Votre quartier",
     "trades": "Métiers",

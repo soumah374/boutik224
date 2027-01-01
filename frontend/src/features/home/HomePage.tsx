@@ -1,8 +1,10 @@
 import { MapPin } from 'lucide-react';
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { cx } from '../../components/ui/cx';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { BRAND_NAME } from '../../config/brand';
 import { useCommunes, useTrades } from '../shop/referentialsApi';
 import styles from './Home.module.css';
 import { NearButton, NearStatus } from './NearMe';
@@ -36,8 +38,18 @@ const DEMO: Demo | null =
       }
     : null;
 
-export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
+interface Props {
+  demo?: Demo | null;
+  /** Annonce le titre à l'arrivée (l'accueil des nouveaux venus vient d'être fermé). */
+  focusTitle?: boolean;
+}
+
+export default function HomePage({ demo = DEMO, focusTitle = false }: Props) {
   const { t } = useTranslation();
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusTitle) title.current?.focus();
+  }, [focusTitle]);
   const filters = useHomeFilters();
   const communes = useCommunes();
   const trades = useTrades();
@@ -58,7 +70,9 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
         <MapPin size={20} />
         {t('home.city')}
       </p>
-      <h1 className={styles.title}>{t(demo ? 'home.title' : 'home.titleNoSearch')}</h1>
+      <h1 ref={title} tabIndex={-1} className={styles.title}>
+        {t(demo ? 'home.title' : 'home.titleNoSearch')}
+      </h1>
       <p className={styles.lead}>{t(demo ? 'home.lead' : 'home.leadNoSearch')}</p>
     </>
   );
@@ -77,6 +91,13 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
         )}
       </RefZone>
     </section>
+  );
+
+  // Discret : l'accueil des nouveaux venus se revoit d'ici.
+  const discover = (
+    <p className={styles.discover}>
+      <Link to="/bienvenue">{t('home.discover', { brand: BRAND_NAME })}</Link>
+    </p>
   );
 
   // Sans recherche ni annonces, les métiers passent devant : c'est ce qu'il y a à voir. Le choix
@@ -100,6 +121,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
             )}
           </div>
         </section>
+        {discover}
       </main>
     );
   }
@@ -133,6 +155,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
         />
         <demo.Listings />
       </Suspense>
+      {discover}
     </main>
   );
 }

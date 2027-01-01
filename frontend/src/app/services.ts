@@ -4,6 +4,7 @@ import { createSmsChallenges, type SmsChallenges } from '../features/auth/smsCha
 import { createSmsGuard, type SmsGuard } from '../features/auth/smsGuard';
 import { createVerifyBlocks, type VerifyBlocks } from '../features/auth/verifyBlocks';
 import { purgeShops } from '../features/shop-public/shopCache';
+import { createWelcome, type WelcomeMemory } from '../features/welcome/welcomeMemory';
 
 /** Petit magasin observable (booléen) compatible avec useSyncExternalStore. */
 export interface Flag {
@@ -43,6 +44,8 @@ export interface Services {
   smsChallenges: SmsChallenges;
   /** La seule porte vers une demande de SMS. */
   smsGuard: SmsGuard;
+  /** Accueil des nouveaux venus : déjà vu sur cet appareil ? */
+  welcome: WelcomeMemory;
 }
 
 export interface ServicesOptions {
@@ -71,13 +74,17 @@ export function createServices(options: ServicesOptions = {}): Services {
     ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
     ...(options.sleep && { sleep: options.sleep }),
   });
+  const welcome = createWelcome(storage);
+  // Une personne connectée connaît l'application : jamais d'accueil pour elle, même déconnectée.
+  if (tokens.hasSession()) welcome.done();
   // Connecté, ici ou dans un autre onglet : la première connexion a annulé les codes en attente.
   tokens.subscribe(() => {
     if (!tokens.hasSession()) return;
+    welcome.done();
     smsChallenges.clear();
     smsGuard.clear();
   });
-  return {
+  const services: Services = {
     api,
     tokens,
     sessionExpired,
@@ -86,7 +93,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     verifyBlocks: createVerifyBlocks(),
     smsChallenges,
     smsGuard,
+    welcome,
   };
+  return services;
 }
 
 function safeSessionStorage(): Storage | undefined {

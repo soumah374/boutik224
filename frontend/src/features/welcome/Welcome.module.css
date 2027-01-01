@@ -1,0 +1,69 @@
+.welcome {
+  box-sizing: border-box;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem 1.5rem;
+}
+/* « Passer » à côté du titre, sinon juste dessous : toujours avant le texte. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+.head h1 {
+  margin: 0.25rem 0;
+}
+/* Titre focalisé par l'application pour être annoncé : rien à activer, pas de contour. */
+.head h1:focus {
+  outline: none;
+}
+.skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin-left: auto;
+  font-weight: 600;
+}
+.lead {
+  margin: 0.25rem 0 1rem;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li,
+.soon {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+}
+.list svg,
+.soon svg {
+  flex: none;
+  color: var(--brand);
+}
+.soon {
+  color: var(--text-muted);
+}
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.note {
+  margin: 0.75rem 0 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .welcome {
+    padding-top: 3rem;
+  }
+}
