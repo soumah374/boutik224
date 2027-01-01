@@ -207,10 +207,20 @@ class LegalVersionsSerializer(serializers.Serializer):
 
 class LegalAcceptanceRequestSerializer(StrictFieldsMixin, serializers.Serializer):
     terms_version = StrictCharField(
-        max_length=20, help_text="Version des conditions d'utilisation montrée à la personne."
+        max_length=20,
+        required=False,
+        help_text=(
+            "Version des conditions d'utilisation montrée à la personne. Obligatoire si elles "
+            "sont dans `legal.pending`, ignorée sinon."
+        ),
     )
     privacy_version = StrictCharField(
-        max_length=20, help_text="Version de la politique de confidentialité montrée."
+        max_length=20,
+        required=False,
+        help_text=(
+            "Version de la politique de confidentialité montrée. Obligatoire si elle est dans "
+            "`legal.pending`, ignorée sinon."
+        ),
     )
 
 

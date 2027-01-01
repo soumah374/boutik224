@@ -630,10 +630,11 @@ class LegalAcceptanceView(APIView):
         tags=[_LEGAL_TAG],
         summary="Accepter les conditions et la politique de confidentialité",
         description=(
-            "Enregistre l'accord aux DEUX documents, dans la version montrée à la personne, en "
-            "une fois ou pas du tout. Seule la version en ligne est admise. Rejouable sans "
-            "doublon : la première date est gardée. Un accord ne se modifie ni ne se retire par "
-            "l'API. Quota : 20 demandes par heure (réglable), rejeux compris."
+            "Enregistre l'accord aux documents EN ATTENTE (`legal.pending` de `GET /me/`), en une "
+            "fois ou pas du tout : envoyer la version montrée de chacun. Rien n'est écrit pour un "
+            "document déjà couvert, même cité. Seule la version en ligne est admise. Rejouable "
+            "sans doublon : la première date est gardée. Un accord ne se modifie ni ne se retire "
+            "par l'API. Quota : 20 demandes par heure (réglable), rejeux compris."
         ),
         request=serializers.LegalAcceptanceRequestSerializer,
         responses={
@@ -642,8 +643,10 @@ class LegalAcceptanceView(APIView):
             401: _error("Session invalide."),
             403: _error("Compte désactivé entre-temps (`account_disabled`)."),
             409: _error(
-                "`legal_not_published` : rien de publié. `legal_version_outdated` : version "
-                "inconnue ou dépassée, `details` donne les versions en ligne."
+                "`legal_not_published` : rien de publié. `legal_document_missing` : un document "
+                "en attente manque. `legal_version_outdated` : sa version est inconnue ou "
+                "dépassée. Dans ces deux cas `details` donne la version en ligne des documents "
+                "concernés, par champ, et rien n'est enregistré."
             ),
             429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
         },
@@ -658,7 +661,7 @@ class LegalAcceptanceView(APIView):
                 value={
                     "code": "legal_version_outdated",
                     "message": LegalVersionOutdatedError.message,
-                    "details": {"terms_version": "2027-05-01", "privacy_version": "2027-03-01"},
+                    "details": {"terms_version": "2027-05-01"},
                 },
                 response_only=True,
                 status_codes=["409"],

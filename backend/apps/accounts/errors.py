@@ -157,3 +157,15 @@ class LegalVersionOutdatedError(DomainError):
 
     def __init__(self, current: dict[str, str]) -> None:
         super().__init__(details=dict(current))
+
+
+class LegalDocumentMissingError(DomainError):
+    """Un document en attente n'est pas dans la demande (BE-075). `details` : sa version courante,
+    par champ de la demande."""
+
+    code = "legal_document_missing"
+    message = "Un texte à accepter manque dans la demande."
+    status_code = 409
+
+    def __init__(self, missing: dict[str, str]) -> None:
+        super().__init__(details=dict(missing))

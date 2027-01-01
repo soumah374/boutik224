@@ -105,12 +105,9 @@ def legal_versions() -> dict[str, object]:
     }
 
 
-def legal_status(user: User) -> dict[str, object]:
-    """Ce qu'il reste à accepter, dans la version en ligne. Un accord vaut tant que sa version
-    n'est pas antérieure à la dernière qui en exige un nouveau. Aucune requête si rien n'est
-    publié."""
-    if not settings.LEGAL_TERMS_VERSION:
-        return {"published": False, "pending": []}
+def pending_documents(user: User) -> list[tuple[str, str]]:
+    """(document, version en ligne) à accepter. Un accord vaut tant que sa version n'est pas
+    antérieure à la dernière qui en exige un nouveau. Textes publiés seulement."""
     documents = (
         (
             LegalAcceptance.Document.TERMS,
@@ -128,12 +125,21 @@ def legal_status(user: User) -> dict[str, object]:
             user=user, document__in=[document for document, _, _ in documents]
         ).values_list("document", "version")
     )
-    pending = [
-        {"document": str(document), "version": current}
+    return [
+        (str(document), current)
         for document, current, required in documents
         if not any(
             found == document and legal_version_key(version) >= legal_version_key(required)
             for found, version in accepted
         )
+    ]
+
+
+def legal_status(user: User) -> dict[str, object]:
+    """Ce qu'il reste à accepter, dans la version en ligne. Aucune requête si rien n'est publié."""
+    if not settings.LEGAL_TERMS_VERSION:
+        return {"published": False, "pending": []}
+    pending = [
+        {"document": document, "version": version} for document, version in pending_documents(user)
     ]
     return {"published": True, "pending": pending}

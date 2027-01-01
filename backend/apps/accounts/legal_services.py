@@ -16,8 +16,13 @@ from django.db import transaction
 from apps.core.exceptions import RateLimitedError
 from apps.core.rate_limit import hit
 
-from . import metrics
-from .errors import AccountDisabledError, LegalNotPublishedError, LegalVersionOutdatedError
+from . import metrics, selectors
+from .errors import (
+    AccountDisabledError,
+    LegalDocumentMissingError,
+    LegalNotPublishedError,
+    LegalVersionOutdatedError,
+)
 from .models import LegalAcceptance, User
 
 logger = logging.getLogger(__name__)
@@ -63,23 +68,35 @@ def _record(user: User, document: str, version: str, context: str | None = None)
     LegalAcceptance.objects.create(user=user, document=document, version=version, context=context)
 
 
-def accept_documents(user: User, *, terms_version: str, privacy_version: str) -> None:
-    """Conditions et politique de confidentialité, ensemble ou pas du tout."""
+def accept_documents(
+    user: User, *, terms_version: str | None = None, privacy_version: str | None = None
+) -> None:
+    """Enregistre l'accord aux documents EN ATTENTE, ensemble ou pas du tout. Rien n'est écrit pour
+    un document déjà couvert, même cité et même si sa version courante est plus récente : la
+    personne n'a pas été invitée à la lire."""
     _enforce_quota(user.pk)
-    sent = {"terms_version": terms_version, "privacy_version": privacy_version}
-    _require_current(
-        sent,
-        {
-            "terms_version": settings.LEGAL_TERMS_VERSION,
-            "privacy_version": settings.LEGAL_PRIVACY_VERSION,
-        },
-    )
+    if not settings.LEGAL_TERMS_VERSION:
+        raise LegalNotPublishedError()
+    sent = {Document.TERMS: terms_version, Document.PRIVACY: privacy_version}
     with transaction.atomic():
         account = User.objects.select_for_update(no_key=True).get(pk=user.pk)
         if account.is_anonymized or not account.is_active:
             raise AccountDisabledError()
-        _record(account, Document.TERMS, terms_version)
-        _record(account, Document.PRIVACY, privacy_version)
+        # Relu sous le verrou : un rejeu simultané n'a plus rien en attente.
+        pending = selectors.pending_documents(account)
+        _require_pending(sent, pending)
+        for document, version in pending:
+            _record(account, document, version)
+
+
+def _require_pending(sent: dict[Document, str | None], pending: list[tuple[str, str]]) -> None:
+    """Chaque document en attente est cité, dans sa version en ligne."""
+    current = {f"{document}_version": version for document, version in pending}
+    given = {f"{document}_version": sent[Document(document)] for document, _ in pending}
+    if missing := {field: current[field] for field, version in given.items() if version is None}:
+        raise LegalDocumentMissingError(missing)
+    if given != current:
+        raise LegalVersionOutdatedError(current)
 
 
 def record_public_profile_consent(user: User, version: str) -> None:
