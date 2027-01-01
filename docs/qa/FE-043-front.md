@@ -1,9 +1,13 @@
 # Rapport QA FE-043 – front
 
 **Date :** 2027-01-01
-**Commit examiné :** 568138a (base 6980d99)
-**VERDICT : REJETÉ**
-BLOQUANT : 3 · MAJEUR : 5 · MINEUR : 10
+**Commit examiné :** 6efc108 (FE-049 fusionnée en 73865b2) ; première revue : 568138a
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 5
+
+Détail dans la section « Contre-revue du 2027-01-01 », en fin de rapport. Ce qui précède cette section est la première revue (REJETÉ, 3 / 5 / 10 sur 568138a), gardée telle quelle.
+
+## Première revue (568138a) : REJETÉ, 3 BLOQUANT, 5 MAJEUR, 10 MINEUR
 
 La mécanique (accord, erreurs, garde de validation, archive, hors ligne) est solide et les suites sont vertes. Le rejet porte sur la vérité de deux phrases de la politique et sur l'impression du projet.
 
@@ -142,3 +146,93 @@ Vrai backend, appareil réel, lecteur d'écran, Lighthouse, `npm audit`, réglag
 - Backend : échéance fixe des empreintes de visite (B1) et correction du commentaire.
 - Backend : purge de `SmsLog`, durée des preuves d'accord et des sauvegardes.
 - Après la fusion de FE-049 : relire les deux textes et raccorder `useDoubt`.
+
+---
+
+## Contre-revue du 2027-01-01 (commit 6efc108)
+
+**VERDICT : APPROUVÉ** (BLOQUANT 0, MAJEUR 1, MINEUR 5). Les textes restent des projets : l'approbation ne vaut pas validation juridique, ni autorisation de publier une version.
+
+### Chiffres
+
+| Vérification | Où | Résultat |
+|---|---|---|
+| CI du frontend, Vitest et couverture | run 53104542141 | 98 fichiers, 2 052 tests verts ; lignes 99,21 %, branches 94,82 % |
+| CI du frontend, Playwright | même run | 392 verts |
+| `frontend-ci-ok`, `backend-ci-ok` | PR | verts (aucun fichier backend ni contrat modifié) |
+| Tests ciblés (legal, config, shop, auth, help) | `fe043-node` | 43 fichiers, 938 verts |
+| Lint, typage, client d'API, build | `fe043-node` | sans erreur, client identique |
+| Bundle gzip -9 | `dist/` | 121 053 o de JS, 3 530 o de CSS |
+| `__LEGAL_PREVIEW__` | `dist/` | absent |
+
+Vitest complet et Playwright non relancés en local (consigne). Lighthouse, `npm audit`, vrai backend et appareil réel : non vérifiés.
+
+### Points de la première revue
+
+| Point | État | Preuve |
+|---|---|---|
+| B1, durée des empreintes de visite | corrigé | « trois jours au plus », conforme à `audience.py:111` inchangé |
+| B2, demande non confirmée | corrigé | « elle expire et cette empreinte est effacée », `trust/models.py:145-147` |
+| B3, « Projet » à l'impression | corrigé | PDF réels lus : confidentialité 6 pages et conditions 2 pages en A4, confidentialité 33 pages en A5 à 200 % ; mention sur chacune, rien de recouvert |
+| M1, durée de l'IP | corrigé | aucune durée affirmée ; journaux de l'hébergement à compléter |
+| M2, liste de ce qui reste | corrigé | journal des SMS, traces de codes, appareils, signalements, notes cités |
+| M3, signalement | corrigé | « pas encore de bouton », renvoi vers l'aide |
+| M4, vitrine sans preuve | corrigé pour un client ; reste le cas N1 | tests, sondes (lecture lente, double appui et Entrée : un envoi ; 409 version : case décochée, second appui sans envoi), mutations |
+| M5, « Aller au contenu » imprimé | corrigé | absent des PDF |
+| m1, CSS dans un commit `test` | non corrigé (historique) | d4aa0b9 ; les commits suivants respectent test puis feat/fix ; c793203 (espacement) sans test |
+| m2, assertions affaiblies | corrigé | aucune lecture sur `/`, `/aide`, `/conditions` ; rôle d'alerte rétabli |
+| m3, case liée aux textes | corrigé | mutation détectée (1 échec) |
+| m4, garde du double appui | corrigé | mutation détectée (1 échec) |
+| m5, archive et index retirés ensemble | corrigé | liste `published` en configuration, `archive.test.ts:83-92` |
+| m6, « Mettez à jour » sans issue | corrigé | « Continuer pour le moment », sans envoi (e2e et tests) |
+| m7, codes et promesses | corrigé | phrases reformulées ou retirées |
+| m8, compte suspendu | corrigé | renvoi vers « Aide et contact » |
+| m9, omissions | corrigé | SMS sans compte, commerçant, ambassadeur, conservation du compte |
+| m10, profil tardif | corrigé pour une saisie | mutation détectée |
+
+### Textes, FE-049 comprise
+
+Aucune affirmation fausse trouvée. Points revérifiés dans le code : renouvellement du QR (`useQr.ts:48`, lien court inchangé, les deux fermés hors ligne), mise en ligne par le propriétaire sans validation, cartes inactives (`reward_services.py:129-165`), effacement des empreintes de passage (`trust/services.py:399-427`). Les textes ne parlent pas de l'e-mail.
+
+**Index des échecs de vérification** (`backend/apps/accounts/verify_quota.py:36-41`) : confirmé, `expire` sans `nx` réarme la durée, et à chaque tentative de vérification, pas seulement aux échecs. L'ensemble porte des empreintes du numéro et de l'IP, sans durée bornée tant que les tentatives continuent. La politique ne donne aucune durée pour ces empreintes : elle n'affirme pas le contraire. Suivi backend.
+
+### Création de vitrine, numéro retenu, fusion
+
+- Lecture lente, en échec, hors ligne, 409, version absente ou différente : rien n'est créé sans preuve, la saisie reste. « Rien de publié » : envoi sans le champ, comme prévu.
+- Page quittée pendant la vérification : la demande part quand même, comme tout envoi déjà demandé.
+- « Continuer pour le moment » : n'accepte rien, pas de boucle, tenu en mémoire.
+- Numéro retenu : aide puis conditions puis confidentialité puis retour, et retour du navigateur : retrouvé (sondes) ; oublié en allant ailleurs (test).
+- FE-049 : rien de perdu constaté (diff avec de550f6, CI verte).
+
+### Tests
+
+Aucun `skip` ni assertion métier affaiblie dans les tests Vitest ; les attentes inversées de `publicProfileConsent.test.tsx` suivent la décision du coordinateur. Seule exception, N3. Mutations : 12 détectées sur 13 (copie hors worktree) ; survivante : N4.
+
+### Nouveaux points
+
+#### [MAJEUR] N1 – Un professionnel sans vitrine la crée sans preuve d'accord
+- **Où :** `frontend/src/features/shop/ShopCreatePage.tsx:64` (`presenting` vaut « rôle client ») puis l'envoi dans `save`.
+- **Observé :** version publiée, compte `pro` sans vitrine : ni case, ni lecture de `/legal/`, `POST /shops/` part sans le champ et le serveur l'accepte (`shops/services.py:190-205`).
+- **Attendu :** décision « jamais sans preuve » : case et preuve pour toute création, quel que soit le rôle.
+- **Atteignable :** l'équipe peut donner le rôle `pro` à la main (`accounts/team_services.py:256`, `PUBLIC_ROLES_SET_BY_HAND`).
+- **Reproduire :** sonde MSW avec `me.role = 'pro'` sur `/vitrine/nouvelle` (envoi `[null]`, 0 lecture).
+- **À corriger avant de poser `LEGAL_PUBLIC_PROFILE_VERSION`.**
+
+#### [MINEUR]
+- **N2** – Les textes ne disent pas qu'une vitrine en ligne ne peut pas être retirée par son propriétaire, sauf en supprimant le compte (`shops/models.py:43-45`).
+- **N3** – `frontend/e2e/legal.spec.ts`, test d'impression : les assertions « en-tête masqué » et « navigation masquée » ont été retirées, avec la capture. Les PDF lus n'en montrent pas.
+- **N4** – `app/services.ts:89-90` : aucun test ne casse si le report n'est plus oublié au changement de session (effet limité : la clé porte l'identifiant du compte).
+- **N5** – `ShopCreatePage.tsx`, « Mettre à jour » : le rechargement perd la saisie. L'écran le dit ; c'est un appui volontaire.
+- **m1** (reporté de la première revue).
+
+### À ajouter aux textes à la fusion de BE-014-a (e-mail)
+
+Adresse facultative, chiffrée avec une empreinte ; code par SMS, e-mail ou les deux ; fournisseur d'e-mails destinataire ; adresse en attente gardée 5 minutes ; ancienne adresse gardée chiffrée jusqu'à l'avertissement, et sans purge planifiée s'il échoue ; effacement à la suppression ; « Vos choix » : ajouter, changer, retirer l'adresse. La phrase « reçu par SMS ou donné par l'équipe » et le résumé « Votre numéro de téléphone suffit » sont à relire.
+
+### Décisions pour le responsable
+
+1. Publication : renseigner `config/contact.ts` (vide : « Aide et contact » n'offre aujourd'hui aucun moyen ; seul un test bloque la validation) et les champs « à compléter », dont les durées des journaux et du journal des SMS ; relecture juridique.
+2. N1 : corriger avant de publier la version de l'accord professionnel.
+3. N5 : accepter la perte de saisie à la mise à jour, ou la faire conserver.
+4. Création bloquée quand `/legal/` est illisible, même si rien n'est publié : confirmé par la décision du coordinateur.
+5. N2 : le dire dans les textes, ou prévoir le retrait d'une vitrine.
