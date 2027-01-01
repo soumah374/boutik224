@@ -23,7 +23,10 @@ beforeEach(() => {
 async function openForm() {
   const view = renderApp('/vitrine/nouvelle', { withSession: true });
   await screen.findByLabelText('Nom de la vitrine');
-  return { ...view, user: userEvent.setup() };
+  const user = userEvent.setup();
+  // Toute création demande l'accord sur les informations publiques (FE-043-a).
+  await user.click(screen.getByRole('checkbox', { name: /J’ai compris/ }));
+  return { ...view, user };
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -629,6 +632,8 @@ it('page retrouvée et saisie reprise avant la réponse : la saisie reste et com
   await screen.findByRole('heading', { name: /cartes de fidélité/ });
   await back();
   await user.type(await screen.findByLabelText('Nom de la vitrine'), 'Atelier Bis');
+  // Formulaire rouvert : la case est à recocher, comme pour un client.
+  await user.click(screen.getByRole('checkbox', { name: /J’ai compris/ }));
   release();
   await act(() => delay(100));
   expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine\/nouvelle$/);
@@ -694,6 +699,8 @@ it.each([
   await screen.findByRole('heading', { name: /cartes de fidélité/ });
   await back();
   await user.type(await screen.findByLabelText('Nom de la vitrine'), 'Atelier Bis');
+  // Formulaire rouvert : la case est à recocher, comme pour un client.
+  await user.click(screen.getByRole('checkbox', { name: /J’ai compris/ }));
   await submit(user);
   release();
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/vitrine$/));
