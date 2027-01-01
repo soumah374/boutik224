@@ -57,7 +57,7 @@
       "title": "Quand vous consultez une vitrine",
       "summary": "Les visites sont comptées, sans garder la liste des visiteurs.",
       "body": [
-        "Le service compte les vues et les appuis sur « Appeler » et « WhatsApp ». Le commerçant voit des totaux par jour.",
+        "Le service compte les vues et les appuis sur « Appeler » et « WhatsApp ». Ces totaux par jour sont destinés au commerçant ; l’application ne les affiche pas encore.",
         "Pour ne pas compter deux fois la même personne, il calcule une empreinte à partir de votre compte, ou de votre adresse IP et de votre navigateur. Elle est effacée au bout de trois jours au plus.",
         "« Près de chez moi » utilise votre position sur votre téléphone, sans l’envoyer."
       ]
@@ -69,8 +69,8 @@
       "body": [
         "Pour confirmer un passage, le commerçant peut saisir votre numéro : vous recevez un code par SMS. Le passage note la vitrine, la date, la méthode et votre compte, ou une empreinte de votre numéro.",
         "Si la demande n’est pas confirmée, elle expire et cette empreinte est effacée.",
-        "Après un passage, un message avec votre solde de fidélité peut vous être envoyé, avec ou sans compte ; sans compte, c’est un SMS, et il n’y a pas aujourd’hui de moyen de le refuser.",
-        "Le commerçant voit ses clients fidèles : votre nom si vous l’avez donné, les deux derniers chiffres de votre numéro, votre dernier passage et votre solde.",
+        "Après un passage, un message avec votre solde de fidélité peut vous être envoyé, avec ou sans compte (sans compte, par SMS). Il n’y a pas aujourd’hui de moyen de le refuser dans l’application.",
+        "Le commerçant peut voir ses clients fidèles : votre nom si vous l’avez donné, les deux derniers chiffres de votre numéro, votre dernier passage et votre solde.",
         "Un avis est public, sans votre nom. Un signalement ou une contestation est lu par l’équipe de modération.",
         "Lors d’une visite de vérification, la position de l’ambassadeur peut être enregistrée."
       ]
@@ -107,7 +107,7 @@
       "body": [
         [
           "le public : le contenu des vitrines en ligne et les avis ;",
-          "le commerçant : les totaux de visites de sa vitrine et, pour ses clients, ce qui est dit dans « Passages, fidélité, avis et signalements » ;",
+          "le commerçant : les totaux de visites de sa vitrine (pas encore affichés dans l’application) et, pour ses clients, ce qui est dit dans « Passages, fidélité, avis et signalements » ;",
           "l’ambassadeur : le nom, l’état et le quartier des vitrines inscrites avec son code ;",
           "l’équipe qui administre le service : les informations de votre compte, dont votre numéro ;",
           "le fournisseur de SMS : votre numéro et le message envoyé ;",
@@ -149,7 +149,9 @@
           "la vitrine fermée et les annonces, vidées (les prix restent) ;",
           "les passages, les cartes, les notes des avis et les paiements ;",
           "les signalements et les contestations, sans votre texte, et les notes de l’équipe de modération ;",
+          "les visites de vérification, sans position, et, pour un ambassadeur, ses inscriptions et ses commissions ;",
           "les preuves d’accord ;",
+          "les copies de sauvegarde, jusqu’à leur effacement ;",
           "le journal des actions de l’équipe ;",
           "les traces des codes donnés par l’équipe : empreinte et deux derniers chiffres du numéro, motif, pendant 12 mois ;",
           "le journal des SMS : l’empreinte de votre numéro et ses deux derniers chiffres, sans durée fixée aujourd’hui."
