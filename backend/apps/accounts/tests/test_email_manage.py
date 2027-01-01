@@ -195,11 +195,56 @@ def test_old_address_stays_until_the_new_one_is_verified(client, user, email_out
     assert reload(user).email == NEW_EMAIL
 
 
-def test_change_can_be_confirmed_by_the_current_address(client, user, email_outbox, sms_outbox):
+def test_changing_the_address_needs_a_code_received_by_sms(client, user, email_outbox):
+    """Revue QA : qui lit la boîte actuelle et tient une session ne doit pas la remplacer."""
+    give_email(user)
+    proof = confirmation(client, channel="email")
+    sent = len(email_outbox)
+
+    response = start_link(client, NEW_EMAIL, proof)
+
+    assert (response.status_code, response.json()["code"]) == (409, "sms_confirmation_required")
+    assert len(email_outbox) == sent and reload(user).email == EMAIL
+    # Le code n'est pas consommé : il confirme encore le retrait.
+    assert post(client, REMOVE_URL, proof).status_code == 204
+
+
+def test_an_unknown_confirmation_is_an_invalid_code(client, user):
+    give_email(user)
+    response = start_link(client, NEW_EMAIL, {"challenge_id": "x", "code": "123456"})
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_code")
+
+
+def test_current_address_can_confirm_its_own_removal(client, user, email_outbox, sms_outbox):
     give_email(user)
     proof = confirmation(client, channel="email")
     assert email_outbox[-1].to == EMAIL and sms_outbox == []
-    assert start_link(client, NEW_EMAIL, proof).status_code == 202
+    assert post(client, REMOVE_URL, proof).status_code == 204
+
+
+def test_changing_the_address_forgets_the_pending_codes(client, user):
+    """Un code demandé par l'ancienne adresse ne sert plus une fois celle-ci remplacée."""
+    give_email(user)
+    verification = link(client, NEW_EMAIL)
+    older = confirmation(client, channel="email")
+
+    assert post(client, VERIFY_EMAIL_URL, verification).status_code == 200
+
+    response = post(client, REMOVE_URL, older)
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_code")
+    assert reload(user).email == NEW_EMAIL
+
+
+def test_removing_the_address_forgets_the_pending_codes(client, user):
+    """Sinon un ajout en attente remettrait une adresse après son retrait."""
+    give_email(user)
+    verification = link(client, NEW_EMAIL)
+
+    assert post(client, REMOVE_URL, confirmation(client)).status_code == 204
+
+    response = post(client, VERIFY_EMAIL_URL, verification)
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_code")
+    assert reload(user).email is None
 
 
 def test_removal_needs_a_code(client, user):
