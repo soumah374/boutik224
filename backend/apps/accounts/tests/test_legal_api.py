@@ -398,3 +398,19 @@ def test_accepting_does_not_depend_on_redis(published, monkeypatch):
     monkeypatch.setattr("apps.accounts.legal_services.hit", down)
 
     assert accept(member()).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    ['{"terms_version": 1}', '{"inconnu": 1}', "[]", "pas du JSON"],
+    ids=["type", "champ inconnu", "pas un objet", "illisible"],
+)
+def test_refused_requests_are_limited_too(published, body):
+    published.LEGAL_ACCEPTANCE_LIMIT = 2
+    client = client_of(member())
+
+    def send_raw():
+        return client.post(ACCEPT_URL, body, content_type="application/json")
+
+    assert [send_raw().status_code for _ in range(2)] == [400, 400]
+    assert send_raw().status_code == 429

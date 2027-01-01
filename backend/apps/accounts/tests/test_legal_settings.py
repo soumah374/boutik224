@@ -99,3 +99,15 @@ def test_every_legal_setting_is_in_the_example_file():
 
     for name in (*NAMES, "LEGAL_ACCEPTANCE_LIMIT", "LEGAL_ACCEPTANCE_WINDOW_SECONDS"):
         assert name in example
+
+
+def test_the_local_stack_passes_every_legal_setting_to_the_containers():
+    compose = (BACKEND / "compose.yaml").read_text()
+
+    for name in NAMES:
+        assert f"{name}: ${{{name}:-}}" in compose
+    # Un entier vide arrêterait le démarrage : les quotas ont leur défaut.
+    assert "LEGAL_ACCEPTANCE_LIMIT: ${LEGAL_ACCEPTANCE_LIMIT:-20}" in compose
+    assert (
+        "LEGAL_ACCEPTANCE_WINDOW_SECONDS: ${LEGAL_ACCEPTANCE_WINDOW_SECONDS:-3600}" in compose
+    )
