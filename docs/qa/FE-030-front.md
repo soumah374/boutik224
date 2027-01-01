@@ -1,7 +1,14 @@
 # Rapport QA FE-030 – front
 
-**Date :** 2026-12-31
-**Commit examiné :** 823c3e1 (base a7ee864)
+**Date :** 2027-01-01 (contre-revue). Première revue le 2026-12-31.
+**Commit examiné :** cd178b1 (base a7ee864). Première revue sur 823c3e1.
+**VERDICT : APPROUVÉ** (contre-revue)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 8
+
+Historique : première revue REJETÉ sur 823c3e1 (1 BLOQUANT · 3 MAJEUR · 6 MINEUR), conservée ci-dessous ; l'état actuel est dans la section « Contre-revue » en fin de rapport.
+
+## Première revue (823c3e1)
+
 **VERDICT : REJETÉ**
 BLOQUANT : 1 · MAJEUR : 3 · MINEUR : 6
 
@@ -116,3 +123,96 @@ Vérifié par sonde : 401 pendant l'envoi (un rafraîchissement, un renvoi, une 
 - Captures regardées en partie (Chromium) : formulaire à 360 px, 1280 px et 200 % ; après création à 360 px et 200 % ; profil sombre et 200 % ; vitrines sombre ; refus à 200 %. Pas de capture à 1280 px en thème sombre, ni des écrans « client remis avec vitrine » et « sans vitrine » d'un client.
 - Police à 200 % : « Mes cartes » passe à la ligne dans la barre du bas (antérieur).
 - Cahier des charges et diagrammes absents du dépôt.
+
+## Contre-revue du 2027-01-01 (cd178b1)
+
+Lu : `git diff 6219769..cd178b1`, handoff §9.
+
+**VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 8
+
+### État des points
+
+| Point | État |
+|---|---|
+| B1 réponse perdue | **corrigé** ; un enchaînement plus étroit reste (n1) |
+| M1 mise en ligne non annoncée | **corrigé** (avant l'accord et après la création) |
+| M2 accord incomplet | **corrigé** |
+| M3 rôle dans le cache non testé | **corrigé**, mutant tué |
+| m1 case et texte | corrigé : `required`, `aria-required`, décrite par le texte puis l'erreur |
+| m2 bandeau non annoncé | corrigé dans le DOM (zone vide puis remplie) ; annonce réelle non vérifiée |
+| m3 vitrine fermée | corrigé |
+| m4 autre onglet | **non corrigé, comportement assumé** au handoff ; rejoué, aucune donnée du premier compte |
+| m5 numéro du compte | corrigé (« sauf si vous le saisissez ici ») ; voir n3 |
+| m6 `act(...)` | corrigé à la cause pour les 8 avertissements ; voir n6 |
+
+### B1 : sonde et variantes
+
+| Cas | Résultat |
+|---|---|
+| Sonde P1 (lecture initiale en échec, réponse perdue, retrouvée) | profil relu, aucun avertissement, ajout possible |
+| 409, relecture réussie | aucun avertissement, pendant comme après |
+| 409, relecture en échec | rien n'est affirmé du compte |
+| 409, compte remis en client | rien pendant la relecture, avertissement ensuite (exact) |
+| Session changée pendant la relecture | rien du premier compte, aucun message faux |
+| Relecture sans réponse | aucun message faux ; attente (n2) |
+| Autre onglet, déconnexion, délai dépassé puis 409 | comme à la première revue |
+
+L'ancien profil est jeté (`resetQueries`) avant relecture : aucun rôle n'est supposé. La mutation « invalidation au lieu de remise à zéro » est tuée.
+
+### Textes (M1, M2)
+
+- Liste publique comparée à `ShopSerializer`, à `is_public` (404 tant que la vitrine n'est pas active, sauf pour son propriétaire) et à la page publique : nom, description, métiers, quartier, horaires, téléphone, WhatsApp, position, photos et réalisations sont cités. Les autres champs publics (statut, note, vérification) ne sont pas saisis par la personne.
+- « Pour la mettre en ligne, il faudra un métier, un quartier et une photo de présentation » : conforme à `missing_for_activation` (le nom est déjà obligatoire, le numéro est vérifié à la connexion).
+- Les réalisations sont dites ne pas remplacer la photo de présentation. Textes sans jargon. Répétitions : n3 et n4.
+
+### Vérifications automatiques
+
+| Vérification | Résultat |
+|---|---|
+| Lint, typage, build | OK |
+| Client régénéré | identique |
+| Bundle initial | JS 116,50 Ko + CSS 3,47 Ko gzip |
+| `vitest run --coverage` | 82 fichiers, **1620 passés** ; lignes 99,29 %, branches 95,02 %, fonctions 97,87 % ; 0 « An update to », 1 avertissement `Suspense` (n6) |
+| Playwright (`CI=1`) | **302 passés** |
+
+### TDD et tests
+
+- Tests avant correctif : 09e0b21 puis 2c4c19a précèdent la fin du correctif. Rouge rejoué : **9 échecs, 30 réussites** sur 09e0b21, puis 1 échec (entrée du profil) sur 2c4c19a. Conforme au handoff. Histoire des commits : n5.
+- Aucun test affaibli. `getByText` devenu `findByText` (le bandeau arrive après sa zone) ; les attentes ajoutées portent sur un élément, pas sur une durée ; aucun masquage de la console.
+- Mutations : **13 sur 13 tuées** (rôle dans le cache ; relecture après réponse perdue et après 409 ; remise à zéro ; bandeau sans confirmation ; entrée du profil ; case non liée, non obligatoire ; bandeau non différé ; vitrine fermée ; accord ; vérification après réponse perdue ; double appui).
+
+### Entrée du profil pendant la lecture
+
+Acceptable. Un professionnel la voit aussitôt. Un client l'attend le temps d'une lecture ; en échec ou hors ligne elle s'affiche. Sur un réseau qui ne répond pas, elle peut manquer environ une minute (20 s par essai, trois essais, calculé), sans indication, puis apparaît en décalant la carte suivante. L'entrée de `/vitrines` n'attend pas.
+
+### Points restants et nouveaux (tous MINEUR)
+
+**n1. Un message faux reste possible après trois échecs rapprochés.** `ShopCreatePage.tsx`, `recover`, `if (!found) throw error;`.
+- Conditions : lecture de la vitrine en échec à l'ouverture, réponse du `POST` perdue, vérification en échec aussi, puis Profil et « Ma vitrine » moins de 30 s après l'ouverture.
+- Observé (sonde `V-double`) : « Votre compte n'est pas professionnel » à une personne devenue professionnelle.
+- Piste contrôlée sur une copie : `void reloadProfile(queryClient)` avant ce `throw` ; le message disparaît et les 40 tests de `BecomePro` restent verts.
+- Non bloquant : l'erreur affichée invite à réessayer, ce qui mène au 409 et relit le profil ; l'enchaînement est très étroit et se corrige à la relecture suivante.
+
+**n2.** `recover` attend `reloadProfile` alors que la vitrine est déjà retrouvée : si `GET /me/` ne répond pas, le bouton reste « Création en cours… » environ une minute (calculé ; 7,6 s mesurées avec le délai de test de 2 s). Aucun double envoi.
+
+**n3.** `/vitrine` sans vitrine (`NoShop.tsx`) reprend le texte de l'accord : « sauf si vous le saisissez **ici** » sur un écran sans champ ; « ce que vous y **avez mis** » avant toute saisie ; « pas encore visible du public » deux fois à un paragraphe d'écart.
+
+**n4.** Après la création, le bandeau dit « mise en ligne », la carte dit « L'activation de la vitrine arrive bientôt » (texte que FE-049 remplacera). Par le bandeau « Vous avez déjà une vitrine » (409, vitrine inconnue), l'annonce « pas encore visible » n'est pas répétée.
+
+**n5.** Le commit 2c4c19a, intitulé `test(profil)`, contient l'essentiel du correctif (8 fichiers de production) ; 8de0acf `fix(vitrine)` n'a que `ProfileShop`. L'ordre test puis code est tenu, l'historique est trompeur.
+
+**n6.** Il reste un avertissement en suite complète (« A suspended resource finished loading inside a test », `AppShell.test.tsx`, « la page publique dit comment voir une vitrine »). Présent aussi sur 823c3e1 ; absent d'un passage de la base (79 fichiers sur 81 chargés dans cette copie) ; non reproduit en 6 passages du seul fichier (28/28). Le handoff annonce « aucun avertissement ».
+
+**n7.** Entrée du profil sans indication pendant la lecture (ci-dessus).
+
+**m4 (gardé).** Autre compte connecté dans un autre onglet pendant l'envoi : saisie perdue.
+
+### Captures
+
+Vues en plus : 1280 px sombre (formulaire, sans vitrine, remis en client), « remis en client avec vitrine » et « sans vitrine » à 360 px, « sans vitrine » à 200 %, « après création » à 360 px. Pas de débordement ni de texte illisible.
+
+### Contrôles non faits
+
+- Vrai backend ; `npm audit` ; Lighthouse ; Stryker.
+- Lecteur d'écran, téléphone réel, réseau 2G/3G, Firefox et Safari.
+- Toutes les captures n'ont pas été ouvertes (Playwright contrôle débordement et axe sur chacune).
