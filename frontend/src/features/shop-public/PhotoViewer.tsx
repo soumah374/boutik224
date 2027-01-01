@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
+import { cx } from '../../components/ui/cx';
 import overlay from '../../components/ui/Overlay.module.css';
 import { useModal } from '../../components/ui/useModal';
 import type { ShopPicture } from './publicShop';
@@ -61,7 +62,7 @@ export function PhotoViewer({ photos, index, name, onMove, onClose }: Props) {
         aria-labelledby={id}
         tabIndex={-1}
       >
-        <div className={overlay.header}>
+        <div className={cx(overlay.header, styles.header)}>
           <h2 id={id} className={overlay.title} aria-live="polite">
             {t('publicShop.photoPosition', position)}
           </h2>
@@ -82,7 +83,7 @@ export function PhotoViewer({ photos, index, name, onMove, onClose }: Props) {
           />
         )}
         {photos.length > 1 && (
-          <div className={overlay.actions}>
+          <div className={cx(overlay.actions, styles.arrows)}>
             {arrow(-1, ChevronLeft, t('publicShop.previousPhoto'))}
             {arrow(1, ChevronRight, t('publicShop.nextPhoto'))}
           </div>
