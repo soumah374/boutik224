@@ -164,7 +164,7 @@ jobs:
     needs: [detect, tests]
     if: needs.detect.outputs.backend == 'true' || needs.detect.outputs.selftest == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15 # la préparation (apt) a déjà pris 8 min sur un miroir lent
     env:
       # Collecte seule : aucune connexion à ces services.
       DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224

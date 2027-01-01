@@ -15,6 +15,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from coverage import CoverageData
+from coverage.exceptions import CoverageException
+
 from ci.shards import ENV_DIR, ENV_SHARD
 
 SHOWN = 10
@@ -65,6 +68,26 @@ def _sample(nodeids: set[str]) -> str:
     return ", ".join(shown) + more
 
 
+def _readable(measure: Path) -> bool:
+    """`coverage combine` écarte une mesure illisible avec un simple avertissement : la lire ici."""
+    data = CoverageData(basename=str(measure))
+    try:
+        data.read()
+        return bool(data.measured_files())
+    except CoverageException:
+        return False
+
+
+def _check_measures(directory: Path, total: int) -> list[str]:
+    """Tout `coverage.*` du dossier est combiné : aucun ne doit venir d'un autre découpage."""
+    expected = {f"coverage.{number}" for number in range(1, total + 1)}
+    return [
+        f"{path.name} : mesure d'une exécution précédente, supprimer {directory} et relancer"
+        for path in sorted(directory.glob("coverage.[0-9]*"))
+        if path.name not in expected
+    ]
+
+
 def _check_part(directory: Path, manifest: dict[str, Any], reference: set[str]) -> list[str]:
     number = manifest["shard"]
     name = f"partie {number}/{manifest['shards']}"
@@ -81,6 +104,8 @@ def _check_part(directory: Path, manifest: dict[str, Any], reference: set[str]) 
     measure = directory / f"coverage.{number}"
     if not measure.is_file() or measure.stat().st_size == 0:
         errors.append(f"{name} : mesure de couverture absente")
+    elif not _readable(measure):
+        errors.append(f"{name} : mesure de couverture illisible")
     return errors
 
 
@@ -97,6 +122,7 @@ def check(directory: Path, reference: Sequence[str]) -> list[str]:
     for number in range(1, total + 1):
         if number not in present:
             errors.append(f"partie {number}/{total} : manifeste absent")
+    errors += _check_measures(directory, total)
     expected = set(reference)
     for manifest in manifests:
         errors += _check_part(directory, manifest, expected)

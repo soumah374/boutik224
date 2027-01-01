@@ -74,6 +74,10 @@ PY
 if [ "${CI_SELFTEST_TESTS:-}" = delegated ]; then
   BOUTIK_TEST_SHARD=1/1 BOUTIK_TEST_SHARD_DIR="$WORK/red" \
     expect_fail "tests rouge détecté" tests-shard "test_ci_selftest_red|1 failed" "$RED_TEST"
+  # L'étape « tests » (locale, `ci_checks.sh all`) doit rester capable de rougir. Seuil à 0 : seul
+  # le test en échec peut la faire échouer.
+  COVERAGE_MIN=0 \
+    expect_fail "étape tests rouge détectée" tests "test_ci_selftest_red|1 failed" "$RED_TEST"
 else
   expect_fail "tests rouge détecté" tests "test_ci_selftest_red|1 failed"
 fi

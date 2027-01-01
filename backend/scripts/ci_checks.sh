@@ -33,7 +33,7 @@ step_typecheck() {
 step_tests() {
   # Toujours la suite entière, même si la variable de partage traîne dans l'environnement.
   env -u BOUTIK_TEST_SHARD \
-    pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under="$COVERAGE_MIN"
+    pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under="$COVERAGE_MIN" "$@"
 }
 
 SHARD_DIR="${BOUTIK_TEST_SHARD_DIR:-shard-results}"
@@ -54,7 +54,18 @@ step_tests_shard() {
 step_tests_combine() {
   # D'abord : chaque test collecté exécuté une fois, chaque partie et sa mesure présentes.
   python -m ci.shard_check "$SHARD_DIR" -- "$@"
-  coverage combine --keep --data-file="$SHARD_DIR/combined" "$SHARD_DIR"/coverage.[0-9]*
+  # `coverage combine` écarte une mesure en erreur et sort quand même en 0 : échec ici.
+  local said
+  if ! said="$(coverage combine --keep --data-file="$SHARD_DIR/combined" \
+    "$SHARD_DIR"/coverage.[0-9]* 2>&1)"; then
+    printf '%s\n' "$said" >&2
+    return 1
+  fi
+  printf '%s\n' "$said"
+  if grep -qiE "errored|couldn't (use|combine|read)" <<<"$said"; then
+    echo "ERREUR : une mesure de couverture n'a pas pu être combinée." >&2
+    return 1
+  fi
   coverage report --data-file="$SHARD_DIR/combined" --fail-under="$COVERAGE_MIN"
 }
 
@@ -106,8 +117,8 @@ run_step() {
 }
 
 case "${1:-}" in
-  tests-shard | tests-combine) run_step "$@" ;;
-  lint | typecheck | tests | bandit | audit | migrations | schema) run_step "$1" ;;
+  tests | tests-shard | tests-combine) run_step "$@" ;;
+  lint | typecheck | bandit | audit | migrations | schema) run_step "$1" ;;
   all)
     for s in lint typecheck tests bandit audit migrations schema; do run_step "$s"; done
     ;;
