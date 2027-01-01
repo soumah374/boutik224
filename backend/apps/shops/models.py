@@ -7,8 +7,8 @@ Machine d'états de la vitrine (`Shop.Status`), UNE seule méthode de transition
     (inscrite | numéro vérifié | active | suspendue) -> fermée (état final)
 
 `phone_verified` suppose le téléphone du propriétaire vérifié par OTP ; `active` suppose la
-vitrine complète (nom, métier, quartier, au moins une photo). La suspension est une décision de
-modération (service `suspend_shop`, pas d'endpoint propriétaire).
+vitrine complète (nom, métier, quartier, au moins une photo disponible). La suspension est une
+décision de modération (service `suspend_shop`, pas d'endpoint propriétaire).
 """
 
 from __future__ import annotations
@@ -123,7 +123,8 @@ class Shop(models.Model):
         return self.status == self.Status.ACTIVE and self.owner.is_active
 
     def missing_for_activation(self) -> list[str]:
-        """Éléments requis pour être active : nom, métier, quartier, au moins une photo."""
+        """Éléments requis pour être active : nom, métier, quartier, au moins une photo dont le
+        fichier est disponible."""
         missing = []
         if not self.name.strip():
             missing.append("name")
@@ -131,9 +132,20 @@ class Shop(models.Model):
             missing.append("trades")
         if self.quartier_id is None:
             missing.append("quartier")
-        if not self.photos.exists():
+        if not self.usable_photos():
             missing.append("photo")
         return missing
+
+    def usable_photos(self) -> list[ShopPhoto]:
+        """Photos dont le média est prêt : les seules publiées, et les seules qui comptent."""
+        # Import tardif : un module de modèles ne charge pas le service d'un autre module.
+        from apps.listings import services as media_services
+
+        photos: list[ShopPhoto] = list(self.photos.all())
+        ids = [photo.media_id for photo in photos if photo.media_id is not None]
+        states = media_services.media_states(ids)
+        ready = {pk for pk, state in states.items() if state == media_services.STATE_READY}
+        return [photo for photo in photos if photo.media_id in ready]
 
     def transition_to(self, target: str) -> None:
         """Unique point de changement d'état : refuse tout ce que le diagramme n'autorise pas."""
@@ -156,10 +168,16 @@ class Shop(models.Model):
 
 
 class ShopPhoto(models.Model):
-    """Photo d'une vitrine : référence (clé d'objet) vers le stockage média, jamais le fichier."""
+    """Photo de présentation d'une vitrine : un média, sans clé étrangère (frontière de module).
+
+    Son propriétaire et son état sont contrôlés à l'ajout. `media_id` est nul pour les photos
+    à clé libre d'avant BE-077, qui ne désignent aucun fichier et ne sont plus publiées.
+    """
 
     shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="photos")
+    # Identifiant du média en texte (exposé en `key`, obsolète) ; clé libre avant BE-077.
     storage_key = models.CharField(max_length=200)
+    media_id = models.UUIDField(null=True, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -167,6 +185,11 @@ class ShopPhoto(models.Model):
         ordering = ["position", "id"]
         constraints = [
             models.UniqueConstraint(fields=["shop", "storage_key"], name="uniq_photo_key_per_shop"),
+            models.UniqueConstraint(
+                fields=["media_id"],
+                condition=models.Q(media_id__isnull=False),
+                name="uniq_photo_media",
+            ),
         ]
 
     def __str__(self) -> str:

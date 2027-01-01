@@ -93,7 +93,7 @@ def test_the_shop_photos_are_untouched_by_the_gallery():
     add(shop)
     detail = client_for(None).get(shop_url(shop.pk)).json()
     assert len(detail["photos"]) == 1
-    assert set(detail["photos"][0]) == {"id", "key"}
+    assert set(detail["photos"][0]) == {"id", "key", "images"}
 
 
 # ------------------------------------------------------------------ média

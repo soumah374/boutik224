@@ -1,4 +1,5 @@
-"""Logique métier de la vitrine : création, modification, états, photos."""
+"""Logique métier de la vitrine : création, modification, états, galerie (photos :
+`photo_services.py`)."""
 
 from __future__ import annotations
 
@@ -47,7 +48,6 @@ from .errors import (
     MediaUnknownError,
     NotProfessionalError,
     NotShopOwnerError,
-    PhotoLimitError,
     RealizationLimitError,
     ShopAlreadyExistsError,
     ShopHiddenError,
@@ -65,7 +65,6 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-MAX_PHOTOS = 10
 SAME_PLACE_DEGREES = 0.001  # environ 100 m : préciser une position ne retire pas le badge
 VISIT_MAX_METERS = 500  # distance au sol, borne incluse : preuve de présence d'un ambassadeur
 MAX_SHORT_CODE_ATTEMPTS = 5
@@ -279,38 +278,9 @@ def reinstate_shop(shop_id: int) -> Shop:
     return _transition_by_id(shop_id, Shop.Status.ACTIVE)
 
 
-@transaction.atomic
-def add_photo(actor: User, shop: Shop, storage_key: str) -> ShopPhoto:
-    locked = _lock(shop)
-    ensure_can_manage(actor, locked)
-    if locked.status == Shop.Status.CLOSED:
-        raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
-    count = locked.photos.count()
-    if count >= MAX_PHOTOS:
-        raise PhotoLimitError(details={"max": MAX_PHOTOS})
-    photo, _ = ShopPhoto.objects.get_or_create(
-        shop=locked, storage_key=storage_key, defaults={"position": count}
-    )
-    return photo
-
-
-@transaction.atomic
-def remove_photo(actor: User, shop: Shop, photo_id: int) -> bool:
-    """Supprime la photo ; refuse de retirer la dernière d'une vitrine active."""
-    locked = _lock(shop)
-    ensure_can_manage(actor, locked)
-    photo = locked.photos.filter(pk=photo_id).first()
-    if photo is None:
-        return False
-    if locked.status == Shop.Status.ACTIVE and locked.photos.count() == 1:
-        raise ShopIncompleteError(["photo"])
-    photo.delete()
-    return True
-
-
 # ------------------------------------------------------------- galerie de réalisations (F-11)
-def _lock_gallery(actor: User, shop: Shop) -> Shop:
-    """Verrou de la ligne vitrine : toutes les écritures de la galerie sont sérialisées.
+def lock_for_media_write(actor: User, shop: Shop) -> Shop:
+    """Verrou de la ligne vitrine : les écritures de la galerie et des photos sont sérialisées.
 
     `no_key` : une annonce qui tient la même photo peut encore désigner la vitrine (clé étrangère) ;
     un verrou complet provoquerait un interblocage."""
@@ -320,7 +290,23 @@ def _lock_gallery(actor: User, shop: Shop) -> Shop:
     return locked
 
 
-def _ensure_open(shop: Shop) -> None:
+def lock_professional_owner(actor: User, shop: Shop, refused: str) -> Shop:
+    """Avant de publier un contenu : compte relu sous verrou (ni la session ni le jeton ne disent
+    son rôle du moment), puis vitrine (ordre général : comptes d'abord). `refused` : message
+    rendu à un propriétaire qui n'est plus professionnel."""
+    account, refusal = professional.lock_shop_creator(actor.pk)
+    if refusal is professional.Refusal.DELETED:
+        raise AccountDeletedError()
+    if refusal is professional.Refusal.SUSPENDED:
+        raise AccountDisabledError()
+    locked = lock_for_media_write(account, shop)
+    if account.role != User.Role.PRO:
+        reason = str(account.role) if refusal is None else refusal.value
+        raise NotProfessionalError(refused, details={"reason": reason})
+    return locked
+
+
+def ensure_open(shop: Shop) -> None:
     if shop.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
 
@@ -330,7 +316,7 @@ def _clean_caption(caption: str) -> str:
     return mask_phone_numbers(clean_public_text(caption))[:CAPTION_MAX_LENGTH].strip()
 
 
-def _ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
+def ensure_media_attachable(actor: User, media_id: uuid.UUID) -> None:
     """Verrouille le média : le nettoyage des photos inutilisées attend ce rattachement."""
     states = media_services.media_states([media_id], owner_id=actor.pk, lock=True)
     state = states.get(media_id)
@@ -350,10 +336,10 @@ def add_realization(
 
     Rejouer la même demande (réseau instable) renvoie la réalisation existante.
     """
-    locked = _lock_gallery(actor, shop)
-    _ensure_open(locked)
+    locked = lock_professional_owner(actor, shop, "Ce compte ne peut pas ajouter de réalisation.")
+    ensure_open(locked)
     caption = _clean_caption(caption)
-    _ensure_media_attachable(actor, media_id)
+    ensure_media_attachable(actor, media_id)
     existing = ShopRealization.objects.filter(media_id=media_id).first()
     if existing is not None:
         if existing.shop_id == locked.pk and existing.caption == caption:
@@ -373,8 +359,8 @@ def add_realization(
 def update_realization_caption(
     actor: User, shop: Shop, realization_id: int, caption: str
 ) -> ShopRealization | None:
-    locked = _lock_gallery(actor, shop)
-    _ensure_open(locked)
+    locked = lock_professional_owner(actor, shop, "Ce compte ne peut pas modifier de légende.")
+    ensure_open(locked)
     realization = locked.realizations.filter(pk=realization_id).first()
     # Un média qui n'est plus prêt rend la réalisation invisible : elle n'existe plus pour l'API.
     if realization is None or not media_services.public_images([realization.media_id]):
@@ -391,7 +377,7 @@ def remove_realization(actor: User, shop: Shop, realization_id: int) -> bool:
 
     Permis aussi sur une vitrine fermée : retirer un contenu est toujours possible.
     """
-    locked = _lock_gallery(actor, shop)
+    locked = lock_for_media_write(actor, shop)
     realization = locked.realizations.filter(pk=realization_id).first()
     if realization is None:
         return False
@@ -408,12 +394,20 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
     « Complète » : les réalisations visibles. Celles dont le média n'est plus prêt, que le
     propriétaire ne voit pas, sont placées après.
     """
-    locked = _lock_gallery(actor, shop)
-    _ensure_open(locked)
+    locked = lock_for_media_write(actor, shop)
+    ensure_open(locked)
     everything = list(locked.realizations.all())
     images = media_services.public_images([item.media_id for item in everything])
-    items = {item.pk: item for item in everything if item.media_id in images}
-    hidden = [item for item in everything if item.media_id not in images]
+    visible = [item for item in everything if item.media_id in images]
+    return apply_order(everything, visible, ids)
+
+
+def apply_order[Item: (ShopPhoto, ShopRealization)](
+    everything: Sequence[Item], visible: Sequence[Item], ids: Sequence[int], message: str = ""
+) -> list[Item]:
+    """Range les éléments `visible` dans l'ordre de `ids`, liste complète et sans doublon de ceux-ci
+    (tout ou rien), et le reste après. Vitrine verrouillée par l'appelant."""
+    items = {item.pk: item for item in visible}
     requested = set(ids)
     details = {
         "missing": [pk for pk in items if pk not in requested],
@@ -421,8 +415,9 @@ def reorder_realizations(actor: User, shop: Shop, ids: Sequence[int]) -> list[Sh
         "duplicates": [pk for pk, count in Counter(ids).items() if count > 1],
     }
     if any(details.values()):
-        raise InvalidOrderError(details=details)
-    ordered = [items[pk] for pk in ids]
+        raise InvalidOrderError(message or None, details=details)
+    ordered: list[Item] = [items[pk] for pk in ids]
+    hidden: list[Item] = [item for item in everything if item.pk not in items]
     for position, item in enumerate([*ordered, *hidden]):
         if item.position != position:
             item.position = position
@@ -491,7 +486,7 @@ def rating_of(shop_id: int) -> tuple[float | None, int]:
 
 
 def media_ids_in_use(media_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
-    """Médias qui servent dans une galerie (nettoyage des photos inutilisées)."""
+    """Médias d'une galerie ou des photos de vitrine (nettoyage des photos inutilisées)."""
     return selectors.media_ids_in_use(media_ids)
 
 

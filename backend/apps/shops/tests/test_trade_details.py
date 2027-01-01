@@ -12,8 +12,8 @@ from .helpers import SHOPS_URL, client_for, make_pro, make_refs, shop_url, valid
 pytestmark = pytest.mark.django_db
 
 MINE_URL = f"{SHOPS_URL}mine/"
-# Vitrine (avec quartier, commune, propriétaire), métiers, photos.
-READ_QUERIES = 3
+# Vitrine (avec quartier, commune, propriétaire), métiers, photos, médias.
+READ_QUERIES = 4
 
 
 def detail(trade, *, is_active=True):

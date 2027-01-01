@@ -1,4 +1,4 @@
-"""Validation des saisies de la vitrine (bornes géographiques, horaires, clés de photo)."""
+"""Validation des saisies de la vitrine (bornes géographiques, horaires)."""
 
 from __future__ import annotations
 
@@ -8,9 +8,6 @@ from typing import Any
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MAX_INTERVALS_PER_DAY = 3
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-PHOTO_KEY = re.compile(
-    r"^shops/(?P<shop_id>\d+)/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(jpg|jpeg|png|webp)$"
-)
 
 
 def validate_opening_hours(value: Any) -> dict[str, list[list[str]]]:

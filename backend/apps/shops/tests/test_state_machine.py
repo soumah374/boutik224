@@ -5,7 +5,7 @@ import itertools
 import pytest
 
 from apps.core.models import OutboxEvent
-from apps.shops import services
+from apps.shops import photo_services, services
 from apps.shops.errors import (
     InvalidShopTransitionError,
     ShopHiddenError,
@@ -13,7 +13,7 @@ from apps.shops.errors import (
 )
 from apps.shops.models import Shop
 
-from .helpers import OTHER_PHONE, PHOTO_KEY, make_pro, make_refs
+from .helpers import OTHER_PHONE, give_photo, make_pro, make_refs
 
 pytestmark = pytest.mark.django_db
 
@@ -35,7 +35,7 @@ def complete_shop(owner, refs, status=S.PHONE_VERIFIED, **kwargs) -> Shop:
     shop = services.create_shop(
         owner, name="Atelier", trades=[refs["trade"]], quartier=refs["quartier"], **kwargs
     )
-    services.add_photo(owner, shop, PHOTO_KEY.format(shop_id=shop.pk))
+    give_photo(shop)
     shop.refresh_from_db()
     if status != shop.status:
         Shop.objects.filter(pk=shop.pk).update(status=status)
@@ -218,7 +218,7 @@ def test_cannot_remove_last_photo_of_active_shop():
     shop = complete_shop(owner, refs, status=S.ACTIVE)
     photo = shop.photos.get()
     with pytest.raises(Incomplete):
-        services.remove_photo(owner, shop, photo.pk)
+        photo_services.remove_photo(owner, shop, photo.pk)
     assert shop.photos.count() == 1
 
 
@@ -232,14 +232,3 @@ def test_active_shop_cannot_blank_required_fields():
         services.update_shop(owner, shop, trades=[])
     with pytest.raises(ShopIncompleteError):
         services.update_shop(owner, shop, quartier=None)
-
-
-def test_photo_limit_and_duplicates():
-    from apps.shops.errors import PhotoLimitError
-
-    owner = make_pro()
-    shop = services.create_shop(owner, name="Atelier")
-    for i in range(services.MAX_PHOTOS):
-        services.add_photo(owner, shop, f"shops/{shop.pk}/p{i}.jpg")
-    with pytest.raises(PhotoLimitError):
-        services.add_photo(owner, shop, f"shops/{shop.pk}/extra.jpg")
