@@ -33,6 +33,7 @@
           "vos accords sur ces textes : le texte, sa version et la date."
         ],
         "Quand l’équipe vous donne un code, elle note qui l’a créé, le motif et les deux derniers chiffres du numéro.",
+        "Le journal des actions de l’équipe note par exemple une suspension, une modification du compte ou le passage en professionnel : qui, quand, et le motif s’il y en a un. Il n’est jamais effacé.",
         "Les numéros sont masqués dans les journaux techniques de l’application.",
         "Pour limiter les abus, votre adresse internet (IP) est utilisée et gardée deux jours au plus, le plus souvent sous forme d’empreinte."
       ]
@@ -132,7 +133,7 @@
       "body": [
         "Votre numéro et votre nom sont effacés et vos appareils déconnectés.",
         "La vitrine est fermée et vidée, les textes des annonces, des avis et des signalements sont effacés. Vos photos sont supprimées dans les moments qui suivent.",
-        "Restent, sans votre nom ni votre numéro : les passages, les cartes, les notes des avis, les paiements, les preuves d’accord et le journal des SMS.",
+        "Restent, sans votre nom ni votre numéro : les passages, les cartes, les notes des avis, les paiements, les preuves d’accord, le journal des SMS et le journal des actions de l’équipe.",
         "Une vitrine déjà consultée peut rester lisible 7 jours au plus sur le téléphone d’un visiteur sans réseau."
       ]
     },
