@@ -7,8 +7,8 @@ const info = Object.fromEntries(
   Object.keys(LEGAL.info).map((key) => [key, 'exemple']),
 ) as unknown as LegalConfig['info'];
 
-const draft = { version: '2027-01-01', validated: false };
-const done = { version: '2027-01-01', validated: true };
+const draft = { version: '2027-01-01', validated: false, published: [] };
+const done = { version: '2027-01-01', validated: true, published: [] };
 const reachable: ContactConfig = {
   whatsapp: '',
   phone: '',
@@ -81,8 +81,10 @@ describe('configuration des textes', () => {
   );
 
   it('accepte une correction d’une même date', () => {
-    const terms = { version: '2027-01-01.2', validated: true };
-    expect(legalProblems({ ...valid, documents: { ...valid.documents, terms } }, reachable)).toEqual([]);
+    const terms = { version: '2027-01-01.2', validated: true, published: [] };
+    expect(
+      legalProblems({ ...valid, documents: { ...valid.documents, terms } }, reachable),
+    ).toEqual([]);
   });
 
   it('conditions et confidentialité se publient ensemble', () => {

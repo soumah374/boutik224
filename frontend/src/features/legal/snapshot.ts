@@ -61,3 +61,21 @@ export function archiveProblems(
   }
   return problems;
 }
+
+/** Une version publiée reste listée dans la configuration, et archivée. */
+export function publishedProblems({ documents }: LegalConfig, archived: string[]): string[] {
+  const listed = Object.entries(documents).flatMap(([key, { published }]) =>
+    published.map((version) => archiveName(key as LegalDocumentKey, version)),
+  );
+  const current = Object.entries(documents)
+    .filter(([, { validated }]) => validated)
+    .map(([key, { version }]) => archiveName(key as LegalDocumentKey, version));
+  return [
+    ...listed
+      .filter((name) => !archived.includes(name))
+      .map((name) => `${name} : version publiée sans archive`),
+    ...[...new Set([...archived, ...current])]
+      .filter((name) => !listed.includes(name))
+      .map((name) => `${name} : à ajouter à « published » dans config/legal.ts`),
+  ];
+}

@@ -24,11 +24,17 @@ export interface LegalInfo {
   consentRetention: string;
   /** Durée de conservation des copies de sauvegarde. */
   backupRetention: string;
+  /** Durée pendant laquelle l'hébergement garde l'adresse IP dans ses journaux. */
+  serverLogRetention: string;
+  /** Durée de conservation prévue du journal des SMS. */
+  smsLogRetention: string;
 }
 
 export interface LegalDocumentState {
   version: string;
   validated: boolean;
+  /** Toutes les versions publiées, à compléter à chaque publication et jamais raccourci. */
+  published: string[];
 }
 
 export interface LegalConfig {
@@ -55,10 +61,12 @@ export const LEGAL: LegalConfig = {
     applicableLaw: '',
     consentRetention: '',
     backupRetention: '',
+    serverLogRetention: '',
+    smsLogRetention: '',
   },
   documents: {
-    terms: { version: '2027-01-01', validated: false },
-    privacy: { version: '2027-01-01', validated: false },
-    publicProfile: { version: '2027-01-01', validated: false },
+    terms: { version: '2027-01-01', validated: false, published: [] },
+    privacy: { version: '2027-01-01', validated: false, published: [] },
+    publicProfile: { version: '2027-01-01', validated: false, published: [] },
   },
 };

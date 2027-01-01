@@ -19,7 +19,9 @@
       "minimumAge": "âge minimum",
       "applicableLaw": "droit applicable",
       "consentRetention": "durée de conservation des accords",
-      "backupRetention": "durée de conservation des sauvegardes"
+      "backupRetention": "durée de conservation des sauvegardes",
+      "serverLogRetention": "durée des journaux de l’hébergement",
+      "smsLogRetention": "durée de conservation du journal des SMS"
     }
   },
   "consent": {

@@ -27,9 +27,10 @@
     {
       "id": "compte",
       "title": "Votre compte",
-      "summary": "Un compte par numéro de mobile guinéen. Gardez vos codes pour vous.",
+      "summary": "Un compte par numéro de mobile guinéen.",
       "body": [
-        "La connexion se fait avec un code à usage unique. Ne le donnez à personne : l’équipe ne le demande jamais.",
+        "La connexion se fait avec un code à usage unique. Ce code est personnel : ne le donnez à personne.",
+        "Le code d’un passage, lui, se donne au commerçant pour le confirmer.",
         "Âge minimum pour utiliser le service : {minimumAge}."
       ]
     },
@@ -47,15 +48,8 @@
       "title": "Ce que vous publiez",
       "summary": "Vous choisissez vos textes et vos photos.",
       "body": [
-        "Une vitrine, une annonce ou un avis peut être signalé à l’équipe pour ces motifs :",
-        [
-          "publicité ou contenu répété ;",
-          "faux ou trompeur ;",
-          "injurieux ou choquant ;",
-          "interdit par la loi ;",
-          "donnée personnelle ;",
-          "autre."
-        ]
+        "L’application n’a pas encore de bouton pour signaler un contenu.",
+        "Pour en signaler un, adressez-vous à l’équipe : voyez « Aide et contact »."
       ]
     },
     {
@@ -70,16 +64,15 @@
       "id": "paiements",
       "title": "Paiements",
       "summary": "L’application ne propose aujourd’hui aucun paiement.",
-      "body": [
-        "Les montants du service sont en francs guinéens (GNF). Les conditions d’un paiement seront ajoutées à ce texte avant qu’il soit proposé dans l’application."
-      ]
+      "body": ["Les montants du service sont en francs guinéens (GNF)."]
     },
     {
       "id": "fin",
       "title": "Quitter le service",
-      "summary": "Vous pouvez supprimer votre compte à tout moment, dans Profil.",
+      "summary": "Vous pouvez supprimer votre compte dans Profil.",
       "body": [
-        "La suppression est définitive. La politique de confidentialité dit ce qui est effacé et ce qui est gardé."
+        "La suppression est définitive. La politique de confidentialité dit ce qui est effacé et ce qui est gardé.",
+        "Un compte suspendu ne peut plus se connecter, donc pas se supprimer lui-même : adressez-vous à l’équipe, par « Aide et contact »."
       ]
     },
     {
@@ -87,7 +80,7 @@
       "title": "Quand ce texte change",
       "summary": "Chaque version est datée.",
       "body": [
-        "Après un changement important, l’application vous demande de nouveau votre accord quand vous ouvrez une page de votre compte.",
+        "L’application peut vous demander de nouveau votre accord quand un texte change.",
         "Droit applicable : {applicableLaw}."
       ]
     }

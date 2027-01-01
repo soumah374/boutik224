@@ -24,7 +24,7 @@
         "Le compte s’ouvre avec un numéro de mobile guinéen et un code à usage unique, reçu par SMS ou donné par l’équipe.",
         "Le service enregistre :",
         [
-          "votre numéro, chiffré dans la base ;",
+          "votre numéro, chiffré dans la base, et une empreinte de ce numéro ;",
           "votre nom, seulement si vous le donnez ;",
           "votre langue et le type de votre compte ;",
           "la date d’inscription et de vérification du numéro ;",
@@ -32,10 +32,11 @@
           "votre choix sur les communications marketing et sa date ;",
           "vos accords sur ces textes : le texte, sa version et la date."
         ],
-        "Quand l’équipe vous donne un code, elle note qui l’a créé, le motif et les deux derniers chiffres du numéro.",
+        "Quand l’équipe vous donne un code, elle note qui l’a créé, le motif, une empreinte du numéro et ses deux derniers chiffres.",
         "Le journal des actions de l’équipe note par exemple une suspension, une modification du compte ou le passage en professionnel : qui, quand, et le motif s’il y en a un. Il n’est jamais effacé.",
-        "Les numéros sont masqués dans les journaux techniques de l’application.",
-        "Pour limiter les abus, votre adresse internet (IP) est utilisée et gardée deux jours au plus, le plus souvent sous forme d’empreinte."
+        "L’application masque les numéros dans ses journaux techniques.",
+        "Pour limiter les abus, l’application utilise votre adresse internet (IP), le plus souvent sous forme d’empreinte.",
+        "Combien de temps l’hébergement garde l’adresse IP dans ses journaux : {serverLogRetention}."
       ]
     },
     {
@@ -56,7 +57,7 @@
       "summary": "Les visites sont comptées, sans garder la liste des visiteurs.",
       "body": [
         "Le service compte les vues et les appuis sur « Appeler » et « WhatsApp ». Le commerçant voit des totaux par jour.",
-        "Pour ne pas compter deux fois la même personne, il calcule une empreinte à partir de votre compte, ou de votre adresse IP et de votre navigateur. Elle est effacée au bout de 48 heures.",
+        "Pour ne pas compter deux fois la même personne, il calcule une empreinte à partir de votre compte, ou de votre adresse IP et de votre navigateur. Elle est effacée au bout de trois jours au plus.",
         "« Près de chez moi » utilise votre position sur votre téléphone, sans l’envoyer."
       ]
     },
@@ -66,6 +67,8 @@
       "summary": "Ces fonctions existent dans le service, mais l’application ne les propose pas encore à l’écran.",
       "body": [
         "Pour confirmer un passage, le commerçant peut saisir votre numéro : vous recevez un code par SMS. Le passage note la vitrine, la date, la méthode et votre compte, ou une empreinte de votre numéro.",
+        "Si la demande n’est pas confirmée, elle expire et cette empreinte est effacée.",
+        "Après un passage, un message avec votre solde de fidélité peut vous être envoyé, avec ou sans compte ; sans compte, c’est un SMS, et il n’y a pas aujourd’hui de moyen de le refuser.",
         "Le commerçant voit ses clients fidèles : votre nom si vous l’avez donné, les deux derniers chiffres de votre numéro, votre dernier passage et votre solde.",
         "Un avis est public, sans votre nom. Un signalement ou une contestation est lu par l’équipe de modération.",
         "Lors d’une visite de vérification, la position de l’ambassadeur peut être enregistrée."
@@ -90,7 +93,8 @@
           "le thème choisi, et le fait d’avoir vu l’accueil ;",
           "les listes des communes et des métiers ;",
           "les 10 dernières vitrines consultées, 7 jours au plus, avec leur numéro professionnel public ;",
-          "pendant la connexion, l’attente entre deux SMS, sans votre numéro."
+          "pendant la connexion, un repère de la demande de code et l’attente entre deux SMS, sans votre numéro ;",
+          "les fichiers de l’application, pour l’ouvrir sans réseau."
         ],
         "L’application ne contient aucun outil de publicité ni de mesure d’audience d’une autre société."
       ]
@@ -102,6 +106,8 @@
       "body": [
         [
           "le public : le contenu des vitrines en ligne et les avis ;",
+          "le commerçant : les totaux de visites de sa vitrine et, pour ses clients, ce qui est dit dans « Passages, fidélité, avis et signalements » ;",
+          "l’ambassadeur : le nom, l’état et le quartier des vitrines inscrites avec son code ;",
           "l’équipe qui administre le service : les informations de votre compte, dont votre numéro ;",
           "le fournisseur de SMS : votre numéro et le message envoyé ;",
           "l’opérateur de paiement mobile, lors d’un paiement ;",
@@ -119,8 +125,10 @@
           "traces des codes donnés par l’équipe : 12 mois ;",
           "historique des messages envoyés à votre compte : 90 jours ;",
           "numéro gardé pour envoyer un solde de fidélité : 25 heures au plus, chiffré ;",
-          "empreinte du numéro d’un client sans compte : effacée 30 jours après un passage confirmé ; elle reste plus longtemps avec une carte de fidélité en cours, ou après une demande jamais confirmée."
+          "empreinte du numéro notée sur un passage confirmé d’un client sans compte : effacée au bout de 30 jours ;",
+          "empreinte gardée par la carte de fidélité d’un client sans compte : aussi longtemps que la carte. Une carte restée longtemps sans passage, et sans récompense à retirer, est supprimée."
         ],
+        "Votre compte et votre vitrine sont gardés tant que vous ne les supprimez pas.",
         "Le journal des SMS (date, type, empreinte et deux derniers chiffres du numéro), les passages et les paiements n’ont aujourd’hui aucun effacement automatique.",
         "Durée de conservation prévue des preuves d’accord : {consentRetention}. Le service ne les efface pas encore automatiquement.",
         "Copies de sauvegarde : {backupRetention}."
@@ -131,9 +139,21 @@
       "title": "Supprimer votre compte",
       "summary": "Vous pouvez le faire vous-même, dans Profil. C’est définitif.",
       "body": [
-        "Votre numéro et votre nom sont effacés et vos appareils déconnectés.",
-        "La vitrine est fermée et vidée, les textes des annonces, des avis et des signalements sont effacés. Vos photos sont supprimées dans les moments qui suivent.",
-        "Restent, sans votre nom ni votre numéro : les passages, les cartes, les notes des avis, les paiements, les preuves d’accord, le journal des SMS et le journal des actions de l’équipe.",
+        "Un compte suspendu ne peut plus se connecter, donc pas se supprimer lui-même : adressez-vous à l’équipe, par « Aide et contact ».",
+        "Votre numéro, votre nom et votre accord marketing sont effacés, et vos appareils déconnectés.",
+        "La vitrine est fermée et vidée. Les annonces, les textes des avis et des signalements, les motifs de contestation et l’historique de vos messages sont effacés. Vos photos sont ensuite supprimées automatiquement.",
+        "Restent, sans votre nom ni votre numéro en clair :",
+        [
+          "le compte vidé et ses dates, et vos appareils : identifiant et dates ;",
+          "la vitrine fermée et les annonces, vidées (les prix restent) ;",
+          "les passages, les cartes, les notes des avis et les paiements ;",
+          "les signalements et les contestations, sans votre texte, et les notes de l’équipe de modération ;",
+          "les preuves d’accord ;",
+          "le journal des actions de l’équipe ;",
+          "les traces des codes donnés par l’équipe : empreinte et deux derniers chiffres du numéro, motif, pendant 12 mois ;",
+          "le journal des SMS : l’empreinte de votre numéro et ses deux derniers chiffres, sans durée fixée aujourd’hui."
+        ],
+        "Durée prévue pour le journal des SMS : {smsLogRetention}.",
         "Une vitrine déjà consultée peut rester lisible 7 jours au plus sur le téléphone d’un visiteur sans réseau."
       ]
     },
