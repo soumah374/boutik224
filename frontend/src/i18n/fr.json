@@ -238,7 +238,7 @@
       "media": "Cette photo n’a pas pu être utilisée. Choisissez-en une autre.",
       "notReady": "La photo est encore en préparation. Réessayez dans un instant."
     },
-    "notRemoved": "La photo est encore là pour l’instant. Le retrait peut encore aboutir : vérifiez plus tard.",
+    "notRemoved": "La photo est encore là pour l’instant. Le retrait peut encore aboutir : revenez sur cette page plus tard.",
     "notAdded": "La photo n’apparaît pas pour l’instant."
   },
   "realizations": {
@@ -763,7 +763,7 @@
       "text": "L’ancien QR code imprimé cessera de marcher : il faudra imprimer le nouveau. Le lien de partage ne change pas.",
       "yes": "Renouveler"
     },
-    "unchanged": "Le renouvellement n’apparaît pas pour l’instant : le code peut encore changer. Revenez sur cette page avant de l’imprimer."
+    "unchanged": "Le renouvellement n’apparaît pas pour l’instant : le code peut encore changer. Avant de l’imprimer, quittez cette page puis rouvrez-la."
   },
   "doubt": {
     "check": "Vérifier",
