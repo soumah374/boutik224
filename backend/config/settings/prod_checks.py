@@ -7,6 +7,7 @@ Les messages d'erreur ne citent JAMAIS une valeur secrète, seulement le NOM du 
 import ipaddress
 import re
 from collections.abc import Mapping, Sequence
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
@@ -110,6 +111,44 @@ def validate_int_range(name: str, raw: str, minimum: int, maximum: int) -> int:
     if not minimum <= value <= maximum:
         raise ImproperlyConfigured(f"{name} doit être compris entre {minimum} et {maximum}.")
     return value
+
+
+_LEGAL_VERSION = re.compile(r"(\d{4}-\d\d-\d\d)(?:\.([1-9]\d?))?")
+
+
+def legal_version_key(version: str) -> tuple[date, int]:
+    """Ordre des versions d'un texte (BE-075) : `AAAA-MM-JJ`, puis correction `.1` à `.99`."""
+    match = _LEGAL_VERSION.fullmatch(version)
+    if match is None:
+        raise ValueError(version)
+    return date.fromisoformat(match[1]), int(match[2] or 0)
+
+
+def validate_legal_versions(versions: Mapping[str, str]) -> None:
+    """Versions publiées des textes, indexées par le nom du réglage. Vide : non publié. Les
+    conditions et la politique de confidentialité sont publiées ensemble, avec pour chacune la
+    version courante et la dernière qui exige un nouvel accord."""
+    for name, value in versions.items():
+        if not value:
+            continue
+        try:
+            legal_version_key(value)
+        except ValueError:
+            raise ImproperlyConfigured(
+                f"{name} doit être une date AAAA-MM-JJ, suivie au besoin de .1 à .99."
+            ) from None
+    documents = ("LEGAL_TERMS", "LEGAL_PRIVACY")
+    pairs = [(f"{prefix}_VERSION", f"{prefix}_REQUIRED_VERSION") for prefix in documents]
+    names = [name for pair in pairs for name in pair]
+    if not any(versions[name] for name in names):
+        return
+    if missing := [name for name in names if not versions[name]]:
+        raise ImproperlyConfigured(
+            f"Textes publiés partiellement, renseigner : {', '.join(missing)}."
+        )
+    for current, required in pairs:
+        if legal_version_key(versions[required]) > legal_version_key(versions[current]):
+            raise ImproperlyConfigured(f"{required} ne peut pas être postérieure à {current}.")
 
 
 PRICED_SMS_PROVIDERS = frozenset({"aggregator", "operator"})

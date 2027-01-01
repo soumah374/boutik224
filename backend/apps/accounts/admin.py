@@ -32,7 +32,7 @@ from .admin_stale_page import (
     remember_displayed,
 )
 from .errors import OtpUnavailableError
-from .models import AdminOtpIssue, User
+from .models import AdminOtpIssue, LegalAcceptance, User
 from .phone import mask_phone, normalize_phone
 
 REASON_REQUIRED = "Le motif est obligatoire pour suspendre, réactiver ou changer un rôle interne."
@@ -495,3 +495,29 @@ class TeamGroupAdmin(BaseGroupAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return super().has_delete_permission(request, obj) and _is_administrator(request)
+
+
+@admin.register(LegalAcceptance)
+class LegalAcceptanceAdmin(admin.ModelAdmin):
+    """Preuves d'accord, en lecture seule. Le compte n'est désigné que par son identifiant :
+    ni numéro (même masqué), ni nom."""
+
+    list_display = ("accepted_at", "member", "document", "version", "context")
+    list_filter = ("document", "context")
+    fields = ("member", "document", "version", "context", "accepted_at")
+    readonly_fields = fields
+    search_fields = ("=user__id",)
+    search_help_text = "Identifiant du compte."
+
+    @admin.display(description="Compte", ordering="user_id")
+    def member(self, obj: LegalAcceptance) -> str:
+        return f"#{obj.user_id}"
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False

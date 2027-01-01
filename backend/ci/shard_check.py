@@ -8,6 +8,7 @@ dépend pas de ce que les parties disent avoir vu.
 import json
 import os
 import re
+import sqlite3
 import subprocess  # noqa: S404  # nosec B404
 import sys
 from collections import Counter
@@ -74,7 +75,7 @@ def _readable(measure: Path) -> bool:
     try:
         data.read()
         return bool(data.measured_files())
-    except CoverageException:
+    except (CoverageException, sqlite3.Error):  # fichier abîmé : l'un ou l'autre
         return False
 
 

@@ -23,7 +23,7 @@ from django.db.models import F, QuerySet
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from apps.accounts import professional
+from apps.accounts import legal_services, professional
 from apps.accounts.errors import AccountDisabledError
 from apps.accounts.models import User
 from apps.core.client_ip import ip_bucket
@@ -181,9 +181,14 @@ def create_shop(
     opening_hours: dict[str, Any] | None = None,
     phone: str = "",
     whatsapp_phone: str = "",
+    public_profile_consent_version: str | None = None,
 ) -> Shop:
     """Crée la vitrine ; un client devient professionnel dans la même transaction (BE-068). Elle
-    passe à « numéro vérifié » si le numéro du compte l'est."""
+    passe à « numéro vérifié » si le numéro du compte l'est. L'accord sur les informations
+    publiques, s'il est transmis, est enregistré avec elle (BE-075) : sinon rien n'est créé. Un
+    refus de sa version est jugé avant le quota, qu'il ne consomme pas."""
+    if public_profile_consent_version is not None:
+        legal_services.check_public_profile_version(public_profile_consent_version)
     _enforce_creation_quota(owner)
     creator = _lock_creator(owner)
     shop = _insert_shop(
@@ -196,6 +201,8 @@ def create_shop(
         phone=phone,
         whatsapp_phone=whatsapp_phone,
     )
+    if public_profile_consent_version is not None:
+        legal_services.record_public_profile_consent(creator, public_profile_consent_version)
     professional.make_professional(creator)
     shop.trades.set(trades)
     publish_event("shop.created", {"shop_id": shop.pk})
