@@ -269,8 +269,6 @@ const LOOKS = [
 
 for (const look of LOOKS) {
   test(`écrans de FE-049 : ${look.name}`, async ({ page }) => {
-    // Une douzaine d'écrans, chacun passé à axe : trop pour le délai ordinaire sous charge.
-    test.slow();
     await page.setViewportSize({ width: look.width, height: 740 });
     await page.emulateMedia({ colorScheme: look.theme });
     if (look.font !== 16) {
