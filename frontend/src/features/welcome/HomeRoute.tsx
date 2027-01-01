@@ -23,7 +23,8 @@ export default function HomeRoute() {
   const [welcomeAt] = useState(() =>
     !search && !hash && !redirected && welcome.due() ? key : null,
   );
-  // Toute autre entrée d'historique (« Accueil », « Passer ») montre l'accueil habituel.
-  if (welcomeAt === key) return <Welcome />;
+  // Toute autre entrée d'historique (« Accueil », « Passer ») montre l'accueil habituel, sauf
+  // l'ancre du lien d'évitement, qui ne quitte pas l'écran.
+  if (welcomeAt !== null && (welcomeAt === key || hash)) return <Welcome />;
   return <HomePage focusTitle={Boolean(fromWelcome) && type !== 'POP'} />;
 }
