@@ -163,7 +163,10 @@ test('vitrine, photo, mise en ligne, QR code', async ({ page }) => {
   await expect(done).toBeFocused();
   expect(state.publishes).toBe(1);
 
-  await page.getByRole('link', { name: 'Voir la page publique' }).click();
+  const view = page.getByRole('link', { name: 'Voir la page publique' });
+  // Un bouton, comme ailleurs : pas de soulignement de lien.
+  await expect(view).toHaveCSS('text-decoration-line', 'none');
+  await view.click();
   // « Ma vitrine » porte le même titre : attendre que la page publique l'ait remplacée.
   await expect(page).toHaveURL(/\/shops\/7$/);
   await expect(page.getByRole('region', { name: 'Gérer ma vitrine' })).toHaveCount(0);
