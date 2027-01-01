@@ -23,13 +23,16 @@ function Back() {
   );
 }
 
-/** La fiche d'une vitrine : retour, motif au pictogramme du métier, puis les informations. */
+/** La fiche d'une vitrine : retour, couverture ou motif, puis les informations. */
 export function ShopLayout({
   trade,
   action,
+  media,
   children,
 }: {
   trade?: string | undefined;
+  /** La couverture ; sans elle, le motif au pictogramme du métier. */
+  media?: ReactNode;
   /** Action secondaire, face au retour (« Partager »). */
   action?: ReactNode;
   children: ReactNode;
@@ -41,7 +44,7 @@ export function ShopLayout({
         {action}
       </div>
       <div className={styles.profile}>
-        <PhotoSlot trade={trade} />
+        {media ?? <PhotoSlot trade={trade} />}
         <div className={styles.details}>{children}</div>
       </div>
     </>

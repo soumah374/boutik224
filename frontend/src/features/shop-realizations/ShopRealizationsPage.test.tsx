@@ -80,6 +80,9 @@ afterEach(() => {
   act(() => void window.dispatchEvent(new Event('online')));
 });
 
+// « Ma vitrine » chargée d'avance : à froid, sous charge, elle dépasse l'attente d'un test.
+beforeAll(() => import('../shop/ShopPage'));
+
 const THREE = [work(1, 'Robe'), work(2, 'Boubou'), work(3)];
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const noButton = (name: string | RegExp) => screen.queryByRole('button', { name });

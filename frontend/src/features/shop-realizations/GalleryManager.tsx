@@ -1,5 +1,5 @@
 import { LogIn, Save, Trash2, Undo2 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { needsReconnect } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
@@ -7,10 +7,12 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { cx } from '../../components/ui/cx';
 import panels from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
+import { useFocusOnceClosed } from '../../components/ui/useModal';
+import { useReorder, type Direction } from '../../lib/useReorder';
 import { MAX_REALIZATIONS, type Realization } from '../shop-public/useRealizations';
 import { AddRealization } from './AddRealization';
-import { RealizationItem, type Direction } from './RealizationItem';
-import styles from './ShopRealizations.module.css';
+import { RealizationItem } from './RealizationItem';
+import styles from '../../components/ui/PhotoList.module.css';
 import { galleryMessage, useGallery } from './useGallery';
 
 interface Props {
@@ -23,22 +25,14 @@ interface Props {
   focusTitle: () => void;
 }
 
-/** L'ordre choisi, appliqué à la liste du moment : ajouts à la fin, retraits ignorés. */
-function arrange(items: Realization[], order: number[] | null): Realization[] {
-  if (!order) return items;
-  const chosen = order.flatMap((id) => items.find((item) => item.id === id) ?? []);
-  return [...chosen, ...items.filter(({ id }) => !order.includes(id))];
-}
-
 export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }: Props) {
   const { t } = useTranslation();
   const { add, rename, reorder, remove } = useGallery(shopId);
-  const [order, setOrder] = useState<number[] | null>(null);
   const [notice, setNotice] = useState({ text: '', round: 0 });
   const [lost, setLost] = useState('');
   const [removing, setRemoving] = useState<number | null>(null);
-  const moved = useRef<{ id: number; direction: Direction } | null>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const focusAfterRemoval = useFocusOnceClosed(removing !== null, focusTitle);
+  const { shown, dirty, list, move, clear } = useReorder(items, closed);
 
   /** Annonce la réussite ; un texte identique au précédent est annoncé lui aussi. */
   const announce = (text: string) => {
@@ -52,29 +46,9 @@ export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }
     focusTitle();
   };
 
-  const shown = closed ? items : arrange(items, order);
-  const dirty = shown.some((item, index) => item.id !== items[index]?.id);
-
-  // La photo déplacée emporte le focus ; arrivée au bout, il passe à l'autre bouton.
-  useLayoutEffect(() => {
-    if (!moved.current) return;
-    const { id, direction } = moved.current;
-    moved.current = null;
-    const find = (to: Direction) =>
-      list.current?.querySelector<HTMLButtonElement>(`[data-move="${id}-${to}"]`);
-    const same = find(direction);
-    (same?.disabled ? find(direction === 'up' ? 'down' : 'up') : same)?.focus();
-  }, [order]);
-
-  const move = (id: number, direction: Direction) => {
-    const ids = shown.map((item) => item.id);
-    const from = ids.indexOf(id);
-    const to = from + (direction === 'up' ? -1 : 1);
-    ids.splice(to, 0, ...ids.splice(from, 1));
-    moved.current = { id, direction };
+  const moveTo = (id: number, direction: Direction) => {
     reorder.reset();
-    setOrder(ids);
-    announce(t('realizations.moved', { n: to + 1, count: ids.length }));
+    announce(t('realizations.moved', move(id, direction)));
   };
 
   const saveOrder = () =>
@@ -82,7 +56,7 @@ export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }
       shown.map(({ id }) => id),
       {
         onSuccess: () => {
-          setOrder(null);
+          clear();
           announce(t('realizations.order.saved'));
           focusTitle();
         },
@@ -93,10 +67,9 @@ export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }
     if (removing === null) return;
     remove.mutate(removing, {
       onSuccess: () => {
+        focusAfterRemoval();
         setRemoving(null);
         announce(t('realizations.removed'));
-        // Après la fermeture de la fenêtre, qui rend le focus à un bouton disparu.
-        setTimeout(focusTitle, 0);
       },
     });
   };
@@ -145,7 +118,7 @@ export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }
                 icon={Undo2}
                 disabled={reorder.isPending}
                 onClick={() => {
-                  setOrder(null);
+                  clear();
                   reorder.reset();
                   announce(t('realizations.order.cancelled'));
                   focusTitle();
@@ -170,7 +143,7 @@ export function GalleryManager({ shopId, items, closed, addRefused, focusTitle }
               rename={rename}
               onLost={reportLost}
               onRenamed={() => announce(t('realizations.caption.saved'))}
-              onMove={move}
+              onMove={moveTo}
               onRemove={(id) => {
                 remove.reset();
                 setRemoving(id);

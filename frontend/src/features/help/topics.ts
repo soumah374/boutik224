@@ -35,7 +35,9 @@ export const TOPICS: Topic[] = [
     key: 'shop',
     questions: [
       { id: 'creer-ma-vitrine', actions: ['present'] },
-      { id: 'vitrine-visible', actions: ['shop'] },
+      { id: 'vitrine-visible', actions: ['shop', 'contact'] },
+      { id: 'qr-code', actions: ['shop'] },
+      { id: 'partager-ma-vitrine', actions: ['shop'] },
       { id: 'modifier-ma-vitrine', actions: ['shop'] },
       { id: 'numero-affiche' },
       { id: 'signaler-une-vitrine', actions: ['contact'] },

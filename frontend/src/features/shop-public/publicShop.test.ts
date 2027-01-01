@@ -74,7 +74,7 @@ describe('valeurs reçues', () => {
 
   it('ne garde que ce que l’écran montre : ni clé de photo, ni statut, ni champ en plus', () => {
     const kept = JSON.stringify(parsed({ owner: { phone: '+224600000000' } }));
-    expect(kept).not.toMatch(/facade|photos|owner|status|600000000/);
+    expect(kept).not.toMatch(/facade|"key"|owner|status|600000000/);
   });
 });
 
@@ -89,6 +89,7 @@ describe('copie hors ligne', () => {
     saveShop(storage, parsed());
     const kept = parsed();
     delete kept.location;
+    delete kept.photos;
     expect(readShop(storage, 7)).toEqual({ at: now, shop: kept });
     removeShop(storage, 7);
     expect(readShop(storage, 7)).toBeUndefined();

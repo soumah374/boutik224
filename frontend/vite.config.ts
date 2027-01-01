@@ -81,7 +81,7 @@ export default defineConfig(({ mode }) => {
           globIgnores: [
             '**/node_modules/**',
             '**/StylePage-*',
-            '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage,ShopRealizationsPage}-*',
+            '**/{LoginPage,ProfilePage,ShopPage,ShopCreatePage,ShopEditPage,ShopPhotosPage,ShopQrPage,ShopRealizationsPage}-*',
             '**/{ShopForm,schemas}-*',
             // L'administration ne pèse pas sur les téléphones du public.
             '**/assets/admin/**',

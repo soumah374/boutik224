@@ -58,15 +58,18 @@ export function nextSendAt(count: number, elapsed: number, windowMs: number): nu
  * ensemble (à la différence de `verifyBlocks.ts`, où l'on retient la plus avancée sans rien refuser).
  */
 export function createSendClock(): (first: number) => number | null {
-  let seen: { first: number; wall: number; monotonic: number } | null = null;
+  let seen: { first: number; wall: number; monotonic: number; elapsed: number } | null = null;
   return (first) => {
     const wall = Date.now();
     const monotonic = performance.now();
-    if (seen?.first !== first) seen = { first, wall, monotonic };
+    if (seen?.first !== first) seen = { first, wall, monotonic, elapsed: 0 };
     const before = seen.wall - first;
     const wallDelta = wall - seen.wall;
     const monotonicDelta = monotonic - seen.monotonic;
     if (before < 0 || Math.abs(wallDelta - monotonicDelta) > CLOCK_TOLERANCE_MS) return null;
-    return before + Math.max(wallDelta, monotonicDelta);
+    // Jamais moins qu'à la lecture précédente : une horloge murale qui recule un peu allongerait
+    // sinon l'attente du créneau déjà noté.
+    seen.elapsed = Math.max(seen.elapsed, before + Math.max(wallDelta, monotonicDelta));
+    return seen.elapsed;
   };
 }

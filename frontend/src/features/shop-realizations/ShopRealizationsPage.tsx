@@ -13,7 +13,7 @@ import { NoShop } from '../shop/NoShop';
 import { NotProNotice, useNotPro } from '../shop/NotProNotice';
 import { useMyShop, type Shop } from '../shop/shopApi';
 import { GalleryManager } from './GalleryManager';
-import styles from './ShopRealizations.module.css';
+import styles from '../../components/ui/PhotoList.module.css';
 
 function Failure({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
@@ -38,7 +38,9 @@ function Gallery({ shop, focusTitle }: { shop: Shop; focusTitle: () => void }) {
   if (data) {
     return (
       <GalleryManager
-        {...(notPro && { addRefused: <NotProNotice /> })}
+        {...(notPro && {
+          addRefused: <NotProNotice status={shop.status} hasPhoto={shop.photos.length > 0} />,
+        })}
         shopId={shop.id}
         items={data}
         closed={shop.status === 'closed'}

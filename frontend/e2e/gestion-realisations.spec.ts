@@ -212,3 +212,23 @@ test.describe('états à 360 px', () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/realisations-200.png`, fullPage: true });
   });
 });
+
+// Le retrait rend le focus au titre une fois la fenêtre fermée : jamais par une minuterie, qui peut
+// passer avant que la page ne soit de nouveau utilisable. Ici les minuteries nulles passent au plus tôt.
+test('retrait : le focus revient au titre, quel que soit l’ordre des minuteries', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const later = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) => {
+      if (ms) return later(run, ms, ...args);
+      queueMicrotask(run);
+      return 0;
+    }) as typeof window.setTimeout;
+  });
+  await open(page, ['Robe', 'Boubou']);
+  await page.getByRole('button', { name: 'Retirer la réalisation 2' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Retirer' }).click();
+  await expect(list(page).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});

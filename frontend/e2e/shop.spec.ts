@@ -96,7 +96,7 @@ test('un professionnel crée sa vitrine', async ({ page }) => {
   await page.getByRole('button', { name: 'Créer ma vitrine' }).click();
 
   await expect(page.getByRole('heading', { name: 'Atelier Mariama' })).toBeVisible();
-  await expect(page.getByText('Numéro vérifié')).toBeVisible();
+  await expect(page.getByText('Pas encore en ligne', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute(
     'href',
     'https://wa.me/224622123456',
