@@ -366,6 +366,73 @@ describe('vitrine inconnue à l’ouverture puis réponse perdue (B1)', () => {
   });
 });
 
+it('vérification en échec elle aussi : « Ma vitrine » par le profil dit le rôle du serveur', async () => {
+  const { state, accept, onPost } = account();
+  // 500 : la lecture à l'ouverture échoue, puis la vérification.
+  server.use(
+    http.get(MINE, () => HttpResponse.json(apiError('server_error', 'x'), { status: 500 })),
+  );
+  const { user } = await openForm();
+  onPost(() => {
+    accept();
+    return HttpResponse.error();
+  });
+  await fillAndAgree(user);
+  await create(user);
+  // La vérification est une lecture : le client la retente avant de renoncer.
+  await screen.findByRole('alert', {}, { timeout: 5000 });
+  server.use(http.get(MINE, () => HttpResponse.json(exampleShop)));
+  await user.click(screen.getByRole('link', { name: 'Profil' }));
+  await user.click(await screen.findByRole('link', { name: 'Ma vitrine' }, { timeout: 5000 }));
+  await screen.findByRole('heading', { name: 'Atelier Mariama' }, { timeout: 5000 });
+  await act(() => delay(100));
+  expect(screen.queryByText(NOT_PRO)).not.toBeInTheDocument();
+  expect(state.posts).toHaveLength(1);
+});
+
+const HIDDEN = /pas (encore )?visible du public/;
+
+describe('« Ma vitrine » d’un client sans vitrine : texte propre à cet écran', () => {
+  it('court, sans renvoyer à un champ ni à une saisie, « pas encore visible » une seule fois', async () => {
+    account();
+    const { container } = renderApp('/vitrine', { withSession: true });
+    await screen.findByRole('heading', { level: 1, name: PRESENT });
+    const text = container.querySelector('main')!.textContent!;
+    expect(text.match(/pas encore visible/g)).toHaveLength(1);
+    expect(text).toMatch(/mise en ligne arrive bientôt/);
+    expect(text).toMatch(/annonces/);
+    expect(text).toMatch(/fidélité/);
+    expect(text).toMatch(/sans validation/);
+    expect(text).not.toMatch(/saisissez ici|y avez mis|activation/);
+  });
+});
+
+describe('bandeau « Vous avez déjà une vitrine »', () => {
+  const show = async (status: string) => {
+    account('pro', true);
+    server.use(http.get(MINE, () => HttpResponse.json({ ...exampleShop, status })));
+    renderApp('/vitrine/nouvelle', { withSession: true });
+    const banner = await screen.findByText('Vous avez déjà une vitrine : la voici.');
+    await act(() => delay(50));
+    return banner.parentElement!;
+  };
+
+  it.each(['registered', 'phone_verified'])('%s : pas encore visible, mise en ligne', async (s) => {
+    const banner = await show(s);
+    expect(banner).toHaveTextContent(/pas encore visible du public : sa mise en ligne arrive/);
+  });
+
+  it.each(['suspended', 'closed'])('%s : pas visible, sans rien promettre', async (s) => {
+    const banner = await show(s);
+    expect(banner).toHaveTextContent(HIDDEN);
+    expect(banner).not.toHaveTextContent('bientôt');
+  });
+
+  it('active : rien à ajouter', async () => {
+    expect(await show('active')).not.toHaveTextContent(HIDDEN);
+  });
+});
+
 it('vitrine absente à l’ouverture, réponse perdue, profil illisible : « créée », sans plus', async () => {
   const { accept, onPost } = account();
   const { user } = await openForm();
