@@ -67,7 +67,9 @@ def _send(message: AccountCode, delivery_id: str) -> None:
             purpose="email_confirm",
         )
         return
-    if not email_quota.allow(message.recipient, message.ip_hash, delivery_id):
+    if not email_quota.allow_account(
+        message.recipient, message.ip_hash, delivery_id, link=message.purpose == LINK
+    ):
         return
     if message.purpose == CONFIRM:
         subject, text = email_texts.confirmation_email(message.code)

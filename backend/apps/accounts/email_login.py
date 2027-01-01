@@ -3,8 +3,9 @@
 La requête HTTP ne lit jamais le compte : pour `email` ou `both`, elle publie UNE tâche de
 routage, la même que le numéro ait un compte ou non. C'est le worker qui choisit :
 
-- compte public actif, numéro vérifié, adresse vérifiée, canal ouvert, quotas e-mail non
-  atteints : e-mail (et SMS si `both`) ;
+- quotas de l'appelant non atteints (comptés dans la requête, avant toute lecture du compte),
+  compte public actif, numéro vérifié, adresse vérifiée, canal ouvert, quota de la boîte non
+  atteint : e-mail (et SMS si `both`) ;
 - sinon : SMS, sans rien dire.
 
 Le code envoyé par e-mail est lié à l'empreinte de l'adresse : il ne vaut que tant que le compte
@@ -44,6 +45,7 @@ class LoginCode:
     challenge_id: str = field(repr=False)
     ip_hash: str = field(repr=False)
     channel: str
+    mail_allowed: bool = False  # verdict des quotas de l'appelant, rendu avant la lecture du compte
     email: str | None = field(default=None, repr=False)
 
     @property
@@ -58,6 +60,7 @@ class LoginCode:
             "r": self.challenge_id,
             "a": self.ip_hash,
             "ch": self.channel,
+            "m": self.mail_allowed,
         }
         if email is not None:
             data["e"] = email
@@ -74,6 +77,7 @@ class LoginCode:
             challenge_id=str(data["r"]),
             ip_hash=str(data["a"]),
             channel=str(data["ch"]),
+            mail_allowed=data.get("m") is True,
             email=data.get("e"),
         )
 
@@ -81,7 +85,8 @@ class LoginCode:
 def publish_dispatch(message: LoginCode) -> None:
     from . import tasks  # import différé : tasks importe ce module
 
-    services.publish_delivery(tasks.dispatch_otp, message.seal())
+    # Un routage abandonné ne rend rien : il échoue après la lecture du compte.
+    services.publish_delivery(tasks.dispatch_otp, message.seal(keep=True))
 
 
 def _publish(task_name: str, delivery_id: str, token: str) -> None:
@@ -107,13 +112,15 @@ def _email_account(phone_hash: str) -> User | None:
 
 
 def _route(message: LoginCode, delivery_id: str) -> None:
-    user = _email_account(message.phone_hash) if email_is_enabled() else None
+    user = None
+    if message.mail_allowed and email_is_enabled():
+        user = _email_account(message.phone_hash)
     emailed = False
     if (
         user is not None
         and user.email
         and user.email_hash
-        and email_quota.allow(user.email, message.ip_hash, delivery_id)
+        and email_quota.allow_box(user.email, message.ip_hash, delivery_id)
     ):
         # Lié avant l'envoi : le code n'est saisissable qu'une fois reçu.
         otp.attach(message.phone_hash, message.challenge_id, "email", user.email_hash)

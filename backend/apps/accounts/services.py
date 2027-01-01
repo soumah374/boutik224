@@ -42,7 +42,7 @@ from apps.loyalty import services as loyalty_services
 from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 
-from . import metrics, otp, request_quota, tokens, verify_quota
+from . import email_quota, metrics, otp, request_quota, tokens, verify_quota
 from .code_delivery import CONFIRM, LINK
 from .code_delivery import scope as code_scope
 from .delivery import DeliveryOutcome, deliver_once
@@ -174,6 +174,8 @@ def request_otp(raw_phone: str, client_ip: str, channel: str = "sms") -> str:
             raise OtpUnavailableError()
         phone_hash = blind_index(phone)
         address = enforce_number_quotas(phone_hash, client_ip)
+        # Avant toute lecture du compte, et pour tout numéro (voir `email_quota`).
+        mail_allowed = channel != "sms" and email_quota.admit_login(address)
         code = otp.generate_code()
         challenge_id = otp.new_challenge_id()
         otp.store_sms_code(phone_hash, challenge_id, code)
@@ -189,7 +191,7 @@ def request_otp(raw_phone: str, client_ip: str, channel: str = "sms") -> str:
             from . import email_login  # import différé : email_login importe ce module
 
             email_login.publish_dispatch(
-                email_login.LoginCode(phone, code, challenge_id, address, channel)
+                email_login.LoginCode(phone, code, challenge_id, address, channel, mail_allowed)
             )
     except Exception as exc:
         report_enqueue_failure(exc)

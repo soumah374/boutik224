@@ -370,14 +370,14 @@ def test_unsent_verification_code_is_discarded(client, sms_outbox, settings):
 
 
 def test_one_address_cannot_be_flooded(client, email_outbox, settings):
-    settings.EMAIL_ADDRESS_DAILY_LIMIT = 2
+    settings.EMAIL_LINK_ADDRESS_DAILY_LIMIT = 2  # adresse pas encore vérifiée
     for _ in range(3):
         forget_quotas()
         assert start_link(client, EMAIL).status_code == 202  # réponse inchangée
     assert len(email_outbox) == 2
 
 
-@pytest.mark.parametrize("name", ["EMAIL_IP_HOURLY_LIMIT", "EMAIL_GLOBAL_DAILY_LIMIT"])
+@pytest.mark.parametrize("name", ["EMAIL_IP_HOURLY_LIMIT", "EMAIL_ACCOUNT_GLOBAL_DAILY_LIMIT"])
 def test_ip_and_global_email_quotas(client, email_outbox, settings, name):
     setattr(settings, name, 1)
     assert start_link(client, EMAIL).status_code == 202
