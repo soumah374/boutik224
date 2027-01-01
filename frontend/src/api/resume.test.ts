@@ -15,6 +15,7 @@ type Clocks = ReturnType<typeof fakeClocks>;
 const BASE = 'http://api.test';
 const REFRESH = 'boutik224.refresh';
 const SENT = 'boutik224.refresh_sent';
+const SEEN = 'boutik224.refresh_seen';
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
@@ -748,5 +749,139 @@ describe('pendant l’attente d’un créneau, avant tout envoi de la demande', 
     expect(sent).toEqual([]);
     expect(tab.storage.getItem(REFRESH)).toBe('S0');
     expect(tab.onSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+describe('heure reculée puis rechargement (FE-049-a)', () => {
+  // Sans DOM dans ce fichier : la fenêtre ne sert qu'à ses événements.
+  beforeEach(() => vi.stubGlobal('window', new EventTarget()));
+  afterEach(() => vi.useRealTimers());
+
+  /** La page s'en va (rechargement, fermeture propre). */
+  const leave = () => window.dispatchEvent(new Event('pagehide'));
+  /** Le temps passe page ouverte : la veille de l'envoi en attente bat. */
+  function live(seconds: number) {
+    for (let n = 0; n < seconds; n++) {
+      clock.advance(1_000);
+      vi.advanceTimersByTime(1_000);
+    }
+  }
+  const fakeIntervals = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+  /** Envois coupés (à 0, 1 et 4 s) sur une page, puis le réseau revient. */
+  async function lost() {
+    let failing = true;
+    const spy = api(() => (failing ? cut() : ok()));
+    const storage = seeded();
+    const first = page(storage);
+    await first.failure();
+    failing = false;
+    spy.sent.length = 0;
+    return { ...spy, storage, first };
+  }
+
+  async function refused(sent: string[], storage: Storage) {
+    const next = page(storage);
+    await expect(next.failure()).resolves.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toEqual([]);
+    expect(next.onSessionExpired).toHaveBeenCalledTimes(1);
+  }
+
+  it('reculée juste avant de recharger : aucun renvoi', async () => {
+    const { sent, storage } = await lost();
+    clock.advance(26_000);
+    clock.shiftWall(-10_000);
+    leave();
+    await refused(sent, storage);
+  });
+
+  it('page tuée sans prévenir : le dernier instant vu suffit à refuser', async () => {
+    fakeIntervals();
+    const { sent, storage } = await lost();
+    live(26);
+    vi.clearAllTimers();
+    clock.shiftWall(-10_000);
+    await refused(sent, storage);
+  });
+
+  it('doute vu par la veille : remettre l’heure ne le lève pas', async () => {
+    fakeIntervals();
+    const { sent, storage } = await lost();
+    clock.shiftWall(-10_000);
+    live(1);
+    clock.shiftWall(10_000);
+    await refused(sent, storage);
+  });
+
+  it('fenêtre passée page ouverte : reculer l’heure ensuite ne la rouvre pas', async () => {
+    fakeIntervals();
+    const { sent, storage } = await lost();
+    live(40);
+    clock.shiftWall(-30_000);
+    await refused(sent, storage);
+  });
+
+  it('un autre onglet, ouvert pendant l’envoi perdu, voit l’heure reculer', async () => {
+    let failing = true;
+    const { sent } = api(() => (failing ? cut() : ok()));
+    const storage = seeded();
+    const first = page(storage);
+    const second = page(storage);
+    await first.failure();
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: SENT }));
+    failing = false;
+    sent.length = 0;
+    clock.advance(26_000);
+    clock.shiftWall(-10_000);
+    await expect(second.failure()).resolves.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toEqual([]);
+  });
+
+  it('heure stable : après la veille et un rechargement, le jeton repart', async () => {
+    fakeIntervals();
+    const { sent, storage } = await lost();
+    live(16);
+    leave();
+    const next = page(storage);
+    await next.me();
+    expect(sent).toEqual(['R0']);
+    // Plus rien en attente : rien ne reste dans le stockage, et la veille s'arrête.
+    expect(storage.getItem(SEEN)).toBeNull();
+    live(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('heure fausse mais stable : la reprise reste permise', async () => {
+    clock.shiftWall(-3_600_000);
+    const { sent, storage } = await lost();
+    clock.advance(10_000);
+    leave();
+    await page(storage).me();
+    expect(sent).toEqual(['R0']);
+  });
+
+  it('heure corrigée d’un coup sans envoi en attente : personne n’est déconnecté', async () => {
+    const { sent } = api((n) => ok(n));
+    const storage = seeded();
+    const first = page(storage);
+    await first.me();
+    clock.shiftWall(-3_600_000);
+    leave();
+    const next = page(storage);
+    await next.me();
+    expect(sent).toEqual(['R0', 'R1']);
+    expect(next.onSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+describe('Retry-After égal à l’attente automatique maximale (FE-049-a)', () => {
+  it.each([0, 0.4, 0.5, 1.5])('premier échec en %s ms : deux renvois', async (ms) => {
+    const { sent } = api(() => {
+      clock.advance(ms);
+      return status(503, { 'Retry-After': '3' })();
+    });
+    const { failure } = page();
+    await failure();
+    expect(sent).toHaveLength(3);
   });
 });
