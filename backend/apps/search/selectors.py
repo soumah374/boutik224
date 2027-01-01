@@ -34,6 +34,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Cast, Coalesce, Least, Round
 
+from apps.core.db import after_position, epoch_us
 from apps.core.search_text import SEARCH_CONFIG
 from apps.listings import listing_services
 from apps.referentials import selectors as ref_selectors
@@ -181,14 +182,6 @@ def _distance(position: tuple[float, float]) -> Expression:
     return Cast(Round(meters / DISTANCE_STEP_M) * DISTANCE_STEP_M, BigIntegerField())
 
 
-def _epoch_us(*fields: str) -> Func:
-    return Func(
-        Coalesce(*fields),
-        template="(EXTRACT(EPOCH FROM %(expressions)s) * 1000000)::bigint",
-        output_field=BigIntegerField(),
-    )
-
-
 def _sort_key(sort: str) -> Expression:
     """Clé croissante du tri (les tris décroissants sont inversés)."""
     if sort == SORT_DISTANCE:
@@ -203,7 +196,7 @@ def _sort_key(sort: str) -> Expression:
     elif sort == SORT_PRICE_DESC:
         key = -F("price")
     else:
-        key = -_epoch_us("published_at", "created_at")
+        key = -epoch_us("published_at", "created_at")
     return Coalesce(key, Value(MISSING_KEY), output_field=BigIntegerField())
 
 
@@ -250,11 +243,7 @@ def search(criteria: Criteria, *, at: datetime, after: Position | None, limit: i
         search_key=_sort_key(criteria.sort),
     )
     if after is not None:
-        queryset = queryset.filter(
-            Q(search_rank__gt=after.rank)
-            | Q(search_rank=after.rank, search_key__gt=after.key)
-            | Q(search_rank=after.rank, search_key=after.key, pk__lt=after.listing_id)
-        )
+        queryset = queryset.filter(after_position(after.rank, after.key, after.listing_id))
     rows = queryset.order_by("search_rank", "search_key", "-pk").values_list(
         "pk", "search_rank", "search_key", "distance_m"
     )

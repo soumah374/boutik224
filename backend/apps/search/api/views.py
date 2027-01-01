@@ -28,7 +28,7 @@ PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 
 
-def _page_size(raw: str | None) -> int:
+def page_size(raw: str | None) -> int:
     """Même règle que les autres listes : 20 par défaut ou si illisible, plafonné à 100."""
     if raw is None or not raw.isascii() or not raw.isdigit() or len(raw) > 6 or int(raw) == 0:
         return PAGE_SIZE
@@ -136,7 +136,7 @@ class SearchView(APIView):
         at, after = timezone.now(), None
         if "cursor" in request.query_params:
             at, after = cursors.decode(request.query_params["cursor"], criteria.sort, at)
-        size = _page_size(request.query_params.get("limit"))
+        size = page_size(request.query_params.get("limit"))
         hits = selectors.search(criteria, at=at, after=after, limit=size + 1)
         next_url = None
         if len(hits) > size:
