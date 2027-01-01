@@ -1,6 +1,8 @@
 import { Phone, ShieldCheck } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { PageSkeleton } from '../../components/layout/AppShell';
 import { Redirect } from '../../components/layout/Redirect';
 import { Motif } from '../../components/ui/Motif';
@@ -41,7 +43,19 @@ export default function LoginPage() {
 
   return (
     <main className={styles.page}>
-      <LoginSteps current={step ? 'code' : 'phone'} />
+      {/* En haut, loin de ce qu'on touche : en bas, un double toucher y tombait à l'étape
+          suivante et quittait la saisie du code. */}
+      <div className={styles.top}>
+        <LoginSteps current={step ? 'code' : 'phone'} />
+        <Link
+          className={styles.help}
+          to={`/aide#${step ? 'code-non-recu' : 'se-connecter'}`}
+          aria-label={t('help.fromLogin')}
+        >
+          <CircleHelp size={22} />
+          {t('help.short')}
+        </Link>
+      </div>
       <div className={styles.card}>
         <Motif />
         <div className={styles.content}>

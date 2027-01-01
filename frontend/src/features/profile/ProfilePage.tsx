@@ -1,4 +1,4 @@
-import { LayoutDashboard, LogOut, Store, UserRound } from 'lucide-react';
+import { CircleHelp, LayoutDashboard, LogOut, Store, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
@@ -33,13 +33,22 @@ export default function ProfilePage() {
     </Button>
   );
 
+  const helpLink = (
+    <ButtonLink variant="secondary" icon={CircleHelp} to="/aide">
+      {t('help.link')}
+    </ButtonLink>
+  );
+
   // Hors ligne sans données, les requêtes attendent : des squelettes ne finiraient jamais.
   if (!profile.data && !online) {
     return (
       <main className={styles.page}>
         <p role="status">{t('common.needsNetwork')}</p>
         <AppearanceSection />
-        <div className={styles.account}>{logoutButton}</div>
+        <div className={styles.account}>
+          {helpLink}
+          {logoutButton}
+        </div>
       </main>
     );
   }
@@ -101,6 +110,7 @@ export default function ProfilePage() {
         </div>
       </div>
       <div className={styles.account}>
+        {helpLink}
         {logoutButton}
         <DeleteAccountSection />
       </div>

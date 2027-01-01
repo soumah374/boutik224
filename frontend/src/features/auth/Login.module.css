@@ -119,3 +119,20 @@
     display: none;
   }
 }
+/* Étapes et lien vers l'aide sur une ligne. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  column-gap: 1.5rem;
+}
+/* Cible de 48 px sans agrandir la ligne : les marges négatives mordent sur les espaces voisins. */
+.help {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin-block: -0.5rem 0.25rem;
+}

@@ -1,4 +1,4 @@
-import { House, Store, UserRound } from 'lucide-react';
+import { CircleHelp, House, Store, UserRound } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ButtonLink } from '../../components/ui/ButtonLink';
@@ -28,7 +28,13 @@ export function CannotCreate({
       <p ref={message} tabIndex={-1} {...(answered && { role: 'alert' })}>
         {t(`shop.refused.${reason}`)}
       </p>
-      <ButtonLink icon={House} to="/">
+      {/* Les refus qui renvoient à l'équipe mènent à ses contacts. */}
+      {reason !== 'team' && (
+        <ButtonLink icon={CircleHelp} to="/aide#contact">
+          {t('help.link')}
+        </ButtonLink>
+      )}
+      <ButtonLink icon={House} variant={reason === 'team' ? 'primary' : 'secondary'} to="/">
         {t('soon.home')}
       </ButtonLink>
       <ButtonLink variant="secondary" icon={UserRound} to="/profil">
