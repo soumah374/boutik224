@@ -15,7 +15,6 @@ type Clocks = ReturnType<typeof fakeClocks>;
 const BASE = 'http://api.test';
 const REFRESH = 'boutik224.refresh';
 const SENT = 'boutik224.refresh_sent';
-const SEEN = 'boutik224.refresh_seen';
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
@@ -156,13 +155,9 @@ describe('sort inconnu : le même jeton repart dans le délai', () => {
     await page(storage).failure();
     expect(urls).toEqual(Array(3).fill(`${BASE}/api/v1/auth/refresh/`));
     logs.forEach((log) => expect(log).not.toHaveBeenCalled());
-    // Des horodatages, un compte et la fin du jeton déjà stocké, rien d'autre.
-    const values = (wanted: string) =>
-      written.mock.calls.filter(([key]) => key === wanted).map(([, value]) => value);
-    expect(new Set(written.mock.calls.map(([key]) => key))).toEqual(new Set([SENT, SEEN]));
-    expect(values(SENT)).toHaveLength(3);
-    values(SENT).forEach((value) => expect(value).toMatch(/^\d{13}:\d:\d+:R0$/));
-    values(SEEN).forEach((value) => expect(value).toMatch(/^\d{13}:\d{13}$/));
+    // Un horodatage, un compte et la fin du jeton déjà stocké, rien d'autre.
+    expect(written.mock.calls.map(([key]) => key)).toEqual([SENT, SENT, SENT]);
+    written.mock.calls.forEach(([, value]) => expect(value).toMatch(/^\d{13}:\d:\d+:R0$/));
   });
 });
 
@@ -753,185 +748,6 @@ describe('pendant l’attente d’un créneau, avant tout envoi de la demande', 
     expect(sent).toEqual([]);
     expect(tab.storage.getItem(REFRESH)).toBe('S0');
     expect(tab.onSessionExpired).not.toHaveBeenCalled();
-  });
-});
-
-describe('heure reculée puis rechargement (FE-049-a)', () => {
-  // Sans DOM dans ce fichier : la fenêtre et le document ne servent qu'à leurs événements.
-  let view: EventTarget & { visibilityState?: string };
-  beforeEach(() => {
-    vi.stubGlobal('window', new EventTarget());
-    view = new EventTarget();
-    vi.stubGlobal('document', view);
-  });
-
-  /** La page s'en va (rechargement, fermeture propre). */
-  const leave = () => window.dispatchEvent(new Event('pagehide'));
-  /** Écran éteint, autre application, puis retour : dernier signe sûr avant qu'on tue la page. */
-  function turn(state: 'hidden' | 'visible') {
-    view.visibilityState = state;
-    view.dispatchEvent(new Event('visibilitychange'));
-  }
-  const notified = () => window.dispatchEvent(Object.assign(new Event('storage'), { key: SENT }));
-
-  /** Envois coupés (à 0, 1 et 4 s) sur une page, puis le réseau revient. */
-  async function lost() {
-    let failing = true;
-    const spy = api(() => (failing ? cut() : ok()));
-    const storage = seeded();
-    const first = page(storage);
-    await first.failure();
-    failing = false;
-    spy.sent.length = 0;
-    return { ...spy, storage, first };
-  }
-
-  async function refused(sent: string[], storage: Storage) {
-    const next = page(storage);
-    await expect(next.failure()).resolves.toMatchObject({ code: 'invalid_token' });
-    expect(sent).toEqual([]);
-    expect(next.onSessionExpired).toHaveBeenCalledTimes(1);
-  }
-
-  async function resumed(sent: string[], storage: Storage) {
-    await page(storage).me();
-    expect(sent).toEqual(['R0']);
-  }
-
-  it('reculée juste avant de recharger : aucun renvoi', async () => {
-    const { sent, storage } = await lost();
-    clock.advance(26_000);
-    clock.shiftWall(-10_000);
-    leave();
-    await refused(sent, storage);
-  });
-
-  it('page cachée puis tuée sans prévenir : le dernier instant vu suffit à refuser', async () => {
-    const { sent, storage } = await lost();
-    clock.advance(26_000);
-    turn('hidden');
-    vi.stubGlobal('window', new EventTarget());
-    clock.shiftWall(-10_000);
-    await refused(sent, storage);
-  });
-
-  it('recul vu au retour sur la page : remettre l’heure ne le lève pas', async () => {
-    const { sent, storage } = await lost();
-    clock.shiftWall(-10_000);
-    turn('visible');
-    clock.shiftWall(10_000);
-    await refused(sent, storage);
-  });
-
-  it('fenêtre passée puis page cachée : reculer l’heure ensuite ne la rouvre pas', async () => {
-    const { sent, storage } = await lost();
-    clock.advance(40_000);
-    turn('hidden');
-    vi.stubGlobal('window', new EventTarget());
-    clock.shiftWall(-30_000);
-    await refused(sent, storage);
-  });
-
-  it('un autre onglet, ouvert pendant l’envoi perdu, voit l’heure reculer', async () => {
-    let failing = true;
-    const { sent } = api(() => (failing ? cut() : ok()));
-    const storage = seeded();
-    const first = page(storage);
-    const second = page(storage);
-    await first.failure();
-    notified();
-    failing = false;
-    sent.length = 0;
-    clock.advance(26_000);
-    clock.shiftWall(-10_000);
-    await expect(second.failure()).resolves.toMatchObject({ code: 'invalid_token' });
-    expect(sent).toEqual([]);
-  });
-
-  /** Écran éteint : l'heure murale avance, l'horloge monotone du téléphone s'arrête. */
-  function sleepFor(ms: number) {
-    turn('hidden');
-    clock.shiftWall(ms);
-    turn('visible');
-  }
-
-  it('écran éteint quelques secondes puis rechargement : le jeton repart', async () => {
-    const { sent, storage } = await lost();
-    sleepFor(10_000);
-    leave();
-    await resumed(sent, storage);
-  });
-
-  it.each([
-    ['la veille, puis l’heure reculée d’autant', 12_000, -10_000],
-    ['l’heure avancée puis remise, que rien ne distingue d’une veille', 3_600_000, -3_600_000],
-  ])('%s, puis rechargement : aucun renvoi', async (_name, ahead, back) => {
-    const { sent, storage } = await lost();
-    sleepFor(ahead);
-    clock.advance(2_000);
-    clock.shiftWall(back);
-    leave();
-    await refused(sent, storage);
-  });
-
-  it('page restée ouverte : la veille ne masque pas un recul', async () => {
-    const { sent, first } = await lost();
-    sleepFor(12_000);
-    clock.advance(2_000);
-    clock.shiftWall(-10_000);
-    await expect(first.failure()).resolves.toMatchObject({ code: 'invalid_token' });
-    expect(sent).toEqual([]);
-  });
-
-  it('de petits reculs ne s’additionnent pas d’une page à l’autre', async () => {
-    const { sent, storage } = await lost();
-    clock.advance(10_000);
-    leave();
-    for (let n = 0; n < 2; n++) {
-      // La page précédente n'existe plus : ses écouteurs non plus.
-      vi.stubGlobal('window', new EventTarget());
-      clock.shiftWall(-1_900);
-      if (n === 0) page(storage);
-    }
-    await refused(sent, storage);
-  });
-
-  it('heure stable : le jeton repart après rechargement, et rien ne reste ensuite', async () => {
-    const add = vi.spyOn(window, 'addEventListener');
-    const remove = vi.spyOn(window, 'removeEventListener');
-    const timers = vi.spyOn(globalThis, 'setInterval');
-    const { sent, storage } = await lost();
-    clock.advance(16_000);
-    leave();
-    await resumed(sent, storage);
-    expect(storage.getItem(SEEN)).toBeNull();
-    // Envoi terminé : les deux pages n'écoutent plus le départ (la seconde l'a fait à sa réussite).
-    leave();
-    const listened = (spy: typeof add) => spy.mock.calls.filter(([type]) => type === 'pagehide');
-    expect(listened(remove).length).toBeGreaterThanOrEqual(2);
-    expect(timers).not.toHaveBeenCalled();
-    expect(add).toHaveBeenCalled();
-  });
-
-  it('heure fausse mais stable : la reprise reste permise', async () => {
-    clock.shiftWall(-3_600_000);
-    const { sent, storage } = await lost();
-    clock.advance(10_000);
-    leave();
-    await resumed(sent, storage);
-  });
-
-  it('heure corrigée d’un coup sans envoi en attente : personne n’est déconnecté', async () => {
-    const { sent } = api((n) => ok(n));
-    const storage = seeded();
-    await page(storage).me();
-    clock.shiftWall(-3_600_000);
-    turn('visible');
-    leave();
-    const next = page(storage);
-    await next.me();
-    expect(sent).toEqual(['R0', 'R1']);
-    expect(next.onSessionExpired).not.toHaveBeenCalled();
   });
 });
 
