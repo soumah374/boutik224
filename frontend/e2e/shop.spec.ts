@@ -104,6 +104,7 @@ test('un professionnel crée sa vitrine', async ({ page }) => {
   await page.getByLabel('Lundi, plage 1, ouverture').fill('08:00');
   await page.getByLabel('Lundi, plage 1, fermeture').fill('18:00');
   await page.getByLabel('Téléphone').fill('622 12 34 56');
+  await page.getByRole('checkbox', { name: /J’ai compris/ }).check();
   await page.getByRole('button', { name: 'Créer ma vitrine' }).click();
 
   await expect(page.getByRole('heading', { name: 'Atelier Mariama' })).toBeVisible();
