@@ -351,7 +351,7 @@ def test_compose_gives_each_service_its_own_writable_metrics_directory(compose):
 
 def test_compose_api_reads_the_worker_directory_from_a_shared_volume(compose):
     worker_dir = _env(compose["worker"])[ENV_VAR]
-    assert _env(compose["api"]).get("METRICS_EXTRA_MULTIPROC_DIRS") == worker_dir
+    assert worker_dir in _env(compose["api"])["METRICS_EXTRA_MULTIPROC_DIRS"].split(",")
 
     def mounts(name: str) -> dict[str, str]:
         found = {}
@@ -511,3 +511,13 @@ def test_histogram_buckets_are_cumulative_and_summed_across_processes(api_client
     assert sample(body, "boutik_probe_seconds_bucket", '{le="+Inf"}') == 5.0
     assert sample(body, "boutik_probe_seconds_count") == 5.0
     assert sample(body, "boutik_probe_seconds_sum") == pytest.approx(5.65)
+
+
+def test_compose_api_also_reads_the_email_worker_directory(compose):
+    """BE-014-a : les échecs d'envoi d'e-mails sont comptés dans `worker-emails`."""
+    directory = _env(compose["worker-emails"])[ENV_VAR]
+    assert directory in _env(compose["api"])["METRICS_EXTRA_MULTIPROC_DIRS"].split(",")
+    assert directory != _env(compose["worker"])[ENV_VAR]
+    for name in ("worker-emails", "api"):
+        volumes = compose[name]["volumes"]
+        assert any(v.startswith(f"metrics-emails:{directory}") for v in volumes), name
