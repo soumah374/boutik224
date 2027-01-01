@@ -41,7 +41,9 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="user",
             name="language",
-            field=models.CharField(choices=[("fr", "Français")], default="fr", max_length=5),
+            field=models.CharField(
+                choices=[("fr", "Français")], default="fr", max_length=5
+            ),
         ),
         migrations.AlterField(
             model_name="user",

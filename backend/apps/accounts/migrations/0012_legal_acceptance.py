@@ -7,8 +7,9 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+
     dependencies = [
-        ("accounts", "0011_session_version"),
+        ('accounts', '0011_session_version'),
     ]
 
     # La clé étrangère verrouille `accounts_user` : on échoue (et on relance) plutôt que de faire
@@ -16,65 +17,21 @@ class Migration(migrations.Migration):
     operations = [
         migrations.RunSQL("SET LOCAL lock_timeout = '5s'", migrations.RunSQL.noop),
         migrations.CreateModel(
-            name="LegalAcceptance",
+            name='LegalAcceptance',
             fields=[
-                (
-                    "id",
-                    models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
-                    ),
-                ),
-                (
-                    "document",
-                    models.CharField(
-                        choices=[
-                            ("terms", "Conditions d'utilisation"),
-                            ("privacy", "Politique de confidentialité"),
-                            ("public_profile", "Informations publiques de la vitrine"),
-                        ],
-                        max_length=20,
-                    ),
-                ),
-                ("version", models.CharField(max_length=20)),
-                (
-                    "context",
-                    models.CharField(
-                        choices=[
-                            ("signup", "Premier accord (inscription)"),
-                            ("new_version", "Nouvelle version"),
-                            ("shop_creation", "Création de la vitrine"),
-                        ],
-                        max_length=20,
-                        verbose_name="contexte",
-                    ),
-                ),
-                (
-                    "accepted_at",
-                    models.DateTimeField(
-                        default=django.utils.timezone.now, verbose_name="date (UTC)"
-                    ),
-                ),
-                (
-                    "user",
-                    models.ForeignKey(
-                        db_index=False,
-                        on_delete=django.db.models.deletion.PROTECT,
-                        related_name="+",
-                        to=settings.AUTH_USER_MODEL,
-                        verbose_name="compte",
-                    ),
-                ),
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('document', models.CharField(choices=[('terms', "Conditions d'utilisation"), ('privacy', 'Politique de confidentialité'), ('public_profile', 'Informations publiques de la vitrine')], max_length=20)),
+                ('version', models.CharField(max_length=20)),
+                ('context', models.CharField(choices=[('signup', 'Premier accord (inscription)'), ('new_version', 'Nouvelle version'), ('shop_creation', 'Création de la vitrine')], max_length=20, verbose_name='contexte')),
+                ('accepted_at', models.DateTimeField(default=django.utils.timezone.now, verbose_name='date (UTC)')),
+                ('user', models.ForeignKey(db_index=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to=settings.AUTH_USER_MODEL, verbose_name='compte')),
             ],
             options={
-                "verbose_name": "accord sur un texte",
-                "verbose_name_plural": "accords sur les textes",
-                "ordering": ["-id"],
-                "default_permissions": ("view",),
-                "constraints": [
-                    models.UniqueConstraint(
-                        fields=("user", "document", "version"), name="uniq_legal_acceptance"
-                    )
-                ],
+                'verbose_name': 'accord sur un texte',
+                'verbose_name_plural': 'accords sur les textes',
+                'ordering': ['-id'],
+                'default_permissions': ('view',),
+                'constraints': [models.UniqueConstraint(fields=('user', 'document', 'version'), name='uniq_legal_acceptance')],
             },
         ),
         migrations.RunSQL(migrations.RunSQL.noop, "SET LOCAL lock_timeout = '5s'"),

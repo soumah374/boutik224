@@ -4,14 +4,15 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+
     dependencies = [
-        ("accounts", "0010_device_last_login_at"),
+        ('accounts', '0010_device_last_login_at'),
     ]
 
     operations = [
         migrations.AddField(
-            model_name="user",
-            name="session_version",
+            model_name='user',
+            name='session_version',
             field=models.PositiveIntegerField(db_default=0, default=0, editable=False),
         ),
     ]

@@ -5,34 +5,35 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+
     dependencies = [
-        ("accounts", "0005_device"),
+        ('accounts', '0005_device'),
     ]
 
     operations = [
         migrations.AddField(
-            model_name="user",
-            name="anonymized_at",
+            model_name='user',
+            name='anonymized_at',
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name="user",
-            name="full_name",
-            field=models.CharField(blank=True, max_length=100, verbose_name="nom"),
+            model_name='user',
+            name='full_name',
+            field=models.CharField(blank=True, max_length=100, verbose_name='nom'),
         ),
         migrations.AddField(
-            model_name="user",
-            name="marketing_consent",
+            model_name='user',
+            name='marketing_consent',
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name="user",
-            name="marketing_consent_at",
+            model_name='user',
+            name='marketing_consent_at',
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name="user",
-            name="phone",
-            field=apps.accounts.fields.EncryptedPhoneField(null=True, verbose_name="téléphone"),
+            model_name='user',
+            name='phone',
+            field=apps.accounts.fields.EncryptedPhoneField(null=True, verbose_name='téléphone'),
         ),
     ]
