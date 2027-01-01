@@ -1,127 +1,58 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { useCallback, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, messageFor } from '../../api/errors';
+import { messageFor } from '../../api/errors';
+import { ButtonLink } from '../../components/ui/ButtonLink';
+import { cx } from '../../components/ui/cx';
+import panels from '../../components/ui/Panels.module.css';
+import styles from '../../components/ui/PhotoList.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
-import { useServices } from '../../app/ServicesContext';
-import ImageUploader from '../media/ImageUploader';
-import { removeShopPhoto } from './photoAttachment';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { useOnline } from '../../components/ui/useOnline';
+import { NoShop } from '../shop/NoShop';
+import { useMyShop } from '../shop/shopApi';
+import { PhotoManager } from './PhotoManager';
 
-const MAX_PHOTOS = 10;
-const QUERY_KEY = ['shops', 'mine'];
-
-function useMyShop() {
-  const { api } = useServices();
-  return useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: async () => {
-      const { data } = await api.GET('/api/v1/shops/mine/');
-      if (!data) throw new Error('Réponse vide.');
-      return data;
-    },
-  });
-}
-
-/** Messages propres à ce parcours ; le reste passe par le module d'erreurs commun. */
-const PHOTO_MESSAGES: Record<string, string> = {
-  shop_incomplete: 'photos.errors.lastPhoto',
-  photo_limit: 'photos.errors.limit',
-  not_owner: 'photos.errors.notOwner',
-};
-
+/** Choisir les photos qui présentent sa vitrine ; la première en est la couverture. */
 export default function ShopPhotosPage() {
   const { t } = useTranslation();
-  const { api } = useServices();
-  const queryClient = useQueryClient();
-  const shop = useMyShop();
-  const [confirming, setConfirming] = useState<number | null>(null);
-  const [uploaded, setUploaded] = useState(false);
+  const mine = useMyShop();
+  const online = useOnline();
+  const title = useRef<HTMLHeadingElement>(null);
+  const focusTitle = useCallback(() => title.current?.focus(), []);
 
-  const remove = useMutation({
-    mutationFn: (photoId: number) => removeShopPhoto(api, shop.data!.id, photoId),
-    onSettled: () => setConfirming(null),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
-  });
-
-  if (shop.isPending) {
-    return (
-      <main>
-        <div role="status" aria-label={t('photos.loading')} aria-busy="true">
-          <div className="skeleton" />
-          <div className="skeleton" />
-        </div>
-      </main>
+  let content: ReactNode;
+  if (mine.data) content = <PhotoManager shop={mine.data} focusTitle={focusTitle} />;
+  else if (mine.data === null) content = <NoShop />;
+  else if (mine.isError) {
+    content = (
+      <>
+        <p role="alert">{messageFor(mine.error)}</p>
+        <RetryButton error={mine.error} onRetry={() => void mine.refetch()} />
+      </>
+    );
+  } else if (!online) {
+    // Hors ligne, la requête attend : un squelette ne finirait jamais.
+    content = <p role="status">{t('common.needsNetwork')}</p>;
+  } else {
+    content = (
+      <div role="status" aria-label={t('photos.loading')} aria-busy="true">
+        <Skeleton lines={3} />
+      </div>
     );
   }
-  if (shop.isError) {
-    const missing = shop.error instanceof ApiError && shop.error.status === 404;
-    return (
-      <main>
-        {missing ? (
-          <p>{t('photos.noShop')}</p>
-        ) : (
-          <>
-            <p role="alert">{messageFor(shop.error)}</p>
-            <RetryButton error={shop.error} onRetry={() => void shop.refetch()} />
-          </>
-        )}
-      </main>
-    );
-  }
-
-  const { photos } = shop.data;
-  const removeError = remove.error;
-  const removeKey = removeError instanceof ApiError ? PHOTO_MESSAGES[removeError.code] : undefined;
 
   return (
-    <main>
-      <h1>{t('photos.title')}</h1>
-      <p>{t('photos.count', { count: photos.length, max: MAX_PHOTOS })}</p>
-
-      {removeError && <p role="alert">{removeKey ? t(removeKey) : messageFor(removeError)}</p>}
-
-      <ul className="photo-list">
-        {photos.map((photo, index) => (
-          <li key={photo.id}>
-            <span>{t('photos.item', { n: index + 1 })}</span>
-            {confirming === photo.id ? (
-              <div role="group" aria-label={t('photos.confirm')}>
-                <p>{t('photos.confirm')}</p>
-                <button
-                  type="button"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate(photo.id)}
-                >
-                  {t('photos.confirmYes')}
-                </button>
-                <button type="button" onClick={() => setConfirming(null)}>
-                  {t('photos.confirmNo')}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                aria-label={t('photos.remove', { n: index + 1 })}
-                onClick={() => {
-                  remove.reset();
-                  setConfirming(photo.id);
-                }}
-              >
-                {t('photos.removeShort')}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      {photos.length >= MAX_PHOTOS ? (
-        <p>{t('photos.limitReached', { max: MAX_PHOTOS })}</p>
-      ) : (
-        <>
-          <ImageUploader onReady={() => setUploaded(true)} />
-          {uploaded && <p role="note">{t('photos.attachUnavailable')}</p>}
-        </>
+    <main className={cx(panels.page, panels.narrow)}>
+      <h1 ref={title} tabIndex={-1} className={styles.focusable}>
+        {t('photos.title')}
+      </h1>
+      {mine.data && (
+        <ButtonLink variant="secondary" icon={ArrowLeft} to="/vitrine" className={styles.back}>
+          {t('shop.form.back')}
+        </ButtonLink>
       )}
+      {content}
     </main>
   );
 }

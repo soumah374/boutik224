@@ -406,7 +406,7 @@ describe('retrait', () => {
     await screen.findByText('1 photo sur 10');
     const remove = button('Retirer la photo 1');
     expect(remove).toBeDisabled();
-    expect(remove).toHaveAccessibleDescription(/Ajoutez-en une autre avant de retirer celle-ci/);
+    expect(remove).toHaveAccessibleDescription(/ajoutez-en une autre avant de retirer celle-ci/);
   });
 
   it('remis en client, seule photo d’une vitrine en ligne : rien ne promet un ajout', async () => {
