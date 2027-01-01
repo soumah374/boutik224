@@ -377,6 +377,8 @@ export function ShopForm({
           <div id="consent-text">
             <PublicInfo />
           </div>
+          {/* Avant la case : on lit, puis on accepte, et « Créer » suit la case au clavier. */}
+          <LegalLinks newWindow />
           <label className="choice">
             <input
               type="checkbox"
@@ -397,7 +399,6 @@ export function ShopForm({
             error={consentMissing ? t('shop.present.consentRequired') : undefined}
             announce={false}
           />
-          <LegalLinks newWindow />
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
