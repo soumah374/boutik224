@@ -12,27 +12,20 @@ from collections.abc import Sequence
 from django.db import transaction
 from django.db.models import F
 
-from apps.accounts import professional
-from apps.accounts.errors import AccountDisabledError
 from apps.accounts.models import User
 from apps.listings import services as media_services
 
-from .errors import AccountDeletedError, NotProfessionalError, PhotoLimitError, ShopIncompleteError
+from .errors import PhotoLimitError, ShopIncompleteError
 from .models import Shop, ShopPhoto
-from .services import apply_order, ensure_media_attachable, ensure_open, lock_for_media_write
+from .services import (
+    apply_order,
+    ensure_media_attachable,
+    ensure_open,
+    lock_for_media_write,
+    lock_professional_owner,
+)
 
 MAX_PHOTOS = 10
-
-
-def _lock_account(actor: User) -> User:
-    """Compte relu sous verrou (ordre général : compte puis vitrine) : ni la session ni le jeton
-    ne disent son rôle du moment."""
-    account, _ = professional.lock_shop_creator(actor.pk)
-    if account.is_anonymized:
-        raise AccountDeletedError()
-    if not account.is_active:
-        raise AccountDisabledError()
-    return account
 
 
 @transaction.atomic
@@ -42,12 +35,9 @@ def add_photo(actor: User, shop: Shop, media_id: uuid.UUID) -> tuple[ShopPhoto, 
     Rejouer la même demande (réseau instable) renvoie la photo existante. Réservé aux
     professionnels : un compte remis en client garde ses photos mais n'en ajoute plus.
     """
-    account = _lock_account(actor)
-    locked = lock_for_media_write(account, shop)
-    if account.role != User.Role.PRO:
-        raise NotProfessionalError()
+    locked = lock_professional_owner(actor, shop, "Ce compte ne peut pas ajouter de photo.")
     ensure_open(locked)
-    ensure_media_attachable(account, media_id)
+    ensure_media_attachable(actor, media_id)
     photos = list(locked.photos.all())
     existing = next((photo for photo in photos if photo.media_id == media_id), None)
     if existing is not None:

@@ -290,6 +290,22 @@ def lock_for_media_write(actor: User, shop: Shop) -> Shop:
     return locked
 
 
+def lock_professional_owner(actor: User, shop: Shop, refused: str) -> Shop:
+    """Avant de publier un contenu : compte relu sous verrou (ni la session ni le jeton ne disent
+    son rôle du moment), puis vitrine (ordre général : comptes d'abord). `refused` : message
+    rendu à un propriétaire qui n'est plus professionnel."""
+    account, refusal = professional.lock_shop_creator(actor.pk)
+    if refusal is professional.Refusal.DELETED:
+        raise AccountDeletedError()
+    if refusal is professional.Refusal.SUSPENDED:
+        raise AccountDisabledError()
+    locked = lock_for_media_write(account, shop)
+    if account.role != User.Role.PRO:
+        reason = str(account.role) if refusal is None else refusal.value
+        raise NotProfessionalError(refused, details={"reason": reason})
+    return locked
+
+
 def ensure_open(shop: Shop) -> None:
     if shop.status == Shop.Status.CLOSED:
         raise InvalidShopTransitionError("Une vitrine fermée n'est plus modifiable.")
@@ -320,7 +336,7 @@ def add_realization(
 
     Rejouer la même demande (réseau instable) renvoie la réalisation existante.
     """
-    locked = lock_for_media_write(actor, shop)
+    locked = lock_professional_owner(actor, shop, "Ce compte ne peut pas ajouter de réalisation.")
     ensure_open(locked)
     caption = _clean_caption(caption)
     ensure_media_attachable(actor, media_id)
@@ -343,7 +359,7 @@ def add_realization(
 def update_realization_caption(
     actor: User, shop: Shop, realization_id: int, caption: str
 ) -> ShopRealization | None:
-    locked = lock_for_media_write(actor, shop)
+    locked = lock_professional_owner(actor, shop, "Ce compte ne peut pas modifier de légende.")
     ensure_open(locked)
     realization = locked.realizations.filter(pk=realization_id).first()
     # Un média qui n'est plus prêt rend la réalisation invisible : elle n'existe plus pour l'API.
