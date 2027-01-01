@@ -1,9 +1,9 @@
 # Rapport QA FE-049 – front
 
 **Date :** 2027-01-01
-**Commit examiné :** 372df68 (contre-revue)
-**VERDICT : APPROUVÉ** (contre-revue du 2027-01-01, section en fin de rapport)
-BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 8
+**Commit examiné :** 602a564 (seconde contre-vérification)
+**VERDICT : APPROUVÉ** (seconde contre-vérification du 2027-01-01, dernière section)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 5
 
 ## Première revue (ae4860c, base 897fdf8) : REJETÉ, 1 BLOQUANT · 3 MAJEUR · 9 MINEUR
 
@@ -218,3 +218,59 @@ murale recule de quelques millisecondes, l'attente dépasse 3000 et le 3e envoi 
 Vrai serveur, stockage et miniatures ; `curl` du §9 non exécuté ; téléphone réel (geste retour
 Android, veille, partage), scan, imprimante, lecteur d'écran, réseau 2G/3G ; deux onglets réels ;
 Lighthouse, `npm audit`, Stryker, `schemathesis`, backend.
+
+## Seconde contre-vérification du 2027-01-01, commit 602a564
+
+Périmètre : `e150cda..9f0a17c` (388c78c, 45f1e54, 9f0a17c), puis la fusion de main (BE-075).
+
+### Contrôles exécutés
+
+Copie `/opt/repo` identique à 602a564 (0 écart, 396 fichiers sous `src` et `e2e`). Vitest et Playwright complets non relancés en local, à la demande : la CI de la PR s'en charge (non consultée ici).
+
+| Contrôle | Résultat |
+|---|---|
+| Vitest ciblé (`api`, aide, vitrine, photos, QR, page publique) | 27 fichiers, 781 passés, 1 échec sur 782 : `ShopRealizationsPage`, titre non trouvé à temps pendant que lint et typage tournaient. Fichier non touché, relancé seul : 47/47 |
+| Lint et format, typage | verts |
+| `npm run api:generate` | client identique |
+| `openapi/` et `api/generated` contre main | aucun écart |
+| Build, JS initial | 120,03 Ko gzip (Vite), sous 200 Ko |
+| Rouge rejoué sur 388c78c | 22 échecs, 242 passés sur 264 (annoncé : 21 sur 263, plus un vu à part) |
+| Avertissements `act` | aucun |
+| Mutants | 14 tués sur 15, le survivant est le n1 ci-dessous |
+
+Fusion : aucun fichier modifié des deux côtés, aucun conflit à résoudre, rien de perdu. Tests : deux assertions retirées dans 45f1e54, toutes deux justifiées (le QR existe, la carte admet désormais le seul lien vers l'aide). Aucun `skip` ajouté.
+
+### Points de la contre-revue
+
+| # | État | Preuve |
+|---|---|---|
+| 1 Places grises | corrigé | `failed` transmis à `ShopDetails` ; mutant tué |
+| 2 Passation §9 | corrigé | `note` présente, cible du proxy et port 4173 écrits. Procédure non exécutée |
+| 3 Lien vers l'aide | corrigé | vitrine suspendue et photo impossible ; mutants tués |
+| 4 « Vérifier » hors ligne | corrigé | message, aucune lecture ; mutant tué |
+| 5 Focus et annonces | corrigé | photos (ajout, retrait, ordre) et QR ; six mutants tués |
+| 6 | accepté en l'état | |
+| 7 Gardes non testées | corrigé | mutant `visibilitychange` tué ; test du 403 présent |
+| 8 Renvoi du refresh | corrigé | `Math.floor` et horloge qui ne recule plus ; les deux mutants tués |
+
+Aide (FE-042-a) : réponses confrontées aux libellés, au code et au serveur (quatre conditions de mise en ligne, limites de 10 et 30, dernière photo gardée, ancien QR refusé après renouvellement, QR sans effet si la vitrine n'est pas publique). Rien de faux trouvé. Numéro oublié sur toute autre page que l'aide et la connexion, redirection comprise ; mutant tué.
+
+### Renvoi du refresh : sondes
+
+- Simulation aléatoire, 250 sessions, deux onglets, rechargements, veilles, sans recul de l'heure : 7 envois au plus, dernier départ à 34,956 s, aucun après 35 s.
+- `Retry-After: 3`, 300 essais à horloges fractionnaires : 1 envoi (101 fois), 2 (101), 3 (98). Jeton gardé 300/300, demande suivante réussie 300/300, aucune déconnexion. **Sans danger** : le client envoie moins, jamais plus ni plus tôt, comme pour un `Retry-After` de 4 s. Comportement voisin avant la correction. Inutile de le corriger maintenant.
+
+### Points ouverts (tous MINEUR)
+
+- **n1. Garde de l'annonce non testée.** `frontend/src/lib/useDoubt.ts`, `useDoubtLifted`. Observé : remplacer `if (previous && !about)` par `if (!about)` laisse verts les tests de vitrine, photos et QR. Attendu : un test qui vérifie qu'aucune annonce ni prise de focus n'a lieu à l'ouverture sans doute. Reproduction : ce remplacement, puis `npx vitest run src/features/shop src/features/shop-photos src/features/shop-qr`. Le code livré est correct.
+- **n2. `Retry-After` de 3 s.** `frontend/src/api/client.ts`, boucle de `rotate`. Observé : `slot.wait` dépasse 3000 d'une fraction de milliseconde, le renvoi automatique est parfois sauté. Attendu : deux renvois. Correction possible : comparer `Math.floor(slot.wait)`.
+- **n3. Heure reculée puis rechargement (préexistant, FE-014, non introduit ici).** `frontend/src/api/resend.ts`, `createSendClock`. Observé : après un envoi au sort inconnu, heure reculée de 10 s et page rechargée, des envois partent à 38 et 44 s réelles ; jusqu'à 54 s environ en simulation. Résultats identiques sur e150cda. Attendu : aucun envoi après 35 s. Reproduction : sonde à horloges simulées (envoi en échec, +30 s, `Date.now` reculé de 10 s, nouveau client sur le même stockage). Cas étroit. Piste : garder le dernier instant vu et refuser s'il est dépassé en arrière.
+- **n4. Annonce négative possiblement prématurée (lecture du code, non reproduit sur serveur réel).** `PhotoManager.tsx`, `outcome` ; `QrPanel.tsx`. Si la relecture arrive avant que le serveur ait appliqué l'écriture (même course que le point 6), l'écran affirme « La photo n'a pas été retirée » ou « Le QR code n'a pas changé ». Attendu : une formule prudente, ou rien d'affirmé.
+- **6.** Accepté en l'état.
+
+### Suivi
+
+- FE-049 : n1, n4 ; essai sur serveur réel et application installée (§9 de la passation), toujours non fait.
+- FE-014 : n2, n3.
+- FE-042-a : terminé, rien à ajouter.
+
