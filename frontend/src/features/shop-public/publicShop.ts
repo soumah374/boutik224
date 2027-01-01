@@ -3,6 +3,11 @@
  * la valeur vienne de l'API ou de la copie gardée sur le téléphone.
  */
 import { DAYS, hoursFromApi, hoursToApi, MAX_RANGES_PER_DAY, type HoursApi } from '../shop/hours';
+import { parseThumbnails, type Thumbnails } from './thumbnails';
+
+export interface ShopPicture extends Thumbnails {
+  id: number;
+}
 
 export interface PublicShop {
   id: number;
@@ -20,8 +25,14 @@ export interface PublicShop {
   /** Numéro professionnel public, au format `+224XXXXXXXXX`. */
   phone?: string;
   whatsapp?: string;
+  /** Photos de présentation, la couverture en tête ; jamais dans la copie du téléphone. */
+  photos?: ShopPicture[];
+  /** Leur nombre, seul gardé dans la copie : leur place est prise avant la réponse. */
+  photoCount?: number;
 }
 
+/** Borne du contrat. */
+const MAX_PHOTOS = 10;
 const PHONE = /^\+224\d{9}$/;
 /** Seul hôte accepté : le lien `wa.me` que construit le serveur, sans paramètre. */
 const WHATSAPP = /^https:\/\/wa\.me\/[1-9]\d{7,14}$/;
@@ -77,6 +88,7 @@ export function sanitize(raw: unknown): PublicShop | undefined {
     phone: matching(raw.phone, PHONE),
     whatsapp: matching(raw.whatsapp, WHATSAPP),
     tradeDetails: namedTrades(raw.tradeDetails),
+    photoCount: within(raw.photoCount, 0, MAX_PHOTOS) ? Math.floor(raw.photoCount) : undefined,
   };
   return {
     ...(Object.fromEntries(
@@ -90,11 +102,21 @@ export function sanitize(raw: unknown): PublicShop | undefined {
   };
 }
 
-/** Réponse de `GET /shops/{shop_id}/`. Les photos ne sont que des clés : elles sont ignorées. */
+function pictures(value: unknown): ShopPicture[] {
+  return (Array.isArray(value) ? value : [])
+    .flatMap((item: unknown) => {
+      if (!isObject(item) || !Number.isSafeInteger(item.id)) return [];
+      const images = parseThumbnails(item.images);
+      return images ? [{ id: item.id as number, ...images }] : [];
+    })
+    .slice(0, MAX_PHOTOS);
+}
+
+/** Réponse de `GET /shops/{shop_id}/`. */
 export function parseShop(body: unknown): PublicShop | undefined {
   if (!isObject(body) || !Array.isArray(body.trades)) return undefined;
   const name = (value: unknown) => (isObject(value) ? value.name : undefined);
-  return sanitize({
+  const shop = sanitize({
     id: body.id,
     name: body.name,
     description: body.description,
@@ -107,6 +129,10 @@ export function parseShop(body: unknown): PublicShop | undefined {
     phone: body.phone,
     whatsapp: body.whatsapp_url,
   });
+  // Hors de `sanitize`, qui relit aussi la copie du téléphone : elle ne porte aucune photo.
+  if (!shop) return undefined;
+  const photos = pictures(body.photos);
+  return { ...shop, photos, photoCount: photos.length };
 }
 
 /** Identifiant tiré de l'adresse : un entier positif, sinon aucun appel. */

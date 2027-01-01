@@ -166,3 +166,11 @@ export function fieldErrors(error: unknown): Record<string, string> {
 export function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
+
+/**
+ * La demande d'écriture a pu être traitée : réponse perdue, illisible ou erreur du serveur. Avant
+ * d'annoncer un échec, relire l'état.
+ */
+export const mayHaveSucceeded = (error: unknown): boolean =>
+  !(error instanceof ApiError) ||
+  (!error.reconnect && !error.resumable && (error.status === 0 || error.status >= 500));

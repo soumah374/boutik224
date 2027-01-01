@@ -42,7 +42,7 @@ export function PageSkeleton() {
 export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const { leaving } = useServices();
+  const { leaving, loginResume } = useServices();
   const { isAuthenticated } = useSession();
   const wide = useMediaQuery('(min-width: 768px)');
   const [motifs, setMotifs] = useState(0);
@@ -52,6 +52,10 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   useEffect(() => {
     if (pathname === '/') leaving.set(false);
   }, [pathname, leaving]);
+  // Le numéro gardé pour l'aide (FE-042) ne sert qu'à revenir à la connexion.
+  useEffect(() => {
+    if (!/^\/(aide|connexion)\/?$/.test(pathname)) loginResume.clear();
+  }, [pathname, loginResume]);
   const claim = useCallback(() => {
     setMotifs((n) => n + 1);
     return () => setMotifs((n) => n - 1);

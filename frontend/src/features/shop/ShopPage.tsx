@@ -1,4 +1,4 @@
-import { ImagePlus, Images, MessageCircle } from 'lucide-react';
+import { Camera, ImagePlus, Images, MessageCircle, QrCode } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
+import { useDoubt } from '../../lib/useDoubt';
 import { OwnerBar } from '../shop-public/OwnerBar';
 import fiche from '../shop-public/PublicShop.module.css';
 import { parseShop } from '../shop-public/publicShop';
@@ -17,8 +18,10 @@ import { SHOP_DEMO, ShopDetails } from '../shop-public/ShopDetails';
 import { DAYS, hoursFromApi } from './hours';
 import { NoShop } from './NoShop';
 import { NotProNotice, useNotPro } from './NotProNotice';
+import { Publication } from './Publication';
 import shop from './Shop.module.css';
-import { useMyShop, type Shop } from './shopApi';
+import { MY_SHOP_KEY, useMyShop, type Shop } from './shopApi';
+import { usePublish } from './usePublish';
 
 /** Seuls les liens WhatsApp de wa.me sont affichés : on ne suit jamais une autre URL. */
 const WHATSAPP_URL = /^https:\/\/wa\.me\/\d+$/;
@@ -38,12 +41,6 @@ const UNSEEN: Record<string, string | undefined> = {
   phone_verified: 'shop.notice.notYetOnline',
   suspended: 'shop.notice.notVisible',
   closed: 'shop.notice.notVisible',
-};
-
-/** Ce qui arrive bientôt : la mise en ligne, tant qu'elle n'est pas faite. */
-const LATER: Record<string, string | undefined> = {
-  registered: 'shop.laterNote',
-  phone_verified: 'shop.laterNote',
 };
 
 /** Ce qui manque à la fiche, dit au propriétaire seul. */
@@ -66,52 +63,84 @@ function MyShop({ mine }: { mine: Shop }) {
   const shown = parseShop(mine);
   const missing = useMissing(mine, shown?.phone);
   const notPro = useNotPro();
-  const current = mine.status ?? 'registered';
+  const publication = usePublish();
+  const doubt = useDoubt(MY_SHOP_KEY);
+  // En doute, rien de ce qui découle de l'état n'est dit ni proposé.
+  const current = doubt.about ? undefined : (mine.status ?? 'registered');
   const active = current === 'active';
-  const statusLabel = t(`shop.status.${current}`, { defaultValue: '' });
-  const later = LATER[current];
+  const statusLabel = current
+    ? t(`shop.status.${current}`, { defaultValue: '' })
+    : t('doubt.title');
   const whatsapp = mine.whatsapp_url && WHATSAPP_URL.test(mine.whatsapp_url) && mine.whatsapp_url;
   if (!shown) return <p role="alert">{t('publicShop.notFound')}</p>;
   return (
-    <ShopDetails
-      shop={shown}
-      demo={SHOP_DEMO}
-      fictitious={false}
-      action={active && <ShareButton id={mine.id} title={mine.name ?? t('publicShop.unnamed')} />}
-      status={statusLabel ? <p className={shop.status}>{statusLabel}</p> : null}
-      showOpen={current !== 'closed' && current !== 'suspended'}
-      note={
-        <>
-          {notPro && <NotProNotice closed={current === 'closed'} />}
-          {whatsapp && (
-            <a
-              className={cx(button.button, button.secondary, fiche.route)}
-              href={whatsapp}
-              target="_blank"
-              rel="noopener noreferrer"
+    <>
+      <Publication shop={mine} notPro={notPro} publication={publication} doubt={doubt} />
+      <ShopDetails
+        shop={shown}
+        demo={SHOP_DEMO}
+        fictitious={false}
+        action={
+          active &&
+          !publication.published && (
+            <ShareButton id={mine.id} title={mine.name ?? t('publicShop.unnamed')} />
+          )
+        }
+        status={statusLabel ? <p className={shop.status}>{statusLabel}</p> : null}
+        showOpen={current !== undefined && current !== 'closed' && current !== 'suspended'}
+        note={
+          <>
+            {notPro && current && (
+              <NotProNotice status={current} hasPhoto={mine.photos.length > 0} />
+            )}
+            {whatsapp && (
+              <a
+                className={cx(button.button, button.secondary, fiche.route)}
+                href={whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle size={22} />
+                <span>{t('shop.whatsappLink')}</span>
+              </a>
+            )}
+            <ButtonLink
+              className={fiche.route}
+              variant="secondary"
+              icon={Camera}
+              to="/vitrine/photos"
             >
-              <MessageCircle size={22} />
-              <span>{t('shop.whatsappLink')}</span>
-            </a>
-          )}
-          <ButtonLink
-            className={fiche.route}
-            variant="secondary"
-            icon={Images}
-            to="/vitrine/realisations"
-          >
-            {t('realizations.manage')}
-          </ButtonLink>
-          {(missing || later) && (
-            <div className={fiche.help}>
-              {missing && <p>{t('shop.missing', { fields: missing })}</p>}
-              {later && <p>{t(later)}</p>}
-            </div>
-          )}
-        </>
-      }
-      bar={<OwnerBar id={mine.id} status={mine.status} />}
-    />
+              {t('shop.myPhotos')}
+            </ButtonLink>
+            {current !== 'closed' && (
+              <ButtonLink
+                className={fiche.route}
+                variant="secondary"
+                icon={QrCode}
+                to="/vitrine/qr"
+              >
+                {t('shop.myQr')}
+              </ButtonLink>
+            )}
+            <ButtonLink
+              className={fiche.route}
+              variant="secondary"
+              icon={Images}
+              to="/vitrine/realisations"
+            >
+              {t('realizations.manage')}
+            </ButtonLink>
+            {(missing || (active && !publication.published)) && (
+              <div className={fiche.help}>
+                {active && !publication.published && <p>{t('shop.publish.online')}</p>}
+                {missing && <p>{t('shop.missing', { fields: missing })}</p>}
+              </div>
+            )}
+          </>
+        }
+        bar={<OwnerBar id={mine.id} status={current} />}
+      />
+    </>
   );
 }
 
@@ -146,8 +175,9 @@ export default function ShopPage() {
       </main>
     );
   }
-  if (mine.isError) {
-    const forbidden = mine.error instanceof ApiError && mine.error.status === 403;
+  const forbidden = mine.error instanceof ApiError && mine.error.status === 403;
+  // Une relecture manquée ne chasse pas la vitrine déjà lue : c'est l'écran qui dit ce qui est sûr.
+  if (mine.isError && (forbidden || mine.data === undefined)) {
     return (
       <main className={styles.page}>
         <p role="alert">{forbidden ? t('shop.notProfessional') : messageFor(mine.error)}</p>
@@ -162,19 +192,22 @@ export default function ShopPage() {
       </main>
     );
   }
+  // Une fois en ligne, les bandeaux d'après création ne sont plus vrais.
+  const outdated =
+    mine.data.status === 'active' && (notice === 'created' || notice === 'becamePro');
   // Les autres bandeaux le disent déjà.
   const unseen = notice === 'exists' ? UNSEEN[mine.data.status ?? 'registered'] : undefined;
   return (
     <main className={fiche.page}>
-      {notice && (
+      {notice && !outdated && (
         <div className={shop.notice}>
           <Announced text={t(`shop.notice.${notice}`)} />
           {unseen && <Announced text={t(unseen)} />}
           {notice === 'becamePro' && (
             <>
-              <p>{t('shop.notice.realizations')}</p>
-              <ButtonLink icon={ImagePlus} to="/vitrine/realisations">
-                {t('shop.notice.addRealizations')}
+              <p>{t('shop.notice.next')}</p>
+              <ButtonLink icon={ImagePlus} to="/vitrine/photos">
+                {t('shop.notice.addPhoto')}
               </ButtonLink>
             </>
           )}

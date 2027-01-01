@@ -151,7 +151,7 @@
     },
     "present": {
       "title": "Vous êtes commerçant ou artisan ?",
-      "text": "Préparez votre vitrine. Sa mise en ligne arrive bientôt dans l’application."
+      "text": "Préparez votre vitrine, puis mettez-la en ligne."
     }
   },
   "media": {
@@ -190,22 +190,56 @@
   "photos": {
     "title": "Photos de ma vitrine",
     "loading": "Chargement des photos",
-    "noShop": "Vous n'avez pas encore de vitrine.",
+    "intro": "Ces photos présentent votre vitrine. La première est la couverture. Il en faut au moins une pour la mise en ligne.",
+    "add": "Ajouter une photo",
+    "attaching": "Ajout à votre vitrine…",
+    "retryAttach": "Réessayer l’ajout",
+    "added": "Photo ajoutée à votre vitrine.",
+    "empty": "Aucune photo pour l’instant. Ajoutez une photo de votre atelier ou de votre commerce.",
     "count_one": "{{count}} photo sur {{max}}",
     "count_other": "{{count}} photos sur {{max}}",
-    "item": "Photo {{n}}",
-    "remove": "Retirer la photo {{n}}",
-    "removeShort": "Retirer",
-    "confirm": "Retirer cette photo ?",
-    "confirmYes": "Oui, retirer",
-    "confirmNo": "Non",
+    "list": "Vos photos de présentation",
+    "item": "Photo de présentation {{n}}",
+    "cover": "Couverture",
+    "up": "Monter",
+    "down": "Descendre",
+    "upOf": "Monter la photo {{n}}",
+    "downOf": "Descendre la photo {{n}}",
+    "moved": "Déplacée en position {{n}} sur {{count}}.",
+    "remove": "Retirer",
+    "removeOf": "Retirer la photo {{n}}",
+    "removed": "Photo retirée.",
+    "lastOnline": "C’est votre seule photo. Une vitrine en ligne en garde au moins une : ajoutez-en une autre avant de retirer celle-ci.",
+    "lastOnlineNoAdd": "C’est votre seule photo : une vitrine en ligne en garde au moins une. Elle ne peut pas être retirée.",
     "limitReached": "Limite de {{max}} photos atteinte. Retirez une photo pour en ajouter.",
-    "attachUnavailable": "Photo envoyée. Son ajout à la vitrine n'est pas encore disponible : il sera activé dans une prochaine mise à jour.",
+    "notPro": "Votre compte n’est pas professionnel : vous pouvez retirer et réordonner vos photos, pas en ajouter.",
+    "closed": "Votre vitrine est fermée : vous pouvez seulement retirer des photos.",
+    "next": "Continuer vers la mise en ligne",
+    "order": {
+      "unsaved": "Le nouvel ordre n’est pas encore enregistré.",
+      "save": "Enregistrer l’ordre",
+      "cancel": "Annuler l’ordre",
+      "saved": "Ordre enregistré.",
+      "cancelled": "L’ordre enregistré est rétabli.",
+      "unchanged": "L’ordre n’a pas changé."
+    },
+    "confirm": {
+      "title": "Retirer cette photo ?",
+      "text": "Elle ne sera plus affichée sur votre vitrine."
+    },
     "errors": {
-      "lastPhoto": "Impossible de retirer la dernière photo d'une vitrine active.",
+      "lastPhoto": "Une vitrine en ligne garde au moins une photo : ajoutez-en une autre, puis retirez celle-ci.",
       "limit": "Vous avez atteint la limite de 10 photos.",
-      "notOwner": "Cette vitrine n'est pas la vôtre."
-    }
+      "order": "La liste a changé entre-temps. Vérifiez l’ordre, puis enregistrez-le de nouveau.",
+      "closed": "Votre vitrine est fermée : ce changement n’est plus possible.",
+      "notProfessional": "Votre compte n’est plus professionnel : la photo n’a pas été ajoutée.",
+      "notOwner": "Cette vitrine n'est pas la vôtre.",
+      "shopGone": "Cette vitrine est introuvable. Rechargez la page.",
+      "media": "Cette photo n’a pas pu être utilisée. Choisissez-en une autre.",
+      "notReady": "La photo est encore en préparation. Réessayez dans un instant."
+    },
+    "notRemoved": "La photo n’a pas été retirée.",
+    "notAdded": "La photo n’a pas été ajoutée."
   },
   "realizations": {
     "title": "Mes réalisations",
@@ -270,16 +304,15 @@
     "edit": "Modifier ma vitrine",
     "whatsappLink": "Écrire sur WhatsApp",
     "closedDay": "Fermé",
-    "laterNote": "La mise en ligne de la vitrine arrive bientôt.",
     "none": {
       "title": "Vous n'avez pas encore de vitrine",
       "text": "Créez votre vitrine pour faire connaître votre activité.",
       "create": "Créer ma vitrine"
     },
     "status": {
-      "registered": "Inscrite",
-      "phone_verified": "Numéro vérifié",
-      "active": "Active",
+      "registered": "Pas encore en ligne",
+      "phone_verified": "Pas encore en ligne",
+      "active": "En ligne",
       "suspended": "Suspendue",
       "closed": "Fermée"
     },
@@ -311,7 +344,7 @@
       "unchanged": "Aucune modification à enregistrer.",
       "savedExceptNew": "Enregistré, sauf ce que vous avez saisi depuis.",
       "closed": "Cette vitrine est fermée et ne peut plus être modifiée.",
-      "incomplete": "Une vitrine active doit garder : {{missing}}.",
+      "incomplete": "Une vitrine en ligne doit garder : {{missing}}.",
       "missing": {
         "name": "le nom",
         "trades": "les métiers",
@@ -395,13 +428,13 @@
     },
     "notice": {
       "exists": "Vous avez déjà une vitrine : la voici.",
-      "created": "Votre vitrine est créée. Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
+      "created": "Votre vitrine est créée. Elle n’est pas encore visible du public.",
       "saved": "Vos modifications sont enregistrées.",
-      "becamePro": "Votre vitrine est créée. Votre compte est maintenant professionnel. Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
-      "realizations": "Vous pouvez déjà préparer vos réalisations, les photos de votre travail. Elles ne remplacent pas la photo de présentation demandée pour la mise en ligne.",
-      "addRealizations": "Ajouter des réalisations",
-      "notYetOnline": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
-      "notVisible": "Elle n’est pas visible du public."
+      "becamePro": "Votre vitrine est créée. Votre compte est maintenant professionnel. Elle n’est pas encore visible du public.",
+      "notYetOnline": "Elle n’est pas encore visible du public.",
+      "notVisible": "Elle n’est pas visible du public.",
+      "next": "Prochaine étape : ajoutez une photo de présentation, puis mettez votre vitrine en ligne.",
+      "addPhoto": "Ajouter une photo"
     },
     "publicLink": "Vue publique",
     "manage": "Gérer ma vitrine",
@@ -415,12 +448,12 @@
       "public": "Votre vitrine n’est pas encore visible du public. Une fois en ligne, tout le monde verra ce que vous y avez mis : nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position, si vous la donnez, photos et réalisations.",
       "consent": "J’ai compris : je deviens professionnel et ces informations seront publiques.",
       "consentRequired": "Cochez la case pour créer votre vitrine.",
-      "hidden": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application. Pour la mettre en ligne, il faudra un métier, un quartier et une photo de présentation.",
+      "hidden": "Elle n’est pas encore visible du public. Vous la mettrez en ligne quand elle sera prête : il faudra un métier, un quartier et une photo de présentation.",
       "home": "Si votre atelier est chez vous, la position montre votre domicile.",
       "account": "Le numéro de votre compte n’est pas affiché, sauf si vous le saisissez ici.",
       "overview": {
         "page": "Votre vitrine sera une page publique pour faire connaître votre activité.",
-        "hidden": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
+        "hidden": "Elle n’est pas encore visible du public : vous la mettrez en ligne après avoir ajouté un métier, un quartier et une photo.",
         "later": "Les annonces et la carte de fidélité arrivent bientôt pour les professionnels.",
         "pro": "En la créant, vous devenez professionnel, sans validation de l’équipe."
       }
@@ -433,8 +466,48 @@
       "other": "Ce compte ne peut pas créer de vitrine. Adressez-vous à l’équipe {{brand}}.",
       "profile": "Voir mon profil"
     },
-    "notPro": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Votre vitrine reste en place et vous pouvez la modifier.",
-    "notProClosed": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos."
+    "notPro": {
+      "general": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos.",
+      "pending": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez toujours modifier votre vitrine, retirer ou réordonner ses photos, la mettre en ligne et afficher son QR code.",
+      "pendingNoPhoto": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Sans photo de présentation, votre vitrine ne peut pas être mise en ligne. Vous pouvez toujours la modifier et afficher son QR code.",
+      "active": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Votre vitrine reste en ligne : vous pouvez la modifier, retirer ou réordonner ses photos et afficher son QR code.",
+      "suspended": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez la modifier et retirer ou réordonner ses photos. Elle reste cachée du public tant qu’elle est suspendue."
+    },
+    "notProClosed": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez encore en retirer.",
+    "myPhotos": "Photos de ma vitrine",
+    "myQr": "Mon QR code",
+    "publish": {
+      "title": "Mise en ligne",
+      "pendingTitle": "Votre vitrine n’est pas encore en ligne",
+      "onlyYou": "Vous seul la voyez.",
+      "ready": "Tout est prêt.",
+      "missing": "Il manque :",
+      "requirements": {
+        "name": "Donner un nom à la vitrine",
+        "trades": "Choisir un métier",
+        "quartier": "Choisir un quartier",
+        "photo": "Ajouter une photo de présentation"
+      },
+      "photoRefused": "Une photo de présentation manque, et votre compte ne peut plus en ajouter. Adressez-vous à l’équipe {{brand}}.",
+      "public": "En ligne, tout le monde verra ce que vous y avez mis : nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position, si vous la donnez, photos et réalisations.",
+      "submit": "Mettre ma vitrine en ligne",
+      "sending": "Mise en ligne…",
+      "blocked": "Complétez d’abord ce qui manque.",
+      "onlineTitle": "Votre vitrine est en ligne",
+      "online": "Tout le monde peut la voir.",
+      "done": "Tout le monde peut la voir. Partagez son lien ou affichez votre QR code.",
+      "view": "Voir la page publique",
+      "qr": "Afficher mon QR code",
+      "suspendedTitle": "Votre vitrine est suspendue",
+      "suspended": "Le public ne la voit plus. Pour en savoir plus, adressez-vous à l’équipe {{brand}}.",
+      "closedTitle": "Votre vitrine est fermée",
+      "closed": "Le public ne la voit plus et elle ne peut plus être modifiée.",
+      "errors": {
+        "incomplete": "Il manque encore quelque chose : voyez la liste.",
+        "transition": "Votre vitrine ne peut pas être mise en ligne dans son état actuel.",
+        "rateLimited": "Trop de demandes. Réessayez dans {{wait}}."
+      }
+    }
   },
   "ui": {
     "loading": "Chargement",
@@ -598,6 +671,16 @@
     "realization": "Réalisation {{n}}",
     "realizationsLoading": "Chargement des réalisations",
     "realizationsOffline": "Les réalisations s’affichent avec le réseau.",
+    "photos": "Photos de la vitrine",
+    "cover": "Photo principale de {{- name}}",
+    "enlargeCover": "Agrandir la photo principale de {{- name}}",
+    "enlarge": "Agrandir la photo {{n}} sur {{count}}",
+    "photoPosition": "Photo {{n}} sur {{count}}",
+    "photoLarge": "{{- name}} : photo {{n}} sur {{count}}",
+    "previousPhoto": "Photo précédente",
+    "nextPhoto": "Photo suivante",
+    "photoFailed": "Cette photo ne s’affiche pas.",
+    "close": "Fermer",
     "back": "Retour"
   },
   "loyalty": {
@@ -651,6 +734,40 @@
     "shopChanged": "Le texte sur les informations publiques a changé. Relisez-le, cochez de nouveau la case, puis créez votre vitrine.",
     "shopUpdate": "Le texte sur les informations publiques a changé et n’est pas dans cette version. Mettez l’application à jour.",
     "shopNotPublished": "Cet accord n’est plus demandé. Appuyez de nouveau sur « Créer ma vitrine »."
+  },
+  "qr": {
+    "title": "Mon QR code",
+    "loading": "Chargement du QR code",
+    "label": "QR code de votre vitrine",
+    "use": "Scanné avec l’appareil photo d’un téléphone, il ouvre votre vitrine. Imprimez-le et posez-le où vos clients le voient.",
+    "notYet": "Il n’ouvrira votre vitrine qu’une fois celle-ci en ligne.",
+    "suspended": "Votre vitrine est suspendue : il n’ouvre rien tant qu’elle est suspendue.",
+    "publish": "Mettre ma vitrine en ligne",
+    "closed": "Votre vitrine est fermée : elle n’a plus de QR code.",
+    "download": "Télécharger",
+    "downloaded": "Image du QR code téléchargée.",
+    "print": "Imprimer",
+    "sheet": "Scannez pour voir notre vitrine",
+    "renew": "Renouveler le QR code",
+    "renewWhy": "À faire seulement si le code imprimé ne doit plus servir.",
+    "renewed": "Nouveau QR code prêt. Imprimez-le et remplacez l’ancien.",
+    "confirm": {
+      "title": "Renouveler le QR code ?",
+      "text": "L’ancien QR code imprimé cessera de marcher : il faudra imprimer le nouveau. Le lien de partage ne change pas.",
+      "yes": "Renouveler"
+    },
+    "unchanged": "Le QR code n’a pas changé."
+  },
+  "doubt": {
+    "check": "Vérifier",
+    "title": "À vérifier",
+    "publishTitle": "Mise en ligne à vérifier",
+    "publish": "La connexion a coupé : nous ne savons pas si votre vitrine est en ligne.",
+    "qr": "La connexion a coupé : nous ne savons pas si le QR code a été renouvelé. L’ancien n’est peut-être plus valable : vérifiez avant de l’imprimer.",
+    "photoAdd": "La connexion a coupé : nous ne savons pas si la photo a été ajoutée. Ne l’envoyez pas une seconde fois.",
+    "photoRemove": "La connexion a coupé : nous ne savons pas si la photo a été retirée.",
+    "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré.",
+    "done": "Vérification faite : voici l’état actuel."
   },
   "help": {
     "link": "Aide et contact",

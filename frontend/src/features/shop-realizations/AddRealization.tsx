@@ -10,7 +10,7 @@ import { TextField } from '../../components/ui/TextField';
 import ImageUploader from '../media/ImageUploader';
 import type { Media } from '../media/mediaApi';
 import { captionError, MAX_CAPTION } from './caption';
-import styles from './ShopRealizations.module.css';
+import styles from '../../components/ui/PhotoList.module.css';
 import { galleryMessage, isPhotoSpent, isShopClosed, type Gallery } from './useGallery';
 
 interface Props {

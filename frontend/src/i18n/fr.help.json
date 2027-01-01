@@ -77,7 +77,8 @@
       "vitrine-visible": {
         "q": "Le public voit-il ma vitrine ?",
         "a": [
-          "Pas dès sa création. Tant qu’elle n’est pas en ligne, le public ne la voit pas. « Ma vitrine » affiche son état."
+          "Pas dès sa création. Il faut la mettre en ligne : ouvrez « Vitrine ». Il faut un nom, un métier, un quartier et au moins une photo de présentation : l’écran dit ce qui manque. Puis touchez « Mettre ma vitrine en ligne ».",
+          "Tant qu’elle n’est pas en ligne, le public ne la voit pas. Vitrine suspendue ? Adressez-vous à l’équipe."
         ]
       },
       "modifier-ma-vitrine": {
@@ -101,8 +102,9 @@
       "ajouter-des-photos": {
         "q": "Comment ajouter des photos de mon travail ?",
         "a": [
-          "Ouvrez « Vitrine », puis « Gérer mes réalisations » : ce sont les photos de votre travail. Choisissez une photo, puis ajoutez-la. Il faut un compte professionnel et du réseau.",
-          "30 photos au maximum. Une légende est possible : les numéros de téléphone y sont masqués."
+          "Pour présenter votre activité : ouvrez « Vitrine », puis « Photos de ma vitrine ». La première photo est la couverture. 10 photos au maximum.",
+          "Pour montrer votre travail : « Gérer mes réalisations ». 30 photos au maximum. Une légende est possible : les numéros de téléphone y sont masqués.",
+          "Il faut un compte professionnel et du réseau."
         ]
       },
       "photo-refusee": {
@@ -115,7 +117,8 @@
       "ranger-mes-photos": {
         "q": "Comment ranger ou retirer une photo ?",
         "a": [
-          "Dans « Gérer mes réalisations », utilisez « Monter » et « Descendre », puis « Enregistrer l’ordre ». « Retirer » enlève la photo de votre vitrine."
+          "Dans « Photos de ma vitrine » ou « Gérer mes réalisations », utilisez « Monter » et « Descendre », puis « Enregistrer l’ordre ». « Retirer » enlève la photo de votre vitrine.",
+          "Une vitrine en ligne garde au moins une photo de présentation."
         ]
       },
       "cartes-de-fidelite": {
@@ -161,6 +164,19 @@
         "a": [
           "Cette page, les communes et les métiers déjà affichés sur l’accueil, et les dernières vitrines ouvertes sur ce téléphone : 10 au plus, pendant 7 jours, sans leurs photos.",
           "Pour publier ou modifier, il faut du réseau."
+        ]
+      },
+      "qr-code": {
+        "q": "Où est le QR code de ma vitrine ?",
+        "a": [
+          "Ouvrez « Vitrine », puis « Mon QR code ». Touchez « Télécharger » ou « Imprimer », et posez-le où vos clients le voient. Il n’ouvre votre vitrine que si elle est en ligne.",
+          "« Renouveler le QR code » : l’ancien code imprimé cesse de marcher. Il faut imprimer le nouveau."
+        ]
+      },
+      "partager-ma-vitrine": {
+        "q": "Comment partager ma vitrine ?",
+        "a": [
+          "Quand votre vitrine est en ligne, ouvrez « Vitrine » et touchez « Partager ». Si votre téléphone ne sait pas partager, le lien est copié."
         ]
       }
     },

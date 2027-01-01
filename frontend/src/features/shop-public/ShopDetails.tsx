@@ -14,6 +14,7 @@ import { directionsUrl, type PublicShop } from './publicShop';
 import { Realizations } from './Realizations';
 import { ShopStatus, ShopWeek } from './ShopHours';
 import { ShopLayout } from './ShopLayout';
+import { ShopPhotos } from './ShopPhotos';
 
 /** Morceau d'exemple d'une vitrine de l'API : ce qu'elle ne fournit pas encore. */
 type DemoPart = ComponentType<{ part: 'profile' | 'sections' }>;
@@ -67,6 +68,8 @@ interface Props extends DemoOptions {
   note?: ReactNode;
   /** Actions collées en bas de l'écran. */
   bar: ReactNode;
+  /** La lecture a échoué : aucune photo n'est plus attendue. */
+  failed?: boolean;
 }
 
 /** La fiche d'une vitrine de l'API et ses sections, pour le public comme pour son propriétaire. */
@@ -79,6 +82,7 @@ export function ShopDetails({
   showOpen = true,
   note,
   bar,
+  failed = false,
 }: Props) {
   const { t } = useTranslation();
   const online = useOnline();
@@ -94,52 +98,65 @@ export function ShopDetails({
 
   return (
     <>
-      <ShopLayout trade={shop.trades[0]} action={action}>
-        <Trades shop={shop} keepUnknown={status !== undefined} />
-        <h1 className={styles.name}>{name}</h1>
-        {Demo && (
-          <Suspense fallback={<Skeleton lines={2} />}>
-            <Demo part="profile" />
-          </Suspense>
+      <ShopPhotos
+        photos={shop.photos ?? []}
+        // Copie du téléphone en attendant la réponse : la place des photos est gardée.
+        awaited={online && !failed && !shop.photos ? (shop.photoCount ?? 0) : 0}
+        name={name}
+        trade={shop.trades[0]}
+      >
+        {(media, others) => (
+          <>
+            <ShopLayout trade={shop.trades[0]} action={action} media={media}>
+              <Trades shop={shop} keepUnknown={status !== undefined} />
+              <h1 className={styles.name}>{name}</h1>
+              {Demo && (
+                <Suspense fallback={<Skeleton lines={2} />}>
+                  <Demo part="profile" />
+                </Suspense>
+              )}
+              {status}
+              {shop.description && (
+                <p className={styles.description} data-description>
+                  {shop.description}
+                </p>
+              )}
+              {showOpen && <ShopStatus hours={shop.hours} />}
+              {place && (
+                <p className={styles.line}>
+                  <MapPin size={20} />
+                  <span>{place}</span>
+                </p>
+              )}
+              {shop.phone && (
+                <p className={styles.phone}>
+                  {fictitious ? t('publicShop.fictitiousPhone') : formatPhone(shop.phone)}
+                </p>
+              )}
+              {!shop.phone && !shop.whatsapp && <p>{t('publicShop.noContact')}</p>}
+              <ShopWeek hours={shop.hours} />
+              {/* L'itinéraire ouvre un service en ligne : sans réseau, il ne mènerait à rien. */}
+              {shop.location && online && (
+                <section className={styles.position} aria-labelledby="shop-route">
+                  <h2 id="shop-route">{t('publicShop.position')}</h2>
+                  <p className={styles.note}>{t('publicShop.positionNote')}</p>
+                  <a
+                    className={cx(button.button, button.secondary, styles.route)}
+                    href={directionsUrl(shop.location)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Navigation size={22} />
+                    <span>{t('publicShop.directions')}</span>
+                  </a>
+                </section>
+              )}
+              {note}
+            </ShopLayout>
+            {others}
+          </>
         )}
-        {status}
-        {shop.description && (
-          <p className={styles.description} data-description>
-            {shop.description}
-          </p>
-        )}
-        {showOpen && <ShopStatus hours={shop.hours} />}
-        {place && (
-          <p className={styles.line}>
-            <MapPin size={20} />
-            <span>{place}</span>
-          </p>
-        )}
-        {shop.phone && (
-          <p className={styles.phone}>
-            {fictitious ? t('publicShop.fictitiousPhone') : formatPhone(shop.phone)}
-          </p>
-        )}
-        {!shop.phone && !shop.whatsapp && <p>{t('publicShop.noContact')}</p>}
-        <ShopWeek hours={shop.hours} />
-        {/* L'itinéraire ouvre un service en ligne : sans réseau, il ne mènerait à rien. */}
-        {shop.location && online && (
-          <section className={styles.position} aria-labelledby="shop-route">
-            <h2 id="shop-route">{t('publicShop.position')}</h2>
-            <p className={styles.note}>{t('publicShop.positionNote')}</p>
-            <a
-              className={cx(button.button, button.secondary, styles.route)}
-              href={directionsUrl(shop.location)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Navigation size={22} />
-              <span>{t('publicShop.directions')}</span>
-            </a>
-          </section>
-        )}
-        {note}
-      </ShopLayout>
+      </ShopPhotos>
       <Realizations shopId={shop.id} trade={shop.trades[0]} asOwner={status !== undefined} />
       {Demo && (
         <Suspense fallback={<Skeleton lines={3} />}>

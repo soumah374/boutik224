@@ -211,11 +211,10 @@ describe('ce qui est dit', () => {
     expect(Object.keys(initial.help).sort()).toEqual(['fromLogin', 'link', 'short']);
   });
 
-  it('ce qui n’existe pas encore est dit « bientôt », rien sur le QR à imprimer', async () => {
+  it('ce qui n’existe pas encore est dit « bientôt »', async () => {
     renderApp('/aide');
     await title();
     expect(text('cartes-de-fidelite')).toMatch(/bientôt/);
-    expect(document.querySelector('main')!.textContent).not.toMatch(/imprim/i);
   });
 });
 
@@ -407,5 +406,32 @@ describe('y aller', () => {
       'href',
       '/aide#code-non-recu',
     );
+  });
+});
+
+describe('mise en ligne, photos, QR code et partage', () => {
+  const text = (id: string) => answer(id).textContent;
+  const links = (id: string) =>
+    within(answer(id))
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+
+  it.each([
+    ['vitrine-visible', ['métier', 'quartier', 'photo', '« Mettre ma vitrine en ligne »']],
+    ['ajouter-des-photos', ['« Photos de ma vitrine »', 'couverture', '10', '30']],
+    ['ranger-mes-photos', ['« Photos de ma vitrine »', 'au moins une']],
+    ['qr-code', ['« Mon QR code »', '« Télécharger »', '« Imprimer »', 'cesse de marcher']],
+    ['partager-ma-vitrine', ['« Partager »', 'en ligne']],
+  ])('%s', async (id, expected) => {
+    renderApp('/aide');
+    await title();
+    for (const part of expected) expect(text(id)).toContain(part);
+  });
+
+  it('suspendue : renvoie à l’équipe, avec les contacts', async () => {
+    renderApp('/aide');
+    await title();
+    expect(text('vitrine-visible')).toContain('suspendue');
+    expect(links('vitrine-visible')).toContain('/aide#contact');
   });
 });

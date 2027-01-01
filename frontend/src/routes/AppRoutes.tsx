@@ -16,6 +16,7 @@ const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage
 const ShopRealizationsPage = lazy(
   () => import('../features/shop-realizations/ShopRealizationsPage'),
 );
+const ShopQrPage = lazy(() => import('../features/shop-qr/ShopQrPage'));
 const ShopPage = lazy(() => import('../features/shop/ShopPage'));
 const ShopCreatePage = lazy(() => import('../features/shop/ShopCreatePage'));
 const ShopEditPage = lazy(() => import('../features/shop/ShopEditPage'));
@@ -70,6 +71,7 @@ export function AppRoutes() {
               <Route path="/profil" element={<ProfilePage />} />
               <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
               <Route path="/vitrine/realisations" element={<ShopRealizationsPage />} />
+              <Route path="/vitrine/qr" element={<ShopQrPage />} />
               <Route path="/vitrine" element={<ShopPage />} />
               <Route path="/vitrine/nouvelle" element={<ShopCreatePage />} />
               <Route path="/vitrine/modifier" element={<ShopEditPage />} />
