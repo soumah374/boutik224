@@ -1,12 +1,12 @@
 # Rapport QA BE-077 – backend
 
 **Date :** 2027-01-01
-**Commit examiné :** 1599c55 (base a7ee864), branche `feat/BE-077-photos-de-vitrine`
+**Commit examiné :** 4b6276f (contre-vérification), branche `feat/BE-077-photos-de-vitrine`
 **VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 5
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 2 (détail en section 7)
 
-L'approbation suppose que la suppression de `key` en entrée sans nouvelle version d'API est
-confirmée (MAJEUR 2) : c'est une dérogation à la grille QA, pas un oubli.
+Première revue (1599c55) : APPROUVÉ, 0 BLOQUANT, 2 MAJEUR, 5 MINEUR. Son en-tête annonçait
+6 MINEUR, le chiffre exact est 5. Les sections 1 à 6 sont conservées telles quelles.
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté | Rouge rejoué sur le commit de test |
@@ -125,4 +125,81 @@ l'ordre inverse est couvert par `test_a_media_being_attached_is_not_purged`).
 ## 6. Contrôles non faits
 Vitest complet, Playwright, lint, typage et build du frontend (CI) ; Lighthouse ; `schemathesis` ;
 `pip-audit`, `npm audit` (aucune dépendance modifiée) ; `mutmut` ; envoi réel vers un stockage et
+pile lancée ; durée des migrations sur un gros volume.
+
+## 7. Contre-vérification du 2027-01-01, commit 4b6276f
+
+### Résultats
+| Vérification | Résultat |
+|---|---|
+| Suite complète (8 parties) | 7156 collectés, 7154 passés, 2 ignorés, 0 échec ; 99 % (15056 instructions, 145 manquées) |
+| ruff, format, mypy, bandit, makemigrations | sans erreur |
+| `openapi/schema.yml` | à jour |
+| Client généré | régénéré avec `openapi-typescript`, identique au fichier commité |
+| Rouge rejoué | a0a2448 : 7 échecs, 2 passés ; b1f95b0 : 3 échecs, 2 passés ; 7c277b8 : 2 échecs (`DID NOT RAISE`, `assert None == UUID`) |
+
+La suite a été jouée sur une copie `git archive` de 4b6276f dans le conteneur. Les passages
+précédents par le montage du worktree ne comptent pas : la table des fichiers de la machine a saturé
+(`[Errno 23]`), puis le montage de `be077-run` ne voyait plus des fichiers pourtant présents (erreurs
+d'import et de lecture, aucune liée au code). Le conteneur garde ce montage défaillant : le
+redémarrer avant réemploi.
+
+### Points de la première revue
+| Point | État |
+|---|---|
+| MAJEUR 1, galerie | **corrigé** : ajout, rejeu et légende 403 avec `details.reason` ; ordre 200, retrait 204 |
+| MAJEUR 2, `key` | **clos par décision** : supprimée en entrée, sans nouvelle version |
+| MINEUR 1, message | **corrigé côté API** ; le frontend le masque (nouveau point 1) |
+| MINEUR 2, `lock_timeout` | **corrigé** dans les deux sens |
+| MINEUR 3, réapplication | **corrigé** par `shops/0010` |
+| MINEUR 4, preuve du rouge | **rectifié** dans la passation |
+| MINEUR 5, tests | **corrigé** : les trois mutants qui survivaient ou n'étaient tués que par ailleurs sont tués par les nouveaux tests (1, 1 et 3 échecs) |
+
+Décisions prises, non comptées comme défauts : une vitrine active le reste si sa photo disparaît ;
+un compte remis en client répond encore à un avis.
+
+### Verrous de la galerie
+- Changement de rôle en cours : ajout, légende et photo attendent puis répondent 403. Écriture en
+  cours : le changement de rôle attend.
+- Tempête de 80 tours (galerie, photos, activation, modification, remise en client, suspension et
+  suppression du compte) : aucun interblocage, aucune vitrine `active` sans photo, rien ne reste sur
+  une vitrine fermée.
+
+### Migrations
+- `0008` : derrière un verrou tenu, abandon à 5 s à l'aller (rien d'appliqué) et au retour
+  (`0009` et `0010` annulées, `0008` et sa colonne en place) ; la relance aboutit. `DROP INDEX
+  CONCURRENTLY` de `0009` attend sans `lock_timeout`, sans bloquer les autres requêtes.
+- `0010` : relie les clés en forme d'identifiant ; laisse libres majuscules, sans tirets, préfixe,
+  suffixe, saut de ligne final. Verrous de lignes seuls ; réapplication sans effet.
+- Scénario complet avec le code de `main` (af2a0e4) sur la même base : migrations annulées jusqu'à
+  `0007`, photos ajoutées par l'ancienne API (clé identifiant refusée, 400), ancien nettoyage à
+  6 jours, réapplication, dates d'inutilisation vieillies à 30 jours, nouveau nettoyage. Les 4 médias
+  rattachés sont gardés (`ready`, date effacée), seuls les 2 médias jamais rattachés sont purgés ;
+  lecture, rejeu, ordre et retrait répondent 200 ou 204, aucune 500. Les effacements de stockage
+  étaient simulés.
+- Observation, non comptée : `0010` ne vérifie ni le propriétaire ni l'état du média, et échoue
+  (`IntegrityError`) si deux lignes portent le même identifiant. Aucune API, ancienne ou nouvelle,
+  ne peut écrire ces lignes ; seule une écriture manuelle en base le pourrait.
+
+### Tests modifiés et mutations
+Aucun affaiblissement : la réapplication attend désormais la photo reliée (plus exigeant) ; un ajout
+à la galerie pendant la suppression du compte répond `account_deleted`.
+
+11 mutants sur les corrections : 8 tués (contrôle de rôle, ajout et légende sans le nouveau verrou,
+compte non verrouillé, compte supprimé non refusé, raison du refus, garde `0008` à l'aller, `0010`
+retirée), 3 survivants (nouveau point 2).
+
+### Nouveaux points
+**[MINEUR 1] L'écran de la galerie annonce encore « créer une vitrine »**
+- **Où :** `frontend/src/api/errors.ts:107`, via `galleryMessage` (`features/shop-realizations/useGallery.ts:28`).
+- **Observé (lu dans le code, non essayé à l'écran) :** sur `not_professional`, le message fixe « Seuls les comptes professionnels peuvent créer une vitrine. » remplace celui du serveur, y compris pour l'ajout d'une réalisation ou une légende.
+- **Attendu :** message propre à la galerie (ou celui du serveur). À traiter avec FE-049.
+
+**[MINEUR 2] Trois garde-fous justes mais sans test**
+- **Où :** `backend/apps/shops/services.py:293` (ordre compte puis vitrine), `migrations/0008_shopphoto_media.py:24` (`lock_timeout` du retour), `migrations/0010_shopphoto_relink.py:14` (ancrage de l'expression).
+- **Observé :** inverser l'ordre des verrous, retirer la garde du retour ou l'ancrage laisse les 171 tests ciblés verts. Sans ancrage, une ancienne clé contenant un identifiant ferait échouer la migration.
+
+### Contrôles non faits
+Vitest complet, Playwright, lint, typage et build du frontend (CI, non consultée) ; Lighthouse ;
+`schemathesis` ; `pip-audit`, `npm audit` ; `mutmut` ; envoi et effacement réels sur un stockage ;
 pile lancée ; durée des migrations sur un gros volume.
