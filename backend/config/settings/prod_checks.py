@@ -16,12 +16,12 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.core.exceptions import ImproperlyConfigured
 
 from apps.accounts.email_address import EmailAddressError, normalize_email
-from apps.core.mailer import SECURITY_MODES
 
 MIN_SECRET_KEY_LENGTH = 50  # recommandation de Django (check --deploy, security.W009)
 MIN_KEY_LENGTH = 32
 MIN_DISTINCT_CHARS = 10
 MAX_TRUSTED_PROXY_COUNT = 5
+EMAIL_SECURITY_MODES = ("starttls", "tls")  # jamais en clair
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "mailhog", "mailpit"})
 
 # Une clé qui contient l'un de ces marqueurs est une clé de développement, de test ou un
@@ -268,7 +268,7 @@ def validate_email(values: Mapping[str, str], security: str) -> None:
         )
     if values["EMAIL_PROVIDER"] != "smtp":
         raise ImproperlyConfigured("EMAIL_PROVIDER doit valoir smtp en production.")
-    if security not in SECURITY_MODES:
+    if security not in EMAIL_SECURITY_MODES:
         raise ImproperlyConfigured("EMAIL_SMTP_SECURITY doit valoir starttls ou tls.")
     validate_int_range("EMAIL_SMTP_PORT", values["EMAIL_SMTP_PORT"], 1, 65_535)
     if values["EMAIL_SMTP_HOST"].strip().lower() in LOCAL_HOSTS:

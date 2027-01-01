@@ -23,10 +23,11 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from prometheus_client import Counter
 
+from config.settings.prod_checks import EMAIL_SECURITY_MODES
+
 logger = logging.getLogger(__name__)
 
 SENDER_NAME = "Boutik224"
-SECURITY_MODES = ("starttls", "tls")
 _FORBIDDEN_IN_ADDRESS = frozenset(' ,;<>"\r\n\t')
 
 EMAIL_FAILED = Counter(
@@ -128,7 +129,7 @@ def _is_temporary(error: smtplib.SMTPException) -> bool:
 class SmtpEmailSender:
     def send(self, to: str, subject: str, text: str, *, purpose: str) -> None:
         security = str(settings.EMAIL_SMTP_SECURITY)
-        if security not in SECURITY_MODES:
+        if security not in EMAIL_SECURITY_MODES:
             raise ImproperlyConfigured("EMAIL_SMTP_SECURITY doit valoir starttls ou tls.")
         message = _message(to, subject, text)
         host, port = str(settings.EMAIL_SMTP_HOST), int(settings.EMAIL_SMTP_PORT)

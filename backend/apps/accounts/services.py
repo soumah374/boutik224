@@ -264,6 +264,8 @@ def abandon_otp_sms(token: str, *, error_type: str) -> None:
     logger.error("otp_sms_failed", extra={"error_type": error_type})
     try:
         data = json.loads(decrypt(token))
+        if data.get("k"):  # demande par e-mail ou les deux (voir `email_login`)
+            return
         phone_hash, challenge_id = blind_index(str(data["p"])), str(data["r"])
         address = data.get("a")  # absent des messages de la version précédente
     except (ValueError, KeyError, TypeError, AttributeError, DecryptionError):
@@ -282,10 +284,7 @@ def discard_quietly(scope: str, challenge_id: str) -> None:
 def _discard_undelivered(phone_hash: str, challenge_id: str, address: str | None) -> None:
     """Supprime le code, puis rend la demande : jamais l'inverse (le code resterait à deviner)."""
     try:
-        # Un code aussi envoyé par e-mail reste utilisable ; la demande est tout de même rendue,
-        # comme pour un numéro sans adresse (le remboursement reste plafonné).
-        if not otp.read(phone_hash, challenge_id, "email"):
-            otp.discard_sms_code(phone_hash, challenge_id)
+        otp.discard_sms_code(phone_hash, challenge_id)
         if address is not None:
             request_quota.refund_day(phone_hash, address, challenge_id)
     except redis.RedisError:

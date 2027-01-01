@@ -116,6 +116,8 @@ services:
       # operator) ne sont utilisables qu'avec les variables SMS_*_BASE_URL/API_KEY/SENDER_ID.
       SMS_PROVIDERS: ${SMS_PROVIDERS:-dev_file}
       SMS_UNIT_PRICES_GNF: ${SMS_UNIT_PRICES_GNF:-}
+      # E-mails (BE-014-a) : écrits dans un fichier local du worker, jamais envoyés. Vide : éteint.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER-dev_file}
       SHOP_QR_SIGNING_KEY: ${SHOP_QR_SIGNING_KEY:-dev-only-insecure-shop-qr-signing-key-00}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${API_PORT:-8001}}
       # Textes à accepter (BE-075) : vides tant qu'ils ne sont pas validés (voir .env.example).

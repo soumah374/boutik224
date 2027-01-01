@@ -50,8 +50,9 @@ class LoginCode:
     def phone_hash(self) -> str:
         return blind_index(self.phone)
 
-    def seal(self, email: str | None = None) -> str:
-        data = {
+    def seal(self, email: str | None = None, *, keep: bool = False) -> str:
+        """`keep` : si l'envoi échoue, ni le code n'est supprimé ni la demande rendue."""
+        data: dict[str, str | bool] = {
             "p": self.phone,
             "c": self.code,
             "r": self.challenge_id,
@@ -60,6 +61,8 @@ class LoginCode:
         }
         if email is not None:
             data["e"] = email
+        if keep:
+            data["k"] = True
         return encrypt(json.dumps(data))
 
     @classmethod
@@ -117,7 +120,9 @@ def _route(message: LoginCode, delivery_id: str) -> None:
         _publish("send_otp_email", delivery_id, message.seal(email=user.email))
         emailed = True
     if (message.channel == BOTH or not emailed) and sms_is_configured():
-        _publish("send_otp_sms", delivery_id, message.seal())
+        # Même sort en cas d'échec, que le compte ait une adresse ou non : sinon les quotas
+        # restants diraient qui reçoit par e-mail.
+        _publish("send_otp_sms", delivery_id, message.seal(keep=True))
 
 
 def _deliver(
@@ -163,6 +168,7 @@ def abandon_otp_email(token: str, *, error_type: str) -> None:
     try:
         message = LoginCode.open(token)
         if message.channel == EMAIL and sms_is_configured():
-            _publish("send_otp_sms", str(uuid.uuid4()), message.seal())
+            fallback_of = str(uuid.uuid5(uuid.NAMESPACE_OID, message.challenge_id))
+            _publish("send_otp_sms", fallback_of, message.seal(keep=True))
     except (ValueError, KeyError, TypeError, DecryptionError, redis.RedisError, OSError) as exc:
         logger.error("otp_fallback_failed", extra={"error_type": type(exc).__name__})
