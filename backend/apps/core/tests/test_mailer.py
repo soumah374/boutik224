@@ -126,9 +126,7 @@ def test_header_injection_is_impossible(smtp, to, subject):
         ),
     ],
 )
-def test_smtp_failures_are_typed_and_carry_no_personal_data(
-    smtp, caplog, step, failure, expected
-):
+def test_smtp_failures_are_typed_and_carry_no_personal_data(smtp, caplog, step, failure, expected):
     h.FakeSmtp.failure = {step: failure}
     caplog.set_level(logging.DEBUG)
     with pytest.raises(expected) as caught:

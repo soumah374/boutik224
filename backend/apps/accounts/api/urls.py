@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .email_views import ChannelsView
 from .views import (
     DeviceListView,
     DeviceRevokeView,
@@ -10,6 +11,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("channels/", ChannelsView.as_view(), name="auth-channels"),
     path("otp/", OtpRequestView.as_view(), name="auth-otp-request"),
     path("verify/", OtpVerifyView.as_view(), name="auth-otp-verify"),
     path("refresh/", RefreshView.as_view(), name="auth-refresh"),

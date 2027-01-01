@@ -2,6 +2,7 @@
 
 from apps.core.exceptions import DomainError
 
+from .email_address import INVALID_EMAIL_MESSAGE
 from .phone import INVALID_PHONE_MESSAGE
 
 
@@ -169,3 +170,48 @@ class LegalDocumentMissingError(DomainError):
 
     def __init__(self, missing: dict[str, str]) -> None:
         super().__init__(details=dict(missing))
+
+
+# ------------------------------------------------------------ adresse e-mail (BE-014-a)
+class InvalidEmailError(DomainError):
+    code = "validation_error"
+    message = "Données invalides."
+    status_code = 400
+
+    def __init__(self) -> None:
+        super().__init__(details={"email": [INVALID_EMAIL_MESSAGE]})
+
+
+class InvalidCodeError(DomainError):
+    """Code faux, expiré, déjà utilisé, ou adresse qui ne peut pas être liée : même réponse.
+
+    400 et non 401 : la session, elle, est valable.
+    """
+
+    code = "invalid_code"
+    message = "Code invalide ou expiré."
+    status_code = 400
+
+
+class EmailChannelDisabledError(DomainError):
+    code = "email_channel_disabled"
+    message = "L'e-mail n'est pas disponible pour le moment. Utilisez le SMS."
+    status_code = 409
+
+
+class EmailNotSetError(DomainError):
+    code = "email_not_set"
+    message = "Aucune adresse e-mail vérifiée sur ce compte."
+    status_code = 409
+
+
+class EmailNotAllowedError(DomainError):
+    code = "email_not_allowed"
+    message = "Les comptes de l'équipe se connectent par SMS uniquement."
+    status_code = 403
+
+
+class PhoneNotVerifiedError(DomainError):
+    code = "phone_not_verified"
+    message = "Reconnectez-vous avec un code reçu par SMS, puis réessayez."
+    status_code = 409

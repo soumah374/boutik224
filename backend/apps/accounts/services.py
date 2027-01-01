@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import calendar
 import dataclasses
-import enum
 import hmac
 import json
 import logging
@@ -15,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import cast
 
 import redis
+from celery import Task
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
@@ -42,6 +42,7 @@ from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 
 from . import metrics, otp, request_quota, tokens, verify_quota
+from .delivery import DeliveryOutcome, deliver_once
 from .errors import (
     AccountDisabledError,
     AdminOtpBusyError,
@@ -112,6 +113,27 @@ def _enforce_number_quotas(phone_hash: str, address: str) -> None:
         passed.append(quota)
 
 
+def enforce_code_ip_quota(client_ip: str) -> None:
+    """Quota par IP de toutes les demandes de code (connexion et confirmation)."""
+    try:
+        _enforce_quota(
+            f"otp:quota:ip:{blind_index(ip_bucket(client_ip))}",
+            limit=int(settings.OTP_IP_LIMIT),
+            window_seconds=int(settings.OTP_IP_WINDOW_SECONDS),
+            scope="otp_ip",
+        )
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise OtpUnavailableError() from None
+
+
+def enforce_number_quotas(phone_hash: str, client_ip: str) -> str:
+    """Quotas d'envoi d'un numéro, partagés par tous les canaux ; rend l'empreinte de l'IP."""
+    address = request_quota.address_hash(client_ip)
+    _enforce_number_quotas(phone_hash, address)
+    return address
+
+
 def request_otp(raw_phone: str, client_ip: str) -> str:
     """Génère un code OTP, en stocke le hash et l'envoie par SMS ; rend l'identifiant de demande.
 
@@ -124,13 +146,8 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
     `InvalidPhoneError` ou `OtpUnavailableError`. Code, numéro et identifiant ne sont jamais
     journalisés.
     """
+    enforce_code_ip_quota(client_ip)
     try:
-        _enforce_quota(
-            f"otp:quota:ip:{blind_index(ip_bucket(client_ip))}",
-            limit=int(settings.OTP_IP_LIMIT),
-            window_seconds=int(settings.OTP_IP_WINDOW_SECONDS),
-            scope="otp_ip",
-        )
         try:
             phone = normalize_phone(raw_phone)
         except PhoneNumberError:
@@ -141,8 +158,7 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
             logger.warning("otp_sms_not_configured")
             raise OtpUnavailableError()
         phone_hash = blind_index(phone)
-        address = request_quota.address_hash(client_ip)
-        _enforce_number_quotas(phone_hash, address)
+        address = enforce_number_quotas(phone_hash, client_ip)
         code = otp.generate_code()
         challenge_id = otp.new_challenge_id()
         otp.store_sms_code(phone_hash, challenge_id, code)
@@ -153,27 +169,21 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
 
     try:
         _enqueue_otp_sms(phone, code, challenge_id, address)
-    except Exception as exc:  # broker injoignable ou message refusé : jamais de détail journalisé
-        logger.error("otp_enqueue_failed", extra={"error_type": type(exc).__name__})
-        metrics.OTP_ENQUEUE_FAILED.inc()
+    except Exception as exc:
+        report_enqueue_failure(exc)
         _discard_undelivered(phone_hash, challenge_id, address)
         raise OtpUnavailableError() from None
     return challenge_id
 
 
-def _enqueue_otp_sms(phone: str, code: str, challenge_id: str, address: str) -> None:
-    """Publie le message d'envoi : la requête HTTP ne dépend plus du fournisseur SMS.
+def publish_delivery(task: Task, token: str) -> None:
+    """Publie un envoi, avec une attente bornée si le broker est lent.
 
-    Le code ne transite jamais en clair par le broker : le message porte un jeton Fernet (numéro,
-    code, identifiant de demande et empreinte de l'adresse) qui n'est lisible qu'avec
-    `FIELD_ENCRYPTION_KEYS`, et expire avec le code (`OTP_TTL_SECONDS`). La publication est bornée
-    (peu d'essais, courts) pour ne pas bloquer la requête si le broker est lent ; son échec rend
-    503 et supprime le code.
+    Le code ne transite jamais en clair par le broker : le message porte un jeton Fernet (dont le
+    destinataire et le code) qui n'est lisible qu'avec `FIELD_ENCRYPTION_KEYS`, et expire avec le
+    code (`OTP_TTL_SECONDS`). Échec de publication : l'appelant supprime le code et rend 503.
     """
-    from . import tasks  # import différé : tasks importe ce module
-
-    token = encrypt(json.dumps({"p": phone, "c": code, "r": challenge_id, "a": address}))
-    tasks.send_otp_sms.apply_async(
+    task.apply_async(
         args=[str(uuid.uuid4()), token],
         expires=int(settings.OTP_TTL_SECONDS),
         retry=True,
@@ -186,22 +196,24 @@ def _enqueue_otp_sms(phone: str, code: str, challenge_id: str, address: str) -> 
     )
 
 
-class OtpSmsOutcome(enum.Enum):
-    SENT = "sent"
-    STALE = "stale"  # code consommé, détruit ou expiré : rien à envoyer
-    DUPLICATE = "duplicate"  # déjà envoyé (redélivrance du message)
-    ABANDONED = "abandoned"  # redélivrances trop nombreuses
-    INVALID = "invalid"  # message illisible : abandon définitif, sans réessai
+def report_enqueue_failure(exc: Exception) -> None:
+    """Broker injoignable ou message refusé : jamais de détail journalisé."""
+    logger.error("otp_enqueue_failed", extra={"error_type": type(exc).__name__})
+    metrics.OTP_ENQUEUE_FAILED.inc()
+
+
+def _enqueue_otp_sms(phone: str, code: str, challenge_id: str, address: str) -> None:
+    from . import tasks  # import différé : tasks importe ce module
+
+    token = encrypt(json.dumps({"p": phone, "c": code, "r": challenge_id, "a": address}))
+    publish_delivery(tasks.send_otp_sms, token)
+
+
+OtpSmsOutcome = DeliveryOutcome
 
 
 def deliver_otp_sms(delivery_id: str, token: str, *, redelivered: bool = False) -> OtpSmsOutcome:
-    """Envoie le SMS d'un message de la file (exécuté par le worker).
-
-    Idempotent : un message redélivré par le broker n'envoie pas deux SMS (marqueur `done`) et les
-    redélivrances sont bornées par `OTP_SMS_MAX_ATTEMPTS`. N'envoie jamais un code qui n'est plus
-    utilisable. Lève l'erreur du fournisseur (ou de Redis) pour déclencher un
-    nouvel essai.
-    """
+    """Envoie le SMS d'un message de la file (exécuté par le worker, voir `delivery`)."""
     try:
         uuid.UUID(delivery_id)
         data = json.loads(decrypt(token, ttl=int(settings.OTP_TTL_SECONDS)))
@@ -210,23 +222,17 @@ def deliver_otp_sms(delivery_id: str, token: str, *, redelivered: bool = False) 
         return OtpSmsOutcome.STALE  # resté en file plus longtemps que le code : rien à envoyer
     except (ValueError, KeyError, TypeError, DecryptionError):
         return OtpSmsOutcome.INVALID
-    phone_hash = blind_index(phone)
-    client = get_redis()
-    ttl = int(settings.OTP_TTL_SECONDS)
-    if client.exists(f"otp:sms:done:{delivery_id}"):
-        return OtpSmsOutcome.DUPLICATE
-    if redelivered:
-        counter = f"otp:sms:redelivered:{delivery_id}"
-        deliveries = int(client.incr(counter))
-        client.expire(counter, ttl)
-        if deliveries >= int(settings.OTP_SMS_MAX_ATTEMPTS):
-            return OtpSmsOutcome.ABANDONED
-    if not otp.is_pending(phone_hash, challenge_id):
-        return OtpSmsOutcome.STALE
-    log_otp_code(phone, code)  # développement local uniquement
-    send_sms(phone, otp_sms_text(code), purpose="otp")
-    client.set(f"otp:sms:done:{delivery_id}", 1, ex=ttl)
-    return OtpSmsOutcome.SENT
+
+    def send() -> None:
+        log_otp_code(phone, code)  # développement local uniquement
+        send_sms(phone, otp_sms_text(code), purpose="otp")
+
+    return deliver_once(
+        delivery_id,
+        redelivered=redelivered,
+        is_pending=lambda: otp.is_pending(blind_index(phone), challenge_id),
+        send=send,
+    )
 
 
 def abandon_otp_sms(token: str, *, error_type: str) -> None:
@@ -242,6 +248,13 @@ def abandon_otp_sms(token: str, *, error_type: str) -> None:
         logger.error("otp_discard_failed")
         return
     _discard_undelivered(phone_hash, challenge_id, None if address is None else str(address))
+
+
+def discard_quietly(scope: str, challenge_id: str) -> None:
+    try:
+        otp.discard_sms_code(scope, challenge_id)
+    except redis.RedisError:
+        logger.error("otp_discard_failed")
 
 
 def _discard_undelivered(phone_hash: str, challenge_id: str, address: str | None) -> None:
@@ -389,7 +402,7 @@ def verify_otp(
         user, created = _get_or_create_user(phone)
         # Verrouillé puis relu : une suspension en cours passe avant l'appareil, ou le révoque.
         user = User.objects.select_for_update(no_key=True).get(pk=user.pk)
-        if challenge_id is None and _is_staff_account(user):
+        if challenge_id is None and is_staff_account(user):
             logger.warning("otp_admin_code_refused_staff", extra={"user_pk": user.pk})
             raise InvalidOtpError()
         if not user.is_active:
@@ -476,7 +489,7 @@ def can_issue_admin_otp(actor: User) -> bool:
     return actor.is_active and actor.is_staff and actor.has_perm(ADMIN_OTP_PERMISSION)
 
 
-def _is_staff_account(user: User) -> bool:
+def is_staff_account(user: User) -> bool:
     return user.is_staff or user.is_superuser or user.role in User.STAFF_ROLES
 
 
@@ -511,7 +524,7 @@ def _refuse_ineligible_account(account: User | None, trace: AdminOtpTrace) -> No
     """Comptes du personnel (prise de contrôle) et désactivés ; un numéro sans compte passe."""
     if account is None:
         return
-    if _is_staff_account(account):
+    if is_staff_account(account):
         trace(AdminOtpIssue.Outcome.REFUSED_STAFF)
         raise AdminOtpRefusedError()
     if not account.is_active:

@@ -6,8 +6,7 @@ from apps.accounts.models import AdminOtpIssue, User
 from apps.core.crypto import blind_index
 from apps.core.mailer import EmailTemporaryError, InMemoryEmailSender
 from apps.core.outbox import OutboxEvent
-from apps.core.services import relay_pending_events
-from apps.core.publishers import get_publisher
+from apps.core.tasks import dispatch_event
 
 from .email_helpers import (
     ADD_URL,
@@ -47,7 +46,9 @@ def reload(user):
 
 
 def relay():
-    relay_pending_events(get_publisher())
+    """Ce que fait le worker des événements (le relais publie par `send_task`, jamais immédiat)."""
+    for event in OutboxEvent.objects.order_by("id"):
+        dispatch_event.apply(args=[str(event.uid), event.event_type, event.payload])
 
 
 # ------------------------------------------------------------------ ajout
@@ -110,9 +111,7 @@ def test_invalid_address_keeps_the_confirmation_code(client, email_outbox):
 
 
 def test_a_session_alone_cannot_add_an_address(client, user, email_outbox):
-    response = post(
-        client, ADD_URL, {"email": EMAIL, "challenge_id": "inconnu", "code": "123456"}
-    )
+    response = post(client, ADD_URL, {"email": EMAIL, "challenge_id": "inconnu", "code": "123456"})
     assert response.status_code == 400
     assert response.json()["code"] == "invalid_code"
     assert email_outbox == [] and reload(user).email is None
@@ -384,3 +383,16 @@ def test_ip_and_global_email_quotas(client, email_outbox, settings, name):
     assert start_link(client, EMAIL).status_code == 202
     assert start_link(client, NEW_EMAIL).status_code == 202
     assert len(email_outbox) == 1
+
+
+def test_broker_outage_is_unavailable_and_keeps_no_code(client, monkeypatch):
+    from apps.accounts import tasks
+    from apps.core.redis_client import get_redis
+
+    def fail(*args, **kwargs):
+        raise OSError("broker")
+
+    monkeypatch.setattr(tasks.send_account_code, "apply_async", fail)
+    response = post(client, CONFIRM_URL, {})
+    assert (response.status_code, response.json()["code"]) == (503, "otp_unavailable")
+    assert get_redis().keys("otp:code:account:*") == []

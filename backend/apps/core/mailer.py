@@ -64,7 +64,7 @@ class InMemoryEmailSender:
     """Faux fournisseur : garde les messages en mémoire (tests)."""
 
     sent: ClassVar[list[SentEmail]] = []
-    failure: ClassVar[EmailDeliveryError | None] = None
+    failure: ClassVar[EmailTemporaryError | EmailPermanentError | None] = None
 
     def send(self, to: str, subject: str, text: str, *, purpose: str) -> None:
         if type(self).failure is not None:
@@ -133,6 +133,7 @@ class SmtpEmailSender:
         host, port = str(settings.EMAIL_SMTP_HOST), int(settings.EMAIL_SMTP_PORT)
         timeout = float(settings.EMAIL_SMTP_TIMEOUT)
         context = ssl.create_default_context()  # certificat et nom d'hôte vérifiés
+        server: smtplib.SMTP
         try:
             if security == "tls":
                 server = smtplib.SMTP_SSL(host, port, timeout=timeout, context=context)
@@ -141,9 +142,7 @@ class SmtpEmailSender:
             with server:
                 if security == "starttls":
                     server.starttls(context=context)  # échoue plutôt que d'envoyer en clair
-                server.login(
-                    str(settings.EMAIL_SMTP_USERNAME), str(settings.EMAIL_SMTP_PASSWORD)
-                )
+                server.login(str(settings.EMAIL_SMTP_USERNAME), str(settings.EMAIL_SMTP_PASSWORD))
                 server.send_message(message)
         except smtplib.SMTPException as exc:
             kind = EmailTemporaryError if _is_temporary(exc) else EmailPermanentError

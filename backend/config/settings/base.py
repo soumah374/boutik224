@@ -293,6 +293,17 @@ EMAIL_DEV_OUTBOX_FILE = env(
     "EMAIL_DEV_OUTBOX_FILE",
     default=str(Path(tempfile.gettempdir()) / "boutik224-dev-email.jsonl"),
 )
+# Envois par boîte et par jour, par adresse IP et par heure, et au total par jour (0 : aucun).
+# Dépassement silencieux : la réponse ne change pas.
+EMAIL_ADDRESS_DAILY_LIMIT = validate_int_range(
+    "EMAIL_ADDRESS_DAILY_LIMIT", env("EMAIL_ADDRESS_DAILY_LIMIT", default="10"), 0, 1000
+)
+EMAIL_IP_HOURLY_LIMIT = validate_int_range(
+    "EMAIL_IP_HOURLY_LIMIT", env("EMAIL_IP_HOURLY_LIMIT", default="20"), 0, 100_000
+)
+EMAIL_GLOBAL_DAILY_LIMIT = validate_int_range(
+    "EMAIL_GLOBAL_DAILY_LIMIT", env("EMAIL_GLOBAL_DAILY_LIMIT", default="1000"), 0, 1_000_000
+)
 
 # Nombre de reverse-proxies de confiance devant l'application : 0 = X-Forwarded-For ignoré
 # (REMOTE_ADDR), N = l'adresse client est la N-ième en partant de la droite de X-Forwarded-For.

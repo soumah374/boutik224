@@ -6,7 +6,7 @@ class AccountsConfig(AppConfig):
     name = "apps.accounts"
 
     def ready(self) -> None:
-        from . import otp, services, tokens
+        from . import events, otp, services, tokens  # noqa: F401  (events : consommateurs)
 
         otp.check_configuration()
         tokens.check_configuration()

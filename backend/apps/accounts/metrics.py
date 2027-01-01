@@ -23,3 +23,7 @@ OTP_ENQUEUE_FAILED = Counter(
     "boutik_otp_enqueue_failed_total",
     "Demandes de code refusées (503) car le message d'envoi n'a pas pu être publié.",
 )
+OTP_EMAIL_FAILED = Counter(
+    "boutik_otp_email_failed_total",
+    "E-mails de code abandonnés après épuisement des essais.",
+)
