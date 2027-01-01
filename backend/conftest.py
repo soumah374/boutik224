@@ -3,6 +3,9 @@ from rest_framework.test import APIClient
 
 from apps.core.tests.prod_env import PROD_SECRETS
 
+# `pytester` : tests du greffon ; `ci.shards` : inactif sans BOUTIK_TEST_SHARD (BE-078).
+pytest_plugins = ["pytester", "ci.shards"]
+
 
 @pytest.fixture
 def api_client() -> APIClient:

@@ -101,12 +101,20 @@ jobs:
       - uses: ./.github/actions/setup-backend
       - run: scripts/ci_checks.sh typecheck
 
+  # La suite entière, en parties lancées en même temps (BE-078), chacune avec sa base et son
+  # Redis. Le partage se fait à la collecte (backend/ci/shards.py) : aucun dossier à déclarer.
+  # Pour changer le nombre de parties, ne modifier que la liste `shard` (1..n, sans trou).
+  # Aussi lancée quand seul l'auto-test est attendu : il ne rejoue plus la suite lui-même.
   tests:
-    name: Tests et couverture
+    name: Tests (partie ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: detect
-    if: needs.detect.outputs.backend == 'true'
+    if: needs.detect.outputs.backend == 'true' || needs.detect.outputs.selftest == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false # un échec dans une partie ne masque pas ceux des autres
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       db:
         image: postgis/postgis:16-3.4
@@ -134,13 +142,46 @@ jobs:
       DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224
       REDIS_URL: redis://localhost:6379/0
       CELERY_BROKER_URL: redis://localhost:6379/1
+      BOUTIK_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: scripts/ci_checks.sh tests-shard
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-part-${{ matrix.shard }}
+          path: backend/shard-results # relatif à la racine, pas à `working-directory`
+          if-no-files-found: error
+          overwrite: true # relance d'un run
+          retention-days: 3
+
+  # Après les parties : chaque test collecté exécuté une fois et une seule, puis couverture
+  # des quatre mesures réunies. Sautée si une partie n'est pas verte (backend-ci-ok : rouge).
+  coverage:
+    name: Total des tests et couverture
+    needs: [detect, tests]
+    if: needs.detect.outputs.backend == 'true' || needs.detect.outputs.selftest == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15 # la préparation (apt) a déjà pris 8 min sur un miroir lent
+    env:
+      # Collecte seule : aucune connexion à ces services.
+      DATABASE_URL: postgis://boutik:boutik@localhost:5432/boutik224
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
       COVERAGE_MIN: "90"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-backend
-      - run: scripts/ci_checks.sh tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tests-part-*
+          path: backend/shard-results
+          merge-multiple: true
+      - run: scripts/ci_checks.sh tests-combine
 
   bandit:
     name: Sécurité du code (bandit)
@@ -236,6 +277,8 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       CELERY_BROKER_URL: redis://localhost:6379/1
       COVERAGE_MIN: "90"
+      # La suite entière tourne dans les jobs « tests » et « coverage » du même run.
+      CI_SELFTEST_TESTS: delegated
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -249,7 +292,7 @@ jobs:
     # donc non bloquant pour la protection de branche) au lieu de le faire échouer.
     # Logique dans scripts/ci_aggregate.sh : un job sauté n'est vert que s'il n'était pas attendu.
     if: always()
-    needs: [detect, ci-scripts, lint, typecheck, tests, bandit, audit, migrations, openapi, selftest]
+    needs: [detect, ci-scripts, lint, typecheck, tests, coverage, bandit, audit, migrations, openapi, selftest]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     defaults:
@@ -263,12 +306,14 @@ jobs:
         env:
           DETECT: ${{ needs.detect.result }}
           WANT_BACKEND: ${{ needs.detect.outputs.backend }}
+          WANT_TESTS: ${{ needs.detect.outputs.backend == 'true' || needs.detect.outputs.selftest == 'true' }}
           WANT_AUDIT: ${{ needs.detect.outputs.audit }}
           WANT_SELFTEST: ${{ needs.detect.outputs.selftest }}
           R_SCRIPTS: ${{ needs.ci-scripts.result }}
           R_LINT: ${{ needs.lint.result }}
           R_TYPECHECK: ${{ needs.typecheck.result }}
-          R_TESTS: ${{ needs.tests.result }}
+          R_TESTS: ${{ needs.tests.result }} # toutes les parties : un seul résultat
+          R_COVERAGE: ${{ needs.coverage.result }}
           R_BANDIT: ${{ needs.bandit.result }}
           R_AUDIT: ${{ needs.audit.result }}
           R_MIGRATIONS: ${{ needs.migrations.result }}
@@ -279,7 +324,8 @@ jobs:
             "ci-scripts:$WANT_BACKEND:$R_SCRIPTS" \
             "lint:$WANT_BACKEND:$R_LINT" \
             "typecheck:$WANT_BACKEND:$R_TYPECHECK" \
-            "tests:$WANT_BACKEND:$R_TESTS" \
+            "tests:$WANT_TESTS:$R_TESTS" \
+            "coverage:$WANT_TESTS:$R_COVERAGE" \
             "bandit:$WANT_BACKEND:$R_BANDIT" \
             "audit:$WANT_AUDIT:$R_AUDIT" \
             "migrations:$WANT_BACKEND:$R_MIGRATIONS" \

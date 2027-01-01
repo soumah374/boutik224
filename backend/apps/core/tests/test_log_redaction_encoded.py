@@ -4,6 +4,7 @@ import pytest
 from django.test import Client
 
 from apps.core.log_filters import PHONE_MASK, redact_text
+from apps.core.tests.log_helpers import without_noise
 
 from .log_helpers import console_capture, json_lines
 
@@ -109,7 +110,7 @@ def test_django_server_access_line_masks_encoded_phone():
     logger, stream = console_capture("django.server")
     logger.info('"GET /api/v1/x/?phone=%2B224621234567 HTTP/1.1" 200 15')
     logger.info('"GET /api/v1/x/?phone=+224%20621%2023%2045%2067 HTTP/1.1" 200 15')
-    out = stream.getvalue()
+    out = without_noise(stream.getvalue())
     assert "621" not in out
     assert out.count("/api/v1/x/?[REDACTED]") == 2  # chaîne de requête retirée (BE-030)
 

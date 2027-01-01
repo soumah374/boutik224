@@ -3,6 +3,7 @@
 import pytest
 
 from apps.accounts.models import User
+from apps.core.tests.log_helpers import without_noise
 from apps.listings.models import Actor, Listing
 from apps.shops import services as shop_services
 
@@ -66,7 +67,8 @@ def test_operators_in_the_query_are_plain_words(api_client):
 def test_exact_coordinates_are_never_returned(api_client):
     publish(shop=shop(north=0.000123))
 
-    content = search(api_client, lat=LAT, lng=LNG).content.decode()
+    # `published_at` porte des microsecondes (« …:09.500123Z ») : les dates sont retirées.
+    content = without_noise(search(api_client, lat=LAT, lng=LNG).content.decode())
 
     assert "location" not in content
     assert "9.500123" not in content
