@@ -95,7 +95,7 @@ class EmailConfirmationView(APIView):
         data = _validated(serializers.EmailConfirmationSerializer, request)
         return _challenge(
             email_services.request_confirmation(
-                _user(request), get_client_ip(request), data["channel"]
+                _user(request), get_client_ip(request), data.get("channel", "sms")
             )
         )
 

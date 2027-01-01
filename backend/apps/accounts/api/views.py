@@ -43,9 +43,12 @@ class OtpRequestView(APIView):
     @extend_schema(
         operation_id="auth_otp_request",
         tags=["Authentification"],
-        summary="Demander un code OTP par SMS",
+        summary="Demander un code OTP (SMS, e-mail ou les deux)",
         description=(
-            "Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à la connexion comme à "
+            "Envoie un code à 6 chiffres au titulaire du numéro indiqué, par SMS ou, avec "
+            "`channel`, à son adresse e-mail vérifiée (`email`) ou les deux (`both`). Sans "
+            "compte ou sans adresse vérifiée, le code part par SMS avec la MÊME réponse. Un seul "
+            "code par demande, un seul quota quel que soit le canal. Sert à la connexion comme à "
             "l'inscription : la réponse est STRICTEMENT identique que le numéro corresponde à un "
             "compte ou non (aucune énumération de comptes). Le code est valable `expires_in` "
             "secondes. La réponse porte un `challenge_id` propre à la demande, à renvoyer avec le "
@@ -59,7 +62,7 @@ class OtpRequestView(APIView):
             "réception ne sont pas garantis : en cas d'échec, le code est supprimé et "
             "l'utilisateur peut redemander (dans la limite des quotas)."
         ),
-        request=serializers.OtpPhoneSerializer,
+        request=serializers.OtpRequestSerializer,
         parameters=[
             OpenApiParameter(
                 name="Retry-After",
@@ -73,6 +76,10 @@ class OtpRequestView(APIView):
             202: serializers.OtpExpirySerializer,
             400: _error("Numéro invalide ou corps mal formé (`validation_error`, `parse_error`)."),
             429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
+            409: _error(
+                "`channel` demande l'e-mail alors que ce canal est éteint sur la plateforme "
+                "(`email_channel_disabled`), pour tout numéro. Voir `GET /auth/channels/`."
+            ),
             503: _error(
                 "Demande impossible pour le moment (`otp_unavailable`) : Redis ou file de messages "
                 "indisponible, aucun SMS n'est parti ; réessayer."
@@ -80,6 +87,11 @@ class OtpRequestView(APIView):
         },
         examples=[
             OpenApiExample("Requête", value={"phone": "622 12 34 56"}, request_only=True),
+            OpenApiExample(
+                "Par e-mail",
+                value={"phone": "622 12 34 56", "channel": "email"},
+                request_only=True,
+            ),
             OpenApiExample(
                 "Code envoyé",
                 value={
@@ -112,10 +124,12 @@ class OtpRequestView(APIView):
         ],
     )
     def post(self, request: Request) -> Response:
-        serializer = serializers.OtpPhoneSerializer(data=request.data)
+        serializer = serializers.OtpRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         challenge_id = services.request_otp(
-            serializer.validated_data["phone"], get_client_ip(request)
+            serializer.validated_data["phone"],
+            get_client_ip(request),
+            serializer.validated_data.get("channel", "sms"),
         )
         return Response(
             {"expires_in": int(settings.OTP_TTL_SECONDS), "challenge_id": challenge_id},

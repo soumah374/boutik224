@@ -637,37 +637,45 @@ paths:
   /api/v1/auth/otp/:
     post:
       operationId: auth_otp_request
-      description: 'Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à
-        la connexion comme à l''inscription : la réponse est STRICTEMENT identique
-        que le numéro corresponde à un compte ou non (aucune énumération de comptes).
-        Le code est valable `expires_in` secondes. La réponse porte un `challenge_id`
-        propre à la demande, à renvoyer avec le code ; chaque demande a son code,
-        une nouvelle n''annule pas les précédentes (la première connexion réussie
-        les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10 / jour
-        par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues ; et 10
-        demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
+      description: 'Envoie un code à 6 chiffres au titulaire du numéro indiqué, par
+        SMS ou, avec `channel`, à son adresse e-mail vérifiée (`email`) ou les deux
+        (`both`). Sans compte ou sans adresse vérifiée, le code part par SMS avec
+        la MÊME réponse. Un seul code par demande, un seul quota quel que soit le
+        canal. Sert à la connexion comme à l''inscription : la réponse est STRICTEMENT
+        identique que le numéro corresponde à un compte ou non (aucune énumération
+        de comptes). Le code est valable `expires_in` secondes. La réponse porte un
+        `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande
+        a son code, une nouvelle n''annule pas les précédentes (la première connexion
+        réussie les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10
+        / jour par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues
+        ; et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
         jusqu''à 24 h). 202 : la demande est acceptée et le SMS part en arrière-plan
         (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi
         et sa réception ne sont pas garantis : en cas d''échec, le code est supprimé
         et l''utilisateur peut redemander (dans la limite des quotas).'
-      summary: Demander un code OTP par SMS
+      summary: Demander un code OTP (SMS, e-mail ou les deux)
       tags:
       - Authentification
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OtpPhoneRequest'
+              $ref: '#/components/schemas/OtpRequestRequest'
             examples:
               Requête:
                 value:
                   phone: 622 12 34 56
+              ParE-mail:
+                value:
+                  phone: 622 12 34 56
+                  channel: email
+                summary: Par e-mail
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/OtpPhoneRequest'
+              $ref: '#/components/schemas/OtpRequestRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/OtpPhoneRequest'
+              $ref: '#/components/schemas/OtpRequestRequest'
         required: true
       security:
       - {}
@@ -718,6 +726,14 @@ paths:
                       retry_after: 600
                   summary: Quota dépassé
           description: Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`channel` demande l''e-mail alors que ce canal est éteint
+            sur la plateforme (`email_channel_disabled`), pour tout numéro. Voir `GET
+            /auth/channels/`.'
         '503':
           content:
             application/json:
@@ -11577,14 +11593,6 @@ components:
       required:
       - lat
       - lng
-    ChannelEnum:
-      enum:
-      - sms
-      - email
-      type: string
-      description: |-
-        * `sms` - sms
-        * `email` - email
     Channels:
       type: object
       properties:
@@ -11787,6 +11795,14 @@ components:
       required:
       - code
       - name
+    ConfirmationChannelEnum:
+      enum:
+      - sms
+      - email
+      type: string
+      description: |-
+        * `sms` - sms
+        * `email` - email
     Consents:
       type: object
       properties:
@@ -12082,10 +12098,9 @@ components:
       properties:
         channel:
           allOf:
-          - $ref: '#/components/schemas/ChannelEnum'
-          default: sms
+          - $ref: '#/components/schemas/ConfirmationChannelEnum'
           description: |-
-            Où envoyer le code : au numéro du compte, ou à l'adresse déjà vérifiée.
+            Où envoyer le code : au numéro du compte (`sms`, défaut) ou à l'adresse déjà vérifiée (`email`).
 
             * `sms` - sms
             * `email` - email
@@ -13018,6 +13033,16 @@ components:
       - listing_id
       - operator
       - product
+    OtpChannelEnum:
+      enum:
+      - sms
+      - email
+      - both
+      type: string
+      description: |-
+        * `sms` - sms
+        * `email` - email
+        * `both` - both
     OtpExpiry:
       type: object
       properties:
@@ -13032,7 +13057,7 @@ components:
       required:
       - challenge_id
       - expires_in
-    OtpPhoneRequest:
+    OtpRequestRequest:
       type: object
       properties:
         phone:
@@ -13041,6 +13066,15 @@ components:
           description: Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`,
             `+224622123456`). Normalisé au format E.164.
           maxLength: 32
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/OtpChannelEnum'
+          description: |-
+            Où recevoir le code : `sms` (défaut), `email` ou `both`. Sans adresse vérifiée, le code part par SMS : la réponse ne le dit pas.
+
+            * `sms` - sms
+            * `email` - email
+            * `both` - both
       required:
       - phone
     OtpVerifyRequest:

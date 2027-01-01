@@ -9,7 +9,7 @@ from django.conf import settings
 from apps.core.mailer import EmailPermanentError
 from apps.core.sms import SmsPermanentError
 
-from . import code_delivery, services
+from . import code_delivery, email_login, services
 from .delivery import DeliveryOutcome
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,30 @@ def send_otp_sms(self: Task, delivery_id: str, token: str) -> str:
         token,
         lambda redelivered: services.deliver_otp_sms(delivery_id, token, redelivered=redelivered),
         services.abandon_otp_sms,
+    )
+
+
+@shared_task(bind=True, name="apps.accounts.tasks.dispatch_otp", max_retries=None)
+def dispatch_otp(self: Task, delivery_id: str, token: str) -> str:
+    """Choisit SMS ou e-mail pour un code demandé par `email` ou `both` (BE-014-a)."""
+    return _run(
+        self,
+        token,
+        lambda redelivered: email_login.dispatch(delivery_id, token, redelivered=redelivered),
+        services.abandon_otp_sms,
+    )
+
+
+@shared_task(bind=True, name="apps.accounts.tasks.send_otp_email", max_retries=None)
+def send_otp_email(self: Task, delivery_id: str, token: str) -> str:
+    """Envoie par e-mail un code de connexion (publié par `dispatch_otp`)."""
+    return _run(
+        self,
+        token,
+        lambda redelivered: email_login.deliver_otp_email(
+            delivery_id, token, redelivered=redelivered
+        ),
+        email_login.abandon_otp_email,
     )
 
 

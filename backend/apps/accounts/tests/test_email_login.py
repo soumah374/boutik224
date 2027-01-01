@@ -2,6 +2,7 @@
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 from unittest import mock
 
 import pytest
@@ -38,7 +39,7 @@ def account(case: str, phone: str = PHONE, email: str = EMAIL) -> User | None:
     if case == "unknown":
         return None
     if case == "team":
-        return give_email(ModeratorFactory(verified=True, phone=phone), email)
+        return give_email(cast(User, ModeratorFactory(verified=True, phone=phone)), email)
     user = member(phone=phone)
     if case != "without_email":
         give_email(user, email)

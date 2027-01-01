@@ -55,6 +55,17 @@ class OtpPhoneSerializer(serializers.Serializer):
     )
 
 
+class OtpRequestSerializer(OtpPhoneSerializer):
+    channel = serializers.ChoiceField(
+        choices=["sms", "email", "both"],
+        required=False,
+        help_text=(
+            "Où recevoir le code : `sms` (défaut), `email` ou `both`. Sans adresse vérifiée, "
+            "le code part par SMS : la réponse ne le dit pas."
+        ),
+    )
+
+
 class OtpExpirySerializer(serializers.Serializer):
     expires_in = serializers.IntegerField(help_text="Validité du code, en secondes.")
     challenge_id = serializers.CharField(
@@ -324,8 +335,11 @@ class _CodeProofSerializer(StrictFieldsMixin, serializers.Serializer):
 class EmailConfirmationSerializer(StrictFieldsMixin, serializers.Serializer):
     channel = serializers.ChoiceField(
         choices=["sms", "email"],
-        default="sms",
-        help_text="Où envoyer le code : au numéro du compte, ou à l'adresse déjà vérifiée.",
+        required=False,
+        help_text=(
+            "Où envoyer le code : au numéro du compte (`sms`, défaut) ou à l'adresse déjà "
+            "vérifiée (`email`)."
+        ),
     )
 
 

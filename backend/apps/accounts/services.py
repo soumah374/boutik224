@@ -29,6 +29,7 @@ from apps.core.client_ip import ip_bucket
 from apps.core.crypto import DecryptionError, TokenExpiredError, blind_index, decrypt, encrypt
 from apps.core.exceptions import RateLimitedError
 from apps.core.log_filters import mask_free_text
+from apps.core.mailer import email_is_enabled
 from apps.core.notifications import services as notification_services
 from apps.core.otp_dev_log import log_otp_code
 from apps.core.outbox import publish_event
@@ -48,6 +49,7 @@ from .errors import (
     AdminOtpBusyError,
     AdminOtpRefusedError,
     DeviceNotFoundError,
+    EmailChannelDisabledError,
     InvalidOtpError,
     InvalidPhoneError,
     InvalidTokenError,
@@ -134,8 +136,11 @@ def enforce_number_quotas(phone_hash: str, client_ip: str) -> str:
     return address
 
 
-def request_otp(raw_phone: str, client_ip: str) -> str:
-    """Génère un code OTP, en stocke le hash et l'envoie par SMS ; rend l'identifiant de demande.
+def request_otp(raw_phone: str, client_ip: str, channel: str = "sms") -> str:
+    """Génère un code OTP, en stocke le hash et le fait envoyer ; rend l'identifiant de demande.
+
+    `channel` : `sms`, `email` ou `both` (BE-014-a, voir `email_login` : le compte n'est lu que
+    par le worker). Un seul code et un seul quota quel que soit le canal.
 
     Cet identifiant (`challenge_id`) est exigé pour vérifier le code (BE-012-b). Chaque demande a
     son propre code : en redemander un n'annule pas les précédents.
@@ -152,7 +157,9 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
             phone = normalize_phone(raw_phone)
         except PhoneNumberError:
             raise InvalidPhoneError() from None
-        if not sms_is_configured():
+        if channel != "sms" and not email_is_enabled():
+            raise EmailChannelDisabledError()  # état de la plateforme, le même pour tout numéro
+        if channel == "sms" and not sms_is_configured():
             # Avant tout stockage : une demande vouée à l'échec ne doit ni remplacer un code
             # généré depuis l'admin ni consommer le quota du numéro.
             logger.warning("otp_sms_not_configured")
@@ -168,7 +175,14 @@ def request_otp(raw_phone: str, client_ip: str) -> str:
         raise OtpUnavailableError() from None
 
     try:
-        _enqueue_otp_sms(phone, code, challenge_id, address)
+        if channel == "sms":
+            _enqueue_otp_sms(phone, code, challenge_id, address)
+        else:
+            from . import email_login  # import différé : email_login importe ce module
+
+            email_login.publish_dispatch(
+                email_login.LoginCode(phone, code, challenge_id, address, channel)
+            )
     except Exception as exc:
         report_enqueue_failure(exc)
         _discard_undelivered(phone_hash, challenge_id, address)
@@ -260,7 +274,10 @@ def discard_quietly(scope: str, challenge_id: str) -> None:
 def _discard_undelivered(phone_hash: str, challenge_id: str, address: str | None) -> None:
     """Supprime le code, puis rend la demande : jamais l'inverse (le code resterait à deviner)."""
     try:
-        otp.discard_sms_code(phone_hash, challenge_id)
+        # Un code aussi envoyé par e-mail reste utilisable ; la demande est tout de même rendue,
+        # comme pour un numéro sans adresse (le remboursement reste plafonné).
+        if not otp.read(phone_hash, challenge_id, "email"):
+            otp.discard_sms_code(phone_hash, challenge_id)
         if address is not None:
             request_quota.refund_day(phone_hash, address, challenge_id)
     except redis.RedisError:
@@ -388,10 +405,13 @@ def verify_otp(
     except PhoneNumberError:
         raise InvalidPhoneError() from None
     phone_hash = blind_index(phone)
+    email_hash = None
     try:
         if challenge_id is None:
             matched = otp.consume_team_code(phone_hash, code, ip_bucket(client_ip))
         else:
+            # Lu avant d'être consommé : un code envoyé par e-mail est lié à cette adresse.
+            email_hash = otp.read(phone_hash, challenge_id, "email")
             matched = otp.consume_sms_code(phone_hash, challenge_id, code)
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
@@ -399,9 +419,12 @@ def verify_otp(
     if not matched:
         raise InvalidOtpError()
     with transaction.atomic():
-        user, created = _get_or_create_user(phone)
-        # Verrouillé puis relu : une suspension en cours passe avant l'appareil, ou le révoque.
-        user = User.objects.select_for_update(no_key=True).get(pk=user.pk)
+        if email_hash is None:
+            user, created = _get_or_create_user(phone)
+            # Verrouillé puis relu : une suspension en cours passe avant l'appareil, ou le révoque.
+            user = User.objects.select_for_update(no_key=True).get(pk=user.pk)
+        else:
+            user, created = _email_code_account(phone_hash, email_hash), False
         if challenge_id is None and is_staff_account(user):
             logger.warning("otp_admin_code_refused_staff", extra={"user_pk": user.pk})
             raise InvalidOtpError()
@@ -415,6 +438,22 @@ def verify_otp(
         issued = tokens.issue_tokens(user, device)
         device.start_session(issued.refresh_jti)  # l'ancien refresh de l'appareil est révoqué
     return LoginResult(tokens=issued, is_new_user=created)
+
+
+def _email_code_account(phone_hash: str, email_hash: str) -> User:
+    """Compte ouvert par un code reçu par e-mail (BE-014-a), verrouillé.
+
+    Jamais de création : l'e-mail ne prouve pas un numéro. Le compte doit avoir gardé cette
+    adresse et son numéro vérifié, et ne pas être devenu interne.
+    """
+    user = (
+        User.objects.select_for_update(no_key=True)
+        .filter(phone_hash=phone_hash, email_hash=email_hash, phone_verified_at__isnull=False)
+        .first()
+    )
+    if user is None or is_staff_account(user):
+        raise InvalidOtpError()
+    return user
 
 
 def _get_or_create_user(phone: str) -> tuple[User, bool]:
