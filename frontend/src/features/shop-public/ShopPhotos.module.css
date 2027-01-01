@@ -1,0 +1,66 @@
+.section {
+  margin-top: 2rem;
+}
+.section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+.thumbnails {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thumbnails button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  cursor: pointer;
+}
+/* Des carrés : la grille ne bouge pas quand les images arrivent. */
+.thumbnails button > div {
+  aspect-ratio: 1;
+}
+.viewer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 60rem;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+/* La place est prise avant l'image : les boutons ne sautent pas. */
+.large,
+.unreadable {
+  flex: none;
+  width: 100%;
+  height: 60vh;
+  margin: 0;
+  object-fit: contain;
+}
+.unreadable {
+  display: grid;
+  place-items: center;
+}
+@media (min-width: 900px) {
+  .section h2 {
+    font-size: 1.75rem;
+  }
+  .thumbnails {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  }
+}

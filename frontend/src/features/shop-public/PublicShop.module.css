@@ -34,6 +34,29 @@ main.page {
   position: absolute;
   inset: 0;
 }
+.cover {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* La fiche rogne ce qui dépasse : le focus se dessine à l'intérieur, sur la photo. */
+.cover:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 6px var(--surface);
+}
+.cover:focus-visible img {
+  opacity: 0.85;
+}
 .medallion {
   box-sizing: border-box;
   position: relative;

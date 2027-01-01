@@ -3,6 +3,11 @@
  * la valeur vienne de l'API ou de la copie gardée sur le téléphone.
  */
 import { DAYS, hoursFromApi, hoursToApi, MAX_RANGES_PER_DAY, type HoursApi } from '../shop/hours';
+import { parseThumbnails, type Thumbnails } from './thumbnails';
+
+export interface ShopPicture extends Thumbnails {
+  id: number;
+}
 
 export interface PublicShop {
   id: number;
@@ -20,6 +25,8 @@ export interface PublicShop {
   /** Numéro professionnel public, au format `+224XXXXXXXXX`. */
   phone?: string;
   whatsapp?: string;
+  /** Photos de présentation, la couverture en tête ; jamais dans la copie du téléphone. */
+  photos?: ShopPicture[];
 }
 
 const PHONE = /^\+224\d{9}$/;
@@ -90,11 +97,24 @@ export function sanitize(raw: unknown): PublicShop | undefined {
   };
 }
 
-/** Réponse de `GET /shops/{shop_id}/`. Les photos ne sont que des clés : elles sont ignorées. */
+/** Borne du contrat. */
+const MAX_PHOTOS = 10;
+
+function pictures(value: unknown): ShopPicture[] {
+  return (Array.isArray(value) ? value : [])
+    .flatMap((item: unknown) => {
+      if (!isObject(item) || !Number.isSafeInteger(item.id)) return [];
+      const images = parseThumbnails(item.images);
+      return images ? [{ id: item.id as number, ...images }] : [];
+    })
+    .slice(0, MAX_PHOTOS);
+}
+
+/** Réponse de `GET /shops/{shop_id}/`. */
 export function parseShop(body: unknown): PublicShop | undefined {
   if (!isObject(body) || !Array.isArray(body.trades)) return undefined;
   const name = (value: unknown) => (isObject(value) ? value.name : undefined);
-  return sanitize({
+  const shop = sanitize({
     id: body.id,
     name: body.name,
     description: body.description,
@@ -107,6 +127,8 @@ export function parseShop(body: unknown): PublicShop | undefined {
     phone: body.phone,
     whatsapp: body.whatsapp_url,
   });
+  // Hors de `sanitize`, qui relit aussi la copie du téléphone : elle ne porte aucune photo.
+  return shop && { ...shop, photos: pictures(body.photos) };
 }
 
 /** Identifiant tiré de l'adresse : un entier positif, sinon aucun appel. */

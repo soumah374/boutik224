@@ -662,6 +662,16 @@
     "realization": "Réalisation {{n}}",
     "realizationsLoading": "Chargement des réalisations",
     "realizationsOffline": "Les réalisations s’affichent avec le réseau.",
+    "photos": "Photos de la vitrine",
+    "cover": "Photo principale de {{- name}}",
+    "enlargeCover": "Agrandir la photo principale de {{- name}}",
+    "enlarge": "Agrandir la photo {{n}} sur {{count}}",
+    "photoPosition": "Photo {{n}} sur {{count}}",
+    "photoLarge": "{{- name}} : photo {{n}} sur {{count}}",
+    "previousPhoto": "Photo précédente",
+    "nextPhoto": "Photo suivante",
+    "photoFailed": "Cette photo ne s’affiche pas.",
+    "close": "Fermer",
     "back": "Retour"
   },
   "loyalty": {
