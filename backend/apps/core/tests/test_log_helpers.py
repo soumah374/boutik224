@@ -70,6 +70,7 @@ def test_a_leak_stays_visible_anywhere_else(leak):
         f"hash={HEX64}",
         "issued_at=1794815160",
         f"ip:{HEX64}=1",
+        f"otp:admin:number:{HEX64}\n12:{HEX32}",  # jeton de réservation de l'équipe
     ],
 )
 def test_redis_noise_is_removed_where_it_is_produced(line):
@@ -92,6 +93,8 @@ def test_redis_noise_is_removed_where_it_is_produced(line):
         f"otp:code:{HEX64}:{CODE}",
         f"hash={CODE}",
         f"issued_at={CODE}",
+        f"otp:admin:number:~\n12:{CODE}",
+        f"otp:mutation:~\n12:{HEX32}",
     ],
 )
 def test_a_leak_stays_visible_in_redis(leak):
