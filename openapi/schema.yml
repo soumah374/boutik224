@@ -387,6 +387,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Trop d'essais (`rate_limited`).
+  /api/v1/auth/channels/:
+    get:
+      operationId: auth_channels
+      description: 'État de la plateforme, identique pour tout le monde : ne dit rien
+        d''un compte. `email: false` : ne proposer ni le choix du canal ni l''ajout
+        d''une adresse (canal éteint, ou envoi d''e-mails momentanément muet).'
+      summary: Canaux disponibles pour recevoir un code
+      tags:
+      - Authentification
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channels'
+              examples:
+                LesDeux:
+                  value:
+                    sms: true
+                    email: true
+                  summary: Les deux
+          description: ''
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/auth/devices/:
     get:
       operationId: auth_devices_list
@@ -606,37 +637,45 @@ paths:
   /api/v1/auth/otp/:
     post:
       operationId: auth_otp_request
-      description: 'Envoie un code à 6 chiffres par SMS au numéro indiqué. Sert à
-        la connexion comme à l''inscription : la réponse est STRICTEMENT identique
-        que le numéro corresponde à un compte ou non (aucune énumération de comptes).
-        Le code est valable `expires_in` secondes. La réponse porte un `challenge_id`
-        propre à la demande, à renvoyer avec le code ; chaque demande a son code,
-        une nouvelle n''annule pas les précédentes (la première connexion réussie
-        les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10 / jour
-        par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues ; et 10
-        demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
+      description: 'Envoie un code à 6 chiffres au titulaire du numéro indiqué, par
+        SMS ou, avec `channel`, à son adresse e-mail vérifiée (`email`) ou les deux
+        (`both`). Sans compte ou sans adresse vérifiée, le code part par SMS avec
+        la MÊME réponse. Un seul code par demande, un seul quota quel que soit le
+        canal. Sert à la connexion comme à l''inscription : la réponse est STRICTEMENT
+        identique que le numéro corresponde à un compte ou non (aucune énumération
+        de comptes). Le code est valable `expires_in` secondes. La réponse porte un
+        `challenge_id` propre à la demande, à renvoyer avec le code ; chaque demande
+        a son code, une nouvelle n''annule pas les précédentes (la première connexion
+        réussie les annule tous). Quotas sur un numéro : 3 demandes / 15 min et 10
+        / jour par adresse IP, 9 / 15 min et 20 / jour toutes adresses confondues
+        ; et 10 demandes / heure par adresse IP (429 `rate_limited`, en-tête `Retry-After`,
         jusqu''à 24 h). 202 : la demande est acceptée et le SMS part en arrière-plan
         (quelques secondes ; la réponse ne dépend pas du fournisseur SMS) ; son envoi
         et sa réception ne sont pas garantis : en cas d''échec, le code est supprimé
         et l''utilisateur peut redemander (dans la limite des quotas).'
-      summary: Demander un code OTP par SMS
+      summary: Demander un code OTP (SMS, e-mail ou les deux)
       tags:
       - Authentification
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OtpPhoneRequest'
+              $ref: '#/components/schemas/OtpRequestRequest'
             examples:
               Requête:
                 value:
                   phone: 622 12 34 56
+              ParE-mail:
+                value:
+                  phone: 622 12 34 56
+                  channel: email
+                summary: Par e-mail
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/OtpPhoneRequest'
+              $ref: '#/components/schemas/OtpRequestRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/OtpPhoneRequest'
+              $ref: '#/components/schemas/OtpRequestRequest'
         required: true
       security:
       - {}
@@ -687,6 +726,14 @@ paths:
                       retry_after: 600
                   summary: Quota dépassé
           description: Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`channel` demande l''e-mail alors que ce canal est éteint
+            sur la plateforme (`email_channel_disabled`), pour tout numéro. Voir `GET
+            /auth/channels/`.'
         '503':
           content:
             application/json:
@@ -5878,6 +5925,369 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/email/:
+    post:
+      operationId: me_email_add
+      description: 'Avec un code de confirmation reçu par SMS (`channel: sms`), envoie
+        un code à la nouvelle adresse. Un code reçu par e-mail est refusé (`sms_confirmation_required`)
+        sans être consommé. Rien n''est modifié tant qu''il n''est pas vérifié : l''ancienne
+        adresse reste active. La réponse est la même si l''adresse est déjà liée à
+        un autre compte (la boîte reçoit alors un message, sans code). Le code de
+        confirmation est consommé ; une adresse mal formée ne le consomme pas.'
+      summary: Ajouter ou changer son adresse (envoie un code à la nouvelle)
+      tags:
+      - Adresse e-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailStartRequest'
+            examples:
+              Requête:
+                value:
+                  email: mariama@example.com
+                  challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
+                  code: 048213
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailStartRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailStartRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpExpiry'
+              examples:
+                CodeEnvoyé:
+                  value:
+                    expires_in: 300
+                    challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
+                  summary: Code envoyé
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Adresse invalide (`validation_error`) ou code refusé (`invalid_code`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte de l'équipe (`email_not_allowed`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Canal éteint (`email_channel_disabled`) ou code de confirmation
+            reçu par e-mail (`sms_confirmation_required`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Envoi ou vérification impossible pour le moment (`otp_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+  /api/v1/me/email/confirmation/:
+    post:
+      operationId: me_email_confirmation
+      description: 'Première étape de tout ajout, changement ou retrait : un code
+        à 6 chiffres part au numéro du compte (`sms`, défaut) ou à l''adresse déjà
+        vérifiée (`email`). Un code reçu par e-mail ne permet QUE de retirer l''adresse.
+        5 minutes, 3 essais, un seul usage. Compte sur les mêmes quotas que les codes
+        de connexion du numéro (429 `rate_limited`). L''arrivée du message n''est
+        pas garantie : en cas de doute, redemander.'
+      summary: Recevoir le code qui autorise un changement d'adresse
+      tags:
+      - Adresse e-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailConfirmationRequest'
+            examples:
+              ParSMS:
+                value:
+                  channel: sms
+                summary: Par SMS
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailConfirmationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailConfirmationRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpExpiry'
+              examples:
+                CodeEnvoyé:
+                  value:
+                    expires_in: 300
+                    challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
+                  summary: Code envoyé
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Corps invalide (`validation_error`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte de l'équipe avec `email` (`email_not_allowed`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: '`email_not_set`, `email_channel_disabled`, ou numéro à revérifier
+            (`phone_not_verified`).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota dépassé (`rate_limited`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Envoi ou vérification impossible pour le moment (`otp_unavailable`).
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+  /api/v1/me/email/removal/:
+    post:
+      operationId: me_email_remove
+      description: Avec un code de confirmation (`POST /me/email/confirmation/`).
+        Fonctionne même si le canal est éteint. 204 aussi s'il n'y avait pas d'adresse.
+      summary: Retirer son adresse
+      tags:
+      - Adresse e-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailProofRequest'
+            examples:
+              Requête:
+                value:
+                  challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
+                  code: 048213
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailProofRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailProofRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Code refusé (`invalid_code`) ou corps invalide.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Envoi ou vérification impossible pour le moment (`otp_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+        '403':
+          description: Accès refusé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/email/verify/:
+    post:
+      operationId: me_email_verify
+      description: Code reçu à la nouvelle adresse, avec le `challenge_id` de `POST
+        /me/email/`. L'adresse devient active et le titulaire est prévenu (SMS, et
+        ancienne adresse).
+      summary: Vérifier la nouvelle adresse
+      tags:
+      - Adresse e-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailProofRequest'
+            examples:
+              Requête:
+                value:
+                  challenge_id: 3q2-7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWc
+                  code: 048213
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailProofRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailProofRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailMasked'
+              examples:
+                AdresseVérifiée:
+                  value:
+                    email_masked: m***@e***.com
+                  summary: Adresse vérifiée
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Code faux, expiré, déjà utilisé ou adresse refusée (`invalid_code`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte de l'équipe (`email_not_allowed`).
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Envoi ou vérification impossible pour le moment (`otp_unavailable`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
   /api/v1/me/legal-acceptances/:
     post:
       operationId: me_legal_acceptances_create
@@ -11296,6 +11706,18 @@ components:
       required:
       - lat
       - lng
+    Channels:
+      type: object
+      properties:
+        sms:
+          type: boolean
+          description: Les codes peuvent partir par SMS.
+        email:
+          type: boolean
+          description: Les codes peuvent partir par e-mail.
+      required:
+      - email
+      - sms
     ClientTransaction:
       type: object
       description: Forme d'une transaction côté client (contrat ; rendue par `client_representation`).
@@ -11486,6 +11908,14 @@ components:
       required:
       - code
       - name
+    ConfirmationChannelEnum:
+      enum:
+      - sms
+      - email
+      type: string
+      description: |-
+        * `sms` - sms
+        * `email` - email
     Consents:
       type: object
       properties:
@@ -11775,6 +12205,70 @@ components:
       required:
       - reason
       - value_days
+    EmailConfirmationRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/ConfirmationChannelEnum'
+          description: |-
+            Où envoyer le code : au numéro du compte (`sms`, défaut) ou à l'adresse déjà vérifiée (`email`).
+
+            * `sms` - sms
+            * `email` - email
+    EmailMasked:
+      type: object
+      properties:
+        email_masked:
+          type: string
+      required:
+      - email_masked
+    EmailProofRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        challenge_id:
+          type: string
+          minLength: 1
+          description: '`challenge_id` rendu par la demande qui a envoyé ce code.'
+          pattern: ^[A-Za-z0-9_-]+$
+          maxLength: 64
+        code:
+          type: string
+          minLength: 1
+          description: Code à 6 chiffres reçu.
+          pattern: ^[0-9]{6}$
+          maxLength: 6
+      required:
+      - challenge_id
+      - code
+    EmailStartRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        challenge_id:
+          type: string
+          minLength: 1
+          description: '`challenge_id` rendu par la demande qui a envoyé ce code.'
+          pattern: ^[A-Za-z0-9_-]+$
+          maxLength: 64
+        code:
+          type: string
+          minLength: 1
+          description: Code à 6 chiffres reçu.
+          pattern: ^[0-9]{6}$
+          maxLength: 6
+        email:
+          type: string
+          minLength: 1
+          description: Nouvelle adresse e-mail (ASCII ; un domaine accentué se saisit
+            en `xn--`).
+          maxLength: 274
+      required:
+      - challenge_id
+      - code
+      - email
     Figures:
       type: object
       properties:
@@ -12652,6 +13146,16 @@ components:
       - listing_id
       - operator
       - product
+    OtpChannelEnum:
+      enum:
+      - sms
+      - email
+      - both
+      type: string
+      description: |-
+        * `sms` - sms
+        * `email` - email
+        * `both` - both
     OtpExpiry:
       type: object
       properties:
@@ -12666,7 +13170,7 @@ components:
       required:
       - challenge_id
       - expires_in
-    OtpPhoneRequest:
+    OtpRequestRequest:
       type: object
       properties:
         phone:
@@ -12675,6 +13179,15 @@ components:
           description: Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`,
             `+224622123456`). Normalisé au format E.164.
           maxLength: 32
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/OtpChannelEnum'
+          description: |-
+            Où recevoir le code : `sms` (défaut), `email` ou `both`. Sans adresse vérifiée, le code part par SMS : la réponse ne le dit pas.
+
+            * `sms` - sms
+            * `email` - email
+            * `both` - both
       required:
       - phone
     OtpVerifyRequest:
@@ -13637,6 +14150,12 @@ components:
           readOnly: true
           description: Numéro masqué, ex. `+224 ******56` (le numéro n'est pas modifiable
             ici).
+        email_masked:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Adresse e-mail vérifiée, masquée (`m***@e***.com`) ; `null`
+            s'il n'y en a pas. Se gère par `/me/email/`.
         marketing_consent:
           type: boolean
           readOnly: true
@@ -13652,6 +14171,7 @@ components:
           description: Accords restant à donner. Les autres appels ne sont pas bloqués
             pour autant.
       required:
+      - email_masked
       - full_name
       - id
       - language

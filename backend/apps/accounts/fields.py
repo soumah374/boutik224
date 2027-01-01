@@ -48,3 +48,21 @@ class EncryptedPhoneField(models.TextField):
             "widget": forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "tel"}),
         }
         return super().formfield(**{**defaults, **kwargs})
+
+
+class EncryptedEmailField(models.TextField):
+    """Adresse e-mail chiffrée au repos ; la recherche passe par `User.email_hash`."""
+
+    description = "Adresse e-mail chiffrée au repos"
+    encrypted_at_rest = True
+
+    def from_db_value(self, value: str | None, expression: Any, connection: Any) -> str | None:
+        return None if value is None else decrypt(value)
+
+    def get_prep_value(self, value: Any) -> Any:
+        return None if value is None else encrypt(str(value))
+
+    def get_lookup(self, lookup_name: str) -> Any:
+        if lookup_name == "isnull":  # la contrainte « adresse complète »
+            return super().get_lookup(lookup_name)
+        raise FieldError("Recherche impossible sur un champ chiffré : utiliser email_hash.")

@@ -28,7 +28,7 @@ help: ## Liste les cibles disponibles
 
 ## --- Environnement Docker ---------------------------------------------------------------
 
-up: ## Démarre la pile (db, redis, rabbitmq, api, worker, beat) en arrière-plan
+up: ## Démarre la pile (db, redis, rabbitmq, api, workers, beat) en arrière-plan
 	$(COMPOSE) up -d
 
 down: ## Arrête la pile

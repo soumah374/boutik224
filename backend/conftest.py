@@ -28,9 +28,25 @@ def _isolated_redis_and_sms():
 
     fake_redis.reset()
     InMemorySmsSender.clear()
+    _clear_email_outbox()
     yield
     fake_redis.reset()
     InMemorySmsSender.clear()
+    _clear_email_outbox()
+
+
+def _clear_email_outbox() -> None:
+    from apps.core.mailer import InMemoryEmailSender
+
+    InMemoryEmailSender.clear()
+
+
+@pytest.fixture
+def email_outbox():
+    """E-mails « envoyés » par le faux fournisseur pendant le test (BE-014-a)."""
+    from apps.core.mailer import InMemoryEmailSender
+
+    return InMemoryEmailSender.sent
 
 
 @pytest.fixture

@@ -27,7 +27,7 @@ from django.utils.crypto import salted_hmac
 
 from apps.core.crypto import blind_index
 
-from .fields import EncryptedPhoneField
+from .fields import EncryptedEmailField, EncryptedPhoneField
 from .phone import PhoneNumberError, mask_phone, normalize_phone
 
 # Plafond du délai de grâce au renouvellement de session (BE-013-b).
@@ -94,7 +94,9 @@ class UserManager(BaseUserManager["User"]):
             raise phone_taken_error()
         user = self.model(phone=normalized, **extra)
         user.set_password(password)  # mot de passe None => inutilisable
-        user.full_clean(exclude=["password", "phone_hash"], validate_unique=False)
+        user.full_clean(
+            exclude=["password", "phone_hash"], validate_unique=False, validate_constraints=False
+        )
         user.save(using=self._db)
         return user
 
@@ -138,6 +140,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     phone_hash = models.CharField(max_length=64, unique=True, editable=False)
     phone_verified_at = models.DateTimeField(null=True, blank=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.CLIENT)
+    # Second canal du code de connexion (BE-014-a). Seule une adresse VÉRIFIÉE est enregistrée ;
+    # les trois colonnes sont remplies ensemble ou vides ensemble. Écrites par `email_services`.
+    email = EncryptedEmailField("adresse e-mail", null=True, blank=True, editable=False)
+    email_hash = models.CharField(max_length=64, null=True, blank=True, editable=False)
+    email_verified_at = models.DateTimeField(null=True, blank=True, editable=False)
     language = models.CharField(max_length=5, choices=Language.choices, default=Language.FR)
     full_name = models.CharField("nom", max_length=100, blank=True)
     # Consentement marketing : distinct de l'acceptation des conditions, FAUX par défaut,
@@ -159,6 +166,24 @@ class User(AbstractBaseUser, PermissionsMixin):
     # `phone_hash` ; auth.E003/W004 sont donc neutralisés dans les réglages.
     USERNAME_FIELD = "phone"
     REQUIRED_FIELDS: ClassVar[list[str]] = []
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email_hash"],
+                condition=models.Q(email_hash__isnull=False),
+                name="uniq_user_email_hash",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    email__isnull=True, email_hash__isnull=True, email_verified_at__isnull=True
+                )
+                | models.Q(
+                    email__isnull=False, email_hash__isnull=False, email_verified_at__isnull=False
+                ),
+                name="user_email_complete",
+            ),
+        ]
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -462,3 +487,19 @@ class LegalAcceptance(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> Never:
         raise TypeError("Un accord enregistré ne s'efface pas.")
+
+
+class EmailChange(models.Model):
+    """Changement d'adresse à signaler au titulaire (BE-014-a). L'ancienne adresse, chiffrée, n'est
+    gardée que jusqu'à l'envoi de l'avertissement."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=10)
+    previous_email = EncryptedEmailField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        default_permissions = ()
+
+    def __str__(self) -> str:
+        return f"Changement d'adresse {self.pk}"

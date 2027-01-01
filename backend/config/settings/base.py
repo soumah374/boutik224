@@ -214,6 +214,12 @@ OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 # redélivrances du broker) et attente `base * 2^(essai-1)` en secondes entre deux essais.
 OTP_SMS_MAX_ATTEMPTS = env.int("OTP_SMS_MAX_ATTEMPTS", default=3)
 OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
+# Codes par e-mail (BE-014-a) : durée fixe d'une tâche d'envoi (ms), puis délai après lequel le
+# code part par SMS si rien n'est parti (secondes ; le code reste valable au moins 60 s ensuite).
+OTP_SLOT_MS = validate_int_range("OTP_SLOT_MS", env("OTP_SLOT_MS", default="500"), 100, 5000)
+OTP_EMAIL_FALLBACK_SECONDS = validate_int_range(
+    "OTP_EMAIL_FALLBACK_SECONDS", env("OTP_EMAIL_FALLBACK_SECONDS", default="60"), 10, 240
+)
 
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
@@ -276,6 +282,42 @@ SMS_OPERATOR_READ_TIMEOUT = env.float("SMS_OPERATOR_READ_TIMEOUT", default=4.0)
 # Boîte d'envoi du fournisseur de développement (JSON lines, DEBUG uniquement), hors dépôt.
 SMS_DEV_OUTBOX_FILE = env(
     "SMS_DEV_OUTBOX_FILE", default=str(Path(tempfile.gettempdir()) / "boutik224-dev-sms.jsonl")
+)
+
+# E-mails (BE-014-a). EMAIL_PROVIDER vide : canal éteint (l'API le dit, le reste marche). `smtp`
+# en production (prod.py exige alors tous les réglages SMTP), `dev_file` en développement (fichier
+# local, jamais d'envoi), `memory` en test.
+EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="")
+EMAIL_SMTP_HOST = env("EMAIL_SMTP_HOST", default="")
+EMAIL_SMTP_PORT = env("EMAIL_SMTP_PORT", default="")
+EMAIL_SMTP_USERNAME = env("EMAIL_SMTP_USERNAME", default="")
+EMAIL_SMTP_PASSWORD = env("EMAIL_SMTP_PASSWORD", default="")
+EMAIL_SMTP_SECURITY = env("EMAIL_SMTP_SECURITY", default="starttls")  # starttls ou tls
+EMAIL_SMTP_TIMEOUT = validate_int_range(  # secondes : un serveur muet ne bloque pas un worker
+    "EMAIL_SMTP_TIMEOUT", env("EMAIL_SMTP_TIMEOUT", default="5"), 1, 30
+)
+EMAIL_FROM = env("EMAIL_FROM", default="")  # adresse d'expédition, sans nom d'affichage
+EMAIL_DEV_OUTBOX_FILE = env(
+    "EMAIL_DEV_OUTBOX_FILE",
+    default=str(Path(tempfile.gettempdir()) / "boutik224-dev-email.jsonl"),
+)
+# Quotas d'envoi, silencieux (la réponse ne change pas), 0 : aucun. Détail : accounts/email_quota.
+EMAIL_QUOTAS = {
+    # Boîte vérifiée, par jour ; part d'une seule IP ; boîte pas encore vérifiée, par jour.
+    "EMAIL_ADDRESS_DAILY_LIMIT": 10,
+    "EMAIL_ADDRESS_IP_DAILY_LIMIT": 5,
+    "EMAIL_LINK_ADDRESS_DAILY_LIMIT": 5,
+    # Demandes d'une IP par heure et par jour ; totaux du jour (connexion, « mon adresse »).
+    "EMAIL_IP_HOURLY_LIMIT": 20,
+    "EMAIL_IP_DAILY_LIMIT": 50,
+    "EMAIL_GLOBAL_DAILY_LIMIT": 5000,
+    "EMAIL_ACCOUNT_GLOBAL_DAILY_LIMIT": 1000,
+}
+globals().update(
+    {
+        name: validate_int_range(name, env(name, default=str(default)), 0, 1_000_000)
+        for name, default in EMAIL_QUOTAS.items()
+    }
 )
 
 # Nombre de reverse-proxies de confiance devant l'application : 0 = X-Forwarded-For ignoré
@@ -561,6 +603,8 @@ SPECTACULAR_SETTINGS = {
         "AccountRoleEnum": "apps.accounts.models.User.Role",
         "TeamRoleEnum": "apps.backoffice.api.account_serializers.TEAM_ROLES",
         "LegalDocumentEnum": "apps.accounts.api.serializers.PENDING_DOCUMENTS",
+        "OtpChannelEnum": ["sms", "email", "both"],
+        "ConfirmationChannelEnum": ["sms", "email"],
     },
     # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
     # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.
@@ -594,14 +638,23 @@ OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
 # `notifications` a le SIEN : une panne FCM n'occupe aucun processus qui envoie les SMS d'OTP.
 # Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
 NOTIFICATIONS_QUEUE = "notifications"
+EMAILS_QUEUE = "emails"  # SMTP, lent : worker à part, jamais la file des SMS (BE-014-a)
+OTP_QUEUE = "otp"  # codes demandés par e-mail : durée fixe par tâche (accounts/email_login)
 CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name)
-    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE)
+    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE, EMAILS_QUEUE, OTP_QUEUE)
 )
 # Seul l'envoi (appels réseau lents) est isolé ; reprise et purge restent sur `default`.
 CELERY_TASK_ROUTES = {
     "apps.core.notifications.tasks.deliver_notification": {"queue": NOTIFICATIONS_QUEUE},
     "apps.loyalty.tasks.send_balance_sms": {"queue": NOTIFICATIONS_QUEUE},
+    "apps.accounts.tasks.otp_slot": {"queue": OTP_QUEUE},
+    "apps.accounts.tasks.otp_worker_heartbeat": {"queue": OTP_QUEUE},
+    "apps.accounts.tasks.email_worker_heartbeat": {"queue": EMAILS_QUEUE},
+    # Dure un appel de plus par SMS en attente : jamais sur les exécutants des codes (BE-014-a).
+    "apps.core.tasks.refresh_sms_statuses": {"queue": NOTIFICATIONS_QUEUE},
+    "apps.accounts.tasks.send_account_email": {"queue": EMAILS_QUEUE},
+    "apps.accounts.tasks.send_previous_address_notice": {"queue": EMAILS_QUEUE},
 }
 # Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
 # `base * 2^(essai-1)` plafonnée à `max` (secondes).
@@ -692,6 +745,18 @@ CELERY_BEAT_SCHEDULE = {
     "admin-otp-trace-purge": {
         "task": "apps.accounts.tasks.purge_admin_otp_traces",
         "schedule": crontab(hour=3, minute=0),
+    },
+    **{
+        f"accounts-{name.replace('_', '-')}": {
+            "task": f"apps.accounts.tasks.{name}",
+            "schedule": 30.0,
+            "options": {"expires": 30},
+        }
+        for name in ("otp_worker_heartbeat", "email_worker_heartbeat")
+    },
+    "accounts-purge-previous-email-addresses": {
+        "task": "apps.accounts.tasks.purge_previous_email_addresses",
+        "schedule": crontab(hour=3, minute=20),
     },
     "sms-status-refresh": {
         "task": "apps.core.tasks.refresh_sms_statuses",

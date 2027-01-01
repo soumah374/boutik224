@@ -28,3 +28,17 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: Les arriérés ne sont plus mesurés, les autres alertes sont aveugles.
+  - name: boutik224-codes
+    rules:
+      - alert: CodesRepliParSms
+        expr: increase(boutik_otp_fallback_total[15m]) > 3
+        keep_firing_for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: Des codes demandés par e-mail partent par SMS faute d'envoi à temps (worker « otp » ?).
+      - alert: PlafondEmailsDeConnexionAtteint
+        expr: increase(boutik_quota_reached_total{scope="email_global"}[1h]) > 0
+        keep_firing_for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Le plafond quotidien des e-mails de connexion est atteint, tout passe au SMS (coût).

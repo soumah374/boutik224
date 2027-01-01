@@ -1,6 +1,6 @@
 """Rotation des clés de chiffrement et des empreintes (BE-010-a).
 
-Deux opérations d'exploitation, appelées par les commandes `rotate_encryption_keys` et
+Opérations d'exploitation, appelées par les commandes `rotate_encryption_keys` et
 `rebuild_phone_hashes` :
 
 - `rotate_encrypted_fields` : rechiffre avec la clé PRINCIPALE de `FIELD_ENCRYPTION_KEYS` toutes
@@ -27,6 +27,7 @@ from django.db import IntegrityError, connection, transaction
 
 from apps.core import crypto
 
+from .email_address import EmailAddressError, email_lookup_key
 from .models import User
 
 DEFAULT_BATCH_SIZE = 500
@@ -213,6 +214,58 @@ def rebuild_phone_hashes(
         pk_column,
         [phone_col, hash_col],
         "TRUE",
+        batch_size,
+        lock=not dry_run,
+        handler=handler,
+    )
+    return report
+
+
+def rebuild_email_hashes(*, dry_run: bool, batch_size: int = DEFAULT_BATCH_SIZE) -> Report:
+    """Recalcule `email_hash` (BE-014-a). Mêmes garanties que pour les numéros."""
+    meta = User._meta
+    table, pk_column = meta.db_table, _col(meta.pk)
+    hash_col = _col(meta.get_field("email_hash"))
+    email_col = _col(meta.get_field("email"))
+    report = Report(label=f"{meta.label}.email_hash")
+
+    def handler(cursor: Any, rows: list[tuple[Any, ...]]) -> None:
+        for pk, token, stored in rows:
+            report.scanned += 1
+            try:
+                new_hash = crypto.blind_index(email_lookup_key(crypto.decrypt(token)))
+            except (crypto.DecryptionError, EmailAddressError):
+                report.unreadable_ids.append(pk)
+                continue
+            if stored == new_hash:
+                report.up_to_date += 1
+                continue
+            cursor.execute(
+                f"SELECT 1 FROM {_quote(table)} "  # noqa: S608  # nosec B608
+                f"WHERE {_quote(hash_col)} = %s AND {_quote(pk_column)} <> %s",
+                [new_hash, pk],
+            )
+            if cursor.fetchone():
+                report.collision_ids.append(pk)
+                continue
+            if not dry_run:
+                try:
+                    with transaction.atomic():
+                        cursor.execute(
+                            f"UPDATE {_quote(table)} SET {_quote(hash_col)} = %s "  # noqa: S608  # nosec B608
+                            f"WHERE {_quote(pk_column)} = %s",
+                            [new_hash, pk],
+                        )
+                except IntegrityError:
+                    report.collision_ids.append(pk)
+                    continue
+            report.done += 1
+
+    _for_each_batch(
+        table,
+        pk_column,
+        [email_col, hash_col],
+        f"{_quote(email_col)} IS NOT NULL",
         batch_size,
         lock=not dry_run,
         handler=handler,

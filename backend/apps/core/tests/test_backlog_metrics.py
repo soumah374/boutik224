@@ -147,7 +147,7 @@ def test_a_refused_client_costs_no_query(api_client, settings, django_assert_num
 def test_the_alert_rules_use_exposed_metrics_and_the_agreed_thresholds(api_client):
     groups = yaml.safe_load(RULES.read_text())["groups"]
     rules = {rule["alert"]: rule["expr"] for group in groups for rule in group["rules"]}
-    exposed = set(page(api_client))
+    exposed = {name.split("{")[0] for name in page(api_client)}  # sans les étiquettes
 
     for expr in rules.values():
         names = set(re.findall(r"boutik_\w+", expr))

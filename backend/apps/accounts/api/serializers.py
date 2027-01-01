@@ -9,6 +9,7 @@ from rest_framework import serializers
 from apps.core.api.fields import StrictFieldsMixin
 
 from .. import selectors
+from ..email_address import MAX_EMAIL_LENGTH, mask_email
 from ..models import Device, LegalAcceptance, User
 from ..phone import mask_phone
 
@@ -50,6 +51,17 @@ class OtpPhoneSerializer(serializers.Serializer):
         help_text=(
             "Numéro mobile guinéen, avec ou sans indicatif (`622 12 34 56`, `+224622123456`). "
             "Normalisé au format E.164."
+        ),
+    )
+
+
+class OtpRequestSerializer(OtpPhoneSerializer):
+    channel = serializers.ChoiceField(
+        choices=["sms", "email", "both"],
+        required=False,
+        help_text=(
+            "Où recevoir le code : `sms` (défaut), `email` ou `both`. Sans adresse vérifiée, "
+            "le code part par SMS : la réponse ne le dit pas."
         ),
     )
 
@@ -235,6 +247,12 @@ class ProfileSerializer(serializers.Serializer):
     phone_masked = serializers.SerializerMethodField(
         help_text="Numéro masqué, ex. `+224 ******56` (le numéro n'est pas modifiable ici)."
     )
+    email_masked = serializers.SerializerMethodField(
+        help_text=(
+            "Adresse e-mail vérifiée, masquée (`m***@e***.com`) ; `null` s'il n'y en a pas. "
+            "Se gère par `/me/email/`."
+        )
+    )
     marketing_consent = serializers.BooleanField(
         read_only=True,
         help_text="Consentement marketing (lecture seule ici : `PATCH /me/consents/`).",
@@ -250,6 +268,10 @@ class ProfileSerializer(serializers.Serializer):
 
     def get_phone_masked(self, obj: User) -> str:
         return mask_phone(obj.phone)
+
+    @extend_schema_field({"type": "string", "nullable": True})
+    def get_email_masked(self, obj: User) -> str | None:
+        return mask_email(obj.email)
 
 
 class ProfileUpdateSerializer(serializers.Serializer):
@@ -292,3 +314,50 @@ class ConsentsUpdateSerializer(serializers.Serializer):
                     {name: ["Champ inconnu."] for name in sorted(unknown)}
                 )
         return super().to_internal_value(data)
+
+
+# ------------------------------------------------------------ adresse e-mail (BE-014-a)
+class _CodeProofSerializer(StrictFieldsMixin, serializers.Serializer):
+    challenge_id = StrictCharField(
+        trim_whitespace=False,
+        max_length=64,
+        validators=[RegexValidator(r"\A[A-Za-z0-9_-]+\Z", "Identifiant de demande invalide.")],
+        help_text="`challenge_id` rendu par la demande qui a envoyé ce code.",
+    )
+    code = StrictCharField(
+        trim_whitespace=False,
+        max_length=6,
+        validators=[RegexValidator(r"\A[0-9]{6}\Z", "Le code comporte exactement 6 chiffres.")],
+        help_text="Code à 6 chiffres reçu.",
+    )
+
+
+class EmailConfirmationSerializer(StrictFieldsMixin, serializers.Serializer):
+    channel = serializers.ChoiceField(
+        choices=["sms", "email"],
+        required=False,
+        help_text=(
+            "Où envoyer le code : au numéro du compte (`sms`, défaut) ou à l'adresse déjà "
+            "vérifiée (`email`)."
+        ),
+    )
+
+
+class EmailStartSerializer(_CodeProofSerializer):
+    email = StrictCharField(
+        max_length=MAX_EMAIL_LENGTH + 20,
+        help_text="Nouvelle adresse e-mail (ASCII ; un domaine accentué se saisit en `xn--`).",
+    )
+
+
+class EmailProofSerializer(_CodeProofSerializer):
+    pass
+
+
+class EmailMaskedSerializer(serializers.Serializer):
+    email_masked = serializers.CharField()
+
+
+class ChannelsSerializer(serializers.Serializer):
+    sms = serializers.BooleanField(help_text="Les codes peuvent partir par SMS.")
+    email = serializers.BooleanField(help_text="Les codes peuvent partir par e-mail.")

@@ -15,10 +15,24 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.accounts.email_address import EmailAddressError, normalize_email
+
 MIN_SECRET_KEY_LENGTH = 50  # recommandation de Django (check --deploy, security.W009)
 MIN_KEY_LENGTH = 32
 MIN_DISTINCT_CHARS = 10
 MAX_TRUSTED_PROXY_COUNT = 5
+EMAIL_SECURITY_MODES = ("starttls", "tls")  # jamais en clair
+# Suffixes de noms jamais routés sur Internet.
+LOCAL_SUFFIXES = (
+    ".localhost",
+    ".localdomain",
+    ".local",
+    ".internal",
+    ".lan",
+    ".home.arpa",
+    ".corp",
+)
+NAT64 = ipaddress.ip_network("64:ff9b::/96")  # porte une adresse IPv4, locale comprise
 
 # Une clé qui contient l'un de ces marqueurs est une clé de développement, de test ou un
 # gabarit : refusée en production (comparaison insensible à la casse).
@@ -240,6 +254,62 @@ def validate_return_url(name: str, url: str) -> None:
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
         raise ImproperlyConfigured(f"{name} doit être une URL https sans paramètres.")
+
+
+EMAIL_SETTINGS = (
+    "EMAIL_PROVIDER",
+    "EMAIL_SMTP_HOST",
+    "EMAIL_SMTP_PORT",
+    "EMAIL_SMTP_USERNAME",
+    "EMAIL_SMTP_PASSWORD",
+    "EMAIL_FROM",
+)
+
+
+def is_public_host(host: str) -> bool:
+    """Vrai pour un nom pleinement qualifié ou une adresse IP routable sur Internet. Aucune
+    résolution DNS : un nom public qui pointe vers une adresse locale n'est pas détecté."""
+    name = host.strip().lower().rstrip(".").removeprefix("[").removesuffix("]")
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        # Un dernier élément numérique est une écriture abrégée d'adresse (127.1, 0x7f.0.0.1).
+        last = name.rsplit(".", 1)[-1]
+        numeric = last.isdigit() or last.startswith("0x")
+        return "." in name and not numeric and not name.endswith(LOCAL_SUFFIXES)
+    mapped = getattr(address, "ipv4_mapped", None)
+    effective = mapped or address
+    return effective.is_global and not effective.is_multicast and effective not in NAT64
+
+
+def validate_email(values: Mapping[str, str], security: str) -> None:
+    """E-mails (BE-014-a) : canal éteint (tout vide), ou SMTP complet et chiffré. `values` est
+    indexé par le nom du réglage."""
+    if not any(values[name].strip() for name in EMAIL_SETTINGS):
+        return
+    if missing := [name for name in EMAIL_SETTINGS if not values[name].strip()]:
+        raise ImproperlyConfigured(
+            f"Configuration e-mail partielle : renseigner {', '.join(missing)} "
+            "(ou retirer toutes les variables EMAIL_)."
+        )
+    if values["EMAIL_PROVIDER"] != "smtp":
+        raise ImproperlyConfigured("EMAIL_PROVIDER doit valoir smtp en production.")
+    if security not in EMAIL_SECURITY_MODES:
+        raise ImproperlyConfigured("EMAIL_SMTP_SECURITY doit valoir starttls ou tls.")
+    validate_int_range("EMAIL_SMTP_PORT", values["EMAIL_SMTP_PORT"], 1, 65_535)
+    if not is_public_host(values["EMAIL_SMTP_HOST"]):
+        raise ImproperlyConfigured(
+            "EMAIL_SMTP_HOST désigne un serveur local ou non routable : refusé."
+        )
+    password = values["EMAIL_SMTP_PASSWORD"].lower()
+    if any(marker in password for marker in FORBIDDEN_MARKERS):
+        raise ImproperlyConfigured("EMAIL_SMTP_PASSWORD est un mot de passe de développement.")
+    try:
+        sender = normalize_email(values["EMAIL_FROM"])
+    except EmailAddressError:
+        sender = ""
+    if sender.lower() != values["EMAIL_FROM"].lower():
+        raise ImproperlyConfigured("EMAIL_FROM doit être une adresse seule, sans nom ni espace.")
 
 
 def validate_fcm(project_id: str, client_email: str, private_key: str) -> None:

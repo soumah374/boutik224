@@ -13,3 +13,6 @@ METRICS_ALLOWED_NETWORKS = env.list(
 
 # Codes OTP lisibles en local (backend/logs/otp.log, ignoré par git). Valeur vide = désactivé.
 OTP_DEV_LOG_FILE = env("OTP_DEV_LOG_FILE", default=str(BASE_DIR / "logs" / "otp.log"))
+
+# E-mails écrits dans un fichier local (jamais envoyés). EMAIL_PROVIDER vide = canal éteint.
+EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="dev_file")

@@ -113,6 +113,29 @@ def store_team_code(phone_hash: str, code: str) -> None:
     pipe.execute()
 
 
+def attach(scope: str, challenge_id: str, name: str, value: str) -> None:
+    """Ajoute une donnée à un code en attente ; ne recrée jamais une entrée disparue."""
+    key = sms_code_key(scope, challenge_id)
+    with get_redis().pipeline() as pipe:
+        for _ in range(MAX_WATCH_RETRIES):
+            try:
+                pipe.watch(key)
+                if not pipe.exists(key):
+                    return
+                pipe.multi()
+                pipe.hset(key, name, value)
+                pipe.execute()
+                return
+            except redis.WatchError:
+                continue
+    raise redis.WatchError("Conflits répétés sur le code OTP.")
+
+
+def read(scope: str, challenge_id: str, name: str) -> str | None:
+    value = get_redis().hget(sms_code_key(scope, challenge_id), name)
+    return None if value is None else str(value)
+
+
 def has_team_code(phone_hash: str) -> bool:
     return bool(get_redis().exists(team_code_key(phone_hash)))
 

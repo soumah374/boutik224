@@ -128,6 +128,15 @@ _KEYWORD = (
     r"(?:token|password|passwd|secret|otp|api[_-]?key|apikey|authorization|cookie|"
     r"sessionid|csrftoken|jwt)"
 )
+# Adresse e-mail (BE-014-a), « @ » écrit tel quel ou encodé. Un seul point de départ par chaîne et
+# des groupes possessifs : le coût reste linéaire.
+_EMAIL_CHAR = r"[A-Za-z0-9._%+'-]"
+_EMAIL = re.compile(
+    rf"(?<!{_EMAIL_CHAR})(?:(?!{_PCT}40){_EMAIL_CHAR})++(?:@|{_PCT}40)"
+    r"[A-Za-z0-9-]++(?:\.[A-Za-z0-9-]++)++"
+)
+EMAIL_MASK = "[EMAIL]"
+
 # Nom de champ dont un des mots (séparés par « _ » ou « - ») est sensible.
 _KEY = (
     rf"(?=(?:[A-Za-z0-9]*+[_-]++)*?{_KEYWORD}(?![A-Za-z0-9]))"
@@ -282,6 +291,8 @@ def _redact_secrets(text: str) -> str:
     text = _PAYMENT_REFERENCE_PATH.sub(rf"\1{REDACTED}", text)
     text = _JWT.sub(rf"\1{REDACTED}", text)
     text = _BEARER.sub(f"Bearer {REDACTED}", text)
+    if "@" in text or "%" in text:
+        text = _EMAIL.sub(EMAIL_MASK, text)
     return _KEY_VALUE.sub(rf"\1\2{REDACTED}", text)
 
 
