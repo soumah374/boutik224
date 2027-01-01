@@ -26,7 +26,12 @@ export function useReturnToPlace() {
   const [pages, setPages] = useState(left?.pages ?? 1);
 
   useLayoutEffect(() => {
-    if (left) window.scrollTo(0, left.scroll);
+    if (!left) return;
+    const restore = () => window.scrollTo(0, left.scroll);
+    restore();
+    // La bande de motif de l'en-tête revient juste après : le navigateur décalerait de sa hauteur.
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
   }, [left]);
 
   // Retiré avant le dessin de la page suivante, qui remonterait sinon la hauteur retenue.

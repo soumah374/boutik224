@@ -219,13 +219,16 @@ describe('Connexion par code SMS : étape code', () => {
     expect(screen.getByText('+224 ******56')).toBeInTheDocument();
     expect(services.tokens.getAccess()).toBe('access-1');
     expect(services.tokens.getRefresh()).toBe('refresh-1');
-    // Aucune donnée personnelle dans le stockage : device_id, jeton et repère aléatoire de session.
+    // Aucune donnée personnelle dans le stockage : device_id, jeton, repère aléatoire de session et
+    // « accueil déjà vu » (FE-044).
     const stored: string[] = [];
     for (let i = 0; i < storage.length; i++) stored.push(storage.key(i)!);
     expect(stored.sort()).toEqual([
       'boutik224.device_id',
       'boutik224.refresh',
       'boutik224.session',
+      'boutik224.welcome',
     ]);
+    expect(storage.getItem('boutik224.welcome')).toBe('1');
   });
 });

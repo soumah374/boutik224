@@ -42,6 +42,15 @@ main.home {
 .picker label {
   margin-top: 0;
 }
+.discover {
+  margin: 2.25rem 0 0;
+  text-align: center;
+}
+.discover a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}
 .section {
   margin-top: 2.25rem;
 }

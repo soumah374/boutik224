@@ -6,6 +6,7 @@ import { useServices } from '../../app/ServicesContext';
 import { useSession } from '../../features/auth/useSession';
 import { useProfile } from '../../features/profile/profileApi';
 import { useMyShop } from '../../features/shop/shopApi';
+import { useAnnounceArrival } from '../../features/welcome/useAnnounceArrival';
 import { BottomNav } from '../ui/BottomNav';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { OfflineBanner } from '../ui/OfflineBanner';
@@ -42,6 +43,7 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   const wide = useMediaQuery('(min-width: 768px)');
   const [motifs, setMotifs] = useState(0);
   const [contactSlot, setContactSlot] = useState<HTMLElement | null>(null);
+  useAnnounceArrival('contenu');
   // Arrivé à l'accueil, le départ volontaire est terminé.
   useEffect(() => {
     if (pathname === '/') leaving.set(false);

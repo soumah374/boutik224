@@ -5,7 +5,8 @@ import { ComingSoon } from '../components/layout/ComingSoon';
 import { PageLoading } from '../components/layout/PageLoading';
 import { RequireAuth } from '../features/auth/RequireAuth';
 
-const HomePage = lazy(() => import('../features/home/HomePage'));
+const HomeRoute = lazy(() => import('../features/welcome/HomeRoute'));
+const Welcome = lazy(() => import('../features/welcome/Welcome'));
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
 const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage'));
@@ -28,6 +29,9 @@ const StylePage =
     ? lazy(() => import('../features/style-guide/StylePage'))
     : null;
 
+// Constant : `<Navigate>` renaviguerait à chaque rendu avec un objet neuf.
+const REDIRECTED = { redirected: true };
+
 export function AppRoutes() {
   // L'adresse change dès l'appui ; l'écran suit quand le code de la page est là. D'ici là, la
   // précédente reste affichée, et les deux valeurs diffèrent.
@@ -42,7 +46,8 @@ export function AppRoutes() {
         <Routes>
           <Route element={<AppShell />}>
             {StylePage && <Route path="/style" element={<StylePage />} />}
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<HomeRoute />} />
+            <Route path="/bienvenue" element={<Welcome />} />
             <Route path="/recherche" element={<ComingSoon page="search" />} />
             <Route path="/cartes" element={<CardsPage />} />
             <Route path="/cartes/:cardId" element={<CardsPage />} />
@@ -62,7 +67,7 @@ export function AppRoutes() {
                 <Route index element={<AdminDashboardPage />} />
               </Route>
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/" replace state={REDIRECTED} />} />
           </Route>
         </Routes>
       </UNSAFE_LocationContext.Provider>

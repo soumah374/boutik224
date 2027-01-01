@@ -1,8 +1,10 @@
 import { MapPin } from 'lucide-react';
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { cx } from '../../components/ui/cx';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { BRAND_NAME } from '../../config/brand';
 import { useCommunes, useTrades } from '../shop/referentialsApi';
 import styles from './Home.module.css';
 import { NearButton, NearStatus } from './NearMe';
@@ -79,6 +81,13 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
     </section>
   );
 
+  // Discret : l'accueil des nouveaux venus se revoit d'ici.
+  const discover = (
+    <p className={styles.discover}>
+      <Link to="/bienvenue">{t('home.discover', { brand: BRAND_NAME })}</Link>
+    </p>
+  );
+
   // Sans recherche ni annonces, les métiers passent devant : c'est ce qu'il y a à voir. Le choix
   // du quartier, qui ne sert encore à rien d'autre, vient après.
   if (!demo) {
@@ -100,6 +109,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
             )}
           </div>
         </section>
+        {discover}
       </main>
     );
   }
@@ -133,6 +143,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
         />
         <demo.Listings />
       </Suspense>
+      {discover}
     </main>
   );
 }

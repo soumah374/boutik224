@@ -117,7 +117,8 @@ test('précache : les écrans professionnels et leurs formulaires restent à la 
 }) => {
   const sw = await (await request.get(`${PROD}/sw.js`)).text();
   const precached = [...sw.matchAll(/assets\/([\w-]+)\.(?:js|css)/g)].map((m) => m[1]!);
-  expect(precached.some((name) => name.startsWith('HomePage-'))).toBe(true);
+  // La route « / » : l'accueil et celui des nouveaux venus (FE-044).
+  expect(precached.some((name) => name.startsWith('HomeRoute-'))).toBe(true);
   expect(
     precached.filter((name) =>
       /^(schemas|LoginPage|ProfilePage|ShopPage|ShopCreatePage|ShopEditPage|ShopPhotosPage|ShopForm)-/.test(
@@ -239,6 +240,22 @@ test('retour d’une vitrine : l’accueil reprend à la même hauteur', async (
   await link.scrollIntoViewIfNeeded();
   const top = await page.evaluate(() => window.scrollY);
   expect(top).toBeGreaterThan(1000);
+  await link.click();
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await expect(page.getByRole('article')).not.toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top);
+});
+
+// Depuis le milieu de la liste : tout en bas, le défilement maximal masquerait un décalage.
+test('retour d’une vitrine depuis le milieu : la même hauteur, bande de motif comprise', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, `${DEMO}/`);
+  await page.getByRole('button', { name: 'Charger plus' }).click();
+  const link = page.getByRole('region', { name: 'Annonces récentes' }).getByRole('link').nth(3);
+  await link.scrollIntoViewIfNeeded();
+  const top = await page.evaluate(() => window.scrollY);
   await link.click();
   await page.getByRole('button', { name: 'Retour' }).click();
   await expect(page.getByRole('article')).not.toHaveCount(0);
