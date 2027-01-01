@@ -80,6 +80,8 @@ describe('ce qui manque', () => {
     expect(submit()).toHaveAccessibleDescription(/Complétez d’abord ce qui manque/);
     fireEvent.click(submit());
     expect(state.posts).toBe(0);
+    // Profil et référentiels arrivés : rien ne change plus pendant l'analyse.
+    await act(() => delay(100));
     expect(await axe(container)).toHaveNoViolations();
   });
 

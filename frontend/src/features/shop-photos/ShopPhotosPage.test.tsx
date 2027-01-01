@@ -1,5 +1,5 @@
 /** Photos de présentation : envoyer, rattacher, ordonner, retirer (FE-049). */
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
@@ -119,6 +119,8 @@ describe('la page', () => {
       'href',
       '/vitrine',
     );
+    // Profil arrivé : rien ne change plus pendant l'analyse.
+    await act(() => delay(100));
     expect(await axe(container)).toHaveNoViolations();
   });
 
