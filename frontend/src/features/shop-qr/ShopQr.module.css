@@ -1,0 +1,64 @@
+.back {
+  margin-bottom: 1rem;
+}
+.start {
+  justify-self: start;
+}
+.feedback {
+  margin: 0;
+  font-weight: 600;
+}
+/* Le code en grand, centré sous le nom de la vitrine. */
+.code {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+.code p {
+  margin: 0;
+}
+.code > svg,
+.code > div {
+  width: 100%;
+  max-width: 22rem;
+}
+.name {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.sheet {
+  display: none;
+}
+/* À l'impression, la feuille remplace l'application, dans les deux thèmes. */
+@media print {
+  :global(body[data-print-sheet]) {
+    background: var(--qr-bg);
+  }
+  :global(body[data-print-sheet]) > :not(.sheet) {
+    display: none !important;
+  }
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding-top: 2rem;
+    color: var(--qr-fg);
+    text-align: center;
+    overflow-wrap: anywhere;
+    font-size: 1.25rem;
+  }
+  .sheet p {
+    margin: 0;
+  }
+  .sheet > svg {
+    width: 14cm;
+    max-width: 100%;
+    border: 0;
+  }
+  .sheet .sheetName {
+    font-size: 2rem;
+    font-weight: 700;
+  }
+}

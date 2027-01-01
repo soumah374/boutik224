@@ -186,7 +186,7 @@ describe('Modification de la vitrine', () => {
     await user.type(screen.getByLabelText('Nom de la vitrine'), 'X');
     await save(user);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Une vitrine active doit garder');
+    expect(alert).toHaveTextContent('Une vitrine en ligne doit garder');
     expect(alert).toHaveTextContent('le nom, les métiers, le quartier');
     await waitFor(() => expect(alert).toHaveFocus());
   });

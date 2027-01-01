@@ -90,7 +90,7 @@ describe('« Présenter mon activité » : avant de créer', () => {
     expect(text).toMatch(/fidélité/);
     expect(text).toMatch(/devient professionnel dès la création, sans validation/);
     expect(text).toMatch(/pas encore visible du public/);
-    expect(text).toMatch(/mise en ligne arrive bientôt dans l’application/);
+    expect(text).toMatch(/Vous la mettrez en ligne quand elle sera prête/);
     expect(text).toMatch(/il faudra un métier, un quartier et une photo de présentation/);
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -167,11 +167,13 @@ describe('après la création', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText(/pas encore visible du public/)).toBeInTheDocument();
     expect(
-      await screen.findByText(/ne remplacent pas la photo de présentation/),
+      await screen.findByText(
+        /ajoutez une photo de présentation, puis mettez votre vitrine en ligne/,
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ajouter des réalisations' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ajouter une photo' })).toHaveAttribute(
       'href',
-      '/vitrine/realisations',
+      '/vitrine/photos',
     );
     expect(within(nav()).getByRole('link', { name: 'Vitrine' })).toHaveAttribute(
       'href',
@@ -399,7 +401,7 @@ describe('« Ma vitrine » d’un client sans vitrine : texte propre à cet écr
     await screen.findByRole('heading', { level: 1, name: PRESENT });
     const text = container.querySelector('main')!.textContent!;
     expect(text.match(/pas encore visible/g)).toHaveLength(1);
-    expect(text).toMatch(/mise en ligne arrive bientôt/);
+    expect(text).toMatch(/vous la mettrez en ligne/);
     expect(text).toMatch(/annonces/);
     expect(text).toMatch(/fidélité/);
     expect(text).toMatch(/sans validation/);
@@ -419,7 +421,7 @@ describe('bandeau « Vous avez déjà une vitrine »', () => {
 
   it.each(['registered', 'phone_verified'])('%s : pas encore visible, mise en ligne', async (s) => {
     const banner = await show(s);
-    expect(banner).toHaveTextContent(/pas encore visible du public : sa mise en ligne arrive/);
+    expect(banner).toHaveTextContent(/pas encore visible du public\./);
   });
 
   it.each(['suspended', 'closed'])('%s : pas visible, sans rien promettre', async (s) => {

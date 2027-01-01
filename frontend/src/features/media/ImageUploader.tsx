@@ -7,6 +7,8 @@ import { ACCEPT_ATTRIBUTE } from './validateImage';
 
 interface Props {
   onReady?: (media: Media) => void;
+  /** Un fichier est choisi : ce qui concernait le précédent n'a plus lieu. */
+  onStart?: () => void;
   /** La photo prête est abandonnée pour une autre. */
   onReset?: () => void;
   /** Réglages (délais, compression, envoi) : surtout utiles aux tests. */
@@ -32,7 +34,7 @@ function statusText(state: UploadState, t: TFunction): string {
   return t(`media.status.${state.step}`);
 }
 
-export default function ImageUploader({ onReady, onReset, options }: Props) {
+export default function ImageUploader({ onReady, onStart, onReset, options }: Props) {
   const { t } = useTranslation();
   const { state, start, retry, cancel, reset } = useImageUpload(options);
   const alertRef = useRef<HTMLDivElement>(null);
@@ -52,7 +54,9 @@ export default function ImageUploader({ onReady, onReset, options }: Props) {
   const onPick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (file) start(file);
+    if (!file) return;
+    onStart?.();
+    start(file);
   };
 
   const picker = state.phase === 'idle' || (state.phase === 'error' && !state.failure.retryable);

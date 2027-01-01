@@ -1088,3 +1088,44 @@ describe('codes 401 du contrat', () => {
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
 });
+
+// FE-049, revue : l'écart automatique vaut exactement l'attente maximale, un rien suffisait à
+// sauter le troisième envoi.
+describe('renvoi du refresh, horloges simulées', () => {
+  async function sends(afterSend: (n: number, clocks: ReturnType<typeof fakeClocks>) => void) {
+    const clocks = fakeClocks();
+    const sent: number[] = [];
+    server.use(
+      http.post(`${BASE}/api/v1/auth/refresh/`, () => {
+        sent.push(clocks.now());
+        afterSend(sent.length, clocks);
+        return HttpResponse.error();
+      }),
+      http.get(`${BASE}/api/v1/me/`, () =>
+        HttpResponse.json(err('invalid_token'), { status: 401 }),
+      ),
+    );
+    const { api, tokens, sleeps } = setup();
+    tokens.set({ access: 'A0', refresh: 'R0' });
+    await api.GET('/api/v1/me/').catch(() => undefined);
+    return { count: sent.length, sleeps };
+  }
+
+  it.each([0, 0.4, 0.6, 1.5])(
+    'le deuxième envoi échoue en %s ms : trois envois, aucune attente au-delà de 3 s',
+    async (ms) => {
+      const { count, sleeps } = await sends((n, clocks) => n === 1 && clocks.advance(ms));
+      expect(count).toBe(3);
+      expect(Math.max(...sleeps)).toBeLessThanOrEqual(3000);
+    },
+  );
+
+  it('l’horloge recule un peu pendant le deuxième envoi : toujours trois envois', async () => {
+    const { count, sleeps } = await sends((n, clocks) => {
+      if (n === 1) clocks.shiftWall(50);
+      if (n === 2) clocks.shiftWall(-50);
+    });
+    expect(count).toBe(3);
+    expect(Math.max(...sleeps)).toBeLessThanOrEqual(3000);
+  });
+});

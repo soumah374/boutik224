@@ -116,6 +116,7 @@ function Shop({ id, demo, fictitious }: { id: number } & DemoOptions) {
         shop={data}
         demo={demo}
         fictitious={fictitious}
+        failed={isError}
         action={<ShareButton id={data.id} title={data.name ?? t('publicShop.unnamed')} />}
         bar={
           <ContactBar

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -57,4 +57,22 @@ export function useModal(open: boolean, onClose: () => void) {
   }, [open]);
 
   return ref;
+}
+
+/**
+ * Pour l'élément qui ouvrait la fenêtre et qui a disparu avec l'action confirmée : la fonction
+ * rendue demande le focus ailleurs, donné quand la fenêtre est fermée et la page de nouveau
+ * utilisable. React exécute les nettoyages d'un rendu (dont celui de `useModal`, qui lève `inert`)
+ * avant ses nouveaux effets : aucune minuterie n'est nécessaire.
+ */
+export function useFocusOnceClosed(open: boolean, focus: () => void) {
+  const asked = useRef(false);
+  useEffect(() => {
+    if (open || !asked.current) return;
+    asked.current = false;
+    focus();
+  }, [open, focus]);
+  return useCallback(() => {
+    asked.current = true;
+  }, []);
 }

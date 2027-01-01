@@ -3,6 +3,7 @@ import { ApiError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useServices } from '../../app/ServicesContext';
+import { clearDoubt } from '../../lib/useDoubt';
 import { PROFILE_KEY, type Profile } from '../profile/profileApi';
 
 export type Shop = components['schemas']['Shop'];
@@ -26,7 +27,16 @@ export async function fetchMyShop(api: ApiClient): Promise<Shop | null> {
 /** `enabled: false` : lit seulement ce que d'autres écrans ont déjà demandé. */
 export function useMyShop({ enabled = true }: { enabled?: boolean } = {}) {
   const { api } = useServices();
-  return useQuery({ queryKey: MY_SHOP_KEY, enabled, queryFn: () => fetchMyShop(api) });
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: MY_SHOP_KEY,
+    enabled,
+    queryFn: async () => {
+      const shop = await fetchMyShop(api);
+      clearDoubt(queryClient, MY_SHOP_KEY);
+      return shop;
+    },
+  });
 }
 
 /**

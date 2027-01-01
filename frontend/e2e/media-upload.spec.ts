@@ -44,7 +44,7 @@ const shop = {
   ],
 };
 
-test('envoi d’une photo : URL présignée, stockage, confirmation, attente des miniatures, affichage', async ({
+test('envoi d’une photo : URL présignée, stockage, confirmation, miniatures, rattachement', async ({
   page,
 }) => {
   const calls: string[] = [];
@@ -110,6 +110,19 @@ test('envoi d’une photo : URL présignée, stockage, confirmation, attente des
     });
   });
 
+  let photos = shop.photos;
+  let attached: unknown;
+  await page.route('**/api/v1/shops/7/photos/', (route) => {
+    calls.push('attach');
+    attached = route.request().postDataJSON();
+    const added = { ...shop.photos[0]!, id: 4, key: MEDIA_ID };
+    photos = [...photos, added];
+    return route.fulfill({ status: 201, json: added });
+  });
+  await page.route('**/api/v1/shops/mine/', (route) =>
+    route.fulfill({ json: { ...shop, photos } }),
+  );
+
   await page.goto('/vitrine/photos');
   await expect(page.getByRole('heading', { name: 'Photos de ma vitrine' })).toBeVisible();
   await expect(page.getByText('1 photo sur 10')).toBeVisible();
@@ -120,7 +133,9 @@ test('envoi d’une photo : URL présignée, stockage, confirmation, attente des
     buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
   });
 
-  await expect(page.getByRole('img', { name: 'Photo envoyée' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('2 photos sur 10')).toBeVisible({ timeout: 15_000 });
+  expect(attached).toEqual({ media_id: MEDIA_ID });
+  expect(calls.at(-1)).toBe('attach');
   expect(calls.slice(0, 3)).toEqual(['upload-url', 'storage', 'complete']);
   expect(calls.filter((c) => c === 'detail').length).toBeGreaterThanOrEqual(2);
   expect(storageAuth).toBeUndefined();
@@ -128,5 +143,4 @@ test('envoi d’une photo : URL présignée, stockage, confirmation, attente des
   expect(storageBody.lastIndexOf('name="file"')).toBeGreaterThan(
     storageBody.lastIndexOf('name="key"'),
   );
-  await expect(page.getByRole('note')).toContainText('pas encore disponible');
 });

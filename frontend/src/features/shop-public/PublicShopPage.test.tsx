@@ -171,6 +171,7 @@ describe('vitrine publique', () => {
   });
 
   it('itinéraire externe : un lien, rien de chargé avant l’appui, position dite approximative', async () => {
+    serveShop({ photos: [] });
     renderProduction();
     await title();
     const route = screen.getByRole('link', { name: 'Itinéraire' });
@@ -431,7 +432,8 @@ describe('partage', () => {
 });
 
 describe('ce que l’API ne fournit pas', () => {
-  it('production : ni photo, ni avis, ni badge, ni « bientôt »', async () => {
+  it('production sans photo : ni image, ni avis, ni badge, ni « bientôt »', async () => {
+    serveShop({ photos: [] });
     const { container } = renderProduction();
     await title();
     expect(container.textContent).not.toMatch(/démonstration|bientôt|avis|réalisations|Pro\b/i);
@@ -458,6 +460,7 @@ describe('emplacement de la photo', () => {
   const slot = () => document.querySelector('[data-photo-slot]')!;
 
   it('sans photo : motif et pictogramme du métier, décoratifs, rien qui semble charger', async () => {
+    serveShop({ photos: [] });
     renderProduction();
     await title();
     expect(slot()).toHaveAttribute('aria-hidden', 'true');
@@ -468,7 +471,7 @@ describe('emplacement de la photo', () => {
   });
 
   it('métier inconnu : une échoppe', async () => {
-    serveShop({ trades: [] });
+    serveShop({ trades: [], photos: [] });
     renderProduction();
     await title();
     expect(slot().querySelector('.lucide-store')).not.toBeNull();

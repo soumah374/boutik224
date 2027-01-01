@@ -13,9 +13,10 @@ export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 
 /** Ce que la copie garde d'une vitrine. */
-function withoutLocation(shop: PublicShop): PublicShop {
+function forCopy(shop: PublicShop): PublicShop {
   const kept = { ...shop };
   delete kept.location;
+  delete kept.photos;
   return kept;
 }
 
@@ -35,7 +36,7 @@ function read(storage: Storage | undefined): Entry[] {
       if (typeof at !== 'number' || !shop) return [];
       const age = Date.now() - at;
       const fresh = age <= MAX_AGE_MS && age >= -CLOCK_SKEW_MS;
-      return fresh ? [{ at, shop: withoutLocation(shop) }] : [];
+      return fresh ? [{ at, shop: forCopy(shop) }] : [];
     });
   } catch {
     return [];
@@ -58,7 +59,7 @@ const others = (storage: Storage | undefined, id: number) =>
   read(storage).filter((entry) => entry.shop.id !== id);
 
 export function saveShop(storage: Storage | undefined, shop: PublicShop): void {
-  write(storage, [{ at: Date.now(), shop: withoutLocation(shop) }, ...others(storage, shop.id)]);
+  write(storage, [{ at: Date.now(), shop: forCopy(shop) }, ...others(storage, shop.id)]);
 }
 
 export function removeShop(storage: Storage | undefined, id: number): void {
