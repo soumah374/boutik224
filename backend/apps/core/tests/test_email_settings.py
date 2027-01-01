@@ -89,6 +89,11 @@ def test_real_startup_refuses_a_single_smtp_setting():
         "mail.local",
         "mail.internal",
         "mailhog",
+        "localhost.localdomain",
+        "relais.lan",
+        "relais.home.arpa",
+        "relais.corp",
+        "64:ff9b::7f00:1",
     ],
 )
 def test_local_or_unroutable_smtp_servers_are_refused(monkeypatch, host):
