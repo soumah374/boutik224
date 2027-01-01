@@ -65,6 +65,8 @@ export function renderApp(
     tabStorage?: Storage;
     withSession?: boolean;
     sleep?: (ms: number) => Promise<void>;
+    /** Appareil neuf : l'accueil des nouveaux venus (FE-044) n'est pas déjà vu. */
+    firstVisit?: boolean;
   } = {},
 ) {
   const storage = options.storage ?? memoryStorage();
@@ -77,6 +79,8 @@ export function renderApp(
     sleep: testSleep(options.sleep),
   });
   opened.push(services);
+  // Les autres tests partent d'une personne qui l'a déjà vu, sans rien écrire dans son stockage.
+  if (!options.firstVisit) services.welcome = { due: () => false, done: () => undefined };
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
   const history: { navigate?: NavigateFunction } = {};
   const view = render(
