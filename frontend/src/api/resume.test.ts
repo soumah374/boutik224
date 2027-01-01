@@ -935,6 +935,37 @@ describe('heure reculée puis rechargement (FE-049-a)', () => {
   });
 });
 
+describe('page qui n’a rien envoyé, puis veille ou heure avancée : session gardée (FE-049-a, B1)', () => {
+  // Sans DOM dans ce fichier : la fenêtre ne sert qu'à ses événements.
+  beforeEach(() => vi.stubGlobal('window', new EventTarget()));
+
+  describe.each([
+    ['second onglet déjà ouvert', true],
+    ['page ouverte ou rechargée ensuite', false],
+  ])('%s', (_name, openedBefore) => {
+    it.each([
+      ['3 s', 3_000],
+      ['10 s', 10_000],
+    ])('avance de %s de l’horloge murale seule : le jeton repart', async (_shift, shift) => {
+      let failing = true;
+      const { sent } = api(() => (failing ? cut() : ok()));
+      const storage = seeded();
+      const first = page(storage);
+      const open = openedBefore ? page(storage) : null;
+      await first.failure();
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: SENT }));
+      const other = open ?? page(storage);
+      // Veille (l'horloge monotone du téléphone s'arrête) ou heure remise à plus tard.
+      clock.shiftWall(shift);
+      failing = false;
+      sent.length = 0;
+      await other.me();
+      expect(sent).toEqual(['R0']);
+      expect(other.onSessionExpired).not.toHaveBeenCalled();
+    });
+  });
+});
+
 describe('Retry-After égal à l’attente automatique maximale (FE-049-a)', () => {
   it.each([0, 0.4, 0.5, 1.5])('premier échec en %s ms : deux renvois', async (ms) => {
     const { sent } = api(() => {
