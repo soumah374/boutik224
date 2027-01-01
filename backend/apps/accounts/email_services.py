@@ -1,8 +1,9 @@
 """Adresse e-mail d'un compte (BE-014-a) : ajouter, vérifier, changer, retirer.
 
-Une session ne suffit pas : chaque changement commence par un code reçu sur un canal DÉJÀ vérifié
-du compte (numéro, ou adresse actuelle). La nouvelle adresse n'est écrite en base qu'après son
-propre code ; en attendant, elle n'existe que chiffrée dans Redis et l'ancienne reste active.
+Une session ne suffit pas : ajouter ou changer commence par un code reçu au NUMÉRO du compte ;
+l'adresse actuelle ne peut confirmer que son propre retrait. La nouvelle adresse n'est écrite en
+base qu'après son propre code ; en attendant, elle n'existe que chiffrée dans Redis et l'ancienne
+reste active. Titulaire qui n'a plus son numéro : c'est le changement de numéro (BE-074).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from .errors import (
     InvalidTokenError,
     OtpUnavailableError,
     PhoneNotVerifiedError,
+    SmsConfirmationRequiredError,
     VerificationUnavailableError,
 )
 from .events import EMAIL_CHANGED
@@ -63,11 +65,16 @@ def request_confirmation(user: User, client_ip: str, channel: str = SMS) -> str:
     except redis.RedisError:
         logger.error("otp_redis_unavailable")
         raise OtpUnavailableError() from None
-    return _issue(user, CONFIRM, channel, recipient, address)
+    return _issue(user, CONFIRM, channel, recipient, address, channel=channel)
 
 
 def _issue(
-    user: User, purpose: str, channel: str, recipient: str, ip_hash: str, **stored: str
+    user: User,
+    purpose: str,
+    sent_by: str,
+    recipient: str,
+    ip_hash: str,
+    **stored: str,
 ) -> str:
     """Enregistre un code pour ce compte et cette finalité, puis le publie."""
     codes = scope(user.pk, purpose)
@@ -81,7 +88,7 @@ def _issue(
         raise OtpUnavailableError() from None
     message = AccountCode(
         purpose=purpose,
-        channel=channel,
+        channel=sent_by,
         user_pk=user.pk,
         challenge_id=challenge_id,
         recipient=recipient,
@@ -110,6 +117,14 @@ def _consume(codes: str, challenge_id: str, code: str) -> None:
         raise InvalidCodeError()
 
 
+def _pending_value(codes: str, challenge_id: str, name: str) -> str | None:
+    try:
+        return otp.read(codes, challenge_id, name)
+    except redis.RedisError:
+        logger.error("otp_redis_unavailable")
+        raise VerificationUnavailableError() from None
+
+
 def start_link(user: User, raw_email: str, *, challenge_id: str, code: str, client_ip: str) -> str:
     """Code de confirmation prouvé : envoie un code à la nouvelle adresse.
 
@@ -123,7 +138,11 @@ def start_link(user: User, raw_email: str, *, challenge_id: str, code: str, clie
         raise EmailNotAllowedError()
     if not email_is_enabled():
         raise EmailChannelDisabledError()
-    _consume(scope(user.pk, CONFIRM), challenge_id, code)
+    proof = scope(user.pk, CONFIRM)
+    # Refusé avant d'être essayé : le code reste utilisable pour retirer l'adresse.
+    if _pending_value(proof, challenge_id, "channel") == EMAIL:
+        raise SmsConfirmationRequiredError()
+    _consume(proof, challenge_id, code)
     return _issue(
         user,
         LINK,
@@ -140,11 +159,7 @@ def confirm_link(user: User, device_pk: int, *, challenge_id: str, code: str) ->
     Une adresse liée entre-temps à un autre compte est refusée comme un code faux.
     """
     codes = scope(user.pk, LINK)
-    try:
-        pending = otp.read(codes, challenge_id, "email")
-    except redis.RedisError:
-        logger.error("otp_redis_unavailable")
-        raise VerificationUnavailableError() from None
+    pending = _pending_value(codes, challenge_id, "email")
     _consume(codes, challenge_id, code)
     if not pending:
         raise InvalidCodeError()

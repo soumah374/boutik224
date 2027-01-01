@@ -1,6 +1,7 @@
 """BE-014-a, revue QA : les quotas e-mail ne disent ni qu'un numéro a une adresse, ni laquelle,
 et ne se contournent pas."""
 
+from typing import cast
 from unittest import mock
 
 import pytest
@@ -32,7 +33,7 @@ def victim(case: str, email: str = "victime@example.com") -> None:
     if case == "unknown":
         return
     if case == "team":
-        give_email(ModeratorFactory(verified=True, phone=VICTIM), email)
+        give_email(cast(User, ModeratorFactory(verified=True, phone=VICTIM)), email)
         return
     user = member(phone=VICTIM)
     if case != "without_email":
@@ -55,7 +56,7 @@ def shared_counters() -> dict[str, str]:
     return {str(key): str(redis.get(key)) for key in sorted(map(str, keys))}
 
 
-def received_by(emails: list[str]) -> list[str]:
+def received_by(emails: list[tuple[str, str]]) -> list[str]:
     """Canal par lequel chaque code de l'attaquant est arrivé."""
     channels = []
     for phone, email in emails:

@@ -211,6 +211,12 @@ class EmailNotAllowedError(DomainError):
     status_code = 403
 
 
+class SmsConfirmationRequiredError(DomainError):
+    code = "sms_confirmation_required"
+    message = "Pour changer d'adresse, demandez un code de confirmation par SMS."
+    status_code = 409
+
+
 class PhoneNotVerifiedError(DomainError):
     code = "phone_not_verified"
     message = "Reconnectez-vous avec un code reçu par SMS, puis réessayez."

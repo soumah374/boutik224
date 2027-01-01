@@ -69,8 +69,9 @@ class EmailConfirmationView(APIView):
         summary="Recevoir le code qui autorise un changement d'adresse",
         description=(
             "Première étape de tout ajout, changement ou retrait : un code à 6 chiffres part au "
-            "numéro du compte (`sms`, défaut) ou à l'adresse déjà vérifiée (`email`). 5 minutes, "
-            "3 essais, un seul usage. Compte sur les mêmes quotas que les codes de connexion du "
+            "numéro du compte (`sms`, défaut) ou à l'adresse déjà vérifiée (`email`). Un code "
+            "reçu par e-mail ne permet QUE de retirer l'adresse. 5 minutes, 3 essais, un seul "
+            "usage. Compte sur les mêmes quotas que les codes de connexion du "
             "numéro (429 `rate_limited`). L'arrivée du message n'est pas garantie : en cas de "
             "doute, redemander."
         ),
@@ -106,7 +107,9 @@ class EmailStartView(APIView):
         tags=_TAGS,
         summary="Ajouter ou changer son adresse (envoie un code à la nouvelle)",
         description=(
-            "Avec le code de confirmation, envoie un code à la nouvelle adresse. Rien n'est "
+            "Avec un code de confirmation reçu par SMS (`channel: sms`), envoie un code à la "
+            "nouvelle adresse. Un code reçu par e-mail est refusé (`sms_confirmation_required`) "
+            "sans être consommé. Rien n'est "
             "modifié tant qu'il n'est pas vérifié : l'ancienne adresse reste active. La réponse "
             "est la même si l'adresse est déjà liée à un autre compte (la boîte reçoit alors un "
             "message, sans code). Le code de confirmation est consommé ; une adresse mal formée "
@@ -117,7 +120,10 @@ class EmailStartView(APIView):
             202: serializers.OtpExpirySerializer,
             400: _error("Adresse invalide (`validation_error`) ou code refusé (`invalid_code`)."),
             403: _error("Compte de l'équipe (`email_not_allowed`)."),
-            409: _error("Canal éteint (`email_channel_disabled`)."),
+            409: _error(
+                "Canal éteint (`email_channel_disabled`) ou code de confirmation reçu par "
+                "e-mail (`sms_confirmation_required`)."
+            ),
             503: _UNAVAILABLE,
         },
         examples=[
