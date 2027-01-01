@@ -164,10 +164,13 @@ test('vitrine, photo, mise en ligne, QR code', async ({ page }) => {
   expect(state.publishes).toBe(1);
 
   await page.getByRole('link', { name: 'Voir la page publique' }).click();
+  // « Ma vitrine » porte le même titre : attendre que la page publique l'ait remplacée.
+  await expect(page).toHaveURL(/\/shops\/7$/);
+  await expect(page.getByRole('region', { name: 'Gérer ma vitrine' })).toHaveCount(0);
   await expect(title(page)).toHaveText(shop.name);
   await page.goBack();
 
-  await page.getByRole('link', { name: 'Mon QR code' }).click();
+  await page.getByRole('link', { name: 'Mon QR code', exact: true }).click();
   await expect(qr(page)).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
