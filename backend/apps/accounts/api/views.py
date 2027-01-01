@@ -16,6 +16,7 @@ from apps.core.client_ip import get_client_ip
 from apps.core.pagination import DefaultCursorPagination
 
 from .. import legal_services, selectors, services
+from ..errors import LegalVersionOutdatedError
 from ..models import Device, User
 from ..tokens import DEVICE_CLAIM
 from . import serializers
@@ -656,7 +657,7 @@ class LegalAcceptanceView(APIView):
                 "Version dépassée",
                 value={
                     "code": "legal_version_outdated",
-                    "message": "Ce texte a changé. Relisez la version actuelle avant de l'accepter.",
+                    "message": LegalVersionOutdatedError.message,
                     "details": {"terms_version": "2027-05-01", "privacy_version": "2027-03-01"},
                 },
                 response_only=True,

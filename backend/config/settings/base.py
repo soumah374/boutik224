@@ -560,6 +560,7 @@ SPECTACULAR_SETTINGS = {
         "KindEnum": "apps.listings.models.Listing.Kind",  # nom publié avant la fidélité
         "AccountRoleEnum": "apps.accounts.models.User.Role",
         "TeamRoleEnum": "apps.backoffice.api.account_serializers.TEAM_ROLES",
+        "LegalDocumentEnum": "apps.accounts.api.serializers.PENDING_DOCUMENTS",
     },
     # Ordre important : postprocess_schema_enums reconstruit les composants et écarterait
     # ErrorResponse (non référencé tant qu'aucun endpoint protégé n'existe) s'il passait après.

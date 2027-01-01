@@ -6,6 +6,8 @@ from django.core.validators import RegexValidator
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from apps.core.api.fields import StrictFieldsMixin
+
 from .. import selectors
 from ..models import Device, LegalAcceptance, User
 from ..phone import mask_phone
@@ -165,9 +167,15 @@ class DeviceSerializer(serializers.Serializer):
 
 
 # ------------------------------------------------------------------ accords (BE-075)
+PENDING_DOCUMENTS = [
+    (document.value, document.label)
+    for document in (LegalAcceptance.Document.TERMS, LegalAcceptance.Document.PRIVACY)
+]
+
+
 class PendingDocumentSerializer(serializers.Serializer):
     document = serializers.ChoiceField(
-        choices=[LegalAcceptance.Document.TERMS, LegalAcceptance.Document.PRIVACY],
+        choices=PENDING_DOCUMENTS,
         help_text="`terms` : conditions d'utilisation ; `privacy` : politique de confidentialité.",
     )
     version = serializers.CharField(help_text="Version en ligne, à montrer puis à envoyer.")
@@ -197,22 +205,13 @@ class LegalVersionsSerializer(serializers.Serializer):
     )
 
 
-class LegalAcceptanceRequestSerializer(serializers.Serializer):
+class LegalAcceptanceRequestSerializer(StrictFieldsMixin, serializers.Serializer):
     terms_version = StrictCharField(
         max_length=20, help_text="Version des conditions d'utilisation montrée à la personne."
     )
     privacy_version = StrictCharField(
         max_length=20, help_text="Version de la politique de confidentialité montrée."
     )
-
-    def to_internal_value(self, data: Any) -> Any:
-        if isinstance(data, dict):
-            unknown = set(data) - set(self.fields)
-            if unknown:
-                raise serializers.ValidationError(
-                    {name: ["Champ inconnu."] for name in sorted(unknown)}
-                )
-        return super().to_internal_value(data)
 
 
 # ------------------------------------------------------------------ profil (BE-015)

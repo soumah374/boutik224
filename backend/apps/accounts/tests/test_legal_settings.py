@@ -68,7 +68,7 @@ def test_a_required_version_after_the_current_one_is_refused(document):
 def test_versions_are_ordered_by_date_then_by_correction_number():
     ordered = ["2027-01-15", "2027-01-15.1", "2027-01-15.9", "2027-01-15.10", "2027-02-01"]
 
-    assert sorted(reversed(ordered), key=legal_version_key) == ordered
+    assert sorted(ordered[2:] + ordered[:2], key=legal_version_key) == ordered
 
 
 def load_settings(**env: str) -> subprocess.CompletedProcess[str]:

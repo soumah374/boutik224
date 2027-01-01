@@ -4683,6 +4683,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/legal/:
+    get:
+      operationId: legal_versions
+      description: 'Public, pour l''écran de connexion : une session présente est
+        ignorée. Tant que `published` vaut `false`, rien n''est à demander.'
+      summary: Versions en ligne des textes
+      tags:
+      - Conditions et confidentialité
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalVersions'
+              examples:
+                RienDePublié:
+                  value:
+                    published: false
+                    terms_version: null
+                    privacy_version: null
+                    public_profile_version: null
+                  summary: Rien de publié
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota dépassé (`rate_limited`).
   /api/v1/listings/:
     post:
       operationId: listings_create
@@ -5532,6 +5563,11 @@ paths:
                     phone_masked: +224 ******56
                     marketing_consent: false
                     marketing_consent_at: null
+                    legal:
+                      published: true
+                      pending:
+                      - document: terms
+                        version: '2027-03-01'
           description: ''
         '401':
           content:
@@ -5842,6 +5878,101 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/legal-acceptances/:
+    post:
+      operationId: me_legal_acceptances_create
+      description: 'Enregistre l''accord aux DEUX documents, dans la version montrée
+        à la personne, en une fois ou pas du tout. Seule la version en ligne est admise.
+        Rejouable sans doublon : la première date est gardée. Un accord ne se modifie
+        ni ne se retire par l''API. Quota : 20 demandes par heure (réglable), rejeux
+        compris.'
+      summary: Accepter les conditions et la politique de confidentialité
+      tags:
+      - Conditions et confidentialité
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalAcceptanceRequestRequest'
+            examples:
+              Requête:
+                value:
+                  terms_version: '2027-03-01'
+                  privacy_version: '2027-03-01'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LegalAcceptanceRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LegalAcceptanceRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalStatus'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Champ absent, invalide ou inconnu (`validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Compte désactivé entre-temps (`account_disabled`).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VersionDépassée:
+                  value:
+                    code: legal_version_outdated
+                    message: Ce texte a changé. Relisez la version actuelle avant
+                      de l'accepter.
+                    details:
+                      terms_version: '2027-05-01'
+                      privacy_version: '2027-03-01'
+                  summary: Version dépassée
+          description: '`legal_not_published` : rien de publié. `legal_version_outdated`
+            : version inconnue ou dépassée, `details` donne les versions en ligne.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`.
   /api/v1/me/push-token/:
     put:
       operationId: me_push_token_register
@@ -7571,7 +7702,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine déjà existante (`shop_exists`).
+          description: 'Vitrine déjà existante (`shop_exists`). Avec `public_profile_consent_version`
+            : `legal_version_outdated` (`details` donne la version en ligne) ou `legal_not_published`
+            ; aucune vitrine n''est alors créée.'
         '429':
           content:
             application/json:
@@ -11707,6 +11840,68 @@ components:
       - fr
       type: string
       description: '* `fr` - Français'
+    LegalAcceptanceRequestRequest:
+      type: object
+      description: Tout champ inconnu (ou non modifiable) est refusé (400).
+      properties:
+        terms_version:
+          type: string
+          minLength: 1
+          description: Version des conditions d'utilisation montrée à la personne.
+          maxLength: 20
+        privacy_version:
+          type: string
+          minLength: 1
+          description: Version de la politique de confidentialité montrée.
+          maxLength: 20
+      required:
+      - privacy_version
+      - terms_version
+    LegalDocumentEnum:
+      enum:
+      - terms
+      - privacy
+      type: string
+      description: |-
+        * `terms` - Conditions d'utilisation
+        * `privacy` - Politique de confidentialité
+    LegalStatus:
+      type: object
+      properties:
+        published:
+          type: boolean
+          description: '`false` : aucun texte publié, ne rien demander.'
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingDocument'
+          description: 'Documents à accepter ; vide : rien à demander.'
+      required:
+      - pending
+      - published
+    LegalVersions:
+      type: object
+      properties:
+        published:
+          type: boolean
+          description: '`false` : les conditions et la politique ne sont pas publiées.'
+        terms_version:
+          type: string
+          nullable: true
+        privacy_version:
+          type: string
+          nullable: true
+        public_profile_version:
+          type: string
+          nullable: true
+          description: 'Version du texte « informations publiques » de la création
+            de vitrine, à renvoyer dans `public_profile_consent_version`. `null` :
+            ne pas envoyer ce champ.'
+      required:
+      - privacy_version
+      - public_profile_version
+      - published
+      - terms_version
     Listing:
       type: object
       description: Une annonce. `publication_error` explique un retour en brouillon.
@@ -13192,6 +13387,23 @@ components:
       - payment_url
       - product
       - status
+    PendingDocument:
+      type: object
+      properties:
+        document:
+          allOf:
+          - $ref: '#/components/schemas/LegalDocumentEnum'
+          description: |-
+            `terms` : conditions d'utilisation ; `privacy` : politique de confidentialité.
+
+            * `terms` - Conditions d'utilisation
+            * `privacy` - Politique de confidentialité
+        version:
+          type: string
+          description: Version en ligne, à montrer puis à envoyer.
+      required:
+      - document
+      - version
     PendingTransaction:
       type: object
       properties:
@@ -13323,10 +13535,17 @@ components:
           type: string
           format: date-time
           nullable: true
+        legal:
+          allOf:
+          - $ref: '#/components/schemas/LegalStatus'
+          readOnly: true
+          description: Accords restant à donner. Les autres appels ne sont pas bloqués
+            pour autant.
       required:
       - full_name
       - id
       - language
+      - legal
       - marketing_consent
       - marketing_consent_at
       - phone_masked
@@ -14387,8 +14606,8 @@ components:
       - status
     ShopWriteRequest:
       type: object
-      description: 'Création et PATCH. Seuls ces champs sont acceptés : tout autre
-        (status, owner...) -> 400.'
+      description: 'Création : la vitrine, et l''accord donné pour la rendre publique
+        (BE-075).'
       properties:
         name:
           type: string
@@ -14520,6 +14739,13 @@ components:
           description: Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit
             par le serveur.
           maxLength: 32
+        public_profile_consent_version:
+          type: string
+          minLength: 1
+          description: Version du texte « informations publiques » montré et accepté
+            (FE-030), lue dans `GET /api/v1/legal/`. Facultatif ; ne pas l'envoyer
+            si elle y vaut `null`.
+          maxLength: 20
       required:
       - name
     Signups:
