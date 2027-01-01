@@ -682,7 +682,7 @@ describe('doute levé : le résultat est dit, le focus ne tombe pas', () => {
       'delete',
       remove,
       null,
-      /est encore là pour l’instant.*peut encore aboutir/,
+      /est encore là pour l’instant.*peut encore aboutir : revenez sur cette page plus tard/,
     ],
     ['ordre passé', 'put', reorder, [photo(2), photo(1)], 'Ordre enregistré.'],
     ['ordre pas encore vu', 'put', reorder, null, /nouvel ordre n’apparaît pas pour l’instant/],
