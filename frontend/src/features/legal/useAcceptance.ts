@@ -1,26 +1,21 @@
 /**
  * Envoi de l'accord. Rien n'est affirmé sans réponse du serveur : réponse perdue, le profil est
- * relu ; relecture impossible, on dit qu'on ne sait pas. Aucun renvoi automatique.
- *
- * `lib/useDoubt` (FE-049) tient le même doute d'une page à l'autre : à raccorder après sa fusion.
+ * relu ; relecture impossible, le doute est posé sur le profil (`lib/useDoubt`) et tient d'une
+ * page à l'autre. Aucun renvoi automatique.
  */
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { ApiError } from '../../api/errors';
+import { ApiError, mayHaveSucceeded } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
+import { raiseDoubt, useDoubt, useDoubtLifted } from '../../lib/useDoubt';
 import { PROFILE_KEY, type Profile } from '../profile/profileApi';
 import type { PendingDocument } from './legalApi';
 
 export type Problem =
   | { kind: 'required' | 'offline' | 'changed' | 'notPublished' | 'notRecorded' }
-  | { kind: 'unknown' | 'refused'; error: unknown };
+  | { kind: 'refused'; error: unknown };
 
 const OUTDATED = ['legal_version_outdated', 'legal_document_missing'];
-
-/** La demande a pu être enregistrée : réponse perdue, illisible, ou erreur du serveur. */
-const mayHaveSucceeded = (error: unknown) =>
-  !(error instanceof ApiError) ||
-  (!error.reconnect && !error.resumable && (error.status === 0 || error.status >= 500));
 
 export function useAcceptance(onOutdated: () => void) {
   const { api } = useServices();
@@ -28,6 +23,9 @@ export function useAcceptance(onOutdated: () => void) {
   const [problem, setProblem] = useState<Problem>();
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
+  const doubt = useDoubt(PROFILE_KEY);
+  // Doute levé et des textes restent : rien n'avait été enregistré.
+  useDoubtLifted(doubt.about, () => setProblem({ kind: 'notRecorded' }));
 
   /** Le profil à jour, ou `undefined` sans réponse. */
   const reread = async () => {
@@ -44,9 +42,9 @@ export function useAcceptance(onOutdated: () => void) {
   };
 
   /** Après un doute : ce que le serveur dit tranche. Rien en attente : l'écran s'en va. */
-  const settle = async (error: unknown) => {
-    const profile = await reread();
-    setProblem(profile ? { kind: 'notRecorded' } : { kind: 'unknown', error });
+  const settle = async () => {
+    if (await reread()) setProblem({ kind: 'notRecorded' });
+    else await raiseDoubt(queryClient, PROFILE_KEY, 'consent');
   };
 
   const failed = async (error: unknown) => {
@@ -58,7 +56,7 @@ export function useAcceptance(onOutdated: () => void) {
     } else if (code === 'legal_not_published') {
       setProblem({ kind: 'notPublished' });
     } else if (mayHaveSucceeded(error)) {
-      await settle(error);
+      await settle();
     } else {
       setProblem({ kind: 'refused', error });
     }
@@ -102,7 +100,7 @@ export function useAcceptance(onOutdated: () => void) {
     sending,
     send,
     require: () => setProblem({ kind: 'required' }),
-    check: () => exclusively(() => settle(problem && 'error' in problem ? problem.error : null)),
+    doubt,
     /** Plus rien n'est en ligne : plus rien n'est demandé. */
     forget: () =>
       queryClient.setQueryData<Profile>(

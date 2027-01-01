@@ -767,7 +767,8 @@
     "photoAdd": "La connexion a coupé : nous ne savons pas si la photo a été ajoutée. Ne l’envoyez pas une seconde fois.",
     "photoRemove": "La connexion a coupé : nous ne savons pas si la photo a été retirée.",
     "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré.",
-    "done": "Vérification faite : voici l’état actuel."
+    "done": "Vérification faite : voici l’état actuel.",
+    "consent": "Nous ne savons pas si votre accord a été enregistré : la connexion a coupé."
   },
   "help": {
     "link": "Aide et contact",

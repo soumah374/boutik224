@@ -1,7 +1,10 @@
-import { CircleHelp, LogOut, RefreshCw } from 'lucide-react';
+import { ArrowRight, CircleHelp, LogOut, RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { messageFor } from '../../api/errors';
+import { useServices } from '../../app/ServicesContext';
+import { LEGAL } from '../../config/legal';
 import { PageSkeleton } from '../../components/layout/AppShell';
 import { LegalLinks } from '../../components/layout/LegalLinks';
 import { Redirect } from '../../components/layout/Redirect';
@@ -18,27 +21,38 @@ import { useProfile } from '../profile/profileApi';
 import { ConsentForm } from './ConsentForm';
 import styles from './Legal.module.css';
 import './legalTexts';
-import { canShow } from './legalState';
+import { canShow, isNewer } from './legalState';
+import { postponeKey } from './postpone';
 import { updateApp } from './updateApp';
 
-/** Le texte demandé n'est pas dans cette version : rien à accepter, une mise à jour. */
-function Update() {
+/**
+ * Le texte demandé ne peut pas être montré : rien à accepter. `ahead` : l'application est en
+ * avance sur le serveur, la mettre à jour n'y changerait rien. Dans les deux cas, on peut passer.
+ */
+function Unshown({ ahead, onLater }: { ahead: boolean; onLater: () => void }) {
   const { t } = useTranslation();
   const [updating, setUpdating] = useState(false);
   return (
     <>
-      <p role="status">{t('consent.update.text')}</p>
-      <Button
-        icon={RefreshCw}
-        disabled={updating}
-        onClick={() => {
-          setUpdating(true);
-          void updateApp().finally(() => setUpdating(false));
-        }}
-      >
-        {t(updating ? 'consent.update.updating' : 'consent.update.action')}
+      <p role="status">{t(ahead ? 'consent.ahead.text' : 'consent.update.text')}</p>
+      {!ahead && (
+        <>
+          <Button
+            icon={RefreshCw}
+            disabled={updating}
+            onClick={() => {
+              setUpdating(true);
+              void updateApp().finally(() => setUpdating(false));
+            }}
+          >
+            {t(updating ? 'consent.update.updating' : 'consent.update.action')}
+          </Button>
+          <p>{t('consent.update.still')}</p>
+        </>
+      )}
+      <Button variant="secondary" icon={ArrowRight} onClick={onLater}>
+        {t('consent.later')}
       </Button>
-      <p>{t('consent.update.still')}</p>
       <ButtonLink variant="secondary" icon={CircleHelp} to="/aide">
         {t('help.link')}
       </ButtonLink>
@@ -60,8 +74,15 @@ export default function ConsentPage() {
   const stillOnPage = useStillOnPage();
   const legal = profile.data?.legal;
   const pending = legal?.published ? legal.pending : [];
-  const outdated = pending.some(({ document, version }) => !canShow(document, version));
-  const title = t(outdated ? 'consent.update.title' : 'consent.title');
+  const unshown = pending.filter(({ document, version }) => !canShow(document, version));
+  const ahead = unshown.every(({ document, version }) =>
+    isNewer(LEGAL.documents[document].version, version),
+  );
+  const title = t(
+    unshown.length === 0 ? 'consent.title' : ahead ? 'consent.ahead.title' : 'consent.update.title',
+  );
+  const { consentPostponed } = useServices();
+  const navigate = useNavigate();
   useDocumentTitle(title);
   useAnchor(page);
 
@@ -70,15 +91,20 @@ export default function ConsentPage() {
   }
 
   const content = () => {
-    if (profile.data)
-      return outdated ? (
+    if (profile.data) {
+      const later = () => {
+        consentPostponed.key = postponeKey(profile.data);
+        navigate(destination, { replace: true });
+      };
+      return unshown.length > 0 ? (
         <>
-          <Update />
+          <Unshown ahead={ahead} onLater={later} />
           <LegalLinks />
         </>
       ) : (
         <ConsentForm pending={pending} />
       );
+    }
     if (!online) return <p role="status">{t('consent.offline')}</p>;
     if (!profile.isError) return <PageSkeleton />;
     return (

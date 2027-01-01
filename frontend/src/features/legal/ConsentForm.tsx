@@ -1,8 +1,9 @@
-import { ArrowDown, Check, RefreshCw } from 'lucide-react';
+import { ArrowDown, Check } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
+import { DoubtNotice } from '../../components/ui/DoubtNotice';
 import { FieldMessage } from '../../components/ui/FieldMessage';
 import styles from './Legal.module.css';
 import type { PendingDocument } from './legalApi';
@@ -18,7 +19,7 @@ export function ConsentForm({ pending }: { pending: PendingDocument[] }) {
   const [agreed, setAgreed] = useState<string>();
   const checked = agreed === key;
   const box = useRef<HTMLInputElement>(null);
-  const { problem, sending, send, require, check, forget } = useAcceptance(() =>
+  const { problem, sending, send, require, doubt, forget } = useAcceptance(() =>
     setAgreed(undefined),
   );
   const label = shown.length > 1 ? 'both' : shown[0]?.document;
@@ -86,13 +87,12 @@ export function ConsentForm({ pending }: { pending: PendingDocument[] }) {
         </label>
         <FieldMessage
           id="consent-error"
+          announce="alert"
           error={problem?.kind === 'required' && !checked ? t('consent.required') : undefined}
         />
-        {message() && <p role="alert">{message()}</p>}
-        {problem?.kind === 'unknown' ? (
-          <Button variant="secondary" icon={RefreshCw} disabled={sending} onClick={check}>
-            {t('consent.check')}
-          </Button>
+        {!doubt.about && message() && <p role="alert">{message()}</p>}
+        {doubt.about ? (
+          <DoubtNotice doubt={doubt} takeFocus />
         ) : (
           <Button icon={Check} type="submit" disabled={sending}>
             {t(sending ? 'consent.sending' : 'consent.accept')}

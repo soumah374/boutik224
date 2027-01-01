@@ -38,8 +38,6 @@
     "sending": "Envoi de votre accord…",
     "changed": "Les textes ont changé pendant ce temps. Relisez-les, puis donnez de nouveau votre accord.",
     "notRecorded": "Votre accord n’a pas été enregistré. Réessayez.",
-    "unknown": "Nous ne savons pas si votre accord a été enregistré. Vérifiez avec le réseau.",
-    "check": "Vérifier",
     "notPublished": "Aucun texte n’est en ligne pour le moment : il n’y a rien à accepter.",
     "continue": "Continuer",
     "offline": "Hors ligne. Il faut le réseau pour enregistrer votre accord.",
@@ -53,6 +51,11 @@
     "leave": {
       "title": "Sans accepter",
       "text": "Vous pouvez vous déconnecter ou supprimer votre compte."
+    },
+    "later": "Continuer pour le moment",
+    "ahead": {
+      "title": "Les textes changent",
+      "text": "Les textes sont en cours de mise à jour. Votre accord vous sera demandé bientôt. Rien n’est accepté."
     }
   }
 }

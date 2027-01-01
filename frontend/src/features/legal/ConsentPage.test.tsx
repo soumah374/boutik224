@@ -55,7 +55,8 @@ const refusal = (code: string, status = 409, headers?: Record<string, string>) =
   HttpResponse.json(apiError(code, 'Refus.'), { status, ...(headers && { headers }) });
 
 const open = (route = '/profil') => renderApp(route, { withSession: true });
-const asked = () => screen.findByRole('heading', { level: 1, name: TITLE });
+// Premier affichage : des écrans différés sont chargés, plus d'une seconde sur une machine chargée.
+const asked = () => screen.findByRole('heading', { level: 1, name: TITLE }, { timeout: 4000 });
 const profile = () => screen.findByRole('heading', { level: 1, name: 'Mariama Diallo' });
 const where = () => screen.getByTestId('location').textContent;
 
@@ -486,8 +487,17 @@ describe('publication en cours : jamais sans issue', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: POSTPONE }));
     await profile();
     expect(services.consentPostponed.key).toBeDefined();
+    // Le profil est relu avec sa modification : les textes attendus ne sont plus les mêmes.
     api.legal = { published: true, pending: BOTH };
-    await visit('/accord');
+    server.use(
+      http.patch(`${API}/api/v1/me/`, () =>
+        HttpResponse.json({ ...exampleProfile, legal: api.legal }),
+      ),
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Enregistrer/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Enregistrer/ })).toBeEnabled());
+    await visit('/vitrine');
     await asked();
   });
 });
@@ -537,7 +547,7 @@ describe('doute gardé d’une page à l’autre', () => {
     api.failRead = false;
     fireEvent(window, new Event('online'));
     // Rien n'avait été enregistré : on le dit, et on redemande.
-    expect(await screen.findByRole('alert')).toHaveTextContent('pas été enregistré');
+    expect(await screen.findByText(/n’a pas été enregistré/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: ACCEPT })).toBeInTheDocument();
     expect(api.sent).toHaveLength(1);
   }, 20_000);

@@ -16,3 +16,10 @@ export const isValidated = (document: LegalDocumentKey) =>
 /** L'application peut-elle montrer exactement cette version publiée ? Jamais un projet. */
 export const canShow = (document: LegalDocumentKey, version: string) =>
   LEGAL.documents[document].version === version && isValidated(document);
+
+/** `a` est une version plus récente que `b` : « AAAA-MM-JJ », au besoin « .n ». */
+export function isNewer(a: string, b: string) {
+  const [dayA = '', fixA = '0'] = a.split('.');
+  const [dayB = '', fixB = '0'] = b.split('.');
+  return dayA === dayB ? Number(fixA) > Number(fixB) : dayA > dayB;
+}
