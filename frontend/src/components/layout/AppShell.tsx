@@ -52,9 +52,9 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   useEffect(() => {
     if (pathname === '/') leaving.set(false);
   }, [pathname, leaving]);
-  // Le numéro gardé pour l'aide (FE-042) ne sert qu'à revenir à la connexion.
+  // Le numéro gardé pour l’aide (FE-042) et les textes (FE-043) ne sert qu’à revenir à la connexion.
   useEffect(() => {
-    if (!/^\/(aide|connexion)\/?$/.test(pathname)) loginResume.clear();
+    if (!/^\/(aide|connexion|conditions|confidentialite)\/?$/.test(pathname)) loginResume.clear();
   }, [pathname, loginResume]);
   const claim = useCallback(() => {
     setMotifs((n) => n + 1);
