@@ -278,6 +278,22 @@ SMS_DEV_OUTBOX_FILE = env(
     "SMS_DEV_OUTBOX_FILE", default=str(Path(tempfile.gettempdir()) / "boutik224-dev-sms.jsonl")
 )
 
+# E-mails (BE-014-a). EMAIL_PROVIDER vide : canal éteint (l'API le dit, le reste marche). `smtp`
+# en production (prod.py exige alors tous les réglages SMTP), `dev_file` en développement (fichier
+# local, jamais d'envoi), `memory` en test.
+EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="")
+EMAIL_SMTP_HOST = env("EMAIL_SMTP_HOST", default="")
+EMAIL_SMTP_PORT = env("EMAIL_SMTP_PORT", default="")
+EMAIL_SMTP_USERNAME = env("EMAIL_SMTP_USERNAME", default="")
+EMAIL_SMTP_PASSWORD = env("EMAIL_SMTP_PASSWORD", default="")
+EMAIL_SMTP_SECURITY = env("EMAIL_SMTP_SECURITY", default="starttls")  # starttls ou tls
+EMAIL_SMTP_TIMEOUT = env.float("EMAIL_SMTP_TIMEOUT", default=5.0)
+EMAIL_FROM = env("EMAIL_FROM", default="")  # adresse d'expédition, sans nom d'affichage
+EMAIL_DEV_OUTBOX_FILE = env(
+    "EMAIL_DEV_OUTBOX_FILE",
+    default=str(Path(tempfile.gettempdir()) / "boutik224-dev-email.jsonl"),
+)
+
 # Nombre de reverse-proxies de confiance devant l'application : 0 = X-Forwarded-For ignoré
 # (REMOTE_ADDR), N = l'adresse client est la N-ième en partant de la droite de X-Forwarded-For.
 # Valeur contrôlée partout ; prod.py exige en plus qu'elle soit renseignée explicitement.

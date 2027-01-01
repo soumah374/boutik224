@@ -30,6 +30,7 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 # Aucun Redis ni SMS réel en test : faux Redis en mémoire et faux fournisseur SMS.
 REDIS_CLIENT_FACTORY = "apps.core.tests.fake_redis.factory"
 SMS_PROVIDERS = ["memory"]
+EMAIL_PROVIDER = "memory"
 
 # S3 simulé (moto) : valeurs factices, aucun accès réseau (les tests de prod.py ont les leurs).
 S3_ENDPOINT_URL = ""

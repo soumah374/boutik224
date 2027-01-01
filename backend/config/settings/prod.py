@@ -27,7 +27,9 @@ from .base import (
     env,
 )
 from .prod_checks import (
+    EMAIL_SETTINGS,
     validate_allowed_hosts,
+    validate_email,
     validate_fcm,
     validate_networks,
     validate_payment_provider,
@@ -107,6 +109,12 @@ for _name in SMS_PROVIDERS:
     env(f"{_prefix}_SENDER_ID")
     if not _base_url.startswith("https://"):
         raise ImproperlyConfigured(f"{_prefix}_BASE_URL doit commencer par https://.")
+
+# E-mails (BE-014-a) : facultatif, mais jamais à moitié configuré ni en clair.
+validate_email(
+    {name: env(name, default="") for name in EMAIL_SETTINGS},
+    env("EMAIL_SMTP_SECURITY", default="starttls"),
+)
 
 # Médias (BE-021) : configuration S3 complète obligatoire, en https, avec de vraies clés (jamais les
 # clés de développement du compose). Les messages ne citent que le NOM des variables.

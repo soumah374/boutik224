@@ -15,10 +15,14 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.accounts.email_address import EmailAddressError, normalize_email
+from apps.core.mailer import SECURITY_MODES
+
 MIN_SECRET_KEY_LENGTH = 50  # recommandation de Django (check --deploy, security.W009)
 MIN_KEY_LENGTH = 32
 MIN_DISTINCT_CHARS = 10
 MAX_TRUSTED_PROXY_COUNT = 5
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "mailhog", "mailpit"})
 
 # Une clé qui contient l'un de ces marqueurs est une clé de développement, de test ou un
 # gabarit : refusée en production (comparaison insensible à la casse).
@@ -240,6 +244,44 @@ def validate_return_url(name: str, url: str) -> None:
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.netloc or parts.query or parts.fragment:
         raise ImproperlyConfigured(f"{name} doit être une URL https sans paramètres.")
+
+
+EMAIL_SETTINGS = (
+    "EMAIL_PROVIDER",
+    "EMAIL_SMTP_HOST",
+    "EMAIL_SMTP_PORT",
+    "EMAIL_SMTP_USERNAME",
+    "EMAIL_SMTP_PASSWORD",
+    "EMAIL_FROM",
+)
+
+
+def validate_email(values: Mapping[str, str], security: str) -> None:
+    """E-mails (BE-014-a) : canal éteint (tout vide), ou SMTP complet et chiffré. `values` est
+    indexé par le nom du réglage."""
+    if not any(values[name].strip() for name in EMAIL_SETTINGS):
+        return
+    if missing := [name for name in EMAIL_SETTINGS if not values[name].strip()]:
+        raise ImproperlyConfigured(
+            f"Configuration e-mail partielle : renseigner {', '.join(missing)} "
+            "(ou retirer toutes les variables EMAIL_)."
+        )
+    if values["EMAIL_PROVIDER"] != "smtp":
+        raise ImproperlyConfigured("EMAIL_PROVIDER doit valoir smtp en production.")
+    if security not in SECURITY_MODES:
+        raise ImproperlyConfigured("EMAIL_SMTP_SECURITY doit valoir starttls ou tls.")
+    validate_int_range("EMAIL_SMTP_PORT", values["EMAIL_SMTP_PORT"], 1, 65_535)
+    if values["EMAIL_SMTP_HOST"].strip().lower() in LOCAL_HOSTS:
+        raise ImproperlyConfigured("EMAIL_SMTP_HOST désigne un serveur local : refusé.")
+    password = values["EMAIL_SMTP_PASSWORD"].lower()
+    if any(marker in password for marker in FORBIDDEN_MARKERS):
+        raise ImproperlyConfigured("EMAIL_SMTP_PASSWORD est un mot de passe de développement.")
+    try:
+        sender = normalize_email(values["EMAIL_FROM"])
+    except EmailAddressError:
+        sender = ""
+    if sender.lower() != values["EMAIL_FROM"].lower():
+        raise ImproperlyConfigured("EMAIL_FROM doit être une adresse seule, sans nom ni espace.")
 
 
 def validate_fcm(project_id: str, client_email: str, private_key: str) -> None:
