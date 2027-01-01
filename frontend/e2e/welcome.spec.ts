@@ -141,3 +141,13 @@ test('hors ligne, l’application installée l’affiche et le ferme', async ({ 
   await page.getByRole('link', { name: SEEK }).click();
   await expect(home(page)).toBeVisible();
 });
+
+test('« Aller au contenu » ne le ferme pas', async ({ page }) => {
+  await page.goto('/vitrines');
+  await page.getByRole('link', { name: 'Accueil', exact: true }).click();
+  await welcome(page).waitFor();
+  await page.getByRole('link', { name: 'Aller au contenu' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#contenu$/);
+  await expect(welcome(page)).toBeVisible();
+});
