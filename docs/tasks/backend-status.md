@@ -112,6 +112,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-067-a | Visites d’ambassadeur pour l’équipe (distance, refus) et correction d’un code saisi par erreur | À faire (proposée) | — | — | suivis de BE-064 et BE-064-a ; il faut d’abord enregistrer les refus, aujourd’hui au seul journal technique |
 | BE-067-b | Fiche périmée de l'admin Django : ne réactive ni ne suspend un compte dont l'état a changé entre-temps | À faire | — | — | revue de BE-068 (n1) ; avec le test d'un membre de l'équipe qui a une vitrine (n2) |
 | BE-068 | Devenir professionnel en créant sa vitrine | Terminé | APPROUVÉ (contre-revue sur 2c0df1d : 0 BLOQUANT · 1 MAJEUR antérieur · 3 MINEUR) | 2026-12-31 | fiche : `docs/tasks/BE-068.md` ; `docs/handoffs/BE-068.md` · `docs/qa/BE-068-backend.md` ; suivis : BE-067-b (n1, n2), FE-030 (m4, n3) ; risque accepté par le responsable produit le 2026-12-31 : une réinscription efface la remise en client et le quota |
+| BE-077 | Photos de vitrine réellement envoyées | En revue QA | — | 2027-01-01 | fiche : `docs/tasks/BE-077.md` ; `docs/handoffs/BE-077.md` ; à confirmer : §8 ; écrans : FE-049 |
 
 ## S6 – Durcissement avant pilote
 
