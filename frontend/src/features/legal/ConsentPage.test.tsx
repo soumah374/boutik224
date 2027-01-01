@@ -1,12 +1,18 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import '../../i18n';
 import { asDraft, asValidated, VERSION } from '../../test/legal';
-import { renderApp } from '../../test/render';
+import { AppProviders } from '../../app/AppProviders';
+import { createServices } from '../../app/services';
+import { memoryStorage, renderApp } from '../../test/render';
 import { API, apiError, exampleProfile, server } from '../../test/server';
-import { referentialHandlers } from '../../test/shopMocks';
+import { exampleShop, referentialHandlers } from '../../test/shopMocks';
+import { ConsentForm } from './ConsentForm';
+import './legalTexts';
 import { updateApp } from './updateApp';
 
 vi.mock('./updateApp', () => ({ updateApp: vi.fn(() => Promise.resolve()) }));
@@ -119,7 +125,7 @@ describe('demande d’accord', () => {
     open();
     await asked();
     await userEvent.setup().click(screen.getByRole('button', { name: ACCEPT }));
-    expect(await screen.findByText('Cochez la case pour continuer.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cochez la case pour continuer.');
     expect(screen.getByRole('checkbox', { name: BOX })).toHaveAttribute('aria-invalid', 'true');
     expect(api.sent).toEqual([]);
   });
@@ -169,16 +175,27 @@ describe('demande d’accord', () => {
     expect(api.sent).toHaveLength(1);
   });
 
-  it.each(['/', '/aide', '/conditions', '/vitrines'])(
-    'la page publique %s reste ouverte',
+  it.each(['/', '/aide', '/conditions'])(
+    'la page publique %s reste ouverte, sans lire le profil',
     async (path) => {
       const api = backend();
       open(path);
       await screen.findByRole('heading', { level: 1 });
       expect(where()).toBe(path);
+      expect(api.reads).toBe(0);
       expect(api.sent).toEqual([]);
     },
   );
+
+  // Cette page lit elle-même le profil : seule la demande d'accord est à vérifier.
+  it('la page publique /vitrines reste ouverte', async () => {
+    const api = backend();
+    open('/vitrines');
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(api.reads).toBe(1));
+    expect(where()).toBe('/vitrines');
+    expect(api.sent).toEqual([]);
+  });
 
   it('publié pendant la visite : la page en cours n’est pas retirée, la suivante demande', async () => {
     const api = backend([], false);
@@ -386,4 +403,142 @@ describe('refus et pannes', () => {
     expect(await within(main).findByRole('alert')).toHaveTextContent('désactivé');
     expect(within(main).getByRole('button', { name: 'Se déconnecter' })).toBeInTheDocument();
   });
+});
+
+describe('la case et l’envoi', () => {
+  function Changing() {
+    const [pending, setPending] = useState<Pending[]>([terms]);
+    return (
+      <>
+        <button type="button" onClick={() => setPending(BOTH)}>
+          relu
+        </button>
+        <ConsentForm pending={pending} />
+      </>
+    );
+  }
+
+  it('textes changés par une simple relecture : la case n’est plus cochée', async () => {
+    const services = createServices({ storage: memoryStorage(), tabStorage: memoryStorage() });
+    render(
+      <MemoryRouter>
+        <AppProviders services={services}>
+          <Changing />
+        </AppProviders>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'relu' }));
+    expect(screen.getByRole('checkbox', { name: BOX })).not.toBeChecked();
+  });
+
+  it('deux envois du formulaire avant tout nouveau rendu du bouton : une seule demande', async () => {
+    const api = backend();
+    open();
+    await asked();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: BOX }));
+    const form = screen.getByRole('checkbox', { name: BOX }).closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await profile();
+    expect(api.sent).toHaveLength(1);
+  });
+});
+
+describe('publication en cours : jamais sans issue', () => {
+  const POSTPONE = 'Continuer pour le moment';
+  const newer: Pending = { document: 'privacy', version: '2027-03-01' };
+  const older: Pending = { document: 'privacy', version: '2026-06-01' };
+
+  it.each([
+    ['version absente de l’application', [newer]],
+    ['version en projet dans l’application', BOTH],
+  ])('%s : on continue sans rien accepter', async (name, pending) => {
+    if (name.includes('projet')) asDraft();
+    const api = backend(pending);
+    const { visit } = open();
+    await screen.findByRole('heading', { level: 1, name: 'Mettez l’application à jour' });
+    await userEvent.setup().click(screen.getByRole('button', { name: POSTPONE }));
+    await profile();
+    expect(where()).toBe('/profil');
+    await visit('/profil#x');
+    expect(where()).toBe('/profil#x');
+    expect(api.sent).toEqual([]);
+  });
+
+  it('application en avance sur le serveur : pas de mise à jour à proposer', async () => {
+    const api = backend([older]);
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Les textes changent' });
+    expect(screen.queryByRole('button', { name: 'Mettre à jour' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: POSTPONE }));
+    await profile();
+    expect(api.sent).toEqual([]);
+  });
+
+  it('dès que le texte demandé peut être montré, il est redemandé', async () => {
+    const api = backend([older]);
+    const { services, visit } = open();
+    await screen.findByRole('heading', { level: 1, name: 'Les textes changent' });
+    await userEvent.setup().click(screen.getByRole('button', { name: POSTPONE }));
+    await profile();
+    expect(services.consentPostponed.key).toBeDefined();
+    api.legal = { published: true, pending: BOTH };
+    await visit('/accord');
+    await asked();
+  });
+});
+
+describe('profil arrivé tard', () => {
+  it('une page déjà saisie n’est pas retirée ; la suivante demande', async () => {
+    let answer!: () => void;
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(`${API}/api/v1/me/`, async () => {
+        await late;
+        return HttpResponse.json({
+          ...exampleProfile,
+          role: 'pro',
+          legal: { published: true, pending: BOTH },
+        });
+      }),
+      http.get(`${API}/api/v1/shops/mine/`, () => HttpResponse.json(exampleShop)),
+    );
+    const { visit } = open('/vitrine/modifier');
+    const name = await screen.findByLabelText('Nom de la vitrine');
+    await userEvent.setup().type(name, ' saisi');
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(where()).toBe('/vitrine/modifier');
+    expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue(`${exampleShop.name} saisi`);
+    await visit('/profil');
+    await asked();
+  });
+});
+
+describe('doute gardé d’une page à l’autre', () => {
+  it('réponse et relecture perdues : encore « à vérifier » au retour, levé avec le réseau', async () => {
+    const api = backend();
+    api.accept = () => {
+      api.failRead = true;
+      return HttpResponse.error();
+    };
+    const { visit } = open();
+    await asked();
+    await agree();
+    await screen.findByText(/Nous ne savons pas si votre accord/, {}, { timeout: 8000 });
+    await visit('/aide');
+    await visit('/accord');
+    expect(await screen.findByText(/Nous ne savons pas si votre accord/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ACCEPT })).not.toBeInTheDocument();
+    api.failRead = false;
+    fireEvent(window, new Event('online'));
+    // Rien n'avait été enregistré : on le dit, et on redemande.
+    expect(await screen.findByRole('alert')).toHaveTextContent('pas été enregistré');
+    expect(screen.getByRole('button', { name: ACCEPT })).toBeInTheDocument();
+    expect(api.sent).toHaveLength(1);
+  }, 20_000);
 });
