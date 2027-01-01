@@ -220,7 +220,8 @@
       "save": "Enregistrer l’ordre",
       "cancel": "Annuler l’ordre",
       "saved": "Ordre enregistré.",
-      "cancelled": "L’ordre enregistré est rétabli."
+      "cancelled": "L’ordre enregistré est rétabli.",
+      "unchanged": "L’ordre n’a pas changé."
     },
     "confirm": {
       "title": "Retirer cette photo ?",
@@ -236,7 +237,9 @@
       "shopGone": "Cette vitrine est introuvable. Rechargez la page.",
       "media": "Cette photo n’a pas pu être utilisée. Choisissez-en une autre.",
       "notReady": "La photo est encore en préparation. Réessayez dans un instant."
-    }
+    },
+    "notRemoved": "La photo n’a pas été retirée.",
+    "notAdded": "La photo n’a pas été ajoutée."
   },
   "realizations": {
     "title": "Mes réalisations",
@@ -743,7 +746,8 @@
       "title": "Renouveler le QR code ?",
       "text": "L’ancien QR code imprimé cessera de marcher : il faudra imprimer le nouveau. Le lien de partage ne change pas.",
       "yes": "Renouveler"
-    }
+    },
+    "unchanged": "Le QR code n’a pas changé."
   },
   "doubt": {
     "check": "Vérifier",
@@ -753,7 +757,8 @@
     "qr": "La connexion a coupé : nous ne savons pas si le QR code a été renouvelé. L’ancien n’est peut-être plus valable : vérifiez avant de l’imprimer.",
     "photoAdd": "La connexion a coupé : nous ne savons pas si la photo a été ajoutée. Ne l’envoyez pas une seconde fois.",
     "photoRemove": "La connexion a coupé : nous ne savons pas si la photo a été retirée.",
-    "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré."
+    "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré.",
+    "done": "Vérification faite : voici l’état actuel."
   },
   "help": {
     "link": "Aide et contact",

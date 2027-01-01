@@ -113,7 +113,12 @@ describe('ce qui manque', () => {
     account({ photos: [] }, 'client');
     await open();
     await waitFor(() => expect(card()).toHaveTextContent(/ne peut plus en ajouter/));
-    expect(within(card()).queryByRole('link')).not.toBeInTheDocument();
+    // Le seul lien mène à l'équipe, pas à un ajout.
+    expect(
+      within(card())
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/aide#contact']);
     expect(submit()).toBeDisabled();
   });
 
@@ -546,8 +551,8 @@ describe('réserves de la contre-revue', () => {
   it('suspendue : « adressez-vous à l’équipe » mène aux contacts', async () => {
     account({ status: 'suspended' });
     await open();
-    const region = screen.getByRole('region', { name: 'Votre vitrine est suspendue' });
-    expect(within(region).getByRole('link', { name: HELP })).toHaveAttribute(
+    expect(card()).toHaveTextContent('Votre vitrine est suspendue');
+    expect(within(card()).getByRole('link', { name: HELP })).toHaveAttribute(
       'href',
       '/aide#contact',
     );

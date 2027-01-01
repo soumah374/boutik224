@@ -1,5 +1,6 @@
 import { ArrowRight, LogIn, Save, Trash2, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { needsReconnect } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
@@ -11,7 +12,7 @@ import panels from '../../components/ui/Panels.module.css';
 import styles from '../../components/ui/PhotoList.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useFocusOnceClosed } from '../../components/ui/useModal';
-import { useDoubt } from '../../lib/useDoubt';
+import { useDoubt, useDoubtLifted } from '../../lib/useDoubt';
 import { useReorder, type Direction } from '../../lib/useReorder';
 import { useNotPro } from '../shop/NotProNotice';
 import { MY_SHOP_KEY, type Shop } from '../shop/shopApi';
@@ -25,6 +26,27 @@ interface Props {
   focusTitle: () => void;
 }
 
+/** Ce qu'un doute levé permet de dire de la dernière écriture. */
+function outcome(
+  about: string,
+  photos: Shop['photos'],
+  asked: { removed?: number; order?: string },
+  mediaId: string | undefined,
+): string {
+  if (about === 'photoRemove' && asked.removed !== undefined) {
+    const there = photos.some(({ id }) => id === asked.removed);
+    return there ? 'photos.notRemoved' : 'photos.removed';
+  }
+  if (about === 'photoOrder' && asked.order !== undefined) {
+    const same = photos.map(({ id }) => id).join() === asked.order;
+    return same ? 'photos.order.saved' : 'photos.order.unchanged';
+  }
+  if (about === 'photoAdd' && mediaId !== undefined) {
+    return photos.some(({ key }) => key === mediaId) ? 'photos.added' : 'photos.notAdded';
+  }
+  return 'doubt.done';
+}
+
 export function PhotoManager({ shop, focusTitle }: Props) {
   const { t } = useTranslation();
   const { attach, reorder, remove } = usePhotos(shop.id);
@@ -35,6 +57,9 @@ export function PhotoManager({ shop, focusTitle }: Props) {
   const focusAfterRemoval = useFocusOnceClosed(removing !== null, focusTitle);
   const doubt = useDoubt(MY_SHOP_KEY);
   const unsure = doubt.about !== null;
+  const queryClient = useQueryClient();
+  /** Dernier retrait et dernier ordre demandés, pour dire s'ils sont passés. */
+  const asked = useRef<{ removed?: number; order?: string }>({});
 
   const status = shop.status ?? 'registered';
   const closed = status === 'closed';
@@ -66,19 +91,27 @@ export function PhotoManager({ shop, focusTitle }: Props) {
     reorder.reset();
     announce(t('photos.moved', move(id, direction)));
   };
-  const saveOrder = () =>
-    reorder.mutate(
-      shown.map(({ id }) => id),
-      {
-        onSuccess: () => {
-          clear();
-          announce(t('photos.order.saved'));
-          focusTitle();
-        },
+  const saveOrder = () => {
+    const ids = shown.map(({ id }) => id);
+    asked.current.order = ids.join();
+    reorder.mutate(ids, {
+      onSuccess: () => {
+        clear();
+        announce(t('photos.order.saved'));
+        focusTitle();
       },
-    );
+    });
+  };
+  useDoubtLifted(doubt.about, (was) => {
+    // La lecture qui vient d'arriver, peut-être pas encore à l'écran.
+    const read = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY)?.photos ?? [];
+    announce(t(outcome(was, read, asked.current, attach.variables)));
+    focusTitle();
+  });
+
   const confirmRemoval = () => {
     if (removing === null) return;
+    asked.current.removed = removing;
     remove.mutate(removing, {
       onSuccess: () => {
         focusAfterRemoval();

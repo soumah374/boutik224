@@ -1,5 +1,6 @@
 import { Download, LogIn, Printer, RefreshCw, Upload } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
@@ -12,7 +13,7 @@ import { QrCode } from '../../components/ui/QrCode';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useOnline } from '../../components/ui/useOnline';
-import { useDoubt } from '../../lib/useDoubt';
+import { useDoubt, useDoubtLifted } from '../../lib/useDoubt';
 import { MY_SHOP_KEY, type Shop } from '../shop/shopApi';
 import { PrintSheet } from './PrintSheet';
 import styles from './ShopQr.module.css';
@@ -33,6 +34,28 @@ export function QrPanel({ shop }: { shop: Shop }) {
   const [done, setDone] = useState('');
   const doubt = useDoubt(qrKey(shop.id));
   const shopDoubt = useDoubt(MY_SHOP_KEY);
+  const queryClient = useQueryClient();
+  /** Version à renouveler lors de la dernière demande. */
+  const asked = useRef<number>();
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const [toRead, setToRead] = useState(false);
+  useDoubtLifted(doubt.about, () => {
+    const read = queryClient.getQueryData<{ version: number }>(qrKey(shop.id));
+    const before = asked.current;
+    let said = 'doubt.done';
+    if (before !== undefined && read) {
+      said = read.version > before ? 'qr.renewed' : 'qr.unchanged';
+    }
+    download.reset();
+    setDone(t(said));
+    setToRead(true);
+  });
+  // Le résultat reçoit le focus dès que sa place est à l'écran.
+  useEffect(() => {
+    if (!toRead || !feedback.current) return;
+    feedback.current.focus();
+    setToRead(false);
+  }, [toRead, links.data]);
   // La fenêtre ne reste pas ouverte sur un code dont on ne sait plus rien.
   useEffect(() => {
     if (doubt.about) setConfirming(false);
@@ -68,7 +91,8 @@ export function QrPanel({ shop }: { shop: Shop }) {
 
   const { qr_url: value, version } = links.data;
   const signedOut = needsReconnect(rotate.error);
-  const renew = () =>
+  const renew = () => {
+    asked.current = version;
     rotate.mutate(version, {
       onSuccess: () => {
         setConfirming(false);
@@ -76,6 +100,7 @@ export function QrPanel({ shop }: { shop: Shop }) {
         setDone(t('qr.renewed'));
       },
     });
+  };
 
   return (
     <div className={panels.column}>
@@ -91,7 +116,7 @@ export function QrPanel({ shop }: { shop: Shop }) {
         <p className={styles.name}>{name}</p>
         <QrCode value={value} label={t('qr.label')} />
       </div>
-      <p role="status" className={styles.feedback}>
+      <p ref={feedback} role="status" tabIndex={-1} className={styles.feedback}>
         {done}
       </p>
       {download.error && <p role="alert">{message(download.error)}</p>}

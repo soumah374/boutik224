@@ -233,7 +233,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const previous = sent && sent !== 'unknown' ? sent : { first: Date.now(), count: 0 };
     const { first } = previous;
     const count = previous.count + 1;
-    const elapsed = Math.round(sinceFirstSend(first) ?? 0);
+    // Arrondi par défaut : au plus proche, l'attente du créneau pouvait dépasser l'écart prévu d'une
+    // fraction de milliseconde, donc l'attente automatique maximale, et le renvoi était sauté.
+    const elapsed = Math.floor(sinceFirstSend(first) ?? 0);
     tokens.setSent({ first, count, notBefore: nextSendAt(count, elapsed, windowMs) });
     return count;
   }

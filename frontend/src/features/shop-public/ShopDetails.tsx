@@ -68,6 +68,8 @@ interface Props extends DemoOptions {
   note?: ReactNode;
   /** Actions collées en bas de l'écran. */
   bar: ReactNode;
+  /** La lecture a échoué : aucune photo n'est plus attendue. */
+  failed?: boolean;
 }
 
 /** La fiche d'une vitrine de l'API et ses sections, pour le public comme pour son propriétaire. */
@@ -80,6 +82,7 @@ export function ShopDetails({
   showOpen = true,
   note,
   bar,
+  failed = false,
 }: Props) {
   const { t } = useTranslation();
   const online = useOnline();
@@ -98,7 +101,7 @@ export function ShopDetails({
       <ShopPhotos
         photos={shop.photos ?? []}
         // Copie du téléphone en attendant la réponse : la place des photos est gardée.
-        awaited={online && !shop.photos ? (shop.photoCount ?? 0) : 0}
+        awaited={online && !failed && !shop.photos ? (shop.photoCount ?? 0) : 0}
         name={name}
         trade={shop.trades[0]}
       >

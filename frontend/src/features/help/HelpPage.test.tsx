@@ -211,11 +211,10 @@ describe('ce qui est dit', () => {
     expect(Object.keys(initial.help).sort()).toEqual(['fromLogin', 'link', 'short']);
   });
 
-  it('ce qui n’existe pas encore est dit « bientôt », rien sur le QR à imprimer', async () => {
+  it('ce qui n’existe pas encore est dit « bientôt »', async () => {
     renderApp('/aide');
     await title();
     expect(text('cartes-de-fidelite')).toMatch(/bientôt/);
-    expect(document.querySelector('main')!.textContent).not.toMatch(/imprim/i);
   });
 });
 

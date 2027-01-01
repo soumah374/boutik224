@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, LogIn, QrCode, Upload } from 'lucide-react';
+import { ArrowRight, CircleHelp, Eye, LogIn, QrCode, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -50,6 +50,16 @@ interface Props {
   publication: ReturnType<typeof usePublish>;
 }
 
+/** Là où l'écran renvoie à l'équipe : le chemin pour la joindre. */
+function TeamContact() {
+  const { t } = useTranslation();
+  return (
+    <ButtonLink variant="secondary" icon={CircleHelp} to="/aide#contact" state={{ topic: 'shop' }}>
+      {t('help.link')}
+    </ButtonLink>
+  );
+}
+
 /** Avant la mise en ligne : ce qui manque, ce qui deviendra public, et le bouton. */
 function Pending({ shop, notPro, publication }: Props) {
   const { t } = useTranslation();
@@ -91,6 +101,7 @@ function Pending({ shop, notPro, publication }: Props) {
           </ul>
         </>
       )}
+      {stuck && <TeamContact />}
       <p className={panels.muted}>{t('shop.publish.public')}</p>
       <p className={panels.muted}>{t('shop.present.home')}</p>
       {error && <p role="alert">{message()}</p>}
@@ -150,6 +161,7 @@ export function Publication({ shop, notPro, publication, doubt }: Props & { doub
   return (
     <Card title={t(`shop.publish.${status}Title`)}>
       <p>{t(`shop.publish.${status}`, { brand: BRAND_NAME })}</p>
+      {status === 'suspended' && <TeamContact />}
     </Card>
   );
 }

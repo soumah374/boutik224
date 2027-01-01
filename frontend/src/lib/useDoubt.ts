@@ -3,8 +3,15 @@
  * sûr. Le doute est gardé dans le cache de la session, donc d'une page à l'autre, jusqu'à la
  * prochaine lecture réussie.
  */
-import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  onlineManager,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, CLIENT_ERROR_CODES } from '../api/errors';
 
 const doubtKey = (truth: QueryKey) => ['doubt', ...truth];
 
@@ -44,6 +51,12 @@ export function useDoubt(truth: QueryKey): Doubt {
   const [error, setError] = useState<unknown>(null);
 
   const check = useCallback(() => {
+    // Hors ligne, la lecture attendrait sans rien dire.
+    if (!onlineManager.isOnline() || navigator.onLine === false) {
+      const code = CLIENT_ERROR_CODES.network;
+      setError(new ApiError({ status: 0, code, message: 'Hors ligne.' }));
+      return;
+    }
     setError(null);
     void queryClient
       .refetchQueries(
@@ -79,4 +92,16 @@ export function useDoubt(truth: QueryKey): Doubt {
   }, [unsure, check]);
 
   return { about, check, error };
+}
+
+/** Appelé quand un doute vu par cet écran est levé, pour en dire le résultat. */
+export function useDoubtLifted(about: string | null, onLifted: (was: string) => void) {
+  const was = useRef(about);
+  const latest = useRef(onLifted);
+  latest.current = onLifted;
+  useEffect(() => {
+    const previous = was.current;
+    was.current = about;
+    if (previous && !about) latest.current(previous);
+  }, [about]);
 }
