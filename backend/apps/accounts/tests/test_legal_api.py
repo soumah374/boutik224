@@ -188,6 +188,82 @@ def test_an_important_change_is_asked_again_and_recorded_as_a_new_version(publis
     assert pending(user) == []
 
 
+def covered_privacy_and_pending_terms(settings) -> User:
+    """Deux accords donnés, puis changement important des conditions et correction mineure de la
+    politique : seules les conditions sont à accepter (M3, revue QA)."""
+    user = member()
+    accept(user)
+    publish(settings, terms="2027-05-01", privacy="2027-02-01.1", privacy_required=PRIVACY)
+    assert pending(user) == [{"document": "terms", "version": "2027-05-01"}]
+    return user
+
+
+def send(user, **payload):
+    return client_of(user).post(ACCEPT_URL, payload, format="json")
+
+
+RECORDED_AFTER_NEW_TERMS = [
+    ("privacy", PRIVACY, "signup"),
+    ("terms", TERMS, "signup"),
+    ("terms", "2027-05-01", "new_version"),
+]
+
+
+@pytest.mark.parametrize(
+    "privacy",
+    [{}, {"privacy_version": "2027-02-01.1"}, {"privacy_version": PRIVACY}],
+    ids=["non citée", "citée à jour", "citée dépassée"],
+)
+def test_nothing_is_written_for_a_document_already_covered(published, privacy):
+    user = covered_privacy_and_pending_terms(published)
+
+    response = send(user, terms_version="2027-05-01", **privacy)
+
+    assert response.status_code == 200
+    assert response.json()["pending"] == []
+    assert rows(user) == RECORDED_AFTER_NEW_TERMS
+
+
+def test_a_request_when_nothing_is_pending_writes_nothing(published):
+    user = member()
+    accept(user)
+    publish(published, terms="2027-03-01.1", terms_required=TERMS)
+
+    for payload in ({}, {"terms_version": "2027-03-01.1"}):
+        assert send(user, **payload).status_code == 200
+    assert LegalAcceptance.objects.count() == 2
+
+
+@pytest.mark.parametrize(
+    ("payload", "missing"),
+    [
+        ({}, {"terms_version": TERMS, "privacy_version": PRIVACY}),
+        ({"terms_version": TERMS}, {"privacy_version": PRIVACY}),
+        ({"privacy_version": PRIVACY}, {"terms_version": TERMS}),
+    ],
+)
+def test_a_forgotten_pending_document_is_refused_and_nothing_is_recorded(
+    published, payload, missing
+):
+    response = send(member(), **payload)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "legal_document_missing"
+    assert response.json()["details"] == missing
+    assert rows() == []
+
+
+def test_a_refusal_names_the_pending_documents_only(published):
+    user = covered_privacy_and_pending_terms(published)
+
+    response = send(user, terms_version=TERMS, privacy_version="2027-02-01.1")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "legal_version_outdated"
+    assert response.json()["details"] == {"terms_version": "2027-05-01"}
+    assert LegalAcceptance.objects.count() == 2
+
+
 def test_the_pending_version_is_the_current_one_not_the_required_one(published):
     publish(published, terms="2027-05-01.2", terms_required="2027-05-01")
 
@@ -240,9 +316,7 @@ def test_an_unknown_or_outdated_version_is_refused_and_nothing_is_recorded(
 @pytest.mark.parametrize(
     "payload",
     [
-        {},
-        {"terms_version": TERMS},
-        {"privacy_version": PRIVACY},
+        {"terms_version": None, "privacy_version": PRIVACY},
         {"terms_version": 20270301, "privacy_version": PRIVACY},
         {"terms_version": "", "privacy_version": PRIVACY},
         {"terms_version": "x" * 21, "privacy_version": PRIVACY},
