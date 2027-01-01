@@ -257,8 +257,8 @@ describe('stockage refusé ou plein', () => {
     first('/', { storage: refused(reading) });
     await home();
     noWelcome();
-    await user.click(within(nav()).getByRole('link', { name: 'Vitrine' }));
-    await screen.findByRole('heading', { level: 1, name: 'Vitrines des artisans' });
+    await user.click(within(nav()).getByRole('link', { name: 'Mes cartes' }));
+    await screen.findByRole('heading', { level: 1, name: 'Mes cartes de fidélité' });
     await user.click(within(nav()).getByRole('link', { name: 'Accueil' }));
     await home();
     noWelcome();
