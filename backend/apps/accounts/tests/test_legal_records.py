@@ -4,7 +4,8 @@ import threading
 from typing import cast
 
 import pytest
-from django.db import connection
+from django.core.management import call_command
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 
 from apps.accounts import legal_services, services
@@ -53,6 +54,92 @@ def test_a_record_cannot_be_changed_or_erased():
     with pytest.raises(TypeError):
         LegalAcceptance.objects.all().delete()
     assert LegalAcceptance.objects.count() == 2
+
+
+def overwrite_by_save(record):
+    LegalAcceptance(
+        pk=record.pk,
+        user_id=record.user_id,
+        document=record.document,
+        version="1999-01-01",
+        context=record.context,
+    ).save()
+
+
+def update_through_base_manager(record):
+    LegalAcceptance._base_manager.filter(pk=record.pk).update(version="1999-01-01")
+
+
+def delete_through_base_manager(record):
+    LegalAcceptance._base_manager.filter(pk=record.pk).delete()
+
+
+def rewrite_by_bulk_create(record):
+    LegalAcceptance.objects.bulk_create(
+        [
+            LegalAcceptance(
+                user_id=record.user_id,
+                document=record.document,
+                version=record.version,
+                context="new_version",
+            )
+        ],
+        update_conflicts=True,
+        update_fields=["context"],
+        unique_fields=["user", "document", "version"],
+    )
+
+
+def update_by_sql(record):
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE accounts_legalacceptance SET version = '1999-01-01'")
+
+
+def delete_by_sql(record):
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM accounts_legalacceptance")
+
+
+@pytest.mark.parametrize(
+    "bypass",
+    [
+        overwrite_by_save,
+        update_through_base_manager,
+        delete_through_base_manager,
+        rewrite_by_bulk_create,
+        update_by_sql,
+        delete_by_sql,
+    ],
+)
+def test_the_database_refuses_every_way_around(bypass):
+    accept(member())
+    before = list(LegalAcceptance.objects.order_by("pk").values())
+
+    with pytest.raises(IntegrityError, match="ajout seul"), transaction.atomic():
+        bypass(LegalAcceptance.objects.order_by("pk")[0])
+
+    assert list(LegalAcceptance.objects.order_by("pk").values()) == before
+
+
+# ------------------------------------------------------------------ migrations
+def sql_of(name: str, capsys, *, backwards: bool = False) -> str:
+    call_command("sqlmigrate", "accounts", name, backwards=backwards)
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("backwards", [False, True], ids=["aller", "retour"])
+def test_the_table_migration_does_not_wait_forever_for_the_accounts_lock(capsys, backwards):
+    """La clé étrangère verrouille `accounts_user` : mieux vaut échouer que bloquer (m3)."""
+    sql = sql_of("0012", capsys, backwards=backwards)
+
+    assert sql.index("SET LOCAL lock_timeout") < sql.index("accounts_legalacceptance")
+
+
+def test_the_append_only_guard_is_reversible(capsys):
+    assert "CREATE TRIGGER" in sql_of("0013", capsys)
+    backwards = sql_of("0013", capsys, backwards=True)
+    assert "DROP TRIGGER" in backwards
+    assert "DROP FUNCTION" in backwards
 
 
 def test_an_account_with_agreements_cannot_be_hard_deleted():
