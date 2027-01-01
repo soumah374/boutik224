@@ -1,7 +1,7 @@
 # Handoff FE-042 – Aide et contact
 
 **Branche :** feat/FE-042-aide-et-contact (depuis main 191a8e1). Non poussée.
-**Statut :** PRÊT POUR QA
+**Statut :** PRÊT POUR PR (revue approuvée ; points restants traités, le §10 prime sur les paragraphes précédents)
 **Règles :** `docs/tasks/FE-042.md`. Aucun changement d'API ; client régénéré à l'identique.
 
 ## 1. Écrans et parcours
@@ -116,3 +116,48 @@ Avec la recherche (FE-036), la fidélité (écrans réels) et un bouton de signa
 - Les coordonnées affichées n'ont été vues qu'avec des valeurs factices, posées dans la copie du conteneur.
 - Captures sous Chromium, vues en partie.
 - Aucune relecture par un agent de revue de code ou de sécurité.
+
+## 10. Réponse à la revue QA (`docs/qa/FE-042-front.md`)
+
+| Point | Réponse |
+|---|---|
+| M1 sujet WhatsApp | « Voir les contacts » transmet le sujet de sa réponse (état de navigation, liste fermée), même après un autre choix. Vaut pour les 4 réponses citées, et pour « J'ai perdu mon téléphone » et « supprimer mon compte », qui ont maintenant ce lien |
+| M2 retour à la connexion | « Revenir à la connexion » en haut de `/aide` et dans les réponses « Se connecter », pour qui vient de la connexion. Retour à l'étape quittée (numéro, code du SMS, code de l'équipe), page demandée avant la connexion gardée, retour du téléphone compris. Aucun SMS redemandé, blocages et attentes conservés |
+| m1 | « Ne le dites et ne l'envoyez à personne » ; consigne du haut : « Ne donnez votre code de connexion à personne. L'équipe ne le demande jamais, ni par message ni au téléphone. » |
+| m2 | « 5 minutes » : le code de l'équipe suit `OTP_TTL_SECONDS` = 300 (`backend/config/settings/base.py`) |
+| m3 | Dit que les appareils peuvent tous s'appeler « Appareil sans nom » : garder « Cet appareil » et déconnecter tous les autres |
+| Carte SIM perdue | « Téléphone perdu avec sa carte SIM ? Contactez l'équipe. » Ni procédure, ni délai, rien sur les rappels (BE-074) |
+| m4 | La phrase « Le reste demande le réseau » est retirée ; communes et métiers déjà affichés ajoutés |
+| m5 | « Présenter mon activité » nommé, lien vers `/vitrine/nouvelle` ; « Créer ma vitrine » pour un professionnel |
+| m6 | Plus de « grisé », « HEIC », « JPEG, PNG ou WebP », « Mo » ; « réalisations » n'apparaît que dans le nom du bouton, expliqué |
+| m7 | Le lien « Aide » mène à `#se-connecter`, `#code-non-recu`, `#trop-d-essais` ou `#compte-desactive` selon l'écran |
+| m8 | Quatre tests ajoutés. Ils passent d'emblée ; mutations rejouées sur la copie du conteneur, les quatre font échouer `vitest run src/features/help` |
+| m9 | Textes de la page dans `src/i18n/fr.help.json`, chargés avec elle ; `fr.json` ne garde que les trois libellés des points d'entrée |
+
+**Ce qui est retenu pour le retour** (`features/auth/loginResume.ts`, dans `services`) : numéro, étape et page demandée, en mémoire seulement, notés au toucher de « Aide ». Effacés au retour sur la connexion, à la connexion, à la déconnexion et après **10 minutes** (le temps d'obtenir un code de l'équipe, qui en dure 5). Ni le code saisi, ni rien dans l'adresse ou le stockage du navigateur. Un rechargement de la page l'efface.
+
+**Réponses selon l'étape :** « Je ne reçois pas le code » et « Trop d'essais » citent les boutons de l'écran quitté (`a`, `aSms`, `aTeam` dans `fr.help.json`). La suppression du « SMS conservé » de l'ancien test est remplacée par les tests de `LoginReturn.test.tsx`.
+
+**Limites ajoutées ou changées**
+
+- Les limites du §8 sur le numéro à retaper et sur « Mo », « HEIC » ne valent plus.
+- L'avertissement d'une demande de SMS quittée sans réponse (étape du code de l'équipe) n'est pas rétabli au retour ; « Saisir le code du SMS » est proposé si la demande a abouti.
+- « Comment me connecter ? » décrit le parcours depuis le début (« Recevoir le code »), quelle que soit l'étape quittée.
+- Après « Revenir à la connexion », le retour du téléphone mène à un écran de connexion vierge.
+- Si les 10 minutes passent pendant la lecture, le lien affiché mène à l'étape du numéro, vide.
+
+**Échec initial (67b65d8) :** `vitest run src/features/help src/features/auth/loginResume.test.ts` : 24 échecs, 29 réussites, et `loginResume.test.ts` en échec faute de module.
+
+**Contrôles sur b343e0f (dernier commit de code ou de test) :**
+
+```
+npm run lint, npm run typecheck, npm run build : sans erreur
+npm run api:generate : identique
+JS initial 117,39 Ko gzip (117,13 sur main, 118,94 avant la revue), CSS 3,49 Ko
+vitest run --coverage : 88 fichiers, 1757 passés ; lignes 99,32 %, branches 95,16 %
+playwright test : 336 passés
+```
+
+La première passe Playwright sur ce commit est invalide : 34 échecs dont des « Target crashed », pendant qu'une passe tournait aussi dans `fe049-node` (mémoire partagée). La passe ci-dessus est la suivante, sans changement de code ; `fe049-node` y a aussi travaillé une partie du temps. Le test de focus de `gestion-realisations` n'y a pas échoué. L'avertissement `act`/`Suspense` d'`AppShell.test.tsx` subsiste (antérieur).
+
+**Non vérifié :** comme au §9. Le retour à la connexion n'a pas été essayé sur une application installée ni sur iOS.
