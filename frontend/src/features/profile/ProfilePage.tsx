@@ -1,6 +1,7 @@
 import { CircleHelp, LayoutDashboard, LogOut, Store, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
+import { LegalLinks } from '../../components/layout/LegalLinks';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { RetryButton } from '../../components/ui/RetryButton';
@@ -48,6 +49,7 @@ export default function ProfilePage() {
         <div className={styles.account}>
           {helpLink}
           {logoutButton}
+          <LegalLinks />
         </div>
       </main>
     );
@@ -113,6 +115,7 @@ export default function ProfilePage() {
         {helpLink}
         {logoutButton}
         <DeleteAccountSection />
+        <LegalLinks />
       </div>
     </main>
   );

@@ -33,7 +33,9 @@ describe('configuration des textes', () => {
   });
 
   it('accepte un projet incomplet et un texte validé complet', () => {
-    const empty = Object.fromEntries(Object.keys(info).map((k) => [k, ''])) as typeof info;
+    const empty = Object.fromEntries(
+      Object.keys(info).map((k) => [k, '']),
+    ) as unknown as typeof info;
     expect(
       legalProblems({
         info: empty,

@@ -1,0 +1,155 @@
+{
+  "title": "Politique de confidentialité",
+  "sections": [
+    {
+      "id": "responsable",
+      "title": "Qui est responsable",
+      "summary": "L’éditeur du service répond de vos données.",
+      "body": [
+        [
+          "Éditeur : {editor}.",
+          "Adresse : {address}.",
+          "Immatriculation : {registration}.",
+          "Contact pour vos données : {privacyContact}.",
+          "Hébergeur : {host}.",
+          "Pays d’hébergement : {hostCountry}."
+        ]
+      ]
+    },
+    {
+      "id": "compte",
+      "title": "Votre compte",
+      "summary": "Votre numéro de téléphone suffit. Le reste est facultatif ou sert à la connexion.",
+      "body": [
+        "Le compte s’ouvre avec un numéro de mobile guinéen et un code à usage unique, reçu par SMS ou donné par l’équipe.",
+        "Le service enregistre :",
+        [
+          "votre numéro, chiffré dans la base ;",
+          "votre nom, seulement si vous le donnez ;",
+          "votre langue et le type de votre compte ;",
+          "la date d’inscription et de vérification du numéro ;",
+          "vos appareils connectés : un identifiant tiré au hasard et les dates de connexion ;",
+          "votre choix sur les communications marketing et sa date ;",
+          "vos accords sur ces textes : le texte, sa version et la date."
+        ],
+        "Quand l’équipe vous donne un code, elle note qui l’a créé, le motif et les deux derniers chiffres du numéro.",
+        "Les numéros sont masqués dans les journaux techniques de l’application.",
+        "Pour limiter les abus, votre adresse internet (IP) est utilisée et gardée deux jours au plus, le plus souvent sous forme d’empreinte."
+      ]
+    },
+    {
+      "id": "vitrine",
+      "title": "Votre vitrine et vos photos",
+      "summary": "Ce que vous mettez dans une vitrine est fait pour être vu du public.",
+      "body": [
+        "Nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position si vous la donnez, photos et réalisations : une fois la vitrine en ligne, tout le monde les voit.",
+        "La position est facultative. Si votre atelier est chez vous, elle montre votre domicile.",
+        "Les photos sont réduites puis réenregistrées sans les informations cachées de l’appareil photo, dont le lieu. Le fichier d’origine est supprimé après ce traitement.",
+        "Toute personne qui a l’adresse d’une photo réduite peut la voir, même avant la mise en ligne de la vitrine.",
+        "Une photo qui ne sert plus nulle part est supprimée après 7 jours."
+      ]
+    },
+    {
+      "id": "consultation",
+      "title": "Quand vous consultez une vitrine",
+      "summary": "Les visites sont comptées, sans garder la liste des visiteurs.",
+      "body": [
+        "Le service compte les vues et les appuis sur « Appeler » et « WhatsApp ». Le commerçant voit des totaux par jour.",
+        "Pour ne pas compter deux fois la même personne, il calcule une empreinte à partir de votre compte, ou de votre adresse IP et de votre navigateur. Elle est effacée au bout de 48 heures.",
+        "« Près de chez moi » utilise votre position sur votre téléphone, sans l’envoyer."
+      ]
+    },
+    {
+      "id": "fidelite",
+      "title": "Passages, fidélité, avis et signalements",
+      "summary": "Ces fonctions existent dans le service, mais l’application ne les propose pas encore à l’écran.",
+      "body": [
+        "Pour confirmer un passage, le commerçant peut saisir votre numéro : vous recevez un code par SMS. Le passage note la vitrine, la date, la méthode et votre compte, ou une empreinte de votre numéro.",
+        "Le commerçant voit ses clients fidèles : votre nom si vous l’avez donné, les deux derniers chiffres de votre numéro, votre dernier passage et votre solde.",
+        "Un avis est public, sans votre nom. Un signalement ou une contestation est lu par l’équipe de modération.",
+        "Lors d’une visite de vérification, la position de l’ambassadeur peut être enregistrée."
+      ]
+    },
+    {
+      "id": "paiements",
+      "title": "Paiements",
+      "summary": "L’application ne propose aujourd’hui aucun paiement.",
+      "body": [
+        "Le service sait enregistrer le paiement d’une mise en avant d’annonce : montant, opérateur, dates, état et numéro de reçu.",
+        "Avec MTN MoMo, votre numéro est transmis à l’opérateur pour la demande de paiement."
+      ]
+    },
+    {
+      "id": "telephone",
+      "title": "Ce qui reste sur votre téléphone",
+      "summary": "L’application garde le nécessaire pour la connexion et la lecture sans réseau.",
+      "body": [
+        [
+          "de quoi vous garder connecté, et l’identifiant de cet appareil ;",
+          "le thème choisi, et le fait d’avoir vu l’accueil ;",
+          "les listes des communes et des métiers ;",
+          "les 10 dernières vitrines consultées, 7 jours au plus, avec leur numéro professionnel public ;",
+          "pendant la connexion, l’attente entre deux SMS, sans votre numéro."
+        ],
+        "L’application ne contient aucun outil de publicité ni de mesure d’audience d’une autre société."
+      ]
+    },
+    {
+      "id": "destinataires",
+      "title": "Qui reçoit quoi",
+      "summary": "Le public voit les vitrines. D’autres reçoivent ce qu’il faut pour rendre le service.",
+      "body": [
+        [
+          "le public : le contenu des vitrines en ligne et les avis ;",
+          "l’équipe qui administre le service : les informations de votre compte, dont votre numéro ;",
+          "le fournisseur de SMS : votre numéro et le message envoyé ;",
+          "l’opérateur de paiement mobile, lors d’un paiement ;",
+          "l’hébergeur : les données du service."
+        ],
+        "Les boutons « Appeler », « WhatsApp » et « Itinéraire » ouvrent votre téléphone, WhatsApp ou Google Maps, qui ont leurs propres règles."
+      ]
+    },
+    {
+      "id": "durees",
+      "title": "Combien de temps",
+      "summary": "Certaines données s’effacent seules. D’autres sont gardées sans limite pour le moment.",
+      "body": [
+        [
+          "traces des codes donnés par l’équipe : 12 mois ;",
+          "historique des messages envoyés à votre compte : 90 jours ;",
+          "numéro gardé pour envoyer un solde de fidélité : 25 heures au plus, chiffré ;",
+          "empreinte du numéro d’un client sans compte : effacée 30 jours après un passage confirmé ; elle reste plus longtemps avec une carte de fidélité en cours, ou après une demande jamais confirmée."
+        ],
+        "Le journal des SMS (date, type, empreinte et deux derniers chiffres du numéro), les passages et les paiements n’ont aujourd’hui aucun effacement automatique.",
+        "Durée de conservation prévue des preuves d’accord : {consentRetention}. Le service ne les efface pas encore automatiquement.",
+        "Copies de sauvegarde : {backupRetention}."
+      ]
+    },
+    {
+      "id": "suppression",
+      "title": "Supprimer votre compte",
+      "summary": "Vous pouvez le faire vous-même, dans Profil. C’est définitif.",
+      "body": [
+        "Votre numéro et votre nom sont effacés et vos appareils déconnectés.",
+        "La vitrine est fermée et vidée, les textes des annonces, des avis et des signalements sont effacés. Vos photos sont supprimées dans les moments qui suivent.",
+        "Restent, sans votre nom ni votre numéro : les passages, les cartes, les notes des avis, les paiements, les preuves d’accord et le journal des SMS.",
+        "Une vitrine déjà consultée peut rester lisible 7 jours au plus sur le téléphone d’un visiteur sans réseau."
+      ]
+    },
+    {
+      "id": "choix",
+      "title": "Vos choix",
+      "summary": "Beaucoup se fait dans Profil.",
+      "body": [
+        [
+          "voir et changer votre nom ;",
+          "accepter ou refuser les communications marketing ;",
+          "voir vos appareils et les déconnecter ;",
+          "supprimer votre compte."
+        ],
+        "Pour toute autre demande sur vos données, écrivez à : {privacyContact}.",
+        "Âge minimum pour utiliser le service : {minimumAge}. Droit applicable : {applicableLaw}."
+      ]
+    }
+  ]
+}

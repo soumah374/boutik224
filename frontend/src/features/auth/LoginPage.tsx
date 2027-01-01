@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
+import { LegalLinks } from '../../components/layout/LegalLinks';
 import { Redirect } from '../../components/layout/Redirect';
 import { Motif } from '../../components/ui/Motif';
 import { useStillOnPage } from '../../lib/useStillOnPage';
@@ -54,6 +55,14 @@ export default function LoginPage() {
     return stillOnPage() ? <Redirect to={destination} replace /> : <PageSkeleton />;
   }
 
+  /** Avant de quitter pour l'aide ou un texte : l'étape est retrouvée au retour. */
+  const keepStep = () =>
+    loginResume.save({
+      phone: step?.phone ?? draft.current,
+      ...(step && { path: step.path }),
+      from,
+    });
+
   return (
     <main className={styles.page}>
       {/* En haut, loin de ce qu'on touche : en bas, un double toucher y tombait à l'étape
@@ -63,13 +72,7 @@ export default function LoginPage() {
         <Link
           className={styles.help}
           to={`/aide#${anchor}`}
-          onClick={() =>
-            loginResume.save({
-              phone: step?.phone ?? draft.current,
-              ...(step && { path: step.path }),
-              from,
-            })
-          }
+          onClick={keepStep}
           aria-label={t('help.fromLogin')}
         >
           <CircleHelp size={22} />
@@ -115,6 +118,8 @@ export default function LoginPage() {
           )}
         </div>
       </div>
+      {/* À l'étape du numéro seulement : à celle du code, un toucher de trop la quitterait. */}
+      {step === null && <LegalLinks className={styles.legal} onFollow={keepStep} />}
     </main>
   );
 }

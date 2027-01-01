@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
+import '../../i18n';
 import { renderApp } from '../../test/render';
 import { API, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
@@ -45,7 +46,7 @@ describe('liens vers les textes', () => {
     await user.click(screen.getByRole('link', { name: PRIVACY }));
     await screen.findByRole('heading', { level: 1, name: 'Politique de confidentialité' });
     await user.click(screen.getByRole('link', { name: 'Retour à la connexion' }));
-    expect(await screen.findByLabelText('Numéro de téléphone')).toHaveValue('620 00 00 00');
+    expect(await screen.findByLabelText('Numéro de téléphone')).toHaveValue('620000000');
   });
 
   it('connexion : aucun lien à la saisie du code, pour ne pas la quitter d’un double toucher', async () => {

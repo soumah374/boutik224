@@ -15,6 +15,7 @@ export const exampleProfile = {
   phone_masked: '+224 ******56',
   marketing_consent: false,
   marketing_consent_at: null,
+  legal: { published: false, pending: [] },
 };
 
 export const exampleConsents = { marketing: false, marketing_updated_at: null };

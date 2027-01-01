@@ -136,3 +136,6 @@
   min-height: var(--touch);
   margin-block: -0.5rem 0.25rem;
 }
+.legal {
+  margin-top: 1rem;
+}

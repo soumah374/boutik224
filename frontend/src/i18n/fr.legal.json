@@ -1,0 +1,25 @@
+{
+  "legalPage": {
+    "draft": "Projet, non validé",
+    "draftText": "Ce texte est en préparation. Il ne s’applique pas encore.",
+    "version": "Version du {{date}}",
+    "draftVersion": "Projet de version du {{date}}",
+    "correction": ", correction {{n}}",
+    "missing": "à compléter : {{what}}",
+    "inShort": "En bref",
+    "summary": "Sommaire",
+    "back": "Retour à la connexion",
+    "info": {
+      "editor": "éditeur",
+      "address": "adresse",
+      "registration": "immatriculation",
+      "privacyContact": "contact pour les données",
+      "host": "hébergeur",
+      "hostCountry": "pays d’hébergement",
+      "minimumAge": "âge minimum",
+      "applicableLaw": "droit applicable",
+      "consentRetention": "durée de conservation des accords",
+      "backupRetention": "durée de conservation des sauvegardes"
+    }
+  }
+}

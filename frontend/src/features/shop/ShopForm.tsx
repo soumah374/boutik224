@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { messageFor } from '../../api/errors';
+import { LegalLinks } from '../../components/layout/LegalLinks';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
 import { FieldMessage } from '../../components/ui/FieldMessage';
@@ -394,6 +395,7 @@ export function ShopForm({
             error={consentMissing ? t('shop.present.consentRequired') : undefined}
             announce={false}
           />
+          <LegalLinks newWindow />
         </div>
       )}
       {notice && <p role="status">{notice}</p>}

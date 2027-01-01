@@ -643,6 +643,12 @@
     "signIn": "Se connecter",
     "present": "Vous êtes commerçant ou artisan ?"
   },
+  "legal": {
+    "terms": "Conditions d’utilisation",
+    "privacy": "Confidentialité",
+    "privacyFull": "Politique de confidentialité",
+    "newWindow": "(nouvelle fenêtre)"
+  },
   "help": {
     "link": "Aide et contact",
     "fromLogin": "Aide : code non reçu ou compte bloqué",

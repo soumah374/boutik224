@@ -20,7 +20,9 @@ function set(validated: boolean, info: LegalConfig['info']) {
 export const asDraft = () =>
   set(
     false,
-    Object.fromEntries(Object.keys(shipped.info).map((k) => [k, ''])) as LegalConfig['info'],
+    Object.fromEntries(
+      Object.keys(shipped.info).map((k) => [k, '']),
+    ) as unknown as LegalConfig['info'],
   );
 export const asValidated = () => set(true, FAKE_INFO);
 
