@@ -12,6 +12,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { OfflineBanner } from '../ui/OfflineBanner';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { AppHeader } from './AppHeader';
+import { LegalLinks } from './LegalLinks';
 import styles from './AppShell.module.css';
 import { ContactSlotContext } from './contactSlot';
 import { MotifSlotContext } from './motifSlot';
@@ -28,6 +29,9 @@ const DEMO: ShellDemo | null =
   import.meta.env.DEV || import.meta.env.MODE === 'demo'
     ? { vitrine: '/shops/demo-aissatou', Footer: lazy(() => import('../../demo/DemoFooter')) }
     : null;
+
+/** Pages publiques, qui portent le pied de page ; les autres ont leurs propres liens. */
+const PUBLIC_PAGE = /^\/(bienvenue|recherche|cartes|vitrines|shops\/[^/]+|annonces\/[^/]+)?$/;
 
 export function PageSkeleton() {
   const { t } = useTranslation();
@@ -48,9 +52,9 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
   useEffect(() => {
     if (pathname === '/') leaving.set(false);
   }, [pathname, leaving]);
-  // Le numéro gardé pour l'aide (FE-042) ne sert qu'à revenir à la connexion.
+  // Le numéro gardé pour l’aide (FE-042) et les textes (FE-043) ne sert qu’à revenir à la connexion.
   useEffect(() => {
-    if (!/^\/(aide|connexion)\/?$/.test(pathname)) loginResume.clear();
+    if (!/^\/(aide|connexion|conditions|confidentialite)\/?$/.test(pathname)) loginResume.clear();
   }, [pathname, loginResume]);
   const claim = useCallback(() => {
     setMotifs((n) => n + 1);
@@ -111,11 +115,14 @@ export function AppShell({ demo = DEMO }: { demo?: ShellDemo | null }) {
             </ErrorBoundary>
           </ContactSlotContext.Provider>
         </div>
-        {demo && (
+        {(demo || PUBLIC_PAGE.test(pathname)) && (
           <footer className={styles.footer}>
-            <Suspense fallback={null}>
-              <demo.Footer />
-            </Suspense>
+            {PUBLIC_PAGE.test(pathname) && <LegalLinks />}
+            {demo && (
+              <Suspense fallback={null}>
+                <demo.Footer />
+              </Suspense>
+            )}
           </footer>
         )}
         <div className={styles.bottom}>

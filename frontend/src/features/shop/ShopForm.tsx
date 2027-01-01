@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LocateFixed, Save } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { messageFor } from '../../api/errors';
+import { ApiError, messageFor } from '../../api/errors';
+import { LegalLinks } from '../../components/layout/LegalLinks';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
 import { FieldMessage } from '../../components/ui/FieldMessage';
@@ -39,6 +40,10 @@ interface Props {
   askConsent?: boolean;
   /** Message d'une erreur qui ne concerne aucun champ. */
   errorMessage?: (error: unknown) => string;
+  /** Ce qui est en cours, dit près du bouton. */
+  status?: string;
+  /** Sous le message d'erreur : de quoi le résoudre. */
+  bannerExtra?: ReactNode;
   /** Envoie la saisie ; lève l'erreur de l'API, ou renvoie un message d'information. */
   onSubmit: (values: ShopFormValues) => Promise<string | void>;
 }
@@ -55,6 +60,8 @@ export function ShopForm({
   onSubmit,
   askConsent = false,
   errorMessage = messageFor,
+  status,
+  bannerExtra,
 }: Props) {
   const { t } = useTranslation();
   const schema = useMemo(() => buildSchema(t), [t]);
@@ -137,6 +144,8 @@ export function ShopForm({
         setServerHoursDay(problem.hoursDay);
         setBanner(problem.banner);
         needsFocus.current = true;
+        // Le texte de la case a changé : l'accord donné ne vaut plus.
+        if (error instanceof ApiError && error.code === 'legal_version_outdated') setAgreed(false);
       } finally {
         setPending(false);
       }
@@ -181,6 +190,7 @@ export function ShopForm({
           {banner}
         </p>
       )}
+      {banner && bannerExtra}
       <section className={cx(styles.card, shop.section)} aria-labelledby="shop-activity">
         <h2 id="shop-activity">{t('shop.form.sections.activity')}</h2>
         <TextField
@@ -374,6 +384,8 @@ export function ShopForm({
           <div id="consent-text">
             <PublicInfo />
           </div>
+          {/* Avant la case : on lit, puis on accepte, et « Créer » suit la case au clavier. */}
+          <LegalLinks newWindow className={shop.legal} />
           <label className="choice">
             <input
               type="checkbox"
@@ -396,7 +408,7 @@ export function ShopForm({
           />
         </div>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {(status ?? notice) && <p role="status">{status ?? notice}</p>}
       <Button icon={Save} type="submit" className={shop.submit} disabled={pending}>
         {pending ? pendingLabel : submitLabel}
       </Button>

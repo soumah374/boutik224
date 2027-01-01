@@ -109,6 +109,13 @@ const SHOP_MESSAGES: Record<string, string> = {
   not_owner: "Vous n'êtes pas le propriétaire de cette vitrine.",
 };
 
+/** Accord sur les textes (BE-075). */
+const LEGAL_MESSAGES: Record<string, string> = {
+  legal_version_outdated: 'Le texte a changé. Relisez-le, puis donnez de nouveau votre accord.',
+  legal_document_missing: 'Il manque un accord. Relisez les textes, puis recommencez.',
+  legal_not_published: 'Aucun texte n’est en ligne pour le moment.',
+};
+
 const GENERIC = 'Une erreur est survenue. Réessayez.';
 const RECONNECT =
   "Votre session n'a pas pu être renouvelée. Par sécurité, il faut vous reconnecter avec un nouveau code.";
@@ -131,7 +138,7 @@ export function messageFor(error: unknown): string {
       error.status >= 500 ? 'Le service rencontre un problème.' : 'La connexion a coupé.';
     return `${cause} ${RESUME}`;
   }
-  const known = MESSAGES[error.code] ?? SHOP_MESSAGES[error.code];
+  const known = MESSAGES[error.code] ?? SHOP_MESSAGES[error.code] ?? LEGAL_MESSAGES[error.code];
   if (known) return known;
   if (error.status >= 500) return 'Le service rencontre un problème. Réessayez plus tard.';
   return error.code === CLIENT_ERROR_CODES.http || !error.message ? GENERIC : error.message;

@@ -1,0 +1,89 @@
+{
+  "title": "Conditions d’utilisation",
+  "sections": [
+    {
+      "id": "editeur",
+      "title": "Qui propose le service",
+      "summary": "Le service a un éditeur et un hébergeur.",
+      "body": [
+        [
+          "Éditeur : {editor}.",
+          "Adresse : {address}.",
+          "Immatriculation : {registration}.",
+          "Contact pour les données personnelles : {privacyContact}.",
+          "Hébergeur : {host}, {hostCountry}."
+        ]
+      ]
+    },
+    {
+      "id": "service",
+      "title": "Le service",
+      "summary": "Des vitrines pour les commerces et les artisans.",
+      "body": [
+        "Vous pouvez consulter une vitrine sans compte, par son lien ou son QR code.",
+        "Un compte permet de présenter votre activité. Les annonces, la recherche et la carte de fidélité ne sont pas encore proposées dans l’application."
+      ]
+    },
+    {
+      "id": "compte",
+      "title": "Votre compte",
+      "summary": "Un compte par numéro de mobile guinéen.",
+      "body": [
+        "La connexion se fait avec un code à usage unique. Ce code est personnel : ne le donnez à personne.",
+        "Le code d’un passage, lui, se donne au commerçant pour le confirmer.",
+        "Âge minimum pour utiliser le service : {minimumAge}."
+      ]
+    },
+    {
+      "id": "vitrine",
+      "title": "Votre vitrine",
+      "summary": "La créer fait de votre compte un compte professionnel.",
+      "body": [
+        "Un compte a une seule vitrine. Vous la mettez vous-même en ligne, quand elle a au moins un métier, un quartier et une photo de présentation. Il n’y a pas de validation de l’équipe.",
+        "Une fois en ligne, son contenu est public. Les numéros de téléphone écrits dans la description sont masqués.",
+        "Son QR code et son lien de partage l’ouvrent quand elle est en ligne. Vous pouvez renouveler le QR code : l’ancien ne marche plus, le lien de partage ne change pas."
+      ]
+    },
+    {
+      "id": "contenus",
+      "title": "Ce que vous publiez",
+      "summary": "Vous choisissez vos textes et vos photos.",
+      "body": [
+        "L’application n’a pas encore de bouton pour signaler un contenu.",
+        "Pour en signaler un, adressez-vous à l’équipe : voyez « Aide et contact »."
+      ]
+    },
+    {
+      "id": "moderation",
+      "title": "Retrait et suspension",
+      "summary": "L’équipe peut retirer un contenu ou suspendre un compte.",
+      "body": [
+        "La modération peut suspendre une annonce, une vitrine ou un compte. Un compte suspendu ne peut plus se connecter."
+      ]
+    },
+    {
+      "id": "paiements",
+      "title": "Paiements",
+      "summary": "L’application ne propose aujourd’hui aucun paiement.",
+      "body": ["Les montants du service sont en francs guinéens (GNF)."]
+    },
+    {
+      "id": "fin",
+      "title": "Quitter le service",
+      "summary": "Vous pouvez supprimer votre compte dans Profil.",
+      "body": [
+        "La suppression est définitive. La politique de confidentialité dit ce qui est effacé et ce qui est gardé.",
+        "Un compte suspendu ne peut plus se connecter, donc pas se supprimer lui-même : adressez-vous à l’équipe, par « Aide et contact »."
+      ]
+    },
+    {
+      "id": "changements",
+      "title": "Quand ce texte change",
+      "summary": "Chaque version est datée.",
+      "body": [
+        "L’application peut vous demander de nouveau votre accord quand un texte change.",
+        "Droit applicable : {applicableLaw}."
+      ]
+    }
+  ]
+}

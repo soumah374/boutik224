@@ -123,6 +123,7 @@ Règles de mise à jour : skill `boutik224-backend-tasks`. Détail des tâches :
 | BE-072 | Données de démonstration et documentation | À faire | — | — | — |
 | BE-078 | Tests backend de la CI en parties parallèles | Terminé | APPROUVÉ (contre-vérification sur e0072ba : 0 BLOQUANT · 0 MAJEUR · 3 MINEUR) | 2027-01-01 | fiche : `docs/tasks/BE-078.md` ; `docs/handoffs/BE-078.md` · `docs/qa/BE-078-backend.md` ; suivis : BE-078-a |
 | BE-078-a | CI : message clair sur une mesure endommagée (n1), `tests-combine` protégé contre `\|\| true` dans le workflow (n2), position du verrou admin dans `without_noise` (n3) | Terminé | APPROUVÉ (0 BLOQUANT · 0 MAJEUR · 0 MINEUR, 5f0bad9) | 2027-01-01 | `docs/qa/BE-075-backend.md` § 6 ; `docs/handoffs/BE-075.md` § 9 |
+| BE-079 | Traces gardées trop longtemps : visites, échecs de vérification, journal des SMS | À faire | – | – | fiche : `docs/tasks/BE-079.md` ; durée du journal des SMS à fixer par le responsable |
 | BE-075 | Acceptation des conditions d'utilisation et de la politique de confidentialité | Terminé | APPROUVÉ (contre-vérification sur 2dec8f3 : 0 BLOQUANT · 0 MAJEUR · 1 MINEUR) | 2027-01-01 | fiche : `docs/tasks/BE-075.md` ; `docs/handoffs/BE-075.md` · `docs/qa/BE-075-backend.md` ; suite : FE-043 (n'envoyer que les textes montrés) |
 
 ## V1 – Après le pilote

@@ -52,6 +52,17 @@ test('un professionnel crée sa vitrine', async ({ page }) => {
   await page.route('**/api/v1/auth/verify/', (r) => r.fulfill({ json: tokens }));
   await page.route('**/api/v1/me/', (r) => r.fulfill({ json: profile }));
   await page.route('**/api/v1/ref/communes/', (r) => r.fulfill({ json: communes }));
+  // Aucun texte publié : la version de l'information publique est lue à l'envoi (FE-043).
+  await page.route('**/api/v1/legal/', (r) =>
+    r.fulfill({
+      json: {
+        published: false,
+        terms_version: null,
+        privacy_version: null,
+        public_profile_version: null,
+      },
+    }),
+  );
   await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
   await mockRealizations(page);
   await page.route('**/api/v1/shops/mine/', (r) =>
@@ -134,6 +145,17 @@ for (const theme of ['light', 'dark'] as const) {
     await page.route('**/api/v1/auth/verify/', (r) => r.fulfill({ json: tokens }));
     await page.route('**/api/v1/me/', (r) => r.fulfill({ json: profile }));
     await page.route('**/api/v1/ref/communes/', (r) => r.fulfill({ json: communes }));
+    // Aucun texte publié : la version de l'information publique est lue à l'envoi (FE-043).
+    await page.route('**/api/v1/legal/', (r) =>
+      r.fulfill({
+        json: {
+          published: false,
+          terms_version: null,
+          privacy_version: null,
+          public_profile_version: null,
+        },
+      }),
+    );
     await page.route('**/api/v1/ref/trades/', (r) => r.fulfill({ json: trades }));
     await mockRealizations(page);
     await page.route('**/api/v1/shops/mine/', (r) => r.fulfill({ json: mine }));

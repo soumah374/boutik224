@@ -142,6 +142,11 @@
   text-decoration: none;
 }
 
+/* Liens des textes, alignés sur la case qu’ils précèdent. */
+ul.legal {
+  justify-content: flex-start;
+}
+
 /* L'état de la vitrine, au-dessus de sa fiche. */
 .publication {
   margin-bottom: 1.5rem;

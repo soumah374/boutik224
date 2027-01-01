@@ -726,6 +726,21 @@
     "signIn": "Se connecter",
     "present": "Vous êtes commerçant ou artisan ?"
   },
+  "legal": {
+    "terms": "Conditions d’utilisation",
+    "privacy": "Confidentialité",
+    "privacyFull": "Politique de confidentialité",
+    "newWindow": "(nouvelle fenêtre)",
+    "shopChanged": "Le texte sur les informations publiques a changé. Relisez-le, cochez de nouveau la case, puis créez votre vitrine.",
+    "shopUpdate": "Le texte sur les informations publiques a changé. Mettez l’application à jour : votre vitrine n’est pas créée.",
+    "shopUpdateAction": "Mettre à jour",
+    "shopUpdateWarning": "La mise à jour recharge la page : il faudra saisir votre vitrine de nouveau.",
+    "shopPending": "Le texte sur les informations publiques est en cours de mise à jour. Votre vitrine n’est pas créée : réessayez plus tard.",
+    "shopChecking": "Vérification du texte à accepter…",
+    "shopUnreadable": "Nous n’avons pas pu vérifier le texte à accepter. Votre vitrine n’est pas créée, votre saisie reste. Appuyez de nouveau sur « Créer ma vitrine ».",
+    "shopOffline": "Hors ligne. Votre vitrine n’est pas créée : il faut le réseau. Votre saisie reste.",
+    "shopNotPublished": "Cet accord n’est plus demandé. Appuyez de nouveau sur « Créer ma vitrine »."
+  },
   "qr": {
     "title": "Mon QR code",
     "loading": "Chargement du QR code",
@@ -758,7 +773,8 @@
     "photoAdd": "La connexion a coupé : nous ne savons pas si la photo a été ajoutée. Ne l’envoyez pas une seconde fois.",
     "photoRemove": "La connexion a coupé : nous ne savons pas si la photo a été retirée.",
     "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré.",
-    "done": "Vérification faite : voici l’état actuel."
+    "done": "Vérification faite : voici l’état actuel.",
+    "consent": "Nous ne savons pas si votre accord a été enregistré : la connexion a coupé."
   },
   "help": {
     "link": "Aide et contact",

@@ -3,6 +3,7 @@ import { createTokenStore, type TokenStore } from '../api/tokens';
 import { createLoginResume, type LoginResumeMemory } from '../features/auth/loginResume';
 import { createSmsChallenges, type SmsChallenges } from '../features/auth/smsChallenge';
 import { createSmsGuard, type SmsGuard } from '../features/auth/smsGuard';
+import type { Postponed } from '../features/legal/postpone';
 import { createVerifyBlocks, type VerifyBlocks } from '../features/auth/verifyBlocks';
 import { purgeShops } from '../features/shop-public/shopCache';
 import { createWelcome, type WelcomeMemory } from '../features/welcome/welcomeMemory';
@@ -49,6 +50,8 @@ export interface Services {
   smsGuard: SmsGuard;
   /** Accueil des nouveaux venus : déjà vu sur cet appareil ? */
   welcome: WelcomeMemory;
+  /** Demande d'accord remise à plus tard, faute de pouvoir montrer le texte (FE-043). */
+  consentPostponed: Postponed;
 }
 
 export interface ServicesOptions {
@@ -83,6 +86,8 @@ export function createServices(options: ServicesOptions = {}): Services {
   const loginResume = createLoginResume();
   // Connexion ou fin de session : le numéro retenu pour l'aide ne sert plus.
   tokens.subscribe(() => loginResume.clear());
+  const consentPostponed: Postponed = {};
+  tokens.subscribe(() => delete consentPostponed.key);
   // Connecté, ici ou dans un autre onglet : la première connexion a annulé les codes en attente.
   tokens.subscribe(() => {
     if (!tokens.hasSession()) return;
@@ -101,6 +106,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     loginResume,
     smsGuard,
     welcome,
+    consentPostponed,
   };
 }
 
