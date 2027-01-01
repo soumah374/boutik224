@@ -174,3 +174,6 @@
 .missing svg {
   flex: none;
 }
+.publication a[data-variant] {
+  text-decoration: none;
+}
