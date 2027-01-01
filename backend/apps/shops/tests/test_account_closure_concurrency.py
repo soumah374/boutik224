@@ -70,7 +70,8 @@ def test_a_write_started_during_the_deletion_waits_and_is_refused(operation):
         assert thread.is_alive(), "l'écriture n'a pas attendu la suppression du compte"
     thread.join(timeout=10)
 
-    refusal = "account_deleted" if operation is add_photo else "invalid_transition"
+    publishing = operation in (add_photo, add_realization)
+    refusal = "account_deleted" if publishing else "invalid_transition"
     assert results == [refusal]
     closed = Shop.objects.get(pk=shop.pk)
     assert (closed.status, closed.name) == (Shop.Status.CLOSED, "")
