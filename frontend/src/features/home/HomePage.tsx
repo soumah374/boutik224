@@ -85,6 +85,7 @@ export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
   const discover = (
     <p className={styles.discover}>
       <Link to="/bienvenue">{t('home.discover', { brand: BRAND_NAME })}</Link>
+      <Link to="/aide">{t('help.link')}</Link>
     </p>
   );
 
