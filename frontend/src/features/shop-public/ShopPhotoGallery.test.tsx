@@ -1,7 +1,7 @@
 /** Photos de présentation sur la page publique : couverture en tête, les autres, en grand. */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { AppProviders } from '../../app/AppProviders';
@@ -135,6 +135,8 @@ describe('les autres photos', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Agrandir la photo 2 sur 3', 'Agrandir la photo 3 sur 3']);
+    // Métiers et réalisations se lisent encore : on les laisse arriver avant l'analyse.
+    await act(() => delay(100));
     expect(await axe(container)).toHaveNoViolations();
   });
 
