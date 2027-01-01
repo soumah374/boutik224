@@ -1,11 +1,11 @@
 # Rapport QA FE-030 – front
 
-**Date :** 2027-01-01 (contre-revue). Première revue le 2026-12-31.
-**Commit examiné :** cd178b1 (base a7ee864). Première revue sur 823c3e1.
-**VERDICT : APPROUVÉ** (contre-revue)
-BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 8
+**Date :** 2027-01-01 (contre-vérification des retouches). Contre-revue le 2027-01-01, première revue le 2026-12-31.
+**Commit examiné :** d24130d (base a7ee864). Contre-revue sur cd178b1, première revue sur 823c3e1.
+**VERDICT : APPROUVÉ** (contre-vérification des retouches)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 7
 
-Historique : première revue REJETÉ sur 823c3e1 (1 BLOQUANT · 3 MAJEUR · 6 MINEUR), conservée ci-dessous ; l'état actuel est dans la section « Contre-revue » en fin de rapport.
+Historique : première revue REJETÉ sur 823c3e1 (1 BLOQUANT · 3 MAJEUR · 6 MINEUR), puis contre-revue APPROUVÉ sur cd178b1 (8 MINEUR), conservées ci-dessous ; l'état actuel est dans la dernière section.
 
 ## Première revue (823c3e1)
 
@@ -216,3 +216,43 @@ Vues en plus : 1280 px sombre (formulaire, sans vitrine, remis en client), « re
 - Vrai backend ; `npm audit` ; Lighthouse ; Stryker.
 - Lecteur d'écran, téléphone réel, réseau 2G/3G, Firefox et Safari.
 - Toutes les captures n'ont pas été ouvertes (Playwright contrôle débordement et axe sur chacune).
+
+## Contre-vérification des retouches, 2027-01-01 (d24130d)
+
+Périmètre : `git diff c2b215a..d24130d -- frontend`. La fusion de main au-dessus (a254fb8) ne change ni `frontend/` ni `openapi/`.
+
+**VERDICT : APPROUVÉ** · BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 7
+
+### Points vérifiés
+
+| Point | Résultat |
+|---|---|
+| n1 message faux | **corrigé** : sonde `V-double` rejouée, aucun avertissement. Mutant « relecture retirée » tué par le test de l'enchaînement exact |
+| n3 texte de `/vitrine` sans vitrine | **corrigé** : court, sans « ici » ni « y avez mis », « pas encore visible » une fois (capture à 360 px vue) ; l'accord détaillé reste sur l'écran de création |
+| n4 « mise en ligne », bandeau du 409 | **corrigé** : en attente (`registered`, `phone_verified`) « pas encore visible, mise en ligne bientôt » ; active, rien ; suspendue ou fermée, « pas visible » sans promesse. Conforme à `is_public` |
+| Tests de 64afb24 et 2e4c1c5 | aucun affaibli : ajouts seuls, et le texte attendu de `ShopDesign.test.tsx` suit le nouveau libellé. 2e4c1c5 ne touche aucun test |
+| Ordre | 64afb24 (tests) avant 2e4c1c5 ; rouge rejoué : **7 échecs, 53 réussites** |
+
+### Contrôles
+
+| Vérification | Résultat |
+|---|---|
+| Lint, typage | OK |
+| Vitest ciblé (`features/shop`, `features/profile`, `AppShell`) | 16 fichiers, **242 passés** ; 1 avertissement `Suspense` (n6) |
+| Playwright ciblé (`devenir-pro`, `shop`, `vitrine-maquette`, `vitrine-gestion-maquette`, `gestion-realisations`) | **88 passés** |
+| `gestion-realisations` répété 15 fois | 193 passés, **2 échecs** (focus, ci-dessous) |
+
+Les suites complètes, le build et le bundle ne sont pas relancés (laissés à la CI de la PR).
+
+### Points MINEUR ouverts
+
+- Repris : **n2** (« Création en cours… » tant que `GET /me/` ne répond pas), **n5** (historique des commits), **n6** (avertissement `Suspense`), **n7** (entrée du profil sans indication), **m4** (autre onglet).
+- **r1. Limite annoncée, confirmée.** Relecture du profil en échec après une réponse perdue, puis envoi suivant réussi (sonde `V-limite`) : le bandeau dit « Votre vitrine est créée », sans « compte maintenant professionnel » ni bouton « Ajouter des réalisations ». Rien de faux ; le bouton « Gérer mes réalisations » reste sur la fiche.
+- **r2.** `fr.json` `shop.present.overview.later` dit « la carte de fidélité », le formulaire dit « le programme de fidélité » (terme du critère 1).
+
+### Focus instable de `gestion-realisations` : vrai défaut de l'écran, antérieur
+
+- `e2e/gestion-realisations.spec.ts:152` : après un retrait, le titre n'a pas le focus. `toBeFocused` réessaie 5 s : le focus est perdu pour de bon, ce n'est pas une attente trop courte du test.
+- Cause probable, d'après le code (non prouvée par un essai dédié) : `GalleryManager.tsx`, `confirmRemoval`, appelle `focusTitle` par `setTimeout(…, 0)`. S'il passe avant la fermeture de la fenêtre, la page est encore `inert` (`useModal.ts`) : l'appel au focus est sans effet, puis le bouton d'origine a disparu.
+- Ni `confirmRemoval` ni `useModal` ne sont touchés par FE-030. Un utilisateur au clavier ou au lecteur d'écran retombe en haut de page, par intermittence.
+- Suite proposée (hors FE-030, MINEUR) : donner le focus au titre depuis un effet exécuté après la fermeture, pas par un délai.
