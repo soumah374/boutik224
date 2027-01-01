@@ -25,17 +25,19 @@ function Filled({ text }: { text: string }) {
   });
 }
 
-/** « Version du 1 janvier 2027 », précédé de « Projet de » tant que le texte n'est pas validé. */
+/** « Version du 1er janvier 2027 », précédé de « Projet de » tant que le texte n'est pas validé. */
 export function VersionLine({ document }: { document: TextKey }) {
   const { t } = useTranslation();
   const [day, correction] = LEGAL.documents[document].version.split('.');
   const date = new Intl.DateTimeFormat('fr-GN', { dateStyle: 'long', timeZone: 'UTC' }).format(
     new Date(`${day}T00:00:00Z`),
   );
+  // Le premier du mois s'écrit « 1er » : `Intl` écrit « 1 ».
+  const written = date.replace(/^1 /, '1er ');
   const key = isValidated(document) ? 'legalPage.version' : 'legalPage.draftVersion';
   return (
     <p className={styles.version}>
-      {t(key, { date })}
+      {t(key, { date: written })}
       {correction && t('legalPage.correction', { n: correction })}
     </p>
   );
