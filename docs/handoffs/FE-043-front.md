@@ -1,6 +1,6 @@
 # FE-043 : conditions d'utilisation et confidentialité (frontend)
 
-Statut : PRÊT POUR QA, après le rejet du rapport `docs/qa/FE-043-front.md` (commit examiné 568138a). Branche `feat/FE-043-conditions-confidentialite`, dernier commit de code `477daf8`, `origin/main` (FE-049, de550f6) fusionnée.
+Statut : PRÊT POUR QA, après le rejet du rapport `docs/qa/FE-043-front.md` (commit examiné 568138a). Branche `feat/FE-043-conditions-confidentialite`, dernier commit de code `c793203`, `origin/main` (FE-049, de550f6) fusionnée.
 
 **Les deux textes sont des projets. Aucun n'est validé, rien n'est publié, aucun réglage `LEGAL_*` n'a été posé.** Le contrat d'API et le backend n'ont pas changé.
 
@@ -68,9 +68,13 @@ Comportements attendus **changés** par la revue, donc tests réécrits : « ver
 
 Tests antérieurs à FE-043 modifiés : `AppShell.test.tsx`, `test/server.ts`, `e2e/login-blocked.spec.ts` (contrôle axe page entière), et dans cette reprise `e2e/devenir-pro.spec.ts`, `e2e/shop.spec.ts`, `e2e/vitrine-gestion-maquette.spec.ts` (`/legal/` simulé, lu désormais à l'envoi).
 
-## Résultats sur `477daf8`
+## Résultats sur `c793203`
 
-RESULTATS
+- `npm run lint` (Prettier compris), `npm run typecheck`, `npm run build` : sans erreur.
+- `npm run api:generate` : client identique (`cmp`).
+- Vitest : 98 fichiers, 2 052 tests verts ; couverture 99,2 % des lignes, 94,76 % des branches.
+- Playwright : 392 verts.
+- Bundle initial : 121 Ko de JavaScript et 3,5 Ko de CSS en gzip (FE-049 comprise). `__LEGAL_PREVIEW__` absent de `dist/`.
 
 ## Affirmations et sources
 
@@ -235,6 +239,7 @@ Entre les étapes 6 et 7, personne n'est bloqué pour son compte (« Continuer p
 - Aucun essai contre le vrai backend ni sur un appareil réel ; aucune écoute avec un lecteur d'écran.
 - Les textes ont été confrontés au code par lecture ; `texts.test.ts` ne fige que les phrases qui avaient été fausses.
 - Impression vérifiée avec Chromium seulement. La répétition d'un en-tête de tableau n'est pas garantie par Safari.
+- Le message de blocage de la création de vitrine n'a pas de capture : il est couvert par les tests de composant seulement.
 - Les PDF ont été regardés ; le test automatique vérifie la structure et le nombre de pages, pas le texte de chaque page.
 - Contrairement à la consigne, une suite Vitest complète et 40 passages d'un test Playwright ont tourné pendant que `be014a-run` exécutait `pytest` (vérification enchaînée à la commande au lieu d'être lue avant).
 - Pas de revue par un agent relecteur (aucun outil d'agent dans cette session).
