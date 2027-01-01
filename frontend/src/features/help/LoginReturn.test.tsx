@@ -1,10 +1,11 @@
 /** FE-042, revue : l'aide depuis la connexion, le retour à l'étape quittée et la bonne réponse. */
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import '../../i18n';
 import { renderApp } from '../../test/render';
 import { API, apiError, exampleTokens, server } from '../../test/server';
+import { referentialHandlers } from '../../test/shopMocks';
 
 const OTP = `${API}/api/v1/auth/otp/`;
 const VERIFY = `${API}/api/v1/auth/verify/`;
@@ -20,6 +21,8 @@ beforeEach(() => {
   sms = 0;
   verified.length = 0;
   server.use(
+    // L'accueil, où mène la page demandée avant la connexion.
+    ...referentialHandlers,
     http.post(OTP, () => {
       sms++;
       return HttpResponse.json({ expires_in: 300, challenge_id: 'demande-1' }, { status: 202 });
@@ -186,10 +189,11 @@ describe('revenir à la connexion', () => {
   it('oublié à la déconnexion, y compris d’un autre compte', async () => {
     const { services } = renderApp('/aide');
     services.loginResume.save({ phone: PHONE, path: 'sms' });
-    services.tokens.set({ access: 'a', refresh: 'r' });
+    await screen.findByRole('heading', { level: 1 });
+    act(() => services.tokens.set({ access: 'a', refresh: 'r' }));
     expect(services.loginResume.read()).toBeUndefined();
     services.loginResume.save({ phone: PHONE, path: 'sms' });
-    services.tokens.clear();
+    act(() => services.tokens.clear());
     expect(services.loginResume.read()).toBeUndefined();
   });
 });
