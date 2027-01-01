@@ -883,6 +883,19 @@ describe('heure reculée puis rechargement (FE-049-a)', () => {
     expect(sent).toEqual([]);
   });
 
+  it('de petits reculs ne s’additionnent pas d’une page à l’autre', async () => {
+    const { sent, storage } = await lost();
+    clock.advance(10_000);
+    leave();
+    for (let n = 0; n < 2; n++) {
+      // La page précédente n'existe plus : ses écouteurs non plus.
+      vi.stubGlobal('window', new EventTarget());
+      clock.shiftWall(-1_900);
+      if (n === 0) page(storage);
+    }
+    await refused(sent, storage);
+  });
+
   it('heure stable : le jeton repart après rechargement, et rien ne reste ensuite', async () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
