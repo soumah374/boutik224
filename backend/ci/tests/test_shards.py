@@ -125,7 +125,7 @@ def test_assignment_is_balanced_and_independent_of_the_input_order():
     assert sorted(loads) == [15, 17]
 
 
-def test_tests_that_really_write_to_the_database_weigh_more(pytester):
+def test_database_tests_weigh_more_and_committing_ones_most(pytester):
     items = pytester.getitems(
         """
         import pytest
@@ -137,19 +137,23 @@ def test_tests_that_really_write_to_the_database_weigh_more(pytester):
         def test_rolled_back():
             pass
 
+        def test_rolled_back_by_fixture(db):
+            pass
+
         @pytest.mark.django_db(transaction=True)
         def test_committed():
             pass
 
-        def test_by_fixture(transactional_db):
+        def test_committed_by_fixture(transactional_db):
             pass
         """
     )
 
-    pure, rolled_back, committed, by_fixture = [shards.item_weight(item) for item in items]
+    pure, *weights = [shards.item_weight(item) for item in items]
 
-    assert pure == rolled_back == 1
-    assert committed == by_fixture == shards.TRANSACTIONAL_WEIGHT > 1
+    assert pure == 1
+    assert weights == [shards.DB_WEIGHT] * 2 + [shards.TRANSACTIONAL_WEIGHT] * 2
+    assert 1 < shards.DB_WEIGHT < shards.TRANSACTIONAL_WEIGHT
 
 
 def test_on_github_a_failure_names_the_part_and_the_test(pytester, tmp_path, monkeypatch):
