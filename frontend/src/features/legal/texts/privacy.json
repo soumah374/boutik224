@@ -45,10 +45,11 @@
       "summary": "Ce que vous mettez dans une vitrine est fait pour être vu du public.",
       "body": [
         "Nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position si vous la donnez, photos et réalisations : une fois la vitrine en ligne, tout le monde les voit.",
+        "C’est vous qui mettez votre vitrine en ligne.",
         "La position est facultative. Si votre atelier est chez vous, elle montre votre domicile.",
         "Les photos sont réduites puis réenregistrées sans les informations cachées de l’appareil photo, dont le lieu. Le fichier d’origine est supprimé après ce traitement.",
         "Toute personne qui a l’adresse d’une photo réduite peut la voir, même avant la mise en ligne de la vitrine.",
-        "Une photo qui ne sert plus nulle part est supprimée après 7 jours."
+        "Une photo qui ne sert plus nulle part est supprimée après 7 jours. D’ici là, qui a son adresse peut encore la voir."
       ]
     },
     {
