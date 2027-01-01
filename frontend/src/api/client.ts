@@ -212,7 +212,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (!sent || sent === 'unknown') return followPage(false);
     const elapsed = sinceFirstSend(sent);
     const over = elapsed === 'setBack' || (elapsed !== null && elapsed >= windowMs);
-    tokens.markSeen(sent.first, over ? null : Date.now());
+    // Ne redescend jamais : de petits reculs tolérés s'additionneraient sinon de page en page.
+    tokens.markSeen(sent.first, over ? null : Math.max(sent.seen ?? 0, Date.now()));
     followPage(!over);
   }
 
