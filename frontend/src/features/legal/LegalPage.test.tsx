@@ -3,6 +3,7 @@ import { axe } from 'vitest-axe';
 import { LEGAL } from '../../config/legal';
 import { asDraft, asValidated } from '../../test/legal';
 import '../../i18n';
+import privacy from './texts/privacy.json';
 import { renderApp } from '../../test/render';
 import privacy from './texts/privacy.json';
 import terms from './texts/terms.json';
@@ -76,4 +77,10 @@ it('les deux textes mènent l’un à l’autre', async () => {
   expect(
     within(screen.getByRole('main')).getByRole('link', { name: 'Politique de confidentialité' }),
   ).toHaveAttribute('href', '/confidentialite');
+});
+
+it('la confidentialité dit que le journal des actions de l’équipe est gardé', () => {
+  const text = JSON.stringify(privacy);
+  expect(text).toContain('journal des actions de l’équipe');
+  expect(text).toContain('Il n’est jamais effacé');
 });
