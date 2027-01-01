@@ -447,6 +447,7 @@
       "pro": "Votre compte devient professionnel dès la création, sans validation de l’équipe.",
       "public": "Votre vitrine n’est pas encore visible du public. Une fois en ligne, tout le monde verra ce que vous y avez mis : nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position, si vous la donnez, photos et réalisations.",
       "consent": "J’ai compris : je deviens professionnel et ces informations seront publiques.",
+      "consentPro": "J’ai compris : ces informations seront publiques.",
       "consentRequired": "Cochez la case pour créer votre vitrine.",
       "hidden": "Elle n’est pas encore visible du public. Vous la mettrez en ligne quand elle sera prête : il faudra un métier, un quartier et une photo de présentation.",
       "home": "Si votre atelier est chez vous, la position montre votre domicile.",

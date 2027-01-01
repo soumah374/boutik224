@@ -36,8 +36,8 @@ interface Props {
   held?: Held;
   submitLabel: string;
   pendingLabel: string;
-  /** Demande l'accord de la personne qui devient professionnelle. */
-  askConsent?: boolean;
+  /** Libellé de la case d'accord sur les informations publiques ; absent : pas d'accord demandé. */
+  consent?: string;
   /** Message d'une erreur qui ne concerne aucun champ. */
   errorMessage?: (error: unknown) => string;
   /** Ce qui est en cours, dit près du bouton. */
@@ -58,7 +58,7 @@ export function ShopForm({
   submitLabel,
   pendingLabel,
   onSubmit,
-  askConsent = false,
+  consent,
   errorMessage = messageFor,
   status,
   bannerExtra,
@@ -128,7 +128,7 @@ export function ShopForm({
       setBanner(undefined);
       setNotice(undefined);
       awaitsFields.current = false;
-      if (askConsent && !agreed) {
+      if (consent && !agreed) {
         setConsentMissing(true);
         needsFocus.current = true;
         return;
@@ -151,7 +151,7 @@ export function ShopForm({
       }
     },
     () => {
-      if (askConsent && !agreed) setConsentMissing(true);
+      if (consent && !agreed) setConsentMissing(true);
       awaitsFields.current = true;
       needsFocus.current = true;
       forceRender((n) => n + 1);
@@ -379,7 +379,7 @@ export function ShopForm({
           />
         </div>
       </section>
-      {askConsent && (
+      {consent && (
         <div className={shop.consent}>
           <div id="consent-text">
             <PublicInfo />
@@ -399,7 +399,7 @@ export function ShopForm({
               aria-invalid={consentMissing || undefined}
               aria-describedby={consentMissing ? 'consent-text consent-error' : 'consent-text'}
             />
-            {t('shop.present.consent')}
+            {consent}
           </label>
           <FieldMessage
             id="consent-error"

@@ -115,12 +115,11 @@ export default function ShopCreatePage() {
     const known = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY);
     if (!known || known.id !== draft.createdId || known.status === 'closed') {
       setBlocked(undefined);
-      const version = presenting
-        ? await consent.proof().catch((error: unknown) => {
-            if (error instanceof ProofError) setBlocked(error.failure);
-            throw error;
-          })
-        : undefined;
+      // Toute création, quel que soit le rôle : jamais de vitrine sans la preuve d'accord.
+      const version = await consent.proof().catch((error: unknown) => {
+        if (error instanceof ProofError) setBlocked(error.failure);
+        throw error;
+      });
       try {
         const body = {
           ...createPayload(values),
@@ -196,7 +195,8 @@ export default function ShopCreatePage() {
               initial={initial}
               communes={communes}
               trades={trades}
-              askConsent={presenting}
+              // Un compte déjà professionnel ne le « devient » pas.
+              consent={t(presenting ? 'shop.present.consent' : 'shop.present.consentPro')}
               errorMessage={errorText}
               status={consent.checking ? t('legal.shopChecking') : undefined}
               bannerExtra={
