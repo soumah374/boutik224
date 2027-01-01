@@ -67,8 +67,9 @@ class InMemoryEmailSender:
     failure: ClassVar[EmailTemporaryError | EmailPermanentError | None] = None
 
     def send(self, to: str, subject: str, text: str, *, purpose: str) -> None:
-        if type(self).failure is not None:
-            raise type(self).failure
+        failure = type(self).failure
+        if failure is not None:
+            raise failure
         type(self).sent.append(SentEmail(to=to, subject=subject, text=text, purpose=purpose))
 
     @classmethod
