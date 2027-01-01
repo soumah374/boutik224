@@ -1,8 +1,9 @@
 import { Phone, ShieldCheck } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
 import { Redirect } from '../../components/layout/Redirect';
 import { Motif } from '../../components/ui/Motif';
@@ -21,8 +22,20 @@ export default function LoginPage() {
   const { isAuthenticated, sessionExpired } = useSession();
   const destination = useLoginDestination();
   const stillOnPage = useStillOnPage();
+  const { loginResume } = useServices();
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  // Retour de l'aide : l'étape quittée. Rien n'est redemandé au serveur.
+  const [resumed] = useState(() => loginResume.read());
+  useEffect(() => loginResume.clear(), [loginResume]);
   // Numéro et code restent en mémoire : ni URL, ni stockage.
-  const [step, setStep] = useState<{ phone: string; path: CodePath } | null>(null);
+  const [step, setStep] = useState<{ phone: string; path: CodePath } | null>(
+    resumed?.path ? { phone: resumed.phone, path: resumed.path } : null,
+  );
+  /** Saisie de l'étape du numéro, pour la retrouver au retour de l'aide. */
+  const draft = useRef(resumed && !resumed.path ? resumed.phone : '');
+  /** La réponse de l'aide qui correspond à ce que l'écran affiche. */
+  const [trouble, setTrouble] = useState<string>();
+  const anchor = trouble ?? (step ? 'code-non-recu' : 'se-connecter');
   const [cameBack, setCameBack] = useState(false);
   const [late, setLate] = useState<LateRequest[]>([]);
   const lastLateId = useRef(0);
@@ -49,7 +62,14 @@ export default function LoginPage() {
         <LoginSteps current={step ? 'code' : 'phone'} />
         <Link
           className={styles.help}
-          to={`/aide#${step ? 'code-non-recu' : 'se-connecter'}`}
+          to={`/aide#${anchor}`}
+          onClick={() =>
+            loginResume.save({
+              phone: step?.phone ?? draft.current,
+              ...(step && { path: step.path }),
+              from,
+            })
+          }
           aria-label={t('help.fromLogin')}
         >
           <CircleHelp size={22} />
@@ -68,6 +88,8 @@ export default function LoginPage() {
           {step === null ? (
             <PhoneStep
               focusOnMount={cameBack}
+              draft={draft}
+              onTrouble={setTrouble}
               onLeavePending={leavePending}
               onLateSettled={settleLate}
               onSent={(phone) => {
@@ -82,9 +104,11 @@ export default function LoginPage() {
             <CodeStep
               key={step.path}
               {...step}
+              onTrouble={setTrouble}
               onSwitch={(path) => setStep({ ...step, path })}
               onChangePhone={() => {
                 setCameBack(true);
+                draft.current = '';
                 setStep(null);
               }}
             />

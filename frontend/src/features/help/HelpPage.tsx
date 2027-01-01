@@ -1,25 +1,58 @@
-import { ShieldCheck, Store, UserRound, MessageCircle, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeft,
+  MessageCircle,
+  Plus,
+  ShieldCheck,
+  Store,
+  UserRound,
+  type LucideIcon,
+} from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
+import { useServices } from '../../app/ServicesContext';
+import type { LoginResume } from '../auth/loginResume';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { Contact } from './Contact';
 import styles from './Help.module.css';
-import { CONTACT_ID, TOPICS, type Question } from './topics';
+import './helpTexts';
+import { CONTACT_ID, TOPICS, topicOf, type Action, type Question } from './topics';
 import { useAnchor } from './useAnchor';
 
-const ACTIONS: Record<NonNullable<Question['action']>, { to: string; icon: LucideIcon }> = {
+const ACTIONS: Record<Action, { to: string; icon: LucideIcon }> = {
   profile: { to: '/profil', icon: UserRound },
   shop: { to: '/vitrine', icon: Store },
+  present: { to: '/vitrine/nouvelle', icon: Plus },
   contact: { to: `/aide#${CONTACT_ID}`, icon: MessageCircle },
 };
 
+/** Seulement pour qui vient de la connexion ; la page demandée avant elle est gardée. */
+function BackToLogin({ resume }: { resume: LoginResume }) {
+  const { t } = useTranslation();
+  return (
+    <Link className={styles.link} to="/connexion" replace state={{ from: resume.from }}>
+      <ArrowLeft size={22} />
+      {t('help.back')}
+    </Link>
+  );
+}
+
+/** Les réponses citent les boutons de l'écran que la personne va retrouver. */
+const VARIANTS = { sms: 'aSms', team: 'aTeam' } as const;
+
 /** `<details>` natif : clavier et lecteur d'écran sans rien ajouter. */
-function Answer({ id, action }: Question) {
+function Answer({
+  id,
+  actions = [],
+  topic,
+  resume,
+}: Question & { topic: string; resume: LoginResume | undefined }) {
   const { t } = useTranslation();
   const question = t(`help.questions.${id}.q`);
-  const paragraphs = t(`help.questions.${id}.a`, { returnObjects: true }) as string[];
-  const go = action && ACTIONS[action];
+  const variant = resume?.path ? VARIANTS[resume.path] : 'a';
+  const paragraphs = t([`help.questions.${id}.${variant}`, `help.questions.${id}.a`], {
+    returnObjects: true,
+  }) as string[];
   return (
     <details id={id} className={styles.question}>
       <summary>{question}</summary>
@@ -27,12 +60,22 @@ function Answer({ id, action }: Question) {
         {paragraphs.map((text) => (
           <p key={text}>{text}</p>
         ))}
-        {go && (
-          <Link className={styles.link} to={go.to}>
-            <go.icon size={22} />
-            {t(`help.actions.${action}`)}
-          </Link>
-        )}
+        {resume && topic === 'login' && <BackToLogin resume={resume} />}
+        {actions.map((action) => {
+          const { to, icon: Icon } = ACTIONS[action];
+          return (
+            <Link
+              key={action}
+              className={styles.link}
+              to={to}
+              // Le sujet du message à l'équipe : celui de cette réponse.
+              {...(action === 'contact' && { state: { topic } })}
+            >
+              <Icon size={22} />
+              {t(`help.actions.${action}`)}
+            </Link>
+          );
+        })}
         <Link
           className={styles.permalink}
           to={`/aide#${id}`}
@@ -48,7 +91,9 @@ function Answer({ id, action }: Question) {
 /** Aide et contact : textes seuls, aucun appel d'API, lisible hors ligne. */
 export default function HelpPage() {
   const { t } = useTranslation();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
+  const resume = useServices().loginResume.read();
+  const asked = (state as { topic?: string } | null)?.topic;
   const page = useRef<HTMLElement>(null);
   useDocumentTitle(t('help.title'));
   useAnchor(page);
@@ -64,6 +109,7 @@ export default function HelpPage() {
         <ShieldCheck size={24} />
         <p>{t('help.warning')}</p>
       </div>
+      {resume && <BackToLogin resume={resume} />}
       <nav aria-label={t('help.summary')}>
         <ul className={styles.summary}>
           {subjects.map(({ id, label }) => (
@@ -79,11 +125,11 @@ export default function HelpPage() {
             {t(`help.topics.${key}`)}
           </h2>
           {questions.map((question) => (
-            <Answer key={question.id} {...question} />
+            <Answer key={question.id} {...question} topic={key} resume={resume} />
           ))}
         </section>
       ))}
-      <Contact anchor={hash.slice(1)} />
+      <Contact topic={asked ?? topicOf(hash.slice(1))?.key} />
     </main>
   );
 }

@@ -1,13 +1,16 @@
 import { ExternalLink, Mail, Phone, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import button from '../../components/ui/Button.module.css';
 import { cx } from '../../components/ui/cx';
 import { BRAND_NAME } from '../../config/brand';
 import { CONTACT, type ContactHours } from '../../config/contact';
 import { formatPhone } from '../../lib/phone';
 import styles from './Help.module.css';
-import { CONTACT_ID, TOPICS, topicOf } from './topics';
+import { CONTACT_ID, TOPICS } from './topics';
+
+const SUBJECTS = [...TOPICS.map((topic) => topic.key), 'other'];
 
 /** Lien qui quitte l'application : l'adresse de la page ne suit pas (`noreferrer`). */
 function Outside({ href, label, icon: Icon }: { href: string; label: string; icon: LucideIcon }) {
@@ -26,14 +29,15 @@ function Outside({ href, label, icon: Icon }: { href: string; label: string; ico
 
 /**
  * Message prérempli fait de textes fixes seulement : rien de la personne, ni de l'adresse de la
- * page. L'ancre sert à choisir un sujet dans la liste, jamais à écrire le message.
+ * page. La réponse d'où l'on vient choisit un sujet dans la liste, jamais le texte du message.
  */
-function WhatsApp({ number, anchor }: { number: string; anchor: string }) {
+function WhatsApp({ number, topic }: { number: string; topic: string | undefined }) {
   const { t } = useTranslation();
-  const asked = topicOf(anchor)?.key;
-  const [chosen, setChosen] = useState({ asked, key: asked ?? 'other' });
-  // Une autre réponse ouverte change le sujet ; l'ancre des contacts garde celui qu'on avait.
-  if (asked && asked !== chosen.asked) setChosen({ asked, key: asked });
+  const { key: visit } = useLocation();
+  const asked = SUBJECTS.find((key) => key === topic);
+  const [chosen, setChosen] = useState({ visit, key: asked ?? 'other' });
+  // Chaque lien suivi depuis une réponse remet son sujet, même après un autre choix.
+  if (asked && visit !== chosen.visit) setChosen({ visit, key: asked });
   const message = t('help.contact.message', { topic: t(`help.topics.${chosen.key}`) });
   const href = `https://wa.me/${number.replace('+', '')}?text=${encodeURIComponent(message)}`;
 
@@ -43,9 +47,9 @@ function WhatsApp({ number, anchor }: { number: string; anchor: string }) {
         {t('help.contact.subject')}
         <select
           value={chosen.key}
-          onChange={(event) => setChosen({ asked: chosen.asked, key: event.target.value })}
+          onChange={(event) => setChosen({ visit: chosen.visit, key: event.target.value })}
         >
-          {[...TOPICS.map((topic) => topic.key), 'other'].map((key) => (
+          {SUBJECTS.map((key) => (
             <option key={key} value={key}>
               {t(`help.topics.${key}`)}
             </option>
@@ -80,7 +84,7 @@ function Hours({ hours }: { hours: ContactHours[] }) {
 }
 
 /** Seules les coordonnées remplies dans `config/contact.ts` ont un bouton. */
-export function Contact({ anchor }: { anchor: string }) {
+export function Contact({ topic }: { topic: string | undefined }) {
   const { t } = useTranslation();
   const { whatsapp, phone, email, hours } = CONTACT;
   const reachable = Boolean(whatsapp || phone || email);
@@ -94,7 +98,7 @@ export function Contact({ anchor }: { anchor: string }) {
       {reachable && (
         <>
           <p>{t('help.contact.outside', { brand: BRAND_NAME })}</p>
-          {whatsapp && <WhatsApp number={whatsapp} anchor={anchor} />}
+          {whatsapp && <WhatsApp number={whatsapp} topic={topic} />}
           {phone && (
             <>
               <Outside href={`tel:${phone}`} label={t('help.contact.call')} icon={Phone} />

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { KeyRound, LogIn, MessageSquare } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import { lateOutcome, type LateRequest } from './LateRequests';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
 import { SmsWaitNotice } from './SmsWaitNotice';
+import { useHelpTrouble } from './useHelpTrouble';
 import { useSmsPending } from './useSmsChallenge';
 import { useSmsWait } from './useSmsWait';
 import { VerifyBlockNotice } from './VerifyBlockNotice';
@@ -30,6 +31,9 @@ interface PhoneStepProps {
   /** La personne a un code donné par l'équipe. */
   onTeamCode: (phone: string) => void;
   focusOnMount: boolean;
+  /** Saisie du numéro, gardée par `LoginPage`. */
+  draft: MutableRefObject<string>;
+  onTrouble: (anchor: string | undefined) => void;
   /** La personne quitte l'étape alors qu'une demande de SMS n'a pas encore de réponse. */
   onLeavePending: (phone: string) => number;
   onLateSettled: (id: number, outcome: LateRequest['outcome']) => void;
@@ -37,6 +41,7 @@ interface PhoneStepProps {
 
 export function PhoneStep(props: PhoneStepProps) {
   const { onSent, onResume, onTeamCode, focusOnMount, onLeavePending, onLateSettled } = props;
+  const { draft, onTrouble } = props;
   const { t } = useTranslation();
   const lateId = useRef<number | null>(null);
   // Rappel attaché à la mutation : il est appelé même après la disparition de cette étape.
@@ -57,7 +62,7 @@ export function PhoneStep(props: PhoneStepProps) {
   });
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { phone: '' },
+    defaultValues: { phone: draft.current },
   });
   const fieldError = form.formState.errors.phone?.message;
   // Sans réponse, un SMS peut arriver : sans identifiant, son code ne servira pas.
@@ -74,6 +79,7 @@ export function PhoneStep(props: PhoneStepProps) {
   const { block, remaining, active } = useVerifyBlock(verifyBlocks, typed, 'sms');
   const resumable = useSmsPending(typed);
   const wait = useSmsWait(typed);
+  useHelpTrouble(onTrouble, Boolean(block && active), request.error);
   const { setFocus } = form;
   useEffect(() => {
     if (focusOnMount) setFocus('phone');
@@ -100,6 +106,7 @@ export function PhoneStep(props: PhoneStepProps) {
             announce="alert"
             onChange={(value) => {
               field.onChange(value);
+              draft.current = value;
               // Pendant l'envoi, on garde le suivi de la demande partie.
               if (!request.isPending) request.reset();
             }}

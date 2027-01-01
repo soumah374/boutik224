@@ -7,11 +7,13 @@ export interface Topic {
   questions: Question[];
 }
 
+export type Action = 'profile' | 'shop' | 'present' | 'contact';
+
 export interface Question {
   /** Ancre de la question, et clé de `help.questions`. À ne pas renommer : des liens la portent. */
   id: string;
-  /** Lien d'action sous la réponse. */
-  action?: 'profile' | 'shop' | 'contact';
+  /** Liens d'action sous la réponse. */
+  actions?: Action[];
 }
 
 export const CONTACT_ID = 'contact';
@@ -22,9 +24,9 @@ export const TOPICS: Topic[] = [
     key: 'login',
     questions: [
       { id: 'comment-me-connecter' },
-      { id: 'code-non-recu', action: 'contact' },
-      { id: 'trop-d-essais', action: 'contact' },
-      { id: 'compte-desactive', action: 'contact' },
+      { id: 'code-non-recu', actions: ['contact'] },
+      { id: 'trop-d-essais', actions: ['contact'] },
+      { id: 'compte-desactive', actions: ['contact'] },
       { id: 'code-secret' },
     ],
   },
@@ -32,20 +34,20 @@ export const TOPICS: Topic[] = [
     id: 'ma-vitrine',
     key: 'shop',
     questions: [
-      { id: 'creer-ma-vitrine', action: 'shop' },
-      { id: 'vitrine-visible', action: 'shop' },
-      { id: 'modifier-ma-vitrine', action: 'shop' },
+      { id: 'creer-ma-vitrine', actions: ['present'] },
+      { id: 'vitrine-visible', actions: ['shop'] },
+      { id: 'modifier-ma-vitrine', actions: ['shop'] },
       { id: 'numero-affiche' },
-      { id: 'signaler-une-vitrine', action: 'contact' },
+      { id: 'signaler-une-vitrine', actions: ['contact'] },
     ],
   },
   {
     id: 'mes-photos',
     key: 'photos',
     questions: [
-      { id: 'ajouter-des-photos', action: 'shop' },
+      { id: 'ajouter-des-photos', actions: ['shop'] },
       { id: 'photo-refusee' },
-      { id: 'ranger-mes-photos', action: 'shop' },
+      { id: 'ranger-mes-photos', actions: ['shop'] },
     ],
   },
   {
@@ -57,10 +59,10 @@ export const TOPICS: Topic[] = [
     id: 'mon-compte',
     key: 'account',
     questions: [
-      { id: 'modifier-mon-nom', action: 'profile' },
-      { id: 'mes-appareils', action: 'profile' },
-      { id: 'messages-de-publicite', action: 'profile' },
-      { id: 'supprimer-mon-compte', action: 'profile' },
+      { id: 'modifier-mon-nom', actions: ['profile'] },
+      { id: 'mes-appareils', actions: ['profile', 'contact'] },
+      { id: 'messages-de-publicite', actions: ['profile'] },
+      { id: 'supprimer-mon-compte', actions: ['profile', 'contact'] },
       { id: 'sans-reseau' },
     ],
   },

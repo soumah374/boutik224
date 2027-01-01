@@ -1,0 +1,182 @@
+{
+  "help": {
+    "title": "Aide et contact",
+    "summary": "Sujets de l’aide",
+    "warning": "Ne donnez votre code de connexion à personne. L’équipe ne le demande jamais, ni par message ni au téléphone.",
+    "permalink": "Lien de cette réponse",
+    "permalinkOf": "Lien de cette réponse : {{question}}",
+    "actions": {
+      "profile": "Ouvrir mon profil",
+      "shop": "Ouvrir ma vitrine",
+      "contact": "Voir les contacts",
+      "present": "Présenter mon activité"
+    },
+    "topics": {
+      "login": "Se connecter",
+      "shop": "Ma vitrine",
+      "photos": "Mes photos",
+      "cards": "Mes cartes",
+      "account": "Mon compte et mes données",
+      "other": "Autre question"
+    },
+    "questions": {
+      "comment-me-connecter": {
+        "q": "Comment me connecter ?",
+        "a": [
+          "Saisissez votre numéro de téléphone, puis touchez « Recevoir le code ». Un code à 6 chiffres vous est envoyé par SMS : saisissez-le.",
+          "Première fois ? Votre compte est créé à la première connexion."
+        ]
+      },
+      "code-non-recu": {
+        "q": "Je ne reçois pas le code",
+        "a": [
+          "Vérifiez le numéro, puis attendez quelques minutes.",
+          "Redemandez le code : touchez « Recevoir le code » ou « Recevoir un nouveau code ». Si vous ne pouvez pas toucher le bouton, attendez le temps affiché.",
+          "Toujours rien ? Adressez-vous à l’équipe. Elle peut vous donner un code : touchez « J’ai un code de l’équipe » et saisissez-le dans les 5 minutes."
+        ],
+        "aSms": [
+          "Attendez quelques minutes, puis touchez « Renvoyer le code ». Si vous ne pouvez pas toucher le bouton, attendez le temps affiché.",
+          "Mauvais numéro ? Touchez « Changer de numéro ».",
+          "Toujours rien ? Adressez-vous à l’équipe. Elle peut vous donner un code : touchez « J’ai un code de l’équipe » et saisissez-le dans les 5 minutes."
+        ],
+        "aTeam": [
+          "Saisissez le code que l’équipe vous a donné. Il ne marche que 5 minutes.",
+          "S’il ne marche pas, demandez-en un nouveau à l’équipe. Vous pouvez aussi toucher « Recevoir un code par SMS ».",
+          "Mauvais numéro ? Touchez « Changer de numéro »."
+        ]
+      },
+      "trop-d-essais": {
+        "q": "L’écran dit « Trop d’essais »",
+        "a": [
+          "La connexion est en pause après plusieurs essais. Attendez le temps affiché.",
+          "Un nouveau SMS ne lève pas ce blocage. L’équipe peut vous donner un code, valable 5 minutes : touchez « J’ai un code de l’équipe »."
+        ],
+        "aTeam": [
+          "La connexion est en pause après plusieurs essais. Attendez le temps affiché.",
+          "L’équipe vous donne un nouveau code ? Il ne marche que 5 minutes. Si le bouton « L’équipe m’a donné un nouveau code » est affiché, touchez-le. Puis saisissez le code."
+        ]
+      },
+      "compte-desactive": {
+        "q": "L’écran dit « Ce compte est désactivé »",
+        "a": ["Vous ne pouvez plus vous connecter avec ce compte. Adressez-vous à l’équipe."]
+      },
+      "code-secret": {
+        "q": "Qui peut me demander mon code ?",
+        "a": [
+          "Personne. Votre code de connexion est secret : ne le donnez à personne. L’équipe ne le demande jamais.",
+          "Si le SMS n’arrive pas, c’est l’équipe qui peut vous donner un code. Vous le saisissez vous-même dans l’application. Ne le dites et ne l’envoyez à personne."
+        ]
+      },
+      "creer-ma-vitrine": {
+        "q": "Comment créer ma vitrine ?",
+        "a": [
+          "Connectez-vous, ouvrez « Profil » ou « Vitrine », puis touchez « Présenter mon activité ». Votre compte devient professionnel, sans validation de l’équipe.",
+          "Déjà professionnel ? Touchez « Créer ma vitrine »."
+        ]
+      },
+      "vitrine-visible": {
+        "q": "Le public voit-il ma vitrine ?",
+        "a": [
+          "Pas dès sa création. Tant qu’elle n’est pas en ligne, le public ne la voit pas. « Ma vitrine » affiche son état."
+        ]
+      },
+      "modifier-ma-vitrine": {
+        "q": "Comment modifier ma vitrine ?",
+        "a": [
+          "Ouvrez « Vitrine », puis touchez « Modifier ». Une vitrine fermée ne peut plus être modifiée."
+        ]
+      },
+      "numero-affiche": {
+        "q": "Mon numéro est-il affiché ?",
+        "a": [
+          "Le numéro de votre compte n’est pas affiché, sauf si vous le saisissez dans la vitrine. Les numéros saisis sous « Vous joindre » seront visibles de tous quand la vitrine sera en ligne."
+        ]
+      },
+      "signaler-une-vitrine": {
+        "q": "Comment signaler une vitrine ?",
+        "a": [
+          "L’application n’a pas encore de bouton pour signaler. Adressez-vous à l’équipe et donnez le nom de la vitrine."
+        ]
+      },
+      "ajouter-des-photos": {
+        "q": "Comment ajouter des photos de mon travail ?",
+        "a": [
+          "Ouvrez « Vitrine », puis « Gérer mes réalisations » : ce sont les photos de votre travail. Choisissez une photo, puis ajoutez-la. Il faut un compte professionnel et du réseau.",
+          "30 photos au maximum. Une légende est possible : les numéros de téléphone y sont masqués."
+        ]
+      },
+      "photo-refusee": {
+        "q": "Pourquoi ma photo est-elle refusée ?",
+        "a": [
+          "La photo est peut-être trop lourde. Choisissez une photo plus légère.",
+          "Certaines photos ne sont pas acceptées, par exemple celles de certains iPhone. Essayez une autre photo."
+        ]
+      },
+      "ranger-mes-photos": {
+        "q": "Comment ranger ou retirer une photo ?",
+        "a": [
+          "Dans « Gérer mes réalisations », utilisez « Monter » et « Descendre », puis « Enregistrer l’ordre ». « Retirer » enlève la photo de votre vitrine."
+        ]
+      },
+      "cartes-de-fidelite": {
+        "q": "Puis-je avoir une carte de fidélité ?",
+        "a": ["Pas encore dans l’application. Les cartes de fidélité arrivent bientôt."]
+      },
+      "a-quoi-sert-une-carte": {
+        "q": "À quoi servira une carte ?",
+        "a": [
+          "Le commerçant confirmera votre passage : un tampon s’ajoutera. Carte pleine, vous recevrez la récompense."
+        ]
+      },
+      "modifier-mon-nom": {
+        "q": "Comment modifier mon nom ?",
+        "a": [
+          "Ouvrez « Profil », changez « Nom affiché » sous « Mes informations », puis enregistrez."
+        ]
+      },
+      "mes-appareils": {
+        "q": "J’ai perdu mon téléphone",
+        "a": [
+          "Connectez-vous sur un autre téléphone. Dans « Profil », regardez « Appareils connectés ».",
+          "Tous peuvent s’appeler « Appareil sans nom ». Gardez « Cet appareil » et déconnectez tous les autres.",
+          "Téléphone perdu avec sa carte SIM ? Contactez l’équipe."
+        ]
+      },
+      "messages-de-publicite": {
+        "q": "Comment refuser la publicité ?",
+        "a": [
+          "Dans « Profil », sous « Communications », décochez « Recevoir des communications marketing ». Vous pouvez changer d’avis à tout moment."
+        ]
+      },
+      "supprimer-mon-compte": {
+        "q": "Comment supprimer mon compte ?",
+        "a": [
+          "Dans « Profil », en bas, touchez « Supprimer mon compte », cochez la case, puis confirmez.",
+          "C’est définitif. Votre nom et votre numéro sont effacés, vos appareils déconnectés, et votre vitrine est fermée et vidée.",
+          "Vous ne pouvez plus vous connecter ? Adressez-vous à l’équipe."
+        ]
+      },
+      "sans-reseau": {
+        "q": "Que puis-je lire sans réseau ?",
+        "a": [
+          "Cette page, les communes et les métiers déjà affichés sur l’accueil, et les dernières vitrines ouvertes sur ce téléphone : 10 au plus, pendant 7 jours, sans leurs photos.",
+          "Pour publier ou modifier, il faut du réseau."
+        ]
+      }
+    },
+    "contact": {
+      "title": "Contacter l’équipe",
+      "soon": "Les contacts de l’équipe arrivent bientôt.",
+      "outside": "Ces boutons ouvrent une autre application, en dehors de {{brand}}.",
+      "subject": "Votre sujet",
+      "whatsapp": "Ouvrir WhatsApp",
+      "message": "Bonjour, j’ai une question sur {{brand}}. Sujet : {{topic}}.",
+      "call": "Appeler",
+      "email": "Envoyer un e-mail",
+      "hours": "Horaires",
+      "range": "{{from}} à {{to}}",
+      "reminder": "N’écrivez jamais votre code de connexion dans un message."
+    },
+    "back": "Revenir à la connexion"
+  }
+}

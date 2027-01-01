@@ -14,6 +14,7 @@ import { sendOutcome, useRequestOtp, useVerifyOtp } from './authApi';
 import styles from './Login.module.css';
 import { serverPhoneError } from './serverPhoneError';
 import { SmsWaitNotice } from './SmsWaitNotice';
+import { useHelpTrouble } from './useHelpTrouble';
 import { useSmsPending } from './useSmsChallenge';
 import { useSmsWait } from './useSmsWait';
 import { VerifyBlockNotice } from './VerifyBlockNotice';
@@ -24,10 +25,11 @@ interface CodeStepProps {
   path: CodePath;
   onChangePhone: () => void;
   onSwitch: (path: CodePath) => void;
+  onTrouble: (anchor: string | undefined) => void;
 }
 
 export function CodeStep(props: CodeStepProps) {
-  const { phone, path, onChangePhone, onSwitch } = props;
+  const { phone, path, onChangePhone, onSwitch, onTrouble } = props;
   const { t } = useTranslation();
   const sms = path === 'sms';
   const verify = useVerifyOtp();
@@ -49,6 +51,7 @@ export function CodeStep(props: CodeStepProps) {
   // Sur l'écran de l'équipe, le message du blocage affiché ne dit rien des SMS.
   const explainSms = !sms && smsBlocked;
   const locked = active && !block?.teamCode;
+  useHelpTrouble(onTrouble, active || smsBlocked, verify.error, request.error);
   // Le 429 de la vérification a son propre affichage, celui du blocage.
   const verifyError =
     verify.error instanceof ApiError && verify.error.status === 429 ? null : verify.error;
