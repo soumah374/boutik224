@@ -262,3 +262,52 @@ describe('la réponse utile, avec les boutons visibles au retour', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('numéro retenu pour l’aide', () => {
+  it.each(['/profil', '/', '/vitrine/nouvelle'])(
+    'oublié dès que l’on quitte l’aide pour %s',
+    async (to) => {
+      const { services, visit } = renderApp('/connexion');
+      await toSmsStep();
+      await openHelp();
+      expect(services.loginResume.read()).toBeDefined();
+      await visit(to);
+      await waitFor(() => expect(services.loginResume.read()).toBeUndefined());
+    },
+  );
+
+  it('gardé d’une réponse de l’aide à l’autre', async () => {
+    const { services, visit } = renderApp('/connexion');
+    await toSmsStep();
+    await openHelp();
+    await visit('/aide#code-non-recu');
+    expect(services.loginResume.read()).toBeDefined();
+  });
+
+  it('effacé au retour sur la connexion', async () => {
+    const { services } = renderApp('/connexion');
+    await toSmsStep();
+    await openHelp();
+    await returnToLogin();
+    await screen.findByLabelText('Code reçu par SMS');
+    expect(services.loginResume.read()).toBeUndefined();
+  });
+
+  it('« Changer de numéro » vide le champ sans passer par l’aide', async () => {
+    renderApp('/connexion');
+    await toTeamStep();
+    await click('Changer de numéro');
+    expect(await phoneField()).toHaveDisplayValue('');
+  });
+});
+
+describe('numéro oublié avant une redirection vers la connexion', () => {
+  it('« Ouvrir mon profil » sans session : la connexion repart de zéro', async () => {
+    const { visit } = renderApp('/connexion');
+    await toSmsStep();
+    await openHelp();
+    await visit('/profil');
+    expect(await phoneField()).toHaveDisplayValue('');
+    expect(screen.queryByLabelText('Code reçu par SMS')).not.toBeInTheDocument();
+  });
+});

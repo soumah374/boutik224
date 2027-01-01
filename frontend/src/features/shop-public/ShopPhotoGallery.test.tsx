@@ -281,3 +281,15 @@ describe('retour du téléphone', () => {
     expect(await title()).toBeInTheDocument();
   });
 });
+
+describe('visite répétée, serveur en échec', () => {
+  it('aucune place vide ne reste', async () => {
+    const storage = memoryStorage();
+    saveShop(storage, parseShop({ ...exampleShop, photos: photos(3) })!);
+    server.use(http.get(SHOP, () => HttpResponse.json({ code: 'x' }, { status: 500 })));
+    open(storage);
+    await title();
+    await screen.findByRole('alert', undefined, { timeout: 5000 });
+    expect(section()).not.toBeInTheDocument();
+  });
+});

@@ -493,3 +493,73 @@ describe('mise en ligne à vérifier, vue depuis le QR code', () => {
     expect(screen.getByRole('main')).not.toHaveTextContent(/pas encore|Mettez|mettez/);
   });
 });
+
+describe('réserves de la contre-revue', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    act(() => void window.dispatchEvent(new Event('online')));
+  });
+
+  const visibility = (state: 'visible' | 'hidden') =>
+    act(async () => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+  it('de retour sur l’écran : relit ; écran caché : ne relit pas', async () => {
+    const { state } = await lost();
+    state.down = false;
+    const reads = state.reads;
+    await visibility('hidden');
+    await act(() => delay(100));
+    expect(state.reads).toBe(reads);
+    await visibility('visible');
+    expect(await done()).toBeInTheDocument();
+  });
+
+  it('« Vérifier » hors ligne : dit que le réseau manque encore', async () => {
+    const { state, user } = await lost();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => void window.dispatchEvent(new Event('offline')));
+    const reads = state.reads;
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    expect(await within(card()).findByText(/Pas de connexion/)).toBeInTheDocument();
+    expect(state.reads).toBe(reads);
+  });
+
+  it('403 sur une vitrine déjà lue : la page de refus la remplace', async () => {
+    const state = account();
+    answer(state, () => {
+      server.use(http.get(MINE, () => fail('permission_denied', 403)));
+      return fail('shop_incomplete', 422, { missing: ['photo'] });
+    });
+    const { user } = await open();
+    await user.click(submit());
+    expect(
+      await screen.findByText('Cette page est réservée aux comptes professionnels.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Atelier Mariama' })).not.toBeInTheDocument();
+  });
+
+  const HELP = 'Aide et contact';
+
+  it('suspendue : « adressez-vous à l’équipe » mène aux contacts', async () => {
+    account({ status: 'suspended' });
+    await open();
+    const region = screen.getByRole('region', { name: 'Votre vitrine est suspendue' });
+    expect(within(region).getByRole('link', { name: HELP })).toHaveAttribute(
+      'href',
+      '/aide#contact',
+    );
+  });
+
+  it('photo impossible : de même', async () => {
+    account({ photos: [] }, 'client');
+    await open();
+    await screen.findByText(/votre compte ne peut plus en ajouter/);
+    expect(within(card()).getByRole('link', { name: HELP })).toHaveAttribute(
+      'href',
+      '/aide#contact',
+    );
+  });
+});

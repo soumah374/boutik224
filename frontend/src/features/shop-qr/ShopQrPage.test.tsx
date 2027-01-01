@@ -375,3 +375,32 @@ describe('session à reconnecter', () => {
     expect(await screen.findByRole('button', { name: 'Se reconnecter' })).toBeInTheDocument();
   });
 });
+
+describe('doute levé sur le QR code', () => {
+  it('renouvelé : le résultat est dit et reçoit le focus', async () => {
+    const { state, user } = await lost();
+    state.down = false;
+    await user.click(button('Vérifier'));
+    const said = await screen.findByText(/Nouveau QR code prêt/);
+    await waitFor(() => expect(said.closest('[role="status"]')).toHaveFocus());
+  });
+
+  it('pas renouvelé : l’ancien code reste bon, et c’est dit', async () => {
+    const state = account();
+    state.rotate = () => {
+      state.down = true;
+      return HttpResponse.error();
+    };
+    const { user } = await open();
+    await code();
+    await user.click(button('Renouveler le QR code'));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Renouveler' }),
+    );
+    await screen.findByRole('button', { name: 'Vérifier' });
+    state.down = false;
+    await user.click(button('Vérifier'));
+    const said = await screen.findByText('Le QR code n’a pas changé.');
+    await waitFor(() => expect(said.closest('[role="status"]')).toHaveFocus());
+  });
+});

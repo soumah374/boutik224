@@ -630,3 +630,52 @@ describe('ajout', () => {
     release();
   });
 });
+
+describe('doute levé : le résultat est dit, le focus ne tombe pas', () => {
+  const title = () => screen.getByRole('heading', { level: 1 });
+
+  async function doubted(
+    write: (state: ReturnType<typeof shop>) => void,
+    act_: (user: ReturnType<typeof userEvent.setup>) => Promise<void>,
+    method: 'delete' | 'put' | 'post',
+  ) {
+    const state = shop(photos(2));
+    const path =
+      method === 'delete' ? `${PHOTOS}:id/` : method === 'put' ? `${PHOTOS}order/` : PHOTOS;
+    server.use(
+      http[method](path, () => {
+        write(state);
+        state.link.down = true;
+        return HttpResponse.error();
+      }),
+    );
+    const { user } = await open();
+    await screen.findByText('2 photos sur 10');
+    await act_(user);
+    await screen.findByRole('button', { name: 'Vérifier' }, slow);
+    state.link.down = false;
+    await user.click(button('Vérifier'));
+  }
+  const remove = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(button('Retirer la photo 1'));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer' }),
+    );
+  };
+  const reorder = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(button('Descendre la photo 1'));
+    await user.click(button('Enregistrer l’ordre'));
+  };
+
+  it.each([
+    ['retrait passé', 'delete', remove, [photo(2)], 'Photo retirée.'],
+    ['retrait non passé', 'delete', remove, null, 'La photo n’a pas été retirée.'],
+    ['ordre passé', 'put', reorder, [photo(2), photo(1)], 'Ordre enregistré.'],
+    ['ordre non passé', 'put', reorder, null, 'L’ordre n’a pas changé.'],
+    ['ajout non passé', 'post', upload, null, 'La photo n’a pas été ajoutée.'],
+  ] as const)('%s', async (_, method, gesture, after, said) => {
+    await doubted((state) => after && state.set([...after]), gesture, method);
+    expect(await screen.findByText(said, undefined, slow)).toBeInTheDocument();
+    await waitFor(() => expect(title()).toHaveFocus());
+  });
+});
