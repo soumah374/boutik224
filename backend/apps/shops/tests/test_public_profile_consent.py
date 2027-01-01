@@ -110,3 +110,15 @@ def test_the_agreement_cannot_be_sent_when_updating_a_shop(refs):
 
     assert response.status_code == 400
     assert not LegalAcceptance.objects.exists()
+
+
+@pytest.mark.parametrize("published_version", [PROFILE, ""], ids=["dépassée", "rien de publié"])
+def test_a_refused_version_does_not_use_up_the_creation_quota(refs, settings, published_version):
+    """La personne n'y est pour rien : elle recharge la version et recommence (m2, revue QA)."""
+    settings.SHOP_CREATE_LIMIT = 1
+    settings.LEGAL_PUBLIC_PROFILE_VERSION = published_version
+    user = make_client()
+    for _ in range(3):
+        assert post(user, refs, **{FIELD: "2026-01-01"}).status_code == 409
+
+    assert post(user, refs).status_code == 201
