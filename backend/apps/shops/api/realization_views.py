@@ -60,6 +60,13 @@ def _error_example(name: str, code: str, message: str, status_code: str, **detai
     )
 
 
+_PUBLISH_403 = _error(
+    "Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel "
+    "(`not_professional`, `details.reason` : `removed_by_admin`, `ambassador`, `team` ou "
+    "`client`)."
+)
+
+
 def _user(request: Request) -> User:
     return cast(User, request.user)
 
@@ -125,8 +132,9 @@ class ShopRealizationListView(APIView):
         tags=[TAG],
         summary="Ajouter une réalisation à ma galerie",
         description=(
-            "Propriétaire uniquement. `media_id` : un de ses médias à l'état `ready` (envoi : "
-            "`POST /media/upload-url/`, puis `complete`, puis attendre `ready`). La réalisation "
+            "Propriétaire professionnel uniquement. `media_id` : un de ses médias à l'état "
+            "`ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre "
+            "`ready`). La réalisation "
             "est placée en fin de galerie. Rejouer la même demande (même média, même légende) "
             "renvoie 200 sans doublon. 30 réalisations au plus."
         ),
@@ -136,7 +144,7 @@ class ShopRealizationListView(APIView):
             201: serializers.RealizationSerializer,
             400: _error("Saisie invalide (`validation_error`) ou galerie complète."),
             401: _error("Non authentifié."),
-            403: _error("Pas le propriétaire (`not_owner`)."),
+            403: _PUBLISH_403,
             404: _error("Vitrine (`not_found`) ou média (`media_not_found`) introuvable."),
             409: _error(
                 "Média en traitement (`media_not_ready`), déjà dans la galerie "
@@ -200,6 +208,7 @@ class ShopRealizationDetailView(APIView):
             400: _error("Saisie invalide (`validation_error`)."),
             409: _CLOSED_ERROR,
             **_OWNER_ERRORS,
+            403: _PUBLISH_403,
         },
         examples=[
             OpenApiExample("Requête", value={"caption": "Porte sculptée"}, request_only=True),

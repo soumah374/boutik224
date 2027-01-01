@@ -1834,7 +1834,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter une réalisation à ma galerie
-         * @description Propriétaire uniquement. `media_id` : un de ses médias à l'état `ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre `ready`). La réalisation est placée en fin de galerie. Rejouer la même demande (même média, même légende) renvoie 200 sans doublon. 30 réalisations au plus.
+         * @description Propriétaire professionnel uniquement. `media_id` : un de ses médias à l'état `ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre `ready`). La réalisation est placée en fin de galerie. Rejouer la même demande (même média, même légende) renvoie 200 sans doublon. 30 réalisations au plus.
          */
         post: operations["shops_realizations_create"];
         delete?: never;
@@ -10878,7 +10878,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel (`not_professional`). */
+            /** @description Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel (`not_professional`, `details.reason` : `removed_by_admin`, `ambassador`, `team` ou `client`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11431,7 +11431,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas le propriétaire (`not_owner`). */
+            /** @description Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel (`not_professional`, `details.reason` : `removed_by_admin`, `ambassador`, `team` ou `client`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11579,7 +11579,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas le propriétaire (`not_owner`). */
+            /** @description Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel (`not_professional`, `details.reason` : `removed_by_admin`, `ambassador`, `team` ou `client`). */
             403: {
                 headers: {
                     [name: string]: unknown;

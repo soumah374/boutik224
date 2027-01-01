@@ -265,7 +265,8 @@ class ShopPhotoCreateView(APIView):
             401: _error("Non authentifié."),
             403: _error(
                 "Pas le propriétaire (`not_owner`), ou compte qui n'est plus professionnel "
-                "(`not_professional`)."
+                "(`not_professional`, `details.reason` : `removed_by_admin`, `ambassador`, "
+                "`team` ou `client`)."
             ),
             404: _error("Vitrine (`not_found`) ou média (`media_not_found`) introuvable."),
             409: _error(
