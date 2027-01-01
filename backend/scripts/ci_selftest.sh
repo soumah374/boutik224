@@ -103,6 +103,9 @@ restore_parts() { rm -rf "$WORK/parts"; cp -R "$WORK/parts.orig" "$WORK/parts"; 
 rm -f "$WORK/parts/coverage.2"
 expect_fail "mesure de couverture absente détectée" tests-combine "mesure de couverture absente" ci/tests
 restore_parts
+printf 'illisible' >"$WORK/parts/coverage.2"
+expect_fail "mesure de couverture illisible détectée" tests-combine "mesure de couverture illisible" ci/tests
+restore_parts
 rm -f "$WORK/parts/manifest-2.json"
 expect_fail "partie manquante détectée" tests-combine "partie 2/2 : manifeste absent" ci/tests
 restore_parts
