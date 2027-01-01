@@ -159,7 +159,7 @@ test('un visiteur devient professionnel en créant sa vitrine, au clavier pour l
 
   await expect(page.getByRole('heading', { name: 'Atelier Mariama' })).toBeVisible();
   await expect(page.getByText(/Votre compte est maintenant professionnel/)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Ajouter une photo' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ajouter une photo', exact: true })).toBeVisible();
   await expect(mainNav(page).getByRole('link', { name: 'Vitrine' })).toHaveAttribute(
     'href',
     '/vitrine',
@@ -225,7 +225,7 @@ for (const look of LOOKS) {
     await fill(page);
     await page.getByRole('checkbox', { name: CONSENT }).check();
     await page.getByRole('button', { name: 'Créer ma vitrine' }).click();
-    await expect(page.getByRole('link', { name: 'Ajouter une photo' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ajouter une photo', exact: true })).toBeVisible();
     await inspect(page, `${look.name}-creee`, false);
   });
 
