@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hmac
 from datetime import datetime, timedelta
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Never
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
@@ -399,3 +399,66 @@ class AdminOtpIssue(models.Model):
 
     def __str__(self) -> str:
         return f"Génération {self.pk}"
+
+
+class AppendOnlyQuerySet(models.QuerySet["LegalAcceptance"]):
+    def update(self, **kwargs: Any) -> Never:
+        raise TypeError("Un accord enregistré ne se modifie pas.")
+
+    def delete(self) -> Never:
+        raise TypeError("Un accord enregistré ne s'efface pas.")
+
+
+class LegalAcceptance(models.Model):
+    """Accord donné par une personne à la version d'un texte (BE-075) : la preuve, écrite une fois.
+
+    Ni adresse IP, ni appareil, ni numéro. Conservée à la suppression du compte : elle ne désigne
+    alors plus qu'un compte anonyme.
+    """
+
+    class Document(models.TextChoices):
+        TERMS = "terms", "Conditions d'utilisation"
+        PRIVACY = "privacy", "Politique de confidentialité"
+        PUBLIC_PROFILE = "public_profile", "Informations publiques de la vitrine"
+
+    class Context(models.TextChoices):
+        SIGNUP = "signup", "Premier accord (inscription)"
+        NEW_VERSION = "new_version", "Nouvelle version"
+        SHOP_CREATION = "shop_creation", "Création de la vitrine"
+
+    # PROTECT : un compte ne s'efface pas, il s'anonymise. Index : la contrainte d'unicité suffit.
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+        verbose_name="compte",
+    )
+    document = models.CharField(max_length=20, choices=Document.choices)
+    version = models.CharField(max_length=20)
+    context = models.CharField("contexte", max_length=20, choices=Context.choices)
+    accepted_at = models.DateTimeField("date (UTC)", default=timezone.now)
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name = "accord sur un texte"
+        verbose_name_plural = "accords sur les textes"
+        default_permissions = ("view",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "document", "version"], name="uniq_legal_acceptance"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Accord {self.pk}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise TypeError("Un accord enregistré ne se modifie pas.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Never:
+        raise TypeError("Un accord enregistré ne s'efface pas.")

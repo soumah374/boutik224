@@ -138,3 +138,22 @@ class AccountNotEligibleError(DomainError):
     code = "account_not_eligible"
     message = "Ce compte doit être actif et avoir un numéro vérifié."
     status_code = 409
+
+
+class LegalNotPublishedError(DomainError):
+    """Aucune version publiée : rien à accepter, rien n'est enregistré (BE-075)."""
+
+    code = "legal_not_published"
+    message = "Ce texte n'est pas encore publié."
+    status_code = 409
+
+
+class LegalVersionOutdatedError(DomainError):
+    """Version inconnue ou dépassée. `details` : la version courante, par champ de la demande."""
+
+    code = "legal_version_outdated"
+    message = "Ce texte a changé. Relisez la version actuelle avant de l'accepter."
+    status_code = 409
+
+    def __init__(self, current: dict[str, str]) -> None:
+        super().__init__(details=dict(current))
