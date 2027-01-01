@@ -57,6 +57,12 @@ for (const theme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await open(page);
       for (const name of ['Passer', SEEK, PRESENT]) await inFirstScreen(page, name);
+      // Deux boutons, pas deux liens de texte : ni soulignés, ni calés à gauche sur deux lignes.
+      for (const name of [SEEK, PRESENT]) {
+        const button = page.getByRole('link', { name });
+        await expect(button).toHaveCSS('text-decoration-line', 'none');
+        await expect(button).toHaveCSS('text-align', 'center');
+      }
       expect(await overflow(page)).toEqual({ page: 0, spilled: [] });
       expect(await brokenWords(page)).toEqual([]);
       expect(await smallTargets(page)).toEqual([]);
