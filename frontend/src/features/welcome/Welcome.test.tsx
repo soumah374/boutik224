@@ -11,7 +11,7 @@ import { referentialHandlers } from '../../test/shopMocks';
 const KEY = 'boutik224.welcome';
 const TITLE = 'Bienvenue sur Boutik224';
 const HOME = 'Trouvez les bonnes mains, près de chez vous.';
-const SEEK = 'Je cherche un commerce ou un artisan';
+const SEEK = 'Je suis client';
 const PRESENT = 'Je présente mon activité';
 
 beforeAll(() =>
@@ -60,7 +60,7 @@ describe('première visite sur l’accueil', () => {
     const today = within(main).getByRole('list', { name: 'Aujourd’hui' });
     expect(within(today).getAllByRole('listitem')).toHaveLength(2);
     // Ce qui n'existe pas encore est dit « bientôt ».
-    expect(main).toHaveTextContent('Bientôt : la recherche et la mise en ligne des vitrines.');
+    expect(main).toHaveTextContent('Bientôt : la recherche d’un commerce ou d’un artisan.');
     expect(within(main).getByRole('link', { name: SEEK })).toBeInTheDocument();
     expect(within(main).getByRole('link', { name: PRESENT })).toBeInTheDocument();
     expect(within(main).getByRole('link', { name: 'Passer' })).toBeInTheDocument();
@@ -152,8 +152,10 @@ describe('fermer l’accueil', () => {
     await user.click(screen.getByRole('link', { name: PRESENT }));
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
     expect(address()).toBe('/connexion');
-    // Le focus ne se perd pas avec l'écran fermé.
-    expect(document.activeElement).not.toBe(document.body);
+    // Le titre de la page d'arrivée est annoncé.
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Connexion' })).toHaveFocus(),
+    );
     await user.type(screen.getByLabelText('Numéro de téléphone'), '622 12 34 56');
     await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
     await user.type(await screen.findByLabelText('Code reçu par SMS'), '048213');
@@ -179,7 +181,10 @@ describe('jamais en travers du chemin', () => {
     '/administration',
     '/vitrines',
     '/cartes',
+    '/?q=pain',
+    '/?metier=couture',
     '/?commune=matam',
+    '/?quartier=matam-madina',
     '/#contenu',
     // Retour d'un lien que l'application ne connaît pas (paiement à venir) : renvoi à l'accueil.
     '/paiement/retour',
@@ -192,6 +197,40 @@ describe('jamais en travers du chemin', () => {
     );
     noWelcome();
     expect(storage.getItem(KEY)).toBeNull();
+  });
+
+  // Suivi des réseaux sociaux : ni un filtre ni une ancre de l'application.
+  it.each(['/?fbclid=abc', '/?utm_source=whatsapp', '/#_=_'])(
+    'la racine avec %s est une première visite',
+    async (route) => {
+      first(route);
+      expect(await welcome()).toBeInTheDocument();
+    },
+  );
+
+  it.each(['/?commune=matam', '/#contenu'])(
+    'depuis %s, « Accueil » reste sur l’accueil ; il s’affiche à la visite suivante',
+    async (route) => {
+      const user = userEvent.setup();
+      first(route);
+      await home();
+      await user.click(within(nav()).getByRole('link', { name: 'Accueil' }));
+      await home();
+      noWelcome();
+      await user.click(within(nav()).getByRole('link', { name: 'Mes cartes' }));
+      await screen.findByRole('heading', { level: 1, name: 'Mes cartes de fidélité' });
+      await user.click(within(nav()).getByRole('link', { name: 'Accueil' }));
+      expect(await welcome()).toBeInTheDocument();
+    },
+  );
+
+  it('session déjà enregistrée à l’ouverture : ni accueil, et retenu comme déjà vu', async () => {
+    // Les personnes connectées avant la mise en service : un jeton, pas encore la clé.
+    const storage = memoryStorage({ 'boutik224.refresh': 'refresh-1' });
+    first('/', { storage });
+    await home();
+    noWelcome();
+    expect(storage.getItem(KEY)).toBe('1');
   });
 
   it('après un lien direct, la première visite de l’accueil le montre', async () => {
@@ -228,7 +267,7 @@ describe('jamais en travers du chemin', () => {
     noWelcome();
   });
 
-  it('connectée dès l’ouverture sur une autre page : retenu comme déjà vu', async () => {
+  it('connexion après le démarrage, sur une autre page : retenu comme déjà vu', async () => {
     const storage = memoryStorage();
     first('/vitrines', { storage, withSession: true });
     await screen.findByRole('main');
@@ -295,5 +334,68 @@ describe('revoir l’accueil', () => {
     await user.click(screen.getByRole('link', { name: SEEK }));
     await home();
     noWelcome();
+  });
+});
+
+describe('une fois fermé, il ne revient pas', () => {
+  it.each(['Passer', SEEK, 'Accueil'])(
+    'après « %s » : ni ancre, ni « Accueil », ni retour ou avance',
+    async (name) => {
+      const user = userEvent.setup();
+      const view = first();
+      await welcome();
+      const link =
+        name === 'Accueil'
+          ? within(nav()).getByRole('link', { name })
+          : screen.getByRole('link', { name });
+      await user.click(link);
+      await home();
+      await view.visit('/#contenu');
+      noWelcome();
+      await user.click(within(nav()).getByRole('link', { name: 'Accueil' }));
+      await view.visit('/#contenu');
+      noWelcome();
+      await view.back();
+      noWelcome();
+      await view.back();
+      noWelcome();
+    },
+  );
+
+  it('encore ouvert, le lien d’évitement le garde', async () => {
+    const view = first();
+    await welcome();
+    await view.visit('/#contenu');
+    expect(await welcome()).toBeInTheDocument();
+  });
+
+  it.each(['Passer', SEEK])(
+    '« %s » remplace l’écran : « retour » n’y revient pas',
+    async (name) => {
+      const user = userEvent.setup();
+      const view = renderApp('/');
+      await home();
+      await user.click(screen.getByRole('link', { name: 'Découvrir Boutik224' }));
+      await welcome();
+      await user.click(screen.getByRole('link', { name }));
+      await home();
+      await view.back();
+      await home();
+      expect(address()).toBe('/');
+      noWelcome();
+    },
+  );
+
+  it('revenir en arrière sur l’accueil ne reprend pas le focus', async () => {
+    const user = userEvent.setup();
+    const view = renderApp('/bienvenue');
+    await welcome();
+    await user.click(screen.getByRole('link', { name: 'Passer' }));
+    const title = await home();
+    await waitFor(() => expect(title).toHaveFocus());
+    await user.click(within(nav()).getByRole('link', { name: 'Mes cartes' }));
+    await screen.findByRole('heading', { level: 1, name: 'Mes cartes de fidélité' });
+    await view.back();
+    expect(await home()).not.toHaveFocus();
   });
 });

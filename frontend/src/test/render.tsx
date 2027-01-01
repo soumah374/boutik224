@@ -79,7 +79,8 @@ export function renderApp(
     sleep: testSleep(options.sleep),
   });
   opened.push(services);
-  // Les autres tests partent d'une personne qui l'a déjà vu, sans rien écrire dans son stockage.
+  // Les autres tests partent d'une personne qui a déjà vu l'accueil des nouveaux venus : l'écran
+  // n'est jamais dû. `services.ts` note quand même la clé pour une session (il garde sa référence).
   if (!options.firstVisit) services.welcome = { due: () => false, done: () => undefined };
   if (options.withSession) services.tokens.set({ access: 'access-1', refresh: 'refresh-1' });
   const history: { navigate?: NavigateFunction } = {};
@@ -94,7 +95,9 @@ export function renderApp(
   );
   /** Bouton « retour » du téléphone. */
   const back = () => act(async () => void history.navigate!(-1));
-  return { ...view, services, storage, tabStorage, back };
+  /** Autre entrée d'historique, comme une ancre ou un retour en avant. */
+  const visit = (to: string) => act(async () => void history.navigate!(to));
+  return { ...view, services, storage, tabStorage, back, visit };
 }
 
 /** Rend un composant isolé avec les services (client API simulé par MSW) et une session. */

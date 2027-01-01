@@ -13,7 +13,7 @@ import {
 const SHOTS = process.env.SHOTS_DIR;
 test.use({ deviceScaleFactor: 1, storageState: { cookies: [], origins: [] } });
 
-const SEEK = 'Je cherche un commerce ou un artisan';
+const SEEK = 'Je suis client';
 const PRESENT = 'Je présente mon activité';
 
 const communes = [
@@ -109,7 +109,7 @@ test('au clavier, une fois seulement, puis à la demande', async ({ page }) => {
 test('choix professionnel : la connexion, et le retour ne remontre rien', async ({ page }) => {
   await open(page);
   await page.getByRole('link', { name: PRESENT }).click();
-  await page.getByRole('heading', { level: 1, name: 'Connexion' }).waitFor();
+  await expect(page.getByRole('heading', { level: 1, name: 'Connexion' })).toBeFocused();
   await expect(page).toHaveURL(/\/connexion$/);
   await page.goBack();
   await expect(home(page)).toBeVisible();
@@ -150,4 +150,56 @@ test('« Aller au contenu » ne le ferme pas', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#contenu$/);
   await expect(welcome(page)).toBeVisible();
+});
+
+const skipToContent = async (page: Page) => {
+  await page.getByRole('link', { name: 'Aller au contenu' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#contenu$/);
+};
+
+for (const way of ['Passer', SEEK, 'Accueil']) {
+  test(`après « ${way} », ni ancre, ni « Accueil », ni retour ou avance`, async ({ page }) => {
+    await open(page);
+    await page.getByRole('link', { name: way, exact: true }).click();
+    await home(page).waitFor();
+    await skipToContent(page);
+    await expect(welcome(page)).toHaveCount(0);
+    await page.getByRole('link', { name: 'Accueil', exact: true }).click();
+    await expect(welcome(page)).toHaveCount(0);
+    await skipToContent(page);
+    await expect(welcome(page)).toHaveCount(0);
+    for (const move of ['goBack', 'goBack', 'goForward'] as const) {
+      await page[move]();
+      await expect(welcome(page)).toHaveCount(0);
+    }
+  });
+}
+
+// Le dernier format oblige à défiler pour toucher le choix.
+for (const [width, height] of [
+  [360, 740],
+  [1280, 800],
+  [360, 420],
+] as const) {
+  for (const way of ['Passer', SEEK]) {
+    test(`« ${way} » à ${width}×${height} : l’accueil s’ouvre en haut`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await page.getByRole('link', { name: way }).click();
+      await expect(home(page)).toBeFocused();
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    });
+  }
+}
+
+test('« Découvrir » depuis le bas de l’accueil : l’écran s’ouvre en haut', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 500 });
+  await open(page);
+  await page.getByRole('link', { name: 'Passer' }).click();
+  await page.getByRole('link', { name: 'Découvrir Boutik224' }).click();
+  await expect(welcome(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
