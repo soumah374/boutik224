@@ -32,7 +32,15 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-/** Ce qui arrive bientôt : l'activation, tant qu'elle n'est pas faite. */
+/** Ce que « vous avez déjà une vitrine » doit ajouter quand le public ne la voit pas. */
+const UNSEEN: Record<string, string | undefined> = {
+  registered: 'shop.notice.notYetOnline',
+  phone_verified: 'shop.notice.notYetOnline',
+  suspended: 'shop.notice.notVisible',
+  closed: 'shop.notice.notVisible',
+};
+
+/** Ce qui arrive bientôt : la mise en ligne, tant qu'elle n'est pas faite. */
 const LATER: Record<string, string | undefined> = {
   registered: 'shop.laterNote',
   phone_verified: 'shop.laterNote',
@@ -154,11 +162,14 @@ export default function ShopPage() {
       </main>
     );
   }
+  // Les autres bandeaux le disent déjà.
+  const unseen = notice === 'exists' ? UNSEEN[mine.data.status ?? 'registered'] : undefined;
   return (
     <main className={fiche.page}>
       {notice && (
         <div className={shop.notice}>
           <Announced text={t(`shop.notice.${notice}`)} />
+          {unseen && <Announced text={t(unseen)} />}
           {notice === 'becamePro' && (
             <>
               <p>{t('shop.notice.realizations')}</p>

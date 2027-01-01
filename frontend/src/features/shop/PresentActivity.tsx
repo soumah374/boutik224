@@ -26,3 +26,15 @@ export function PublicInfo() {
     </>
   );
 }
+
+/** « Ma vitrine » sans vitrine : le détail et l'accord sont sur l'écran de création. */
+export function PresentOverview() {
+  const { t } = useTranslation();
+  return (
+    <>
+      {['page', 'hidden', 'later', 'pro'].map((key) => (
+        <p key={key}>{t(`shop.present.overview.${key}`)}</p>
+      ))}
+    </>
+  );
+}

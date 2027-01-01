@@ -71,7 +71,11 @@ export default function ShopCreatePage() {
    */
   const recover = async (error: unknown, wasAbsent: boolean): Promise<Shop> => {
     const found = await fetchMyShop(api).catch(() => null);
-    if (!found) throw error;
+    if (!found) {
+      // La vitrine a pu être créée : le rôle en mémoire ne vaut plus. Sans attendre la relecture.
+      void reloadProfile(queryClient);
+      throw error;
+    }
     queryClient.setQueryData(MY_SHOP_KEY, found);
     await reloadProfile(queryClient);
     if (!wasAbsent) throw new ApiError({ status: 409, code: 'shop_exists', message: '' });

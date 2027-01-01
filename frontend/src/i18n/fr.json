@@ -270,7 +270,7 @@
     "edit": "Modifier ma vitrine",
     "whatsappLink": "Écrire sur WhatsApp",
     "closedDay": "Fermé",
-    "laterNote": "L’activation de la vitrine arrive bientôt.",
+    "laterNote": "La mise en ligne de la vitrine arrive bientôt.",
     "none": {
       "title": "Vous n'avez pas encore de vitrine",
       "text": "Créez votre vitrine pour faire connaître votre activité.",
@@ -399,7 +399,9 @@
       "saved": "Vos modifications sont enregistrées.",
       "becamePro": "Votre vitrine est créée. Votre compte est maintenant professionnel. Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
       "realizations": "Vous pouvez déjà préparer vos réalisations, les photos de votre travail. Elles ne remplacent pas la photo de présentation demandée pour la mise en ligne.",
-      "addRealizations": "Ajouter des réalisations"
+      "addRealizations": "Ajouter des réalisations",
+      "notYetOnline": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
+      "notVisible": "Elle n’est pas visible du public."
     },
     "publicLink": "Vue publique",
     "manage": "Gérer ma vitrine",
@@ -415,7 +417,13 @@
       "consentRequired": "Cochez la case pour créer votre vitrine.",
       "hidden": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application. Pour la mettre en ligne, il faudra un métier, un quartier et une photo de présentation.",
       "home": "Si votre atelier est chez vous, la position montre votre domicile.",
-      "account": "Le numéro de votre compte n’est pas affiché, sauf si vous le saisissez ici."
+      "account": "Le numéro de votre compte n’est pas affiché, sauf si vous le saisissez ici.",
+      "overview": {
+        "page": "Votre vitrine sera une page publique pour faire connaître votre activité.",
+        "hidden": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
+        "later": "Les annonces et la carte de fidélité arrivent bientôt pour les professionnels.",
+        "pro": "En la créant, vous devenez professionnel, sans validation de l’équipe."
+      }
     },
     "refused": {
       "ambassador": "Un compte ambassadeur ne peut pas ouvrir de vitrine. Pour votre commerce, adressez-vous à l’équipe {{brand}}.",
