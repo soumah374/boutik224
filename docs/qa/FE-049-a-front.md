@@ -1,11 +1,64 @@
 # Rapport QA FE-049-a et FE-043-a – front
 
-**Date :** 2027-01-01
-**Commit examiné :** c489e81 (base 8311a03), PR 106
-**VERDICT : REJETÉ**
-BLOQUANT : 1 · MAJEUR : 1 · MINEUR : 4
+**Date :** 2027-01-01 (contre-revue)
+**Commit examiné :** 27d72d4 (base 8311a03), PR 106
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (n5, nouveau)
 
-Le rejet porte sur le point 1 de FE-049-a (session). Les points 2 à 4 et FE-043-a sont bons.
+## Contre-revue du 2027-01-01 (27d72d4)
+
+La correction de l'heure reculée est retirée. M1 est accepté par décision du responsable : sa pire
+conséquence est une reconnexion.
+
+### État des points
+
+| Point | État | Preuve |
+|---|---|---|
+| B1 | levé | sonde 2 sur 2 ; 27 scénarios et 3 000 sessions identiques à 8311a03 |
+| Diff de session | conforme | `resend.ts` et `tokens.ts` identiques à 8311a03 ; `client.ts` : seul `Math.floor(slot.wait)` |
+| M1 | accepté, écrit | fiche et passation §6, avec la conséquence |
+| n1 | sans objet | les gardes citées ont disparu avec le code |
+| n2 | levé | sans `consentPro`, 1 échec |
+| n3 | levé | texte actionnable ; le message suit le code reçu ensuite ; sans l'effet, 1 échec |
+| n4 | levé | « revenez sur cette page plus tard » |
+| Tests utiles | aucun perdu | `resume.test.ts` : 43 lignes ajoutées, aucune retirée par rapport à 8311a03 |
+
+### Chiffres
+
+- **Simulation d'origine, 3 000 sessions :** 0 session perdue de plus que sur 8311a03, 0 de moins ; 7 envois au
+  plus ; 93 envois après 35 s des deux côtés (maximum 61 997 ms des deux côtés) ; 0 révocation.
+- **Scénarios :** veille, heure avancée ou reculée, rechargement, page tuée, deux onglets, sans Web Locks,
+  stockage plein ou illisible, anciennes données : résultats identiques, y compris les limites
+  (dernier départ à 612 s avec 600 s de fermeture et de recul).
+- **Tolérance `Retry-After` :** sans elle, 3 échecs. Au plus 1 ms d'attente en plus, sept envois inchangés.
+- **Rouge rejoué sur 036e811 :** `resume.test.ts` 5 échecs sur 74 (les quatre cas de B1 et la liste des clés) ;
+  photos et QR 3 sur 69. Tests avant correctifs (e833fea, 36cd8e4).
+- **`fe049a-node` :** ESLint, Prettier et `tsc` sans erreur ; 29 fichiers, 809 tests ciblés verts.
+- **CI (run 53136124842) :** Vitest 98 fichiers et 2 070 tests verts, lignes 99,21 %, branches 94,79 % ; Playwright 393 verts ;
+  `frontend-ci-ok` et `backend-ci-ok` verts.
+
+### [MINEUR] n5 – Avec `Retry-After: 3`, le budget de sept envois s'use plus vite
+- **Où :** `frontend/src/api/client.ts`, boucle de `rotate` (effet voulu de la tolérance).
+- **Observé :** sur 8311a03, une demande recevant `Retry-After: 3` n'envoie souvent qu'une fois ; elle envoie
+  désormais trois fois, comme pour toute autre coupure. Si le réseau ne revient qu'après le septième envoi, la
+  session est fermée là où il en restait un avant. En simulation où **tous** les échecs portent
+  `Retry-After: 3` (1 000 sessions, horaires absolus) : 144 sessions perdues en plus, 17 sauvées ; aucune
+  révocation. Sans cet en-tête, ou avec 10 s : aucun écart. Sous recul de l'heure (limite M1), les envois
+  après 35 s sont aussi plus nombreux (75 contre 14).
+- **Portée :** il faut qu'un serveur ou un relais réponde avec ce délai exact de façon répétée. Dans le dépôt,
+  seuls les quotas posent `Retry-After`, avec le temps restant de la fenêtre. Fréquence réelle non mesurée,
+  attendue négligeable.
+- **Attendu :** rien avant le pilote ; à savoir si un relais impose `Retry-After: 3`.
+
+### Non vérifié
+
+Aucun vrai navigateur pour la session en dehors de la CI, ni vrai serveur, appareil ou lecteur d'écran ; pas de
+Lighthouse, `npm audit` ni Stryker ; bundle non remesuré (la passation annonce 121,2 Ko). Le point 5 de
+FE-049-a (appareils réels) reste à faire.
+
+---
+
+## Historique : première revue (c489e81), REJETÉ, 1 BLOQUANT · 1 MAJEUR · 4 MINEUR
 
 ## 1. Discipline TDD
 
