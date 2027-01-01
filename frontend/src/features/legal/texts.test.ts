@@ -76,3 +76,16 @@ describe('conditions : aucun engagement que rien ne tient', () => {
     expect(part(terms, 'fin')).toContain('Un compte suspendu');
   });
 });
+
+describe('avec la mise en ligne, les photos et le QR code (FE-049)', () => {
+  it('le commerçant met sa vitrine en ligne lui-même, avec ses conditions', () => {
+    const shop = part(terms, 'vitrine');
+    expect(shop).toContain('Vous la mettez vous-même en ligne');
+    expect(shop).toContain('un métier, un quartier et une photo de présentation');
+    expect(shop).toContain('renouveler le QR code : l’ancien ne marche plus');
+  });
+
+  it('une photo retirée reste visible à son adresse jusqu’à sa suppression', () => {
+    expect(part(privacy, 'vitrine')).toContain('D’ici là, qui a son adresse peut encore la voir');
+  });
+});
