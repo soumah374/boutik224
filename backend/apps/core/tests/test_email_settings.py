@@ -63,3 +63,46 @@ def test_real_startup_refuses_a_single_smtp_setting():
     result = boot_prod(EMAIL_SMTP_HOST="smtp.example.com")
     assert result.returncode != 0
     assert "EMAIL_PROVIDER" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "127.0.0.2",
+        "0.0.0.0",  # noqa: S104 - valeur refusée
+        "localhost.",
+        "LOCALHOST",
+        "api.localhost",
+        "::1",
+        "[::1]",
+        "::",
+        "::ffff:127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.1",
+        "192.168.1.4",
+        "169.254.169.254",
+        "127.1",
+        "2130706433",
+        "0x7f.0.0.1",
+        "relais",
+        "relais.",
+        "mail.local",
+        "mail.internal",
+        "mailhog",
+    ],
+)
+def test_local_or_unroutable_smtp_servers_are_refused(monkeypatch, host):
+    with pytest.raises(ImproperlyConfigured, match="EMAIL_SMTP_HOST"):
+        import_prod(monkeypatch, **{**SMTP, "EMAIL_SMTP_HOST": host})
+
+
+@pytest.mark.parametrize("host", ["smtp.example.com", "smtp.example.com.", "93.184.216.34"])
+def test_public_smtp_servers_are_accepted(monkeypatch, host):
+    assert import_prod(monkeypatch, **{**SMTP, "EMAIL_SMTP_HOST": host}).EMAIL_PROVIDER == "smtp"
+
+
+@pytest.mark.parametrize("timeout", ["0", "-1", "31", "inf", "nan"])
+def test_smtp_timeout_is_bounded_at_startup(timeout):
+    result = boot_prod(**SMTP, EMAIL_SMTP_TIMEOUT=timeout)
+    assert result.returncode != 0
+    assert "EMAIL_SMTP_TIMEOUT" in result.stderr
