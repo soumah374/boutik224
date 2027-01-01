@@ -9,7 +9,12 @@ from celery.schedules import crontab
 from kombu import Exchange, Queue
 
 from .database import connection_options
-from .prod_checks import parse_sms_prices, validate_int_range, validate_trusted_proxy_count
+from .prod_checks import (
+    parse_sms_prices,
+    validate_int_range,
+    validate_legal_versions,
+    validate_trusted_proxy_count,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -48,6 +53,34 @@ SHOP_CREATE_LIMIT = validate_int_range(
 )
 SHOP_CREATE_WINDOW_SECONDS = validate_int_range(
     "SHOP_CREATE_WINDOW_SECONDS", env("SHOP_CREATE_WINDOW_SECONDS", default="3600"), 60, 86_400
+)
+# BE-075 : versions publiées des textes (AAAA-MM-JJ, au besoin suivie de .1 à .99). Vides : rien
+# n'est demandé ni enregistré. `*_REQUIRED_VERSION` : dernière version qui exige un nouvel accord.
+_LEGAL_VERSIONS = {
+    name: env(name, default="")
+    for name in (
+        "LEGAL_TERMS_VERSION",
+        "LEGAL_TERMS_REQUIRED_VERSION",
+        "LEGAL_PRIVACY_VERSION",
+        "LEGAL_PRIVACY_REQUIRED_VERSION",
+        "LEGAL_PUBLIC_PROFILE_VERSION",
+    )
+}
+validate_legal_versions(_LEGAL_VERSIONS)
+LEGAL_TERMS_VERSION = _LEGAL_VERSIONS["LEGAL_TERMS_VERSION"]
+LEGAL_TERMS_REQUIRED_VERSION = _LEGAL_VERSIONS["LEGAL_TERMS_REQUIRED_VERSION"]
+LEGAL_PRIVACY_VERSION = _LEGAL_VERSIONS["LEGAL_PRIVACY_VERSION"]
+LEGAL_PRIVACY_REQUIRED_VERSION = _LEGAL_VERSIONS["LEGAL_PRIVACY_REQUIRED_VERSION"]
+LEGAL_PUBLIC_PROFILE_VERSION = _LEGAL_VERSIONS["LEGAL_PUBLIC_PROFILE_VERSION"]
+# Enregistrements d'accord demandés par personne sur la fenêtre, rejeux compris.
+LEGAL_ACCEPTANCE_LIMIT = validate_int_range(
+    "LEGAL_ACCEPTANCE_LIMIT", env("LEGAL_ACCEPTANCE_LIMIT", default="20"), 1, 1000
+)
+LEGAL_ACCEPTANCE_WINDOW_SECONDS = validate_int_range(
+    "LEGAL_ACCEPTANCE_WINDOW_SECONDS",
+    env("LEGAL_ACCEPTANCE_WINDOW_SECONDS", default="3600"),
+    60,
+    86_400,
 )
 SHOP_LINK_IP_LIMIT = env.int("SHOP_LINK_IP_LIMIT", default=120)
 SHOP_LINK_IP_WINDOW_SECONDS = env.int("SHOP_LINK_IP_WINDOW_SECONDS", default=60)
