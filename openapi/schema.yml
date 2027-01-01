@@ -7511,7 +7511,20 @@ paths:
                     whatsapp_url: https://wa.me/224622123456
                     photos:
                     - id: 3
-                      key: shops/7/facade.jpg
+                      key: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                      images:
+                        '200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                          width: 200
+                          height: 150
+                        '600':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                          width: 600
+                          height: 450
+                        '1200':
+                          url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                          width: 1200
+                          height: 900
                     rating_average: 4.6
                     rating_count: 12
                     field_verified: false
@@ -7575,7 +7588,9 @@ paths:
     get:
       operationId: shops_retrieve
       description: Publique pour une vitrine `active` ; sinon visible de son seul
-        propriétaire (404 pour les autres, sans révéler son existence).
+        propriétaire (404 pour les autres, sans révéler son existence). `photos` est
+        dans l'ordre choisi, la première étant la couverture ; la liste peut être
+        vide, même sur une vitrine `active` si un fichier a disparu.
       summary: Consulter une vitrine
       parameters:
       - in: path
@@ -7707,9 +7722,9 @@ paths:
     post:
       operationId: shops_activate
       description: '`phone_verified` -> `active`, uniquement si la vitrine a un nom,
-        au moins un métier, un quartier et au moins une photo. Sinon 422 `shop_incomplete`
-        avec `details.missing` (sous-ensemble de `name`, `trades`, `quartier`, `photo`).
-        Toute autre origine : 409 `invalid_transition`.'
+        au moins un métier, un quartier et au moins une photo (`POST /shops/{id}/photos/`).
+        Sinon 422 `shop_incomplete` avec `details.missing` (sous-ensemble de `name`,
+        `trades`, `quartier`, `photo`). Toute autre origine : 409 `invalid_transition`.'
       summary: Activer ma vitrine
       parameters:
       - in: path
@@ -8436,10 +8451,12 @@ paths:
   /api/v1/shops/{shop_id}/photos/:
     post:
       operationId: shops_photos_create
-      description: Enregistre la référence d'une photo déjà téléversée (`key` = `shops/<id>/<fichier>`).
-        Le téléversement du fichier lui-même est hors périmètre de cette tâche. 10
-        photos au plus (400 `photo_limit`).
-      summary: Rattacher une photo à ma vitrine
+      description: 'Propriétaire professionnel uniquement. `media_id` : un de ses
+        médias à l''état `ready` (envoi : `POST /media/upload-url/`, puis `complete`,
+        puis attendre `ready`). La photo est placée après les autres ; la première
+        est la couverture. Rejouer la même demande renvoie 200 sans doublon. 10 photos
+        au plus. L''ancien champ `key` est refusé (400).'
+      summary: Ajouter une photo à ma vitrine
       parameters:
       - in: path
         name: shop_id
@@ -8453,6 +8470,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PhotoCreateRequest'
+            examples:
+              Requête:
+                value:
+                  media_id: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PhotoCreateRequest'
@@ -8463,18 +8484,50 @@ paths:
       security:
       - bearerAuth: []
       responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+          description: ''
         '201':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Photo'
+              examples:
+                Photo:
+                  value:
+                    id: 3
+                    key: 5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11
+                    images:
+                      '200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp
+                        width: 200
+                        height: 150
+                      '600':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp
+                        width: 600
+                        height: 450
+                      '1200':
+                        url: https://media.boutik224.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp
+                        width: 1200
+                        height: 900
           description: ''
         '400':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Clé invalide ou limite atteinte.
+              examples:
+                LimiteAtteinte:
+                  value:
+                    code: photo_limit
+                    message: Nombre maximal de photos atteint.
+                    details:
+                      max: 10
+                  summary: Limite atteinte
+          description: Saisie invalide (`validation_error`) ou limite atteinte (`photo_limit`).
         '401':
           content:
             application/json:
@@ -8503,20 +8556,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Pas le propriétaire (`not_owner`).
+          description: 'Pas le propriétaire (`not_owner`), ou compte qui n''est plus
+            professionnel (`not_professional`, `details.reason` : `removed_by_admin`,
+            `ambassador`, `team` ou `client`).'
         '404':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
-            propriétaire.
+          description: Vitrine (`not_found`) ou média (`media_not_found`) introuvable.
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Vitrine fermée.
+          description: Média en traitement (`media_not_ready`) ou vitrine fermée (`invalid_transition`).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Image refusée au traitement (`media_failed`).
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -8527,7 +8587,9 @@ paths:
   /api/v1/shops/{shop_id}/photos/{photo_id}/:
     delete:
       operationId: shops_photos_delete
-      description: Refuse de retirer la dernière photo d'une vitrine active (422).
+      description: Une vitrine active garde au moins une photo disponible (422). Le
+        média peut être rajouté pendant 7 jours ; s'il ne sert plus nulle part, il
+        est ensuite supprimé.
       summary: Retirer une photo de ma vitrine
       parameters:
       - in: path
@@ -8589,6 +8651,105 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Dernière photo d'une vitrine active (`shop_incomplete`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/shops/{shop_id}/photos/order/:
+    put:
+      operationId: shops_photos_order
+      description: '`ids` contient TOUTES les photos lues, une fois chacune, dans
+        le nouvel ordre : la première devient la couverture. Sinon 400 `invalid_order`
+        (`details` : `missing`, `unknown`, `duplicates`) et rien ne change : relire
+        la vitrine puis recommencer.'
+      summary: Réordonner mes photos
+      parameters:
+      - in: path
+        name: shop_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Vitrines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoOrderRequest'
+            examples:
+              Requête:
+                value:
+                  ids:
+                  - 5
+                  - 3
+                  - 4
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhotoOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoOrderRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoOrderResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Ordre incomplet ou invalide (`invalid_order`, `validation_error`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_authenticated:
+                  summary: En-tête Authorization absent
+                  value:
+                    code: not_authenticated
+                    message: Informations d'authentification non fournies.
+                    details: {}
+                invalid_token:
+                  summary: Access expiré, révoqué ou forgé
+                  value:
+                    code: invalid_token
+                    message: Session invalide ou expirée. Reconnectez-vous.
+                    details: {}
+          description: 'Authentification requise. `not_authenticated` : en-tête `Authorization:
+            Bearer` absent. `invalid_token` : access refusé, quelle qu''en soit la
+            cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique
+            et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/`
+            une fois puis rejouer la requête.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Pas le propriétaire (`not_owner`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine inconnue, ou non publique et vous n'en êtes pas le
+            propriétaire.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Vitrine fermée (`invalid_transition`).
         '429':
           description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
             de secondes de `Retry-After`.
@@ -8971,10 +9132,11 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     post:
       operationId: shops_realizations_create
-      description: 'Propriétaire uniquement. `media_id` : un de ses médias à l''état
-        `ready` (envoi : `POST /media/upload-url/`, puis `complete`, puis attendre
-        `ready`). La réalisation est placée en fin de galerie. Rejouer la même demande
-        (même média, même légende) renvoie 200 sans doublon. 30 réalisations au plus.'
+      description: 'Propriétaire professionnel uniquement. `media_id` : un de ses
+        médias à l''état `ready` (envoi : `POST /media/upload-url/`, puis `complete`,
+        puis attendre `ready`). La réalisation est placée en fin de galerie. Rejouer
+        la même demande (même média, même légende) renvoie 200 sans doublon. 30 réalisations
+        au plus.'
       summary: Ajouter une réalisation à ma galerie
       parameters:
       - in: path
@@ -9077,7 +9239,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Pas le propriétaire (`not_owner`).
+          description: 'Pas le propriétaire (`not_owner`), ou compte qui n''est plus
+            professionnel (`not_professional`, `details.reason` : `removed_by_admin`,
+            `ambassador`, `team` ou `client`).'
         '404':
           content:
             application/json:
@@ -9212,7 +9376,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Pas le propriétaire (`not_owner`).
+          description: 'Pas le propriétaire (`not_owner`), ou compte qui n''est plus
+            professionnel (`not_professional`, `details.reason` : `removed_by_admin`,
+            `ambassador`, `team` ou `client`).'
         '404':
           content:
             application/json:
@@ -13068,25 +13234,55 @@ components:
       - status
     Photo:
       type: object
+      description: 'Photo de la vitrine : miniatures publiques.'
       properties:
         id:
           type: integer
           readOnly: true
         key:
           type: string
+          description: 'Obsolète (identifiant opaque) : afficher `images`. Retiré
+            en v2.'
+        images:
+          allOf:
+          - $ref: '#/components/schemas/Thumbnails'
+          readOnly: true
       required:
       - id
+      - images
       - key
     PhotoCreateRequest:
       type: object
+      description: Média à ajouter aux photos de la vitrine.
       properties:
-        key:
+        media_id:
           type: string
-          minLength: 1
-          description: 'Clé d''objet de la photo déjà téléversée : `shops/<id_vitrine>/<fichier>.jpg`.'
-          maxLength: 200
+          format: uuid
+          description: Identifiant d'un média « prêt » du propriétaire (`POST /media/upload-url/`).
       required:
-      - key
+      - media_id
+    PhotoOrderRequest:
+      type: object
+      description: Nouvel ordre des photos.
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: Identifiants de toutes les photos, la couverture en premier.
+          maxItems: 10
+      required:
+      - ids
+    PhotoOrderResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+      required:
+      - results
     PresignedPost:
       type: object
       properties:
@@ -14080,6 +14276,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Photo'
+          readOnly: true
         rating_average:
           type: number
           format: double

@@ -12,7 +12,7 @@ from apps.core.backlog_metrics import backlog_values
 from apps.listings import cleanup_services, services
 from apps.listings.models import Media
 from apps.listings.tasks import resume_account_purges
-from apps.shops.tests.factories import ActiveShopFactory
+from apps.shops.tests.factories import ShopFactory
 
 from .test_purge_isolation import StorageProbe, keys_of, listed, media_with_objects
 
@@ -22,7 +22,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("s3")]
 @pytest.fixture
 def gone():
     """Compte supprimé dont la purge a été abandonnée (stockage en panne)."""
-    owner = ActiveShopFactory().owner
+    owner = ShopFactory().owner
     media = [media_with_objects(owner, age) for age in (30, 20, 10)]
     anonymize_account(owner)
     return owner, media
@@ -45,7 +45,7 @@ def test_an_abandoned_purge_is_resumed(gone):
 
 @pytest.mark.parametrize("change", [{}, {"is_active": False}])
 def test_a_living_account_is_never_touched(change):
-    media = media_with_objects(ActiveShopFactory().owner, 60 * 24 * 90)
+    media = media_with_objects(ShopFactory().owner, 60 * 24 * 90)
     Media.objects.filter(pk=media.pk).update(status="deleted")
     User.objects.filter(pk=media.owner_id).update(**change or {"language": "fr"})
 
@@ -70,7 +70,7 @@ def test_a_failure_does_not_stop_the_others(gone, caplog):
 def test_failing_media_do_not_starve_the_others(settings):
     """Déjà `deleted` et toujours en échec, elles passent derrière à chaque passage."""
     settings.MEDIA_CLEANUP_BATCH_SIZE = 1
-    owner = ActiveShopFactory().owner
+    owner = ShopFactory().owner
     broken, healthy = media_with_objects(owner, 20), media_with_objects(owner, 10)
     anonymize_account(owner)
     now = timezone.now()
@@ -87,7 +87,7 @@ def test_failing_media_do_not_starve_the_others(settings):
 
 
 def test_a_living_account_is_refused_even_when_asked_directly():
-    media = media_with_objects(ActiveShopFactory().owner, 0)
+    media = media_with_objects(ShopFactory().owner, 0)
     assert services.purge_account_media(media.pk) is False
     assert keys_of(media) <= listed()
 
@@ -113,7 +113,7 @@ def test_the_resume_is_scheduled_every_hour(settings):
 
 def test_the_metrics_count_what_is_left_and_its_age(gone):
     owner, _ = gone
-    media_with_objects(ActiveShopFactory().owner, 60)  # compte vivant : ne compte pas
+    media_with_objects(ShopFactory().owner, 60)  # compte vivant : ne compte pas
     User.objects.filter(pk=owner.pk).update(anonymized_at=timezone.now() - timedelta(hours=30))
 
     values = backlog_values()

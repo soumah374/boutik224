@@ -33,7 +33,29 @@ const shop = {
   opening_hours: all('08:00', '19:00'),
   phone: '+224622123456',
   whatsapp_url: 'https://wa.me/224622123456',
-  photos: [{ id: 3, key: 'shops/7/facade.jpg' }],
+  photos: [
+    {
+      id: 3,
+      key: '5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11',
+      images: {
+        '200': {
+          url: 'https://media.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/200.webp',
+          width: 200,
+          height: 150,
+        },
+        '600': {
+          url: 'https://media.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/600.webp',
+          width: 600,
+          height: 450,
+        },
+        '1200': {
+          url: 'https://media.example/media/5b0c1f5e-8f3b-4c1e-9d6a-2f4f7e0a1b11/1200.webp',
+          width: 1200,
+          height: 900,
+        },
+      },
+    },
+  ],
 };
 const trades = [{ code: 'couture', name: 'Couture et stylisme' }];
 

@@ -60,4 +60,10 @@ def valid_payload(refs: dict, **overrides) -> dict:
     return body
 
 
-PHOTO_KEY = "shops/{shop_id}/facade.jpg"
+def give_photo(shop, owner=None):
+    """Rattache à la vitrine une photo réellement envoyée (média prêt du propriétaire)."""
+    from apps.listings.tests.factories import ReadyMediaFactory
+    from apps.shops import photo_services
+
+    owner = owner or shop.owner
+    return photo_services.add_photo(owner, shop, ReadyMediaFactory(owner=owner).pk)[0]
