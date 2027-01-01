@@ -183,7 +183,7 @@ check "auto-test délégué : l'étape tests est éprouvée sur le test rouge" "
 
 echo "== workflow (BE-078) =="
 WF="$HERE/../../../.github/workflows/backend.yml"
-job() { awk -v j="  $1:" '$0 == j {on=1; next} /^  [a-z][a-z0-9-]*:$/ {on=0} on' "$WF"; }
+job() { awk -v j="  $1:" '$0 == j {on=1; next} /^  [a-z][a-z0-9-]*:$/ {on=0} on' "${2:-$WF}"; }
 has() { grep -qF -- "$2" <<<"$(job "$1")" && echo yes || echo no; }
 check "quatre parties" "yes" "$(has tests 'shard: [1, 2, 3, 4]')"
 check "une partie rouge n'arrête pas les autres" "yes" "$(has tests 'fail-fast: false')"
@@ -195,7 +195,12 @@ check "Redis par partie" "yes" "$(has tests 'image: redis:7-alpine')"
 check "marge : limite de 20 minutes par partie" "yes" "$(has tests 'timeout-minutes: 20')"
 check "mesures envoyées, absence = échec" "yes" "$(has tests 'if-no-files-found: error')"
 check "couverture après les parties" "yes" "$(has coverage 'needs: [detect, tests]')"
-check "couverture : contrôle puis combinaison" "yes" "$(has coverage 'scripts/ci_checks.sh tests-combine')"
+# Ligne `run:` entière : un « || true » ajouté rendrait le job vert quoi que dise le contrôle.
+runs() { grep -qFx -- "      - run: scripts/ci_checks.sh $2" <<<"$(job "$1" "$3")" && echo yes || echo no; }
+check "partie : ligne run exacte" "yes" "$(runs tests tests-shard "$WF")"
+check "couverture : contrôle puis combinaison" "yes" "$(runs coverage tests-combine "$WF")"
+sed 's/ci_checks\.sh tests-combine$/& || true/' "$WF" >"$TMP/forced.yml"
+check "un « || true » sur la combinaison est vu" "no" "$(runs coverage tests-combine "$TMP/forced.yml")"
 check "couverture : limite de 15 minutes" "yes" "$(has coverage 'timeout-minutes: 15')"
 check "couverture : seuil global inchangé" "yes" "$(has coverage 'COVERAGE_MIN: "90"')"
 check "couverture : jamais forcée après une partie rouge" "no" "$(has coverage 'always()')"

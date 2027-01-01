@@ -980,6 +980,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/legal/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Versions en ligne des textes
+         * @description Public, pour l'écran de connexion : une session présente est ignorée. Tant que `published` vaut `false`, rien n'est à demander.
+         */
+        get: operations["legal_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/listings/": {
         parameters: {
             query?: never;
@@ -1175,6 +1195,26 @@ export interface paths {
          * @description Le consentement marketing est faux par défaut et ne change que par cet appel explicite (booléen JSON strict). `marketing_updated_at` n'est mis à jour que si la valeur change.
          */
         patch: operations["me_consents_update"];
+        trace?: never;
+    };
+    "/api/v1/me/legal-acceptances/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accepter les conditions et la politique de confidentialité
+         * @description Enregistre l'accord aux documents EN ATTENTE (`legal.pending` de `GET /me/`), en une fois ou pas du tout : envoyer la version montrée de chacun. Rien n'est écrit pour un document déjà couvert, même cité. Seule la version en ligne est admise. Rejouable sans doublon : la première date est gardée. Un accord ne se modifie ni ne se retire par l'API. Quota : 20 demandes par heure (réglable), rejeux et refus compris.
+         */
+        post: operations["me_legal_acceptances_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/me/push-token/": {
@@ -2559,6 +2599,33 @@ export interface components {
          * @enum {string}
          */
         LanguageEnum: "fr";
+        /** @description Tout champ inconnu (ou non modifiable) est refusé (400). */
+        LegalAcceptanceRequestRequest: {
+            /** @description Version des conditions d'utilisation montrée à la personne. Obligatoire si elles sont dans `legal.pending`, ignorée sinon. */
+            terms_version?: string;
+            /** @description Version de la politique de confidentialité montrée. Obligatoire si elle est dans `legal.pending`, ignorée sinon. */
+            privacy_version?: string;
+        };
+        /**
+         * @description * `terms` - Conditions d'utilisation
+         *     * `privacy` - Politique de confidentialité
+         * @enum {string}
+         */
+        LegalDocumentEnum: "terms" | "privacy";
+        LegalStatus: {
+            /** @description `false` : aucun texte publié, ne rien demander. */
+            published: boolean;
+            /** @description Documents à accepter ; vide : rien à demander. */
+            pending: components["schemas"]["PendingDocument"][];
+        };
+        LegalVersions: {
+            /** @description `false` : les conditions et la politique ne sont pas publiées. */
+            published: boolean;
+            terms_version: string | null;
+            privacy_version: string | null;
+            /** @description Version du texte « informations publiques » de la création de vitrine, à renvoyer dans `public_profile_consent_version`. `null` : ne pas envoyer ce champ. */
+            public_profile_version: string | null;
+        };
         /** @description Une annonce. `publication_error` explique un retour en brouillon. */
         Listing: {
             readonly id: number;
@@ -3240,6 +3307,17 @@ export interface components {
             /** @description Page de paiement à ouvrir ; vide si la demande est à valider sur le téléphone. */
             payment_url: string;
         };
+        PendingDocument: {
+            /**
+             * @description `terms` : conditions d'utilisation ; `privacy` : politique de confidentialité.
+             *
+             *     * `terms` - Conditions d'utilisation
+             *     * `privacy` - Politique de confidentialité
+             */
+            document: components["schemas"]["LegalDocumentEnum"];
+            /** @description Version en ligne, à montrer puis à envoyer. */
+            version: string;
+        };
         PendingTransaction: {
             readonly id: number;
             readonly method: components["schemas"]["TransactionMethodEnum"];
@@ -3297,6 +3375,8 @@ export interface components {
             readonly marketing_consent: boolean;
             /** Format: date-time */
             marketing_consent_at: string | null;
+            /** @description Accords restant à donner. Les autres appels ne sont pas bloqués pour autant. */
+            readonly legal: components["schemas"]["LegalStatus"];
         };
         /** @description Représentation unique, publique et propriétaire : aucune donnée sur les cartes. */
         Program: {
@@ -3714,7 +3794,7 @@ export interface components {
             /** Format: date-time */
             readonly confirmed_at: string | null;
         };
-        /** @description Création et PATCH. Seuls ces champs sont acceptés : tout autre (status, owner...) -> 400. */
+        /** @description Création : la vitrine, et l'accord donné pour la rendre publique (BE-075). */
         ShopWriteRequest: {
             /** @description Nom de la vitrine (100 car. max). */
             name: string;
@@ -3743,6 +3823,8 @@ export interface components {
             phone?: string | null;
             /** @description Numéro WhatsApp (mobile guinéen). Le lien `wa.me` est construit par le serveur. */
             whatsapp?: string | null;
+            /** @description Version du texte « informations publiques » montré et accepté (FE-030), lue dans `GET /api/v1/legal/`. Facultatif ; ne pas l'envoyer si elle y vaut `null`. */
+            public_profile_consent_version?: string;
         };
         Signups: {
             total: number;
@@ -7918,6 +8000,34 @@ export interface operations {
             };
         };
     };
+    legal_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalVersions"];
+                };
+            };
+            /** @description Quota dépassé (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listings_create: {
         parameters: {
             query?: never;
@@ -8775,6 +8885,76 @@ export interface operations {
                 };
             };
             /** @description Limite de débit dépassée (`rate_limited`) ; attendre le nombre de secondes de `Retry-After`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    me_legal_acceptances_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LegalAcceptanceRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["LegalAcceptanceRequestRequest"];
+                "multipart/form-data": components["schemas"]["LegalAcceptanceRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalStatus"];
+                };
+            };
+            /** @description Champ absent, invalide ou inconnu (`validation_error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentification requise. `not_authenticated` : en-tête `Authorization: Bearer` absent. `invalid_token` : access refusé, quelle qu'en soit la cause (expiré, révoqué, forgé, appareil déconnecté) ; le message est identique et ne révèle pas la cause. Dans les deux cas, tenter `POST /auth/refresh/` une fois puis rejouer la requête. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Compte désactivé entre-temps (`account_disabled`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `legal_not_published` : rien de publié. `legal_document_missing` : un document en attente manque. `legal_version_outdated` : sa version est inconnue ou dépassée. Dans ces deux cas `details` donne la version en ligne des documents concernés, par champ, et rien n'est enregistré. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10095,7 +10275,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Vitrine déjà existante (`shop_exists`). */
+            /** @description Vitrine déjà existante (`shop_exists`). Avec `public_profile_consent_version` : `legal_version_outdated` (`details` donne la version en ligne) ou `legal_not_published` ; aucune vitrine n'est alors créée. */
             409: {
                 headers: {
                     [name: string]: unknown;

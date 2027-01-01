@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from typing import Any, cast
 
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from apps.accounts.phone import PhoneNumberError, normalize_phone
@@ -146,6 +146,20 @@ class ShopWriteSerializer(StrictFieldsMixin, serializers.Serializer):
         if "phone" in attrs:
             attrs["phone"] = attrs["phone"] or ""
         return attrs
+
+
+@extend_schema_serializer(component_name="ShopWrite")  # nom publié avant BE-075
+class ShopCreateSerializer(ShopWriteSerializer):
+    """Création : la vitrine, et l'accord donné pour la rendre publique (BE-075)."""
+
+    public_profile_consent_version = StrictCharField(
+        max_length=20,
+        required=False,
+        help_text=(
+            "Version du texte « informations publiques » montré et accepté (FE-030), lue dans "
+            "`GET /api/v1/legal/`. Facultatif ; ne pas l'envoyer si elle y vaut `null`."
+        ),
+    )
 
 
 class PhotoCreateSerializer(StrictFieldsMixin, serializers.Serializer):

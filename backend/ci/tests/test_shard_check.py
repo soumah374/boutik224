@@ -1,6 +1,7 @@
 """Contrôle « aucun test perdu » après les parties (BE-078) : `ci.shard_check`."""
 
 import json
+import sqlite3
 
 import pytest
 from coverage import CoverageData
@@ -127,6 +128,18 @@ def test_an_unreadable_or_hollow_coverage_measure(tmp_path, damage):
         measure.write_bytes(content[:200])
     else:
         write_measure(measure, files=())
+
+    assert "partie 2/2 : mesure de couverture illisible" in errors_of(tmp_path)
+
+
+def test_a_measure_sqlite_rejects_is_reported_like_the_others(tmp_path, monkeypatch):
+    """Certaines mesures endommagées font lever sqlite3 et non coverage (n1, revue BE-078)."""
+    write_both(tmp_path)
+
+    def malformed(self):
+        raise sqlite3.DatabaseError("database disk image is malformed")
+
+    monkeypatch.setattr(CoverageData, "read", malformed)
 
     assert "partie 2/2 : mesure de couverture illisible" in errors_of(tmp_path)
 

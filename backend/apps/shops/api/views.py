@@ -64,9 +64,8 @@ def _shop_or_404(shop_id: int) -> Shop:
 
 
 def _body(request: Request, partial: bool, shop: Shop | None = None) -> dict[str, Any]:
-    serializer = serializers.ShopWriteSerializer(
-        data=request.data, partial=partial, context={"shop": shop}
-    )
+    form = serializers.ShopWriteSerializer if partial else serializers.ShopCreateSerializer
+    serializer = form(data=request.data, partial=partial, context={"shop": shop})
     serializer.is_valid(raise_exception=True)
     return dict(serializer.validated_data)
 
@@ -91,7 +90,7 @@ class ShopCreateView(APIView):
             "(toujours le cas après une connexion OTP). `status` et `owner` ne sont pas "
             "modifiables. Pour devenir `active` : `POST /shops/{id}/activate/`."
         ),
-        request=serializers.ShopWriteSerializer,
+        request=serializers.ShopCreateSerializer,
         responses={
             201: serializers.ShopSerializer,
             400: _error("Champ invalide ou inconnu (`validation_error`)."),
@@ -102,7 +101,11 @@ class ShopCreateView(APIView):
                 "Compte exclu (`not_professional`, `details.reason` : `team`, `ambassador` ou "
                 "`removed_by_admin`), ou suspendu pendant la requête (`account_disabled`)."
             ),
-            409: _error("Vitrine déjà existante (`shop_exists`)."),
+            409: _error(
+                "Vitrine déjà existante (`shop_exists`). Avec `public_profile_consent_version` : "
+                "`legal_version_outdated` (`details` donne la version en ligne) ou "
+                "`legal_not_published` ; aucune vitrine n'est alors créée."
+            ),
             429: _error("Trop de demandes de création (`rate_limited`, en-tête `Retry-After`)."),
             503: _error(
                 "Aucun code court libre après plusieurs tirages (`short_code_unavailable`)."
