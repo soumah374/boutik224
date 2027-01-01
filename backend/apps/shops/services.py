@@ -574,23 +574,70 @@ def clear_field_verification(shop_id: int) -> None:
 
 def shop_summaries(shop_ids: Sequence[int]) -> dict[int, ShopSummary]:
     """Résumés en deux requêtes, quel que soit le nombre de vitrines."""
-    result = {}
-    for shop in selectors.summary_shops(shop_ids):
-        quartier = shop.quartier
-        result[shop.pk] = ShopSummary(
-            id=shop.pk,
-            name=shop.name,
-            quartier=None if quartier is None else PlaceRef(quartier.code, quartier.name),
-            commune=None
-            if quartier is None
-            else PlaceRef(quartier.commune.code, quartier.commune.name),
-            status=shop.status,
-            field_verified=shop.field_verified_at is not None,
-            trades=[trade.code for trade in shop.trades.all()],
-            rating_average=None if shop.rating_average is None else float(shop.rating_average),
-            rating_count=shop.rating_count,
+    return {shop.pk: _summary(shop) for shop in selectors.summary_shops(shop_ids)}
+
+
+def _summary(shop: Shop) -> ShopSummary:
+    quartier = shop.quartier
+    return ShopSummary(
+        id=shop.pk,
+        name=shop.name,
+        quartier=None if quartier is None else PlaceRef(quartier.code, quartier.name),
+        commune=None
+        if quartier is None
+        else PlaceRef(quartier.commune.code, quartier.commune.name),
+        status=shop.status,
+        field_verified=shop.field_verified_at is not None,
+        trades=[trade.code for trade in shop.trades.all()],
+        rating_average=None if shop.rating_average is None else float(shop.rating_average),
+        rating_count=shop.rating_count,
+    )
+
+
+def name_search_key(text: str) -> str:
+    """Forme comparée d'un nom saisi (BE-076) : vide s'il n'en reste ni lettre ni chiffre."""
+    return selectors.name_key(text)
+
+
+def search_public_shops(
+    *,
+    key: str,
+    trade: str | None,
+    commune_id: int | None,
+    quartier_id: int | None,
+    after: tuple[int, int, int] | None,
+    limit: int,
+) -> list[tuple[int, int, int]]:
+    """Vitrines en ligne : voir `selectors.search_public_shops`."""
+    return selectors.search_public_shops(
+        key=key,
+        trade=trade,
+        commune_id=commune_id,
+        quartier_id=quartier_id,
+        after=after,
+        limit=limit,
+    )
+
+
+def public_shop_cards(
+    shop_ids: Sequence[int],
+) -> dict[int, tuple[ShopSummary, dict[str, media_services.PublicImage]]]:
+    """Résumé et photo de couverture (la première prête, comme sur la page) des vitrines encore
+    publiques, en un nombre fixe de requêtes."""
+    public = selectors.public_shops().values("pk")
+    shops = list(selectors.summary_shops(shop_ids).filter(pk__in=public).prefetch_related("photos"))
+    media_ids = [p.media_id for shop in shops for p in shop.photos.all() if p.media_id is not None]
+    images = media_services.public_images(media_ids)
+    return {
+        shop.pk: (
+            _summary(shop),
+            next(
+                (images[p.media_id] for p in shop.photos.all() if p.media_id in images),
+                {},
+            ),
         )
-    return result
+        for shop in shops
+    }
 
 
 def moderated_shops(shop_ids: Sequence[int]) -> list[Shop]:

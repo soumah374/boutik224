@@ -17,12 +17,12 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.contrib.gis.db import models as gis_models
-from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.contrib.postgres.search import SearchVector, SearchVectorField
 from django.db import models
 from django.utils import timezone
 
-from apps.core.search_text import SEARCH_CONFIG, SearchText
+from apps.core.search_text import SEARCH_CONFIG, NameSearch, SearchText
 
 from .errors import InvalidShopTransitionError, ShopIncompleteError
 from .qr import SHORT_CODE_LENGTH, unique_short_code
@@ -96,6 +96,12 @@ class Shop(models.Model):
         indexes = [
             models.Index(fields=["status", "quartier"], name="shop_status_quartier_idx"),
             GinIndex(fields=["search_vector"], name="shop_search_idx"),
+            # Recherche par nom (BE-076), créé en mode concurrent par `shops/0012`.
+            GinIndex(
+                OpClass(NameSearch("name"), name="gin_trgm_ops"),
+                condition=models.Q(status="active"),
+                name="shop_name_trgm_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

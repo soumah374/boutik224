@@ -7560,6 +7560,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/search/shops/:
+    get:
+      operationId: search_shops
+      description: 'Public. Seules les vitrines en ligne. Accents, casse, apostrophes,
+        traits d''union et ponctuation sont ignorés ; un début de mot suffit ; à partir
+        de quatre lettres, une petite faute de frappe est tolérée. « Chez », « Le
+        », « La »... sont facultatifs. Ordre : nom exact, début du nom, autres noms
+        contenant tous les mots, noms ressemblants ; à rang égal, le nom le plus proche
+        de la saisie, puis la vitrine la plus récemment inscrite. Sans `q`, les dernières
+        vitrines mises en ligne d''abord. Aucun boost n''agit sur cet ordre. Pagination
+        : suivre `next` (20 par défaut, `limit` jusqu''à 100) ; un curseur vaut 24
+        h.'
+      summary: Rechercher des vitrines par nom
+      parameters:
+      - in: query
+        name: commune
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de commune.
+      - in: query
+        name: cursor
+        schema:
+          type: string
+        description: Valeur opaque reprise de `next`.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 'Taille de page : 20, au plus 100.'
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+        description: 'Nom cherché : 2 lettres ou chiffres au moins, 100 caractères
+          au plus, 8 mots porteurs de sens. Vide : pas de recherche par nom.'
+      - in: query
+        name: quartier
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de quartier.
+      - in: query
+        name: trade
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: Code de métier.
+      tags:
+      - Recherche
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopCardPage'
+              examples:
+                Page:
+                  value:
+                    next: null
+                    results:
+                    - id: 7
+                      name: Chez Fatou
+                      trades:
+                      - couture
+                      quartier:
+                        code: kaloum-almamya
+                        name: Almamya
+                      commune:
+                        code: kaloum
+                        name: Kaloum
+                      images: {}
+                      rating_average: 4.5
+                      rating_count: 12
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                SaisieTropCourte:
+                  value:
+                    code: validation_error
+                    message: Données invalides.
+                    details:
+                      q:
+                      - Au moins 2 lettres ou chiffres.
+                  summary: Saisie trop courte
+          description: Paramètre invalide (`validation_error`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Curseur invalide ou périmé (`not_found`).
+        '429':
+          description: Limite de débit dépassée (`rate_limited`) ; attendre le nombre
+            de secondes de `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/shops/:
     post:
       operationId: shops_create
@@ -14522,6 +14632,62 @@ components:
       - trade_details
       - trades
       - whatsapp_url
+    ShopCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        quartier:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        commune:
+          allOf:
+          - $ref: '#/components/schemas/SearchRef'
+          nullable: true
+        trades:
+          type: array
+          items:
+            type: string
+        rating_average:
+          type: number
+          format: double
+          nullable: true
+          description: '`null` sans avis.'
+        rating_count:
+          type: integer
+        images:
+          allOf:
+          - $ref: '#/components/schemas/_Images'
+          readOnly: true
+          description: Photo de couverture, comme sur la page de la vitrine ; vide
+            sans photo.
+      required:
+      - commune
+      - id
+      - images
+      - name
+      - quartier
+      - rating_average
+      - rating_count
+      - trades
+    ShopCardPage:
+      type: object
+      properties:
+        next:
+          type: string
+          format: uri
+          nullable: true
+          description: Page suivante, ou `null`.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShopCard'
+      required:
+      - next
+      - results
     ShopStats:
       type: object
       properties:

@@ -1,6 +1,7 @@
 """BE-076 : seules les vitrines en ligne, sans contact ni position, et leurs filtres."""
 
 import logging
+from typing import Any
 
 import pytest
 
@@ -17,11 +18,11 @@ from .shop_helpers import URL, named, names, search
 pytestmark = pytest.mark.django_db
 
 
-def _hidden(state: str) -> Shop:
+def _hidden(state: str) -> Any:
     if state == "registered":
         return ShopFactory(name="Wontanara")
     if state == "phone_verified":
-        shop = ShopFactory(name="Wontanara")
+        shop: Any = ShopFactory(name="Wontanara")
         shop.transition_to(Shop.Status.PHONE_VERIFIED)
         return shop
     shop = named("Wontanara")
