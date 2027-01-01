@@ -5,17 +5,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, mayHaveSucceeded } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
+import { clearDoubt, raiseDoubt } from '../../lib/useDoubt';
 import { MY_SHOP_KEY } from '../shop/shopApi';
+
+export const qrKey = (shopId: number) => ['shop-qr', shopId] as const;
 
 export function useQr(shopId: number) {
   const { api } = useServices();
   const queryClient = useQueryClient();
-  const key = ['shop-qr', shopId];
+  const key = qrKey(shopId);
   const params = { path: { shop_id: shopId } };
 
   const read = async () => {
     const { data } = await api.GET('/api/v1/shops/{shop_id}/qr/', { params });
     if (!data) throw new Error('Réponse vide.');
+    clearDoubt(queryClient, key);
     return data;
   };
   const onError = (error: Error) => {
@@ -25,7 +29,15 @@ export function useQr(shopId: number) {
     }
   };
 
-  const links = useQuery({ queryKey: key, queryFn: read, gcTime: 0 });
+  // Renouvelé depuis un autre appareil : relu au retour sur la page, avant d'imprimer.
+  const links = useQuery({
+    queryKey: key,
+    queryFn: read,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+  });
 
   const rotate = useMutation({
     networkMode: 'always',
@@ -39,13 +51,16 @@ export function useQr(shopId: number) {
       } catch (error) {
         if (!mayHaveSucceeded(error)) throw error;
         // Réponse perdue : un nouveau renouvellement périmerait un code peut-être déjà imprimé.
-        const now = await read().catch(() => null);
+        const now = await read().catch(() => undefined);
+        if (!now) await raiseDoubt(queryClient, key, 'qr');
         if (!now || now.version <= version) throw error;
         return now;
       }
     },
     onSuccess: async (data) => {
       await queryClient.cancelQueries({ queryKey: key });
+      // Page quittée : écrire recréerait l'entrée, et garderait le jeton en mémoire.
+      if (!queryClient.getQueryCache().find({ queryKey: key, exact: true })) return;
       queryClient.setQueryData(key, data);
     },
   });

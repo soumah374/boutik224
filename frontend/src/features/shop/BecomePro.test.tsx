@@ -90,7 +90,7 @@ describe('« Présenter mon activité » : avant de créer', () => {
     expect(text).toMatch(/fidélité/);
     expect(text).toMatch(/devient professionnel dès la création, sans validation/);
     expect(text).toMatch(/pas encore visible du public/);
-    expect(text).toMatch(/vous la mettrez en ligne quand elle sera prête/);
+    expect(text).toMatch(/Vous la mettrez en ligne quand elle sera prête/);
     expect(text).toMatch(/il faudra un métier, un quartier et une photo de présentation/);
     expect(await axe(container)).toHaveNoViolations();
   });

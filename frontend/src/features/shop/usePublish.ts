@@ -2,6 +2,7 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError, mayHaveSucceeded } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
+import { raiseDoubt } from '../../lib/useDoubt';
 import { fetchMyShop, MY_SHOP_KEY, reloadProfile, type Shop } from './shopApi';
 
 const PUBLISH_KEY = ['shops', 'publish'];
@@ -47,7 +48,8 @@ export function usePublish() {
         const stale = error instanceof ApiError && error.code === 'invalid_transition';
         if (!stale && !mayHaveSucceeded(error)) throw error;
         // Déjà en ligne ? Réponse perdue, ou mise en ligne depuis un autre appareil.
-        const mine = await fetchMyShop(api).catch(() => null);
+        const mine = await fetchMyShop(api).catch(() => undefined);
+        if (mine === undefined) await raiseDoubt(queryClient, MY_SHOP_KEY, 'publish');
         if (mine?.status === 'active') return mine;
         if (mine) queryClient.setQueryData(MY_SHOP_KEY, mine);
         throw error;
@@ -74,5 +76,7 @@ export function usePublish() {
     mutation.mutate(shopId);
   };
 
-  return { publish, sending, published: mutation.isSuccess, error: mutation.error };
+  // En ligne après un échec : la réponse s'était perdue, la confirmation reste due.
+  const published = mutation.isSuccess || mutation.isError;
+  return { publish, sending, published, error: mutation.error };
 }

@@ -5,6 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { fakeClocks } from '../../test/clocks';
 import { renderApp } from '../../test/render';
 import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
@@ -55,7 +56,8 @@ function account(status = 'active', role = 'pro') {
 }
 
 async function open() {
-  const view = renderApp('/vitrine/qr', { withSession: true });
+  // Les nouvelles tentatives des lectures n'attendent pas.
+  const view = renderApp('/vitrine/qr', { withSession: true, sleep: async () => undefined });
   await screen.findByRole('heading', { level: 1, name: 'Mon QR code' });
   return { ...view, user: userEvent.setup() };
 }
@@ -346,6 +348,8 @@ describe('page quittée pendant le renouvellement', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Renouveler' }),
     );
     await visit('/vitrine');
+    // La page suivante est chargée à la demande : on attend qu'elle ait remplacé le QR code.
+    await waitFor(() => expect(sheet()).toBeNull());
     release();
     await act(() => delay(100));
     expect(set.mock.calls.filter(([key]) => String(key).startsWith('shop-qr'))).toEqual([]);
@@ -353,11 +357,17 @@ describe('page quittée pendant le renouvellement', () => {
 });
 
 describe('session à reconnecter', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('« Télécharger » le dit', async () => {
+    const clocks = fakeClocks();
     account();
     server.use(
       http.get(`${QR}image.png`, () => fail('invalid_token', 401)),
-      http.post(`${API}/api/v1/auth/refresh/`, () => fail('server_error', 500)),
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        clocks.advance(60_000);
+        return HttpResponse.error();
+      }),
     );
     const { user } = await open();
     await code();

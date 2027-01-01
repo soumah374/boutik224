@@ -38,7 +38,9 @@ function Gallery({ shop, focusTitle }: { shop: Shop; focusTitle: () => void }) {
   if (data) {
     return (
       <GalleryManager
-        {...(notPro && { addRefused: <NotProNotice /> })}
+        {...(notPro && {
+          addRefused: <NotProNotice status={shop.status} hasPhoto={shop.photos.length > 0} />,
+        })}
         shopId={shop.id}
         items={data}
         closed={shop.status === 'closed'}

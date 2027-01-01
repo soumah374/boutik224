@@ -1,13 +1,15 @@
-import { ArrowRight, Eye, QrCode, Upload } from 'lucide-react';
+import { ArrowRight, Eye, LogIn, QrCode, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { ApiError, messageFor, waitText } from '../../api/errors';
+import { ApiError, messageFor, needsReconnect, waitText } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
+import { DoubtNotice } from '../../components/ui/DoubtNotice';
 import { cx } from '../../components/ui/cx';
 import panels from '../../components/ui/Panels.module.css';
 import { BRAND_NAME } from '../../config/brand';
+import type { Doubt } from '../../lib/useDoubt';
 import { ShareButton } from '../shop-public/ShareButton';
 import styles from './Shop.module.css';
 import type { Shop } from './shopApi';
@@ -94,14 +96,14 @@ function Pending({ shop, notPro, publication }: Props) {
       {error && <p role="alert">{message()}</p>}
       {/* Ce que la vitrine lue n'a pas encore ne part pas ; après un refus, le serveur tranche. */}
       <Button
-        icon={Upload}
+        icon={needsReconnect(error) ? LogIn : Upload}
         disabled={local.length > 0}
         aria-describedby={local.length > 0 ? blockedId : undefined}
         loading={sending}
         loadingLabel={t('shop.publish.sending')}
         onClick={() => publish(shop.id)}
       >
-        {t('shop.publish.submit')}
+        {t(needsReconnect(error) ? 'common.reconnect' : 'shop.publish.submit')}
       </Button>
       {local.length > 0 && <p id={blockedId}>{t('shop.publish.blocked')}</p>}
     </Card>
@@ -109,9 +111,19 @@ function Pending({ shop, notPro, publication }: Props) {
 }
 
 /** L'état de la vitrine, dit simplement, et ce qu'il reste à faire. */
-export function Publication({ shop, notPro, publication }: Props) {
+export function Publication({ shop, notPro, publication, doubt }: Props & { doubt: Doubt }) {
   const { t } = useTranslation();
   const status = shop.status ?? 'registered';
+
+  // Rien de ce qui suit ne serait sûr, ni le bouton sans risque.
+  if (doubt.about) {
+    const title = doubt.about === 'publish' ? 'doubt.publishTitle' : 'doubt.title';
+    return (
+      <Card title={t(title)}>
+        <DoubtNotice doubt={doubt} takeFocus={publication.error !== null} />
+      </Card>
+    );
+  }
 
   if (status === 'registered' || status === 'phone_verified') {
     return <Pending shop={shop} notPro={notPro} publication={publication} />;

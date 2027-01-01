@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { ApiError, isNotFound, mayHaveSucceeded, messageFor } from '../../api/errors';
 import type { components } from '../../api/generated/schema';
 import { useServices } from '../../app/ServicesContext';
+import { raiseDoubt } from '../../lib/useDoubt';
 import { fetchMyShop, MY_SHOP_KEY, reloadProfile, type Shop } from '../shop/shopApi';
 
 export type ShopPhoto = components['schemas']['Photo'];
@@ -69,6 +70,16 @@ export function usePhotos(shopId: number) {
   const common = { networkMode: 'always', onError } as const;
   const path = { shop_id: shopId };
 
+  /** Réponse perdue : la vitrine relue, ou le doute quand elle ne se relit pas non plus. */
+  const reread = async (error: unknown, about: string) => {
+    const mine = await fetchMyShop(api).catch(() => undefined);
+    if (mine === undefined) {
+      await raiseDoubt(queryClient, MY_SHOP_KEY, about);
+      throw error;
+    }
+    return mine;
+  };
+
   const attach = useMutation({
     ...common,
     mutationFn: async (mediaId: string): Promise<ShopPhoto> => {
@@ -82,7 +93,7 @@ export function usePhotos(shopId: number) {
       } catch (error) {
         if (!mayHaveSucceeded(error)) throw error;
         // Réponse perdue : la photo est-elle déjà là ? Sa clé est l'identifiant du média.
-        const mine = await fetchMyShop(api).catch(() => null);
+        const mine = await reread(error, 'photoAdd');
         const found = mine?.photos.find((photo) => photo.key === mediaId);
         if (!found) throw error;
         return found;
@@ -95,12 +106,19 @@ export function usePhotos(shopId: number) {
   const reorder = useMutation({
     ...common,
     mutationFn: async (ids: number[]) => {
-      const { data } = await api.PUT('/api/v1/shops/{shop_id}/photos/order/', {
-        params: { path },
-        body: { ids },
-      });
-      if (!data) throw new Error('Réponse vide.');
-      return data.results;
+      try {
+        const { data } = await api.PUT('/api/v1/shops/{shop_id}/photos/order/', {
+          params: { path },
+          body: { ids },
+        });
+        if (!data) throw new Error('Réponse vide.');
+        return data.results;
+      } catch (error) {
+        if (!mayHaveSucceeded(error)) throw error;
+        const mine = await reread(error, 'photoOrder');
+        if (mine?.photos.map(({ id }) => id).join() !== ids.join()) throw error;
+        return mine.photos;
+      }
     },
     onSuccess: (photos) => update(() => photos),
   });
@@ -113,8 +131,11 @@ export function usePhotos(shopId: number) {
           params: { path: { ...path, photo_id: id } },
         });
       } catch (error) {
-        // Déjà retirée, ici (réponse perdue) ou ailleurs : c'est le résultat voulu.
-        if (!isNotFound(error)) throw error;
+        // Déjà retirée ailleurs : c'est le résultat voulu.
+        if (isNotFound(error)) return;
+        if (!mayHaveSucceeded(error)) throw error;
+        const mine = await reread(error, 'photoRemove');
+        if (mine?.photos.some((photo) => photo.id === id)) throw error;
       }
     },
     onSuccess: (_data, id) => update((photos) => photos.filter((photo) => photo.id !== id)),

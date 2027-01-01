@@ -9,6 +9,7 @@ import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
+import { useDoubt } from '../../lib/useDoubt';
 import { OwnerBar } from '../shop-public/OwnerBar';
 import fiche from '../shop-public/PublicShop.module.css';
 import { parseShop } from '../shop-public/publicShop';
@@ -19,7 +20,7 @@ import { NoShop } from './NoShop';
 import { NotProNotice, useNotPro } from './NotProNotice';
 import { Publication } from './Publication';
 import shop from './Shop.module.css';
-import { useMyShop, type Shop } from './shopApi';
+import { MY_SHOP_KEY, useMyShop, type Shop } from './shopApi';
 import { usePublish } from './usePublish';
 
 /** Seuls les liens WhatsApp de wa.me sont affichés : on ne suit jamais une autre URL. */
@@ -63,14 +64,18 @@ function MyShop({ mine }: { mine: Shop }) {
   const missing = useMissing(mine, shown?.phone);
   const notPro = useNotPro();
   const publication = usePublish();
-  const current = mine.status ?? 'registered';
+  const doubt = useDoubt(MY_SHOP_KEY);
+  // En doute, rien de ce qui découle de l'état n'est dit ni proposé.
+  const current = doubt.about ? undefined : (mine.status ?? 'registered');
   const active = current === 'active';
-  const statusLabel = t(`shop.status.${current}`, { defaultValue: '' });
+  const statusLabel = current
+    ? t(`shop.status.${current}`, { defaultValue: '' })
+    : t('doubt.title');
   const whatsapp = mine.whatsapp_url && WHATSAPP_URL.test(mine.whatsapp_url) && mine.whatsapp_url;
   if (!shown) return <p role="alert">{t('publicShop.notFound')}</p>;
   return (
     <>
-      <Publication shop={mine} notPro={notPro} publication={publication} />
+      <Publication shop={mine} notPro={notPro} publication={publication} doubt={doubt} />
       <ShopDetails
         shop={shown}
         demo={SHOP_DEMO}
@@ -82,10 +87,12 @@ function MyShop({ mine }: { mine: Shop }) {
           )
         }
         status={statusLabel ? <p className={shop.status}>{statusLabel}</p> : null}
-        showOpen={current !== 'closed' && current !== 'suspended'}
+        showOpen={current !== undefined && current !== 'closed' && current !== 'suspended'}
         note={
           <>
-            {notPro && <NotProNotice closed={current === 'closed'} />}
+            {notPro && current && (
+              <NotProNotice status={current} hasPhoto={mine.photos.length > 0} />
+            )}
             {whatsapp && (
               <a
                 className={cx(button.button, button.secondary, fiche.route)}
@@ -131,7 +138,7 @@ function MyShop({ mine }: { mine: Shop }) {
             )}
           </>
         }
-        bar={<OwnerBar id={mine.id} status={mine.status} />}
+        bar={<OwnerBar id={mine.id} status={current} />}
       />
     </>
   );
@@ -168,8 +175,9 @@ export default function ShopPage() {
       </main>
     );
   }
-  if (mine.isError) {
-    const forbidden = mine.error instanceof ApiError && mine.error.status === 403;
+  const forbidden = mine.error instanceof ApiError && mine.error.status === 403;
+  // Une relecture manquée ne chasse pas la vitrine déjà lue : c'est l'écran qui dit ce qui est sûr.
+  if (mine.isError && (forbidden || mine.data === undefined)) {
     return (
       <main className={styles.page}>
         <p role="alert">{forbidden ? t('shop.notProfessional') : messageFor(mine.error)}</p>

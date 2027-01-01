@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
 import '../../i18n';
+import { fakeClocks } from '../../test/clocks';
 import { renderApp } from '../../test/render';
 import { API, apiError, exampleProfile, server } from '../../test/server';
 import { exampleShop, referentialHandlers } from '../../test/shopMocks';
@@ -56,7 +57,8 @@ const fail = (code: string, status: number, details = {}, headers = {}) =>
   HttpResponse.json(apiError(code, 'x', details), { status, headers });
 
 async function open() {
-  const view = renderApp('/vitrine', { withSession: true });
+  // Les nouvelles tentatives des lectures n'attendent pas.
+  const view = renderApp('/vitrine', { withSession: true, sleep: async () => undefined });
   await screen.findByRole('heading', { level: 1, name: 'Atelier Mariama' });
   return { ...view, user: userEvent.setup() };
 }
@@ -384,7 +386,7 @@ describe('réponse et relecture perdues', () => {
   it('« Vérifier » : encore coupé, il le dit ; puis le réseau revenu, en ligne', async () => {
     const { state, user } = await lost();
     await user.click(screen.getByRole('button', { name: 'Vérifier' }));
-    expect(await within(card()).findByText(/Pas de connexion/)).toBeInTheDocument();
+    expect(await screen.findByText(/Pas de connexion/)).toBeInTheDocument();
     state.down = false;
     await user.click(screen.getByRole('button', { name: 'Vérifier' }));
     expect(await done()).toBeInTheDocument();
@@ -401,7 +403,7 @@ describe('réponse et relecture perdues', () => {
     await screen.findByRole('heading', { name: 'Mise en ligne à vérifier' });
     state.down = false;
     await online();
-    expect(await within(card()).findByRole('button', { name: SUBMIT })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: SUBMIT })).toBeEnabled();
   });
 
   it('en quittant la page puis en revenant, toujours à vérifier, et relu', async () => {
@@ -432,7 +434,11 @@ describe('remis en client, selon l’état de la vitrine', () => {
 
   it.each([
     ['phone_verified', {}, /la mettre en ligne et afficher son QR code/],
-    ['phone_verified', { photos: [] }, /Sans photo de présentation.*ne peut pas être mise en ligne/],
+    [
+      'phone_verified',
+      { photos: [] },
+      /Sans photo de présentation.*ne peut pas être mise en ligne/,
+    ],
     ['active', {}, /reste en ligne/],
     ['suspended', {}, /reste cachée du public tant qu’elle est suspendue/],
     ['closed', {}, /Vous pouvez encore en retirer/],
@@ -446,14 +452,44 @@ describe('remis en client, selon l’état de la vitrine', () => {
 });
 
 describe('session à reconnecter', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('le bouton le dit', async () => {
     const state = account();
+    const clocks = fakeClocks();
     answer(state, () => fail('invalid_token', 401));
-    server.use(http.post(`${API}/api/v1/auth/refresh/`, () => fail('server_error', 500)));
+    server.use(
+      http.post(`${API}/api/v1/auth/refresh/`, () => {
+        clocks.advance(60_000);
+        return HttpResponse.error();
+      }),
+    );
     const { user } = await open();
     await user.click(submit());
     expect(
       await within(card()).findByRole('button', { name: 'Se reconnecter' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('mise en ligne à vérifier, vue depuis le QR code', () => {
+  it('la page du QR code ne dit pas « pas encore en ligne »', async () => {
+    const { user } = await lost();
+    server.use(
+      http.get(`${API}/api/v1/shops/7/qr/`, () =>
+        HttpResponse.json({
+          qr_url: 'https://boutik224.example/q/7.1.jeton/',
+          public_url: 'https://boutik224.example/shops/7',
+          version: 1,
+          rotated_at: null,
+        }),
+      ),
+    );
+    await user.click(screen.getByRole('link', { name: 'Mon QR code' }));
+    await screen.findByRole('heading', { level: 1, name: 'Mon QR code' });
+    expect(
+      await screen.findByText(/nous ne savons pas si votre vitrine est en ligne/),
+    ).toBeVisible();
+    expect(screen.getByRole('main')).not.toHaveTextContent(/pas encore|Mettez|mettez/);
   });
 });

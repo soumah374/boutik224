@@ -172,3 +172,21 @@ for (const look of [
         expect(clipped).toBe(0);
       }
     });
+
+test('le retour du téléphone ferme la vue en grand, sans quitter la vitrine', async ({ page }) => {
+  await serve(page, 3);
+  await page.goto('/shops/7');
+  const thumb = page.getByRole('button', { name: 'Agrandir la photo 2 sur 3' });
+  await thumb.click();
+  await page.getByRole('button', { name: 'Photo suivante' }).click();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/shops\/7$/);
+  await expect(title(page)).toBeVisible();
+  await expect(thumb).toBeFocused();
+  // « Fermer » ne recule qu'une fois, même touché deux fois.
+  await thumb.click();
+  await page.getByRole('button', { name: 'Fermer' }).dblclick();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/shops\/7$/);
+});

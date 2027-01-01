@@ -66,7 +66,7 @@ export function PhotoItem({ photo, index, count, closed, frozen, kept, onMove, o
           <Button
             variant="danger"
             icon={Trash2}
-            disabled={kept !== undefined}
+            disabled={kept !== undefined || frozen}
             aria-label={t('photos.removeOf', { n })}
             aria-describedby={kept && keptId}
             onClick={() => onRemove(photo.id)}

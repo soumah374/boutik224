@@ -95,7 +95,13 @@ export function ShopDetails({
 
   return (
     <>
-      <ShopPhotos photos={shop.photos ?? []} name={name} trade={shop.trades[0]}>
+      <ShopPhotos
+        photos={shop.photos ?? []}
+        // Copie du téléphone en attendant la réponse : la place des photos est gardée.
+        awaited={online && !shop.photos ? (shop.photoCount ?? 0) : 0}
+        name={name}
+        trade={shop.trades[0]}
+      >
         {(media, others) => (
           <>
             <ShopLayout trade={shop.trades[0]} action={action} media={media}>

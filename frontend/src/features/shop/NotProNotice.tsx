@@ -11,8 +11,22 @@ export function useNotPro(): boolean {
   return data !== undefined && !isFetching && !isError && data.role !== 'pro';
 }
 
-/** Une vitrine fermée ne se modifie plus : ne pas le proposer. */
-export function NotProNotice({ closed = false }: { closed?: boolean }) {
+interface Props {
+  status?: string | undefined;
+  hasPhoto?: boolean;
+}
+
+/** Ce qui reste permis dépend de l'état de la vitrine : rien d'autre n'est promis. */
+function textKey({ status, hasPhoto }: Props): string {
+  if (status === 'closed') return 'shop.notProClosed';
+  if (status === 'active' || status === 'suspended') return `shop.notPro.${status}`;
+  if (status === 'registered' || status === 'phone_verified') {
+    return hasPhoto ? 'shop.notPro.pending' : 'shop.notPro.pendingNoPhoto';
+  }
+  return 'shop.notPro.general';
+}
+
+export function NotProNotice(props: Props) {
   const { t } = useTranslation();
-  return <p className={styles.notice}>{t(closed ? 'shop.notProClosed' : 'shop.notPro')}</p>;
+  return <p className={styles.notice}>{t(textKey(props))}</p>;
 }

@@ -28,6 +28,14 @@
 .thumbnails button > div {
   aspect-ratio: 1;
 }
+/* La place d'une photo attendue : le carré et son filet, sans rien qui semble charger. */
+.awaited {
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+}
 .viewer {
   position: relative;
   display: flex;

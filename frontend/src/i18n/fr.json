@@ -445,7 +445,7 @@
       "public": "Votre vitrine n’est pas encore visible du public. Une fois en ligne, tout le monde verra ce que vous y avez mis : nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position, si vous la donnez, photos et réalisations.",
       "consent": "J’ai compris : je deviens professionnel et ces informations seront publiques.",
       "consentRequired": "Cochez la case pour créer votre vitrine.",
-      "hidden": "Elle n’est pas encore visible du public : vous la mettrez en ligne quand elle sera prête : il faudra un métier, un quartier et une photo de présentation.",
+      "hidden": "Elle n’est pas encore visible du public. Vous la mettrez en ligne quand elle sera prête : il faudra un métier, un quartier et une photo de présentation.",
       "home": "Si votre atelier est chez vous, la position montre votre domicile.",
       "account": "Le numéro de votre compte n’est pas affiché, sauf si vous le saisissez ici.",
       "overview": {
@@ -463,7 +463,13 @@
       "other": "Ce compte ne peut pas créer de vitrine. Adressez-vous à l’équipe {{brand}}.",
       "profile": "Voir mon profil"
     },
-    "notPro": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez toujours modifier votre vitrine, retirer ou réordonner ses photos, la mettre en ligne et afficher son QR code.",
+    "notPro": {
+      "general": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos.",
+      "pending": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez toujours modifier votre vitrine, retirer ou réordonner ses photos, la mettre en ligne et afficher son QR code.",
+      "pendingNoPhoto": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Sans photo de présentation, votre vitrine ne peut pas être mise en ligne. Vous pouvez toujours la modifier et afficher son QR code.",
+      "active": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Votre vitrine reste en ligne : vous pouvez la modifier, retirer ou réordonner ses photos et afficher son QR code.",
+      "suspended": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez la modifier et retirer ou réordonner ses photos. Elle reste cachée du public tant qu’elle est suspendue."
+    },
     "notProClosed": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez encore en retirer.",
     "myPhotos": "Photos de ma vitrine",
     "myQr": "Mon QR code",
@@ -738,5 +744,15 @@
       "text": "L’ancien QR code imprimé cessera de marcher : il faudra imprimer le nouveau. Le lien de partage ne change pas.",
       "yes": "Renouveler"
     }
+  },
+  "doubt": {
+    "check": "Vérifier",
+    "title": "À vérifier",
+    "publishTitle": "Mise en ligne à vérifier",
+    "publish": "La connexion a coupé : nous ne savons pas si votre vitrine est en ligne.",
+    "qr": "La connexion a coupé : nous ne savons pas si le QR code a été renouvelé. L’ancien n’est peut-être plus valable : vérifiez avant de l’imprimer.",
+    "photoAdd": "La connexion a coupé : nous ne savons pas si la photo a été ajoutée. Ne l’envoyez pas une seconde fois.",
+    "photoRemove": "La connexion a coupé : nous ne savons pas si la photo a été retirée.",
+    "photoOrder": "La connexion a coupé : nous ne savons pas si le nouvel ordre a été enregistré."
   }
 }

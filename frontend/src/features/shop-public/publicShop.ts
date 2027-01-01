@@ -27,8 +27,12 @@ export interface PublicShop {
   whatsapp?: string;
   /** Photos de présentation, la couverture en tête ; jamais dans la copie du téléphone. */
   photos?: ShopPicture[];
+  /** Leur nombre, seul gardé dans la copie : leur place est prise avant la réponse. */
+  photoCount?: number;
 }
 
+/** Borne du contrat. */
+const MAX_PHOTOS = 10;
 const PHONE = /^\+224\d{9}$/;
 /** Seul hôte accepté : le lien `wa.me` que construit le serveur, sans paramètre. */
 const WHATSAPP = /^https:\/\/wa\.me\/[1-9]\d{7,14}$/;
@@ -84,6 +88,7 @@ export function sanitize(raw: unknown): PublicShop | undefined {
     phone: matching(raw.phone, PHONE),
     whatsapp: matching(raw.whatsapp, WHATSAPP),
     tradeDetails: namedTrades(raw.tradeDetails),
+    photoCount: within(raw.photoCount, 0, MAX_PHOTOS) ? Math.floor(raw.photoCount) : undefined,
   };
   return {
     ...(Object.fromEntries(
@@ -96,9 +101,6 @@ export function sanitize(raw: unknown): PublicShop | undefined {
     hours: boundedHours(raw.hours),
   };
 }
-
-/** Borne du contrat. */
-const MAX_PHOTOS = 10;
 
 function pictures(value: unknown): ShopPicture[] {
   return (Array.isArray(value) ? value : [])
@@ -128,7 +130,9 @@ export function parseShop(body: unknown): PublicShop | undefined {
     whatsapp: body.whatsapp_url,
   });
   // Hors de `sanitize`, qui relit aussi la copie du téléphone : elle ne porte aucune photo.
-  return shop && { ...shop, photos: pictures(body.photos) };
+  if (!shop) return undefined;
+  const photos = pictures(body.photos);
+  return { ...shop, photos, photoCount: photos.length };
 }
 
 /** Identifiant tiré de l'adresse : un entier positif, sinon aucun appel. */

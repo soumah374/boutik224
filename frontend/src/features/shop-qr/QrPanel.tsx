@@ -1,20 +1,22 @@
 import { Download, LogIn, Printer, RefreshCw, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor, needsReconnect } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { DoubtNotice } from '../../components/ui/DoubtNotice';
 import { cx } from '../../components/ui/cx';
 import panels from '../../components/ui/Panels.module.css';
 import { QrCode } from '../../components/ui/QrCode';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useOnline } from '../../components/ui/useOnline';
-import type { Shop } from '../shop/shopApi';
+import { useDoubt } from '../../lib/useDoubt';
+import { MY_SHOP_KEY, type Shop } from '../shop/shopApi';
 import { PrintSheet } from './PrintSheet';
 import styles from './ShopQr.module.css';
-import { fileName, useQr } from './useQr';
+import { fileName, qrKey, useQr } from './useQr';
 
 /** Ce que scanner le code fait aujourd'hui, selon l'état de la vitrine. */
 const REACH: Record<string, string | undefined> = {
@@ -29,14 +31,23 @@ export function QrPanel({ shop }: { shop: Shop }) {
   const { links, rotate, download } = useQr(shop.id);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState('');
+  const doubt = useDoubt(qrKey(shop.id));
+  const shopDoubt = useDoubt(MY_SHOP_KEY);
+  // La fenêtre ne reste pas ouverte sur un code dont on ne sait plus rien.
+  useEffect(() => {
+    if (doubt.about) setConfirming(false);
+  }, [doubt.about]);
 
   const name = shop.name ?? t('publicShop.unnamed');
   const status = shop.status ?? 'registered';
-  const reach = REACH[status];
+  const reach = shopDoubt.about ? undefined : REACH[status];
   const message = (error: unknown) =>
     error instanceof ApiError && error.code === 'invalid_transition'
       ? t('qr.closed')
       : messageFor(error);
+
+  // Ni montré, ni imprimable, ni renouvelable : l'ancien code est peut-être mort.
+  if (doubt.about) return <DoubtNotice doubt={doubt} takeFocus={rotate.isError} />;
 
   if (!links.data) {
     if (links.isError) {
@@ -70,7 +81,8 @@ export function QrPanel({ shop }: { shop: Shop }) {
     <div className={panels.column}>
       <p>{t('qr.use')}</p>
       {reach && <p>{t(reach)}</p>}
-      {(status === 'registered' || status === 'phone_verified') && (
+      {shopDoubt.about && <DoubtNotice doubt={shopDoubt} />}
+      {!shopDoubt.about && (status === 'registered' || status === 'phone_verified') && (
         <ButtonLink icon={Upload} to="/vitrine" className={styles.start}>
           {t('qr.publish')}
         </ButtonLink>
@@ -85,14 +97,14 @@ export function QrPanel({ shop }: { shop: Shop }) {
       {download.error && <p role="alert">{message(download.error)}</p>}
       <div className={panels.actions}>
         <Button
-          icon={Download}
+          icon={needsReconnect(download.error) ? LogIn : Download}
           loading={download.isPending}
           onClick={() => {
             setDone('');
             download.mutate(fileName(name), { onSuccess: () => setDone(t('qr.downloaded')) });
           }}
         >
-          {t('qr.download')}
+          {t(needsReconnect(download.error) ? 'common.reconnect' : 'qr.download')}
         </Button>
         <Button variant="secondary" icon={Printer} onClick={() => window.print()}>
           {t('qr.print')}

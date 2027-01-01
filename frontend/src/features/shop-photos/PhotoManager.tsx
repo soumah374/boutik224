@@ -1,18 +1,20 @@
 import { ArrowRight, LogIn, Save, Trash2, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { needsReconnect } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { DoubtNotice } from '../../components/ui/DoubtNotice';
 import { cx } from '../../components/ui/cx';
 import panels from '../../components/ui/Panels.module.css';
 import styles from '../../components/ui/PhotoList.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useFocusOnceClosed } from '../../components/ui/useModal';
+import { useDoubt } from '../../lib/useDoubt';
 import { useReorder, type Direction } from '../../lib/useReorder';
 import { useNotPro } from '../shop/NotProNotice';
-import type { Shop } from '../shop/shopApi';
+import { MY_SHOP_KEY, type Shop } from '../shop/shopApi';
 import { AddPhoto } from './AddPhoto';
 import { PhotoItem } from './PhotoItem';
 import { MAX_PHOTOS, photoMessage, usePhotos } from './usePhotos';
@@ -31,12 +33,24 @@ export function PhotoManager({ shop, focusTitle }: Props) {
   const [lost, setLost] = useState('');
   const [removing, setRemoving] = useState<number | null>(null);
   const focusAfterRemoval = useFocusOnceClosed(removing !== null, focusTitle);
+  const doubt = useDoubt(MY_SHOP_KEY);
+  const unsure = doubt.about !== null;
 
   const status = shop.status ?? 'registered';
   const closed = status === 'closed';
   const online = status === 'active';
   const { photos } = shop;
   const { shown, dirty, list, move, clear } = useReorder(photos, closed);
+  // Ce qui attendait une réponse n'a plus de sens : la lecture suivante dira où l'on en est.
+  useEffect(() => {
+    if (!unsure) return;
+    clear();
+    reorder.reset();
+    remove.reset();
+    setRemoving(null);
+    // Au seul passage en doute.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsure]);
 
   /** Annonce la réussite ; un texte identique au précédent est annoncé lui aussi. */
   const announce = (text: string) => {
@@ -76,7 +90,7 @@ export function PhotoManager({ shop, focusTitle }: Props) {
 
   // Une vitrine en ligne garde au moins une photo : dit avant que le serveur ne refuse.
   const kept =
-    online && photos.length === 1
+    !unsure && online && photos.length === 1
       ? t(notPro ? 'photos.lastOnlineNoAdd' : 'photos.lastOnline')
       : undefined;
   const signedOut = needsReconnect(remove.error);
@@ -90,22 +104,28 @@ export function PhotoManager({ shop, focusTitle }: Props) {
         <span key={notice.round}>{notice.text}</span>
       </p>
       {lost && <p role="alert">{lost}</p>}
+      {unsure && <DoubtNotice doubt={doubt} takeFocus />}
       {closed && <p>{t('photos.closed')}</p>}
       {!closed && notPro && <p>{t('photos.notPro')}</p>}
       {!closed && !notPro && (
         <AddPhoto
           attach={attach}
+          unsure={unsure}
+          keys={photos.map(({ key }) => key)}
           full={photos.length >= MAX_PHOTOS}
           onAdded={() => announce(t('photos.added'))}
           onLost={reportLost}
         />
       )}
-      <p className={styles.count}>
-        {photos.length === 0
-          ? t('photos.empty')
-          : t('photos.count', { count: photos.length, max: MAX_PHOTOS })}
-      </p>
-      {(dirty || reorder.error) && (
+      {/* Ni compte ni « aucune photo » : la liste date d'avant la coupure. */}
+      {!unsure && (
+        <p className={styles.count}>
+          {photos.length === 0
+            ? t('photos.empty')
+            : t('photos.count', { count: photos.length, max: MAX_PHOTOS })}
+        </p>
+      )}
+      {!unsure && (dirty || reorder.error) && (
         <div className={cx(panels.card, styles.order)}>
           {dirty && <p>{t('photos.order.unsaved')}</p>}
           {reorder.error && <p role="alert">{photoMessage(reorder.error, t)}</p>}
@@ -143,7 +163,7 @@ export function PhotoManager({ shop, focusTitle }: Props) {
               index={index}
               count={shown.length}
               closed={closed}
-              frozen={reorder.isPending}
+              frozen={reorder.isPending || unsure}
               kept={kept}
               onMove={moveTo}
               onRemove={(id) => {
@@ -160,7 +180,7 @@ export function PhotoManager({ shop, focusTitle }: Props) {
         </ButtonLink>
       )}
       <ConfirmDialog
-        open={removing !== null}
+        open={removing !== null && !unsure}
         title={t('photos.confirm.title')}
         description={t('photos.confirm.text')}
         confirmLabel={t(signedOut ? 'common.reconnect' : 'photos.remove')}

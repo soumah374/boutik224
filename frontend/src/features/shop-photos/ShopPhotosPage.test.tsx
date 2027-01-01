@@ -83,7 +83,8 @@ const sources = () => items().map((item) => item.querySelector('img')?.getAttrib
 const src = (id: number) => `https://media.example/${id}/600.webp`;
 
 async function open() {
-  const view = renderApp('/vitrine/photos', { withSession: true });
+  // Les nouvelles tentatives des lectures n'attendent pas.
+  const view = renderApp('/vitrine/photos', { withSession: true, sleep: async () => undefined });
   await screen.findByRole('heading', { level: 1, name: 'Photos de ma vitrine' });
   return { ...view, user: userEvent.setup({ applyAccept: false }) };
 }
@@ -483,7 +484,8 @@ describe('réponse et relecture perdues', () => {
   it('ajout : ni « aucune photo », ni second envoi possible', async () => {
     const { state, container } = await lostAdd();
     expect(screen.queryByText(/Aucune photo/)).not.toBeInTheDocument();
-    expect(picker()).not.toBeInTheDocument();
+    // Caché : la recherche par rôle ne le voit plus.
+    expect(screen.queryByRole('button', { name: 'Changer de photo' })).not.toBeInTheDocument();
     expect(noButton('Réessayer l’ajout')).not.toBeInTheDocument();
     const reads = state.link.reads;
     await act(() => delay(200));
@@ -535,7 +537,9 @@ describe('réponse et relecture perdues', () => {
     expect(screen.queryByText('2 photos sur 10')).not.toBeInTheDocument();
     expect(button('Retirer la photo 1')).toBeDisabled();
     expect(button('Descendre la photo 1')).toBeDisabled();
-    expect(picker()).not.toBeInTheDocument();
+    // Le champ reste monté, caché et désactivé : l'envoi en cours n'est pas perdu.
+    expect(picker()).not.toBeVisible();
+    expect(picker()).toBeDisabled();
     state.link.down = false;
     await online();
     expect(await screen.findByText('1 photo sur 10')).toBeInTheDocument();
