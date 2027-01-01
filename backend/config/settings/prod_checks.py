@@ -22,7 +22,8 @@ MIN_KEY_LENGTH = 32
 MIN_DISTINCT_CHARS = 10
 MAX_TRUSTED_PROXY_COUNT = 5
 EMAIL_SECURITY_MODES = ("starttls", "tls")  # jamais en clair
-LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "mailhog", "mailpit"})
+# Suffixes de noms jamais routés sur Internet.
+LOCAL_SUFFIXES = (".localhost", ".local", ".internal")
 
 # Une clé qui contient l'un de ces marqueurs est une clé de développement, de test ou un
 # gabarit : refusée en production (comparaison insensible à la casse).
@@ -256,6 +257,21 @@ EMAIL_SETTINGS = (
 )
 
 
+def is_public_host(host: str) -> bool:
+    """Vrai pour un nom pleinement qualifié ou une adresse IP routable sur Internet. Aucune
+    résolution DNS : un nom public qui pointe vers une adresse locale n'est pas détecté."""
+    name = host.strip().lower().rstrip(".").removeprefix("[").removesuffix("]")
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        # Un dernier élément numérique est une écriture abrégée d'adresse (127.1, 0x7f.0.0.1).
+        last = name.rsplit(".", 1)[-1]
+        numeric = last.isdigit() or last.startswith("0x")
+        return "." in name and not numeric and not name.endswith(LOCAL_SUFFIXES)
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_global and not address.is_multicast
+
+
 def validate_email(values: Mapping[str, str], security: str) -> None:
     """E-mails (BE-014-a) : canal éteint (tout vide), ou SMTP complet et chiffré. `values` est
     indexé par le nom du réglage."""
@@ -271,8 +287,10 @@ def validate_email(values: Mapping[str, str], security: str) -> None:
     if security not in EMAIL_SECURITY_MODES:
         raise ImproperlyConfigured("EMAIL_SMTP_SECURITY doit valoir starttls ou tls.")
     validate_int_range("EMAIL_SMTP_PORT", values["EMAIL_SMTP_PORT"], 1, 65_535)
-    if values["EMAIL_SMTP_HOST"].strip().lower() in LOCAL_HOSTS:
-        raise ImproperlyConfigured("EMAIL_SMTP_HOST désigne un serveur local : refusé.")
+    if not is_public_host(values["EMAIL_SMTP_HOST"]):
+        raise ImproperlyConfigured(
+            "EMAIL_SMTP_HOST désigne un serveur local ou non routable : refusé."
+        )
     password = values["EMAIL_SMTP_PASSWORD"].lower()
     if any(marker in password for marker in FORBIDDEN_MARKERS):
         raise ImproperlyConfigured("EMAIL_SMTP_PASSWORD est un mot de passe de développement.")

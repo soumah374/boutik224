@@ -4,6 +4,9 @@ l'outbox : par SMS à son numéro, et à l'ancienne adresse quand il y en avait 
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
+
+from django.utils import timezone
 
 from apps.core.mailer import EmailPermanentError, email_is_enabled, send_email
 from apps.core.sms import SmsPermanentError, sms_is_configured
@@ -13,6 +16,9 @@ from . import email_texts
 from .models import EmailChange
 
 logger = logging.getLogger(__name__)
+
+# Au-delà, l'ancienne adresse est effacée même si l'avertissement n'est jamais parti.
+PREVIOUS_ADDRESS_RETENTION = timedelta(days=7)
 
 
 def notify_phone(notice_id: int) -> None:
@@ -26,7 +32,7 @@ def notify_phone(notice_id: int) -> None:
 
 
 def notify_previous_address(notice_id: int) -> None:
-    """L'ancienne adresse n'est gardée que jusqu'à cet envoi."""
+    """L'ancienne adresse n'est gardée que jusqu'à cet envoi, 7 jours au plus."""
     notice = EmailChange.objects.filter(pk=notice_id).first()
     if notice is None or not notice.previous_email:
         return
@@ -38,3 +44,10 @@ def notify_previous_address(notice_id: int) -> None:
             logger.error("email_change_notice_refused")
     notice.previous_email = None
     notice.save(update_fields=["previous_email"])
+
+
+def purge_previous_addresses() -> int:
+    limit = timezone.now() - PREVIOUS_ADDRESS_RETENTION
+    return EmailChange.objects.filter(created_at__lt=limit, previous_email__isnull=False).update(
+        previous_email=None
+    )

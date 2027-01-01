@@ -99,7 +99,8 @@ def _issue(
     from . import tasks  # import différé : tasks importe ce module
 
     try:
-        services.publish_delivery(tasks.send_account_code, message.seal())
+        task = tasks.send_account_email if sent_by == EMAIL else tasks.send_account_code
+        services.publish_delivery(task, message.seal())
     except Exception as exc:
         services.report_enqueue_failure(exc)
         services.discard_quietly(codes, challenge_id)

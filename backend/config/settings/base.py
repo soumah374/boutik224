@@ -287,7 +287,9 @@ EMAIL_SMTP_PORT = env("EMAIL_SMTP_PORT", default="")
 EMAIL_SMTP_USERNAME = env("EMAIL_SMTP_USERNAME", default="")
 EMAIL_SMTP_PASSWORD = env("EMAIL_SMTP_PASSWORD", default="")
 EMAIL_SMTP_SECURITY = env("EMAIL_SMTP_SECURITY", default="starttls")  # starttls ou tls
-EMAIL_SMTP_TIMEOUT = env.float("EMAIL_SMTP_TIMEOUT", default=5.0)
+EMAIL_SMTP_TIMEOUT = validate_int_range(  # secondes : un serveur muet ne bloque pas un worker
+    "EMAIL_SMTP_TIMEOUT", env("EMAIL_SMTP_TIMEOUT", default="5"), 1, 30
+)
 EMAIL_FROM = env("EMAIL_FROM", default="")  # adresse d'expédition, sans nom d'affichage
 EMAIL_DEV_OUTBOX_FILE = env(
     "EMAIL_DEV_OUTBOX_FILE",
@@ -630,14 +632,18 @@ OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
 # `notifications` a le SIEN : une panne FCM n'occupe aucun processus qui envoie les SMS d'OTP.
 # Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
 NOTIFICATIONS_QUEUE = "notifications"
+EMAILS_QUEUE = "emails"  # SMTP, lent : worker à part, jamais la file des SMS (BE-014-a)
 CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name)
-    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE)
+    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE, EMAILS_QUEUE)
 )
 # Seul l'envoi (appels réseau lents) est isolé ; reprise et purge restent sur `default`.
 CELERY_TASK_ROUTES = {
     "apps.core.notifications.tasks.deliver_notification": {"queue": NOTIFICATIONS_QUEUE},
     "apps.loyalty.tasks.send_balance_sms": {"queue": NOTIFICATIONS_QUEUE},
+    "apps.accounts.tasks.send_otp_email": {"queue": EMAILS_QUEUE},
+    "apps.accounts.tasks.send_account_email": {"queue": EMAILS_QUEUE},
+    "apps.accounts.tasks.send_previous_address_notice": {"queue": EMAILS_QUEUE},
 }
 # Reprise d'un handler en échec : nombre total d'essais (premier compris), attente exponentielle
 # `base * 2^(essai-1)` plafonnée à `max` (secondes).
@@ -728,6 +734,10 @@ CELERY_BEAT_SCHEDULE = {
     "admin-otp-trace-purge": {
         "task": "apps.accounts.tasks.purge_admin_otp_traces",
         "schedule": crontab(hour=3, minute=0),
+    },
+    "accounts-purge-previous-email-addresses": {
+        "task": "apps.accounts.tasks.purge_previous_email_addresses",
+        "schedule": crontab(hour=3, minute=20),
     },
     "sms-status-refresh": {
         "task": "apps.core.tasks.refresh_sms_statuses",

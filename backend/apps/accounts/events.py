@@ -18,4 +18,7 @@ def notify_phone_of_email_change(event_id: str, payload: dict[str, Any]) -> None
 
 @register_handler(EMAIL_CHANGED)
 def notify_previous_address(event_id: str, payload: dict[str, Any]) -> None:
-    email_notices.notify_previous_address(int(payload["notice_id"]))
+    """Publie seulement : le SMTP ne retarde pas la file des événements, partagée avec les SMS."""
+    from . import tasks  # import différé : tasks importe les services
+
+    tasks.send_previous_address_notice.apply_async(args=[int(payload["notice_id"])])

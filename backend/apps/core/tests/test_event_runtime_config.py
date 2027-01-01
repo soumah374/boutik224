@@ -46,7 +46,7 @@ def test_rabbitmq_is_pinned_and_healthchecked_and_is_the_broker(compose):
 def test_celery_declares_its_queues():
     names = {queue.name for queue in settings.CELERY_TASK_QUEUES}
     assert settings.OUTBOX_EVENTS_QUEUE == "events"
-    assert names == {"default", "events", "notifications"}
+    assert names == {"default", "events", "notifications", "emails"}  # emails : BE-014-a
 
 
 def _consumed_queues(service: dict) -> set[str]:

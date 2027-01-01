@@ -9,7 +9,7 @@ from django.conf import settings
 from apps.core.mailer import EmailPermanentError
 from apps.core.sms import SmsPermanentError
 
-from . import code_delivery, email_login, services
+from . import code_delivery, email_login, email_notices, services
 from .delivery import DeliveryOutcome
 
 logger = logging.getLogger(__name__)
@@ -89,17 +89,48 @@ def send_otp_email(self: Task, delivery_id: str, token: str) -> str:
     )
 
 
-@shared_task(bind=True, name="apps.accounts.tasks.send_account_code", max_retries=None)
-def send_account_code(self: Task, delivery_id: str, token: str) -> str:
-    """Envoie un code du parcours « mon adresse e-mail » (BE-014-a), comme `send_otp_sms`."""
+def _run_account_code(task: Task, delivery_id: str, token: str) -> str:
     return _run(
-        self,
+        task,
         token,
         lambda redelivered: code_delivery.deliver_account_code(
             delivery_id, token, redelivered=redelivered
         ),
         code_delivery.abandon_account_code,
     )
+
+
+@shared_task(bind=True, name="apps.accounts.tasks.send_account_code", max_retries=None)
+def send_account_code(self: Task, delivery_id: str, token: str) -> str:
+    """Envoie par SMS un code du parcours « mon adresse e-mail » (BE-014-a)."""
+    return _run_account_code(self, delivery_id, token)
+
+
+@shared_task(bind=True, name="apps.accounts.tasks.send_account_email", max_retries=None)
+def send_account_email(self: Task, delivery_id: str, token: str) -> str:
+    """Le même envoi par e-mail, sur la file `emails`."""
+    return _run_account_code(self, delivery_id, token)
+
+
+@shared_task(bind=True, name="apps.accounts.tasks.send_previous_address_notice", max_retries=None)
+def send_previous_address_notice(self: Task, notice_id: int) -> None:
+    """Avertit l'ancienne adresse. Essais bornés ; ensuite la purge quotidienne l'efface."""
+    try:
+        email_notices.notify_previous_address(notice_id)
+    except Exception as exc:
+        attempt = self.request.retries + 1
+        if attempt >= int(settings.EVENT_HANDLER_MAX_ATTEMPTS):
+            logger.error("email_change_notice_failed", extra={"error_type": type(exc).__name__})
+            return
+        delay = float(settings.EVENT_HANDLER_BACKOFF_BASE) * 2 ** (attempt - 1)
+        countdown = min(delay, float(settings.EVENT_HANDLER_BACKOFF_MAX))
+        raise self.retry(countdown=countdown) from None
+
+
+@shared_task(name="apps.accounts.tasks.purge_previous_email_addresses")
+def purge_previous_email_addresses() -> int:
+    """Purge quotidienne (beat) des anciennes adresses e-mail de plus de 7 jours."""
+    return email_notices.purge_previous_addresses()
 
 
 @shared_task(name="apps.accounts.tasks.purge_admin_otp_traces")
