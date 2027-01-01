@@ -6,7 +6,7 @@ import { PageLoading } from '../components/layout/PageLoading';
 import { RequireAuth } from '../features/auth/RequireAuth';
 
 const HomeRoute = lazy(() => import('../features/welcome/HomeRoute'));
-const WelcomePage = lazy(() => import('../features/welcome/WelcomePage'));
+const Welcome = lazy(() => import('../features/welcome/Welcome'));
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
 const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage'));
@@ -47,7 +47,7 @@ export function AppRoutes() {
           <Route element={<AppShell />}>
             {StylePage && <Route path="/style" element={<StylePage />} />}
             <Route path="/" element={<HomeRoute />} />
-            <Route path="/bienvenue" element={<WelcomePage />} />
+            <Route path="/bienvenue" element={<Welcome />} />
             <Route path="/recherche" element={<ComingSoon page="search" />} />
             <Route path="/cartes" element={<CardsPage />} />
             <Route path="/cartes/:cardId" element={<CardsPage />} />

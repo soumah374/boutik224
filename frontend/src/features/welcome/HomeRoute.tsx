@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { useServices } from '../../app/ServicesContext';
 import HomePage from '../home/HomePage';
-import { Welcome } from './Welcome';
+import Welcome from './Welcome';
 
 interface HomeState {
   fromWelcome?: boolean;

@@ -15,7 +15,7 @@ export const FROM_WELCOME = { fromWelcome: true };
  * Un seul écran : ce qu'est la marque, ce qu'on peut faire aujourd'hui, deux chemins. Ce sont des
  * liens : choisir n'écrit rien et ne change aucun rôle.
  */
-export function Welcome() {
+export default function Welcome() {
   const { t } = useTranslation();
   const { welcome } = useServices();
   const title = useRef<HTMLHeadingElement>(null);

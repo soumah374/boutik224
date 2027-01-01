@@ -84,7 +84,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     smsChallenges.clear();
     smsGuard.clear();
   });
-  const services: Services = {
+  return {
     api,
     tokens,
     sessionExpired,
@@ -95,7 +95,6 @@ export function createServices(options: ServicesOptions = {}): Services {
     smsGuard,
     welcome,
   };
-  return services;
 }
 
 function safeSessionStorage(): Storage | undefined {
