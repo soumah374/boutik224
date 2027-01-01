@@ -83,6 +83,13 @@ for (const { path, title, document } of PAGES) {
     await expect(banner(page)).toBeVisible({ visible: !document.validated });
     await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeHidden();
     await expect(page.getByRole('contentinfo')).toHaveCount(0);
+    // L'en-tête et la navigation de l'application, ainsi que le sommaire, ne sont pas imprimés. Le
+    // rôle ne suffirait pas : un élément masqué en sort, absent ou non.
+    for (const chrome of ['header', 'nav']) {
+      const found = page.locator(chrome);
+      expect(await found.count()).toBeGreaterThan(0);
+      for (const element of await found.all()) await expect(element).toBeHidden();
+    }
     // Rien de posé par-dessus le texte : aucun élément visible hors du fil de la page.
     const floating = await page.evaluate(() =>
       [...window.document.body.querySelectorAll<HTMLElement>('*')]

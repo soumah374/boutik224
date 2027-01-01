@@ -10,7 +10,8 @@ const TEXTS = {
   privacy,
   publicProfile: {
     title: 'Informations publiques d’une vitrine',
-    sections: (['public', 'home', 'account', 'consent'] as const).map(
+    // Les deux libellés de la case : compte client, compte déjà professionnel.
+    sections: (['public', 'home', 'account', 'consent', 'consentPro'] as const).map(
       (key) => fr.shop.present[key],
     ),
   },

@@ -41,6 +41,7 @@
       "body": [
         "Un compte a une seule vitrine. Vous la mettez vous-même en ligne, quand elle a au moins un métier, un quartier et une photo de présentation. Il n’y a pas de validation de l’équipe.",
         "Une fois en ligne, son contenu est public. Les numéros de téléphone écrits dans la description sont masqués.",
+        "Vous ne pouvez pas encore la retirer vous-même : il faut supprimer votre compte.",
         "Son QR code et son lien de partage l’ouvrent quand elle est en ligne. Vous pouvez renouveler le QR code : l’ancien ne marche plus, le lien de partage ne change pas."
       ]
     },

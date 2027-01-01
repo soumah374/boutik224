@@ -101,5 +101,9 @@ describe('contrôle de l’archive', () => {
     expect(serialize(snapshot('privacy', config))).toContain('valeur-privacyContact');
     // Le texte de la case d'accord de la vitrine, tel qu'affiché par FE-030.
     expect(serialize(snapshot('publicProfile', config))).toContain('deviens professionnel');
+    // Et celui que lit un compte déjà professionnel.
+    expect(serialize(snapshot('publicProfile', config))).toContain(
+      'J’ai compris : ces informations seront publiques.',
+    );
   });
 });

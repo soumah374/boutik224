@@ -91,6 +91,16 @@ describe('afficher', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('à l’ouverture, sans doute : aucune annonce, aucun focus déplacé', async () => {
+    account();
+    await open();
+    await code();
+    expect(screen.queryByText(/Vérification faite/)).not.toBeInTheDocument();
+    expect(
+      screen.queryAllByRole('status').filter((zone) => zone === document.activeElement),
+    ).toEqual([]);
+  });
+
   it.each(['registered', 'phone_verified'])(
     '%s : il n’ouvre rien avant la mise en ligne',
     async (s) => {
@@ -385,7 +395,7 @@ describe('doute levé sur le QR code', () => {
     await waitFor(() => expect(said.closest('[role="status"]')).toHaveFocus());
   });
 
-  it('pas renouvelé : l’ancien code reste bon, et c’est dit', async () => {
+  it('pas encore renouvelé : c’est dit sans l’affirmer définitif', async () => {
     const state = account();
     state.rotate = () => {
       state.down = true;
@@ -400,7 +410,35 @@ describe('doute levé sur le QR code', () => {
     await screen.findByRole('button', { name: 'Vérifier' });
     state.down = false;
     await user.click(button('Vérifier'));
-    const said = await screen.findByText('Le QR code n’a pas changé.');
+    const said = await screen.findByText(
+      /renouvellement n’apparaît pas pour l’instant.*peut encore changer/,
+    );
+    // Dit à qui est déjà sur la page : la quitter et la rouvrir relit le code.
+    expect(said).toHaveTextContent(/Avant de l’imprimer, quittez cette page puis rouvrez-la/);
     await waitFor(() => expect(said.closest('[role="status"]')).toHaveFocus());
+  });
+
+  it('le renouvellement arrive ensuite : le message suit le code affiché', async () => {
+    const state = account();
+    state.rotate = () => {
+      state.down = true;
+      return HttpResponse.error();
+    };
+    const { user } = await open();
+    await code();
+    await user.click(button('Renouveler le QR code'));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Renouveler' }),
+    );
+    await screen.findByRole('button', { name: 'Vérifier' });
+    state.down = false;
+    await user.click(button('Vérifier'));
+    await screen.findByText(/renouvellement n’apparaît pas pour l’instant/);
+    const before = await drawing();
+    state.bump();
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(async () => expect(await drawing()).not.toBe(before));
+    expect(await screen.findByText(/Nouveau QR code prêt/)).toBeInTheDocument();
+    expect(screen.queryByText(/n’apparaît pas pour l’instant/)).not.toBeInTheDocument();
   });
 });

@@ -293,7 +293,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         slot = afterFailure(error, count, exclusive);
         // Un 400 se répéterait à l'identique : pas de renvoi de soi-même.
         const invalid = error instanceof ApiError && error.status === 400;
-        if (!slot || invalid || retry >= AUTO_RESENDS || slot.wait > MAX_AUTO_WAIT_MS) break;
+        // Par défaut : une attente imposée de 3 s dépasse 3000 d'une fraction de milliseconde.
+        const tooLong = slot !== null && Math.floor(slot.wait) > MAX_AUTO_WAIT_MS;
+        if (!slot || invalid || retry >= AUTO_RESENDS || tooLong) break;
       }
     }
     const resumable = resendSlot(exclusive) !== null;

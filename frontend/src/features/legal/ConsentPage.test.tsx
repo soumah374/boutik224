@@ -480,6 +480,20 @@ describe('publication en cours : jamais sans issue', () => {
     expect(api.sent).toEqual([]);
   });
 
+  it('le report ne survit pas au changement de session : on redemande au même compte', async () => {
+    backend([older]);
+    const { services, visit } = open();
+    await screen.findByRole('heading', { level: 1, name: 'Les textes changent' });
+    await userEvent.setup().click(screen.getByRole('button', { name: POSTPONE }));
+    await profile();
+    // Nouvelle connexion (ici ou dans un autre onglet), même compte et mêmes textes attendus.
+    act(() => services.tokens.set({ access: 'a9', refresh: 'r9' }));
+    await visit('/profil#x');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Les textes changent' }),
+    ).toBeInTheDocument();
+  });
+
   it('dès que le texte demandé peut être montré, il est redemandé', async () => {
     const api = backend([older]);
     const { services, visit } = open();

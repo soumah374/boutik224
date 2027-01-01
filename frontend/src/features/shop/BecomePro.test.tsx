@@ -143,11 +143,13 @@ describe('« Présenter mon activité » : avant de créer', () => {
     expect(screen.getByRole('checkbox', { name: CONSENT })).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('un professionnel sans vitrine n’a ni présentation ni case à cocher', async () => {
+  it('un professionnel sans vitrine n’a pas la présentation, mais accepte aussi le public', async () => {
     account('pro');
     await openForm();
     expect(screen.getByRole('heading', { level: 1, name: 'Créer ma vitrine' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: CONSENT })).not.toBeInTheDocument();
+    expect(screen.queryByText(/devient professionnel/)).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /J’ai compris/ })).not.toBeChecked();
   });
 });
 

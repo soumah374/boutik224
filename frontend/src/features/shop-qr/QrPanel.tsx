@@ -56,6 +56,12 @@ export function QrPanel({ shop }: { shop: Shop }) {
     feedback.current.focus();
     setToRead(false);
   }, [toRead, links.data]);
+  // Renouvellement arrivé après coup : le message suit le code à l'écran.
+  const shown = links.data?.version;
+  useEffect(() => {
+    if (shown === undefined || asked.current === undefined || shown <= asked.current) return;
+    setDone((said) => (said === t('qr.unchanged') ? t('qr.renewed') : said));
+  }, [shown, t]);
   // La fenêtre ne reste pas ouverte sur un code dont on ne sait plus rien.
   useEffect(() => {
     if (doubt.about) setConfirming(false);

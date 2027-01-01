@@ -102,6 +102,14 @@ describe('la page', () => {
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
   });
 
+  it('à l’ouverture, sans doute : aucune annonce, et le focus ne va pas au titre', async () => {
+    shop(photos(2));
+    await open();
+    await screen.findByText('2 photos sur 10');
+    expect(screen.queryByText(/Vérification faite/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveFocus();
+  });
+
   it('squelette, puis miniatures, couverture dite clairement, compteur, sans violation axe', async () => {
     shop(photos(2));
     const { container } = renderApp('/vitrine/photos', { withSession: true });
@@ -669,10 +677,16 @@ describe('doute levé : le résultat est dit, le focus ne tombe pas', () => {
 
   it.each([
     ['retrait passé', 'delete', remove, [photo(2)], 'Photo retirée.'],
-    ['retrait non passé', 'delete', remove, null, 'La photo n’a pas été retirée.'],
+    [
+      'retrait pas encore vu',
+      'delete',
+      remove,
+      null,
+      /est encore là pour l’instant.*peut encore aboutir : revenez sur cette page plus tard/,
+    ],
     ['ordre passé', 'put', reorder, [photo(2), photo(1)], 'Ordre enregistré.'],
-    ['ordre non passé', 'put', reorder, null, 'L’ordre n’a pas changé.'],
-    ['ajout non passé', 'post', upload, null, 'La photo n’a pas été ajoutée.'],
+    ['ordre pas encore vu', 'put', reorder, null, /nouvel ordre n’apparaît pas pour l’instant/],
+    ['ajout pas encore vu', 'post', upload, null, /photo n’apparaît pas pour l’instant/],
   ] as const)('%s', async (_, method, gesture, after, said) => {
     await doubted((state) => after && state.set([...after]), gesture, method);
     expect(await screen.findByText(said, undefined, slow)).toBeInTheDocument();
