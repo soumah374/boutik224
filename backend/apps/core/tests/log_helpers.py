@@ -66,6 +66,7 @@ _REDIS_NOISE = _compile(
     (r"^hash=", _HEX64, "$"),  # HMAC du code
     (r"^issued_at=", r"\d{10}", "$"),
     (r"^ip:", _HEX64, "="),
+    (r"^otp:admin:number:[0-9a-f~]+\n\d+:", r"[0-9a-f]{32}", "$"),  # réservation de l'équipe
     flags=re.MULTILINE,
 )
 _VOLATILE_RECORD_FIELDS = frozenset(
