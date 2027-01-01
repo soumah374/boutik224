@@ -47,7 +47,7 @@ describe('Ma vitrine', () => {
     const { container } = renderApp('/vitrine', { withSession: true });
     expect(await screen.findByRole('status', { name: 'Chargement de la vitrine' })).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Atelier Mariama' })).toBeInTheDocument();
-    expect(screen.getByText('Numéro vérifié', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Pas encore en ligne', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(await screen.findByText('Couture et stylisme')).toBeInTheDocument();
     expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
@@ -61,9 +61,9 @@ describe('Ma vitrine', () => {
   });
 
   it.each([
-    ['registered', 'Inscrite'],
-    ['phone_verified', 'Numéro vérifié'],
-    ['active', 'Active'],
+    ['registered', 'Pas encore en ligne'],
+    ['phone_verified', 'Pas encore en ligne'],
+    ['active', 'En ligne'],
     ['suspended', 'Suspendue'],
     ['closed', 'Fermée'],
   ])('affiche le statut %s en français', async (status, label) => {

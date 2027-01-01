@@ -42,7 +42,7 @@ describe('Ma vitrine : présentation', () => {
     expect(await screen.findByRole('list', { name: 'Métiers' })).toHaveTextContent(
       'Couture et stylisme',
     );
-    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('En ligne')).toBeInTheDocument();
     expect(screen.getByText('Couture sur mesure et retouches.')).toBeInTheDocument();
     expect(screen.getByText('Almamya, Kaloum')).toBeInTheDocument();
     expect(screen.getByText('+224 622 12 34 56')).toBeInTheDocument();
@@ -75,17 +75,16 @@ describe('Ma vitrine : présentation', () => {
   );
 
   it.each([
-    ['active', true, null],
-    ['registered', true, 'La mise en ligne de la vitrine arrive bientôt.'],
-    ['suspended', false, null],
-    ['closed', false, null],
-  ])('statut %s : ouverture affichée %s, note juste', async (status, open, note) => {
+    ['active', true],
+    ['registered', true],
+    ['suspended', false],
+    ['closed', false],
+  ])('statut %s : ouverture affichée %s, rien n’est « bientôt »', async (status, open) => {
     server.use(shopIs({ ...exampleShop, status, opening_hours: allDay }));
     renderApp('/vitrine', { withSession: true });
     await screen.findByRole('heading', { level: 1, name: 'Atelier Mariama' });
     expect(screen.queryAllByText(/^(Ouvert|Fermé) maintenant$/)).toHaveLength(open ? 1 : 0);
-    if (note) expect(screen.getByText(note)).toBeInTheDocument();
-    else expect(screen.queryByText(/bientôt/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/bientôt/)).not.toBeInTheDocument();
   });
 
   it('valeurs que la fiche ne sait pas lire : le propriétaire en est averti', async () => {
