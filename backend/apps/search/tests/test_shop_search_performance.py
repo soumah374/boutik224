@@ -31,9 +31,9 @@ def test_query_count_does_not_depend_on_the_number_of_results(api_client, params
 
 
 def test_name_search_uses_the_trigram_index(api_client):
-    """La requête même de l'API peut passer par l'index. Sur quelques milliers de vitrines, lire
-    toute la table coûte encore moins : la lecture séquentielle est découragée ici, le choix sur
-    20 000 vitrines est au handoff. Insertion en masse, sans passer par la machine d'états."""
+    """Sur un volume suffisant, avec la requête même de l'API. Vitrines insérées en masse, sans
+    passer par la machine d'états ; l'index est reconstruit pour que PostgreSQL en connaisse la
+    taille, ce que `VACUUM` fait en service et qu'une transaction de test ne permet pas."""
     owner = ProUserFactory(verified=True)
     Shop.objects.create(owner=owner, name="Wontanara", status="active")
     with connection.cursor() as cursor:
@@ -44,7 +44,7 @@ def test_name_search_uses_the_trigram_index(api_client):
         columns = cursor.fetchone()[0]
         cursor.execute(
             f"INSERT INTO accounts_user ({columns}, phone_hash) "  # noqa: S608
-            f"SELECT {columns}, md5(n::text) FROM accounts_user, generate_series(1, 3000) n "
+            f"SELECT {columns}, md5(n::text) FROM accounts_user, generate_series(1, 20000) n "
             "WHERE id = %s",
             [owner.pk],
         )
@@ -53,12 +53,12 @@ def test_name_search_uses_the_trigram_index(api_client):
         for pk in type(owner).objects.exclude(pk=owner.pk).values_list("pk", flat=True)
     )
     with connection.cursor() as cursor:
+        cursor.execute("REINDEX INDEX shop_name_trgm_idx")
         cursor.execute("ANALYZE accounts_user, shops_shop")
     with CaptureQueriesContext(connection) as queries:
         assert len(search(api_client, q="wontanara").json()["results"]) == 1
     (sql,) = [q["sql"] for q in queries.captured_queries if '"search_rank"' in q["sql"]]
     with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL enable_seqscan = off")
         cursor.execute(f"EXPLAIN {sql.replace('%', '%%')}", [])
         plan = "\n".join(row[0] for row in cursor.fetchall())
 
