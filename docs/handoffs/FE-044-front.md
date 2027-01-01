@@ -1,7 +1,7 @@
 # Handoff FE-044 – Accueil des personnes qui découvrent l'application
 
 **Branche :** feat/FE-044-accueil-nouveaux (depuis main 017aad4). Non poussée.
-**Statut :** PRÊT POUR QA
+**Statut :** PRÊT POUR QA (seconde revue ; le §9 prime sur les paragraphes précédents)
 **Règles :** `docs/tasks/FE-044.md`. Aucun changement d'API ; client régénéré à l'identique.
 
 ## 1. Écrans et parcours
@@ -12,7 +12,7 @@
 | `/bienvenue` (nouvelle) | Le même écran, revu à la demande, connecté ou non |
 | `/` ensuite | Accueil habituel, avec en fin de page le lien « Découvrir Boutik224 » |
 
-Les deux choix et « Passer » sont des liens : ils n'écrivent rien et ne changent aucun rôle. « Je présente mon activité » mène à `/vitrine/nouvelle` (parcours FE-030 : connexion, puis retour).
+Les deux choix et « Passer » sont des liens : ils n'écrivent rien et ne changent aucun rôle. Le choix client s'appelle « Je suis client ». « Je présente mon activité » mène à `/vitrine/nouvelle` (parcours FE-030 : connexion, puis retour).
 
 Code : `src/features/welcome/` (`Welcome`, `HomeRoute`, `welcomeMemory`), `services.welcome`, textes `welcome.*` et `home.discover` dans `src/i18n/fr.json`.
 
@@ -83,18 +83,17 @@ Un avertissement `Suspense`/`act` subsiste dans `AppShell.test.tsx` (déjà sign
 2. **Compté comme vu dès l'affichage** : recharger sans choisir ne le remontre pas.
 3. **Stockage refusé ou plein : jamais montré d'office**, faute de pouvoir le retenir (le lien reste).
 4. **Personne connectée : marquée « déjà vu »**, donc rien non plus après sa déconnexion.
-5. **Lien direct** : toute autre adresse que « / » nue (filtres, ancre, adresse inconnue renvoyée à l'accueil). Rien n'est alors retenu : un appui sur « Accueil » ensuite le montre.
-6. « Passer » et « Je cherche » mènent au même accueil : la recherche n'est pas ouverte.
-7. Textes : « Pour les commerces et les artisans de Guinée. » ; « Ouvrir la vitrine d'un commerçant avec son lien ou son QR code. » ; « Préparer la vitrine de votre activité. » ; « Bientôt : la recherche et la mise en ligne des vitrines. »
+5. **Lien direct** : un filtre de l'accueil (`q`, `metier`, `commune`, `quartier`), l'ancre `#contenu`, ou une adresse inconnue renvoyée à l'accueil. Rien n'est alors retenu : l'écran s'affiche à la prochaine visite de l'accueil, c'est-à-dire après être passé par une autre page (ou à la prochaine ouverture). « Accueil » touché depuis `/?commune=…` reste sur l'accueil.
+6. « Passer » et « Je suis client » mènent au même accueil : la recherche n'est pas ouverte (FE-036 rétablira le libellé).
+7. Textes : « Pour les commerces et les artisans de Guinée. » ; « Ouvrir la vitrine d'un commerçant avec son lien ou son QR code. » ; « Préparer la vitrine de votre activité. » ; « Bientôt : la recherche d'un commerce ou d'un artisan. »
 8. Lien « Découvrir Boutik224 » en fin d'accueil.
 
 ## 7. Limites
 
 - Les visiteurs déjà venus, sans session, le verront une fois : rien ne permet de les reconnaître.
 - Données du navigateur effacées, autre navigateur ou stockage séparé d'une application installée : il revient.
-- Les textes sont à revoir quand la mise en ligne (BE-077, FE-049) et la recherche arriveront. D'ici la mise en ligne, peu de vitrines sont ouvrables par lien.
+- FE-049 (mise en ligne) doit être fusionnée avant toute mise en service : « Ouvrir la vitrine d'un commerçant » en dépend. La recherche (FE-036) fera revoir « Bientôt » et le choix client.
 - À 360 px, « Passer » passe sous le titre ; à police 200 %, les choix demandent de défiler (« Passer » reste visible à l'ouverture).
-- Après « Je présente mon activité », le focus va au contenu de la page, pas à son titre.
 - Sur `/bienvenue`, un professionnel voit aussi « Je présente mon activité ».
 
 ## 8. Non vérifié
@@ -102,3 +101,39 @@ Un avertissement `Suspense`/`act` subsiste dans `AppShell.test.tsx` (déjà sign
 - Aucun essai contre le vrai backend ni sur un téléphone réel.
 - Aucun lecteur d'écran, Safari/iOS, application réellement installée, réseau 2G/3G, Lighthouse.
 - Captures sous Chromium seulement, vues en partie.
+
+## 9. Réponse à la revue QA (`docs/qa/FE-044-front.md`)
+
+| Point | Réponse |
+|---|---|
+| B1 l'accueil revient | `HomeRoute` oublie son état dès qu'une autre entrée d'historique le remplace : ni ancre, ni « Accueil », ni retour ou avance ne le rouvrent. Le lien d'évitement garde l'écran encore ouvert (correctif c4e6fe6) |
+| B2 page ouverte défilée | Nouveau `useAnnounceArrival` (dans `AppShell`) : après un lien de l'écran, la page d'arrivée s'ouvre en haut, focus sur son titre sans défilement. Même traitement à l'ouverture de l'écran (« Découvrir » depuis le bas de l'accueil le montrait défilé). Le focus sur `#contenu` au démontage est retiré |
+| M1 garde sans test | « session déjà enregistrée à l'ouverture » part d'un stockage avec `boutik224.refresh` et sans la clé |
+| m1 mutations | Tests pour le retour arrière (`POP`), `replace` (« Passer » et « Je suis client »), `answer ??=` (`welcomeMemory.test.ts`) et l'ancre |
+| m2 commentaire | `render.tsx` dit que `services.ts` note quand même la clé pour une session |
+| m3 « Accueil » depuis un lien filtré | Comportement gardé, testé et précisé (§6.5) |
+| m4 suivi des réseaux sociaux | `/?fbclid=…`, `/?utm_source=…`, `/#_=_` montrent l'accueil |
+| m5 focus | Le titre « Connexion » (ou de création de vitrine) est focalisé ; `RequireAuth` transmet l'information |
+
+**Décisions appliquées :** « Je suis client » avec la ligne « Bientôt : la recherche d'un commerce ou d'un artisan. » (la mention de la mise en ligne est retirée, FE-049 la rendant disponible) ; « Ouvrir la vitrine » reste dans « Aujourd'hui » ; « Retour » depuis une vitrine ouverte par lien mène à l'accueil des nouveaux venus (inchangé).
+
+**Échec initial (d8c4b6a) :** Vitest 12 échecs, 30 réussites ; `welcome.spec.ts` 15 échecs, 6 réussites. Les tests de M1 et de `answer ??=` passaient d'emblée, le code étant juste.
+
+**Mutations rejouées** (sur une copie, chacune fait échouer `vitest run src/features/welcome`) : garde de session retirée (1 échec), condition `POP` (1), `replace` (2), `??=` (1), ancre (1), oubli de l'état (3).
+
+**Contrôles sur d51f6b9 :**
+
+```
+npm run lint, npm run typecheck, npm run build : sans erreur
+npm run api:generate : identique
+JS initial 117,13 Ko gzip, CSS 3,49 Ko
+vitest run --coverage : 84 fichiers, 1674 passés, aucun avertissement act ;
+  lignes 99,30 %, branches 95,05 % ; features/welcome : 100 % des lignes
+playwright test : 323 passés, 1 échec
+```
+
+L'échec est le test de focus connu de `gestion-realisations.spec.ts:127` (défaut de `GalleryManager`, corrigé dans FE-049) ; rejoué seul 4 fois : 3 réussites, 1 échec. Les preuves de la QA (`qa_scratch/fe044_qa.spec.ts`, libellé du choix client adapté) : 4 passées.
+
+Les tests ciblés ont donné des dépassements de délai, changeants d'un passage à l'autre, pendant que d'autres conteneurs exécutaient leurs suites ; la passe complète, lancée seule, est verte.
+
+**Non vérifié :** comme au §8 ; captures regardées : 360 px clair et sombre, 1280 px clair, 200 % clair.
