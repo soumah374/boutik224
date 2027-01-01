@@ -8,7 +8,14 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LEGAL } from '../../config/legal';
 import { read, ROOT } from '../../test/sources';
-import { archiveName, archiveProblems, digest, serialize, snapshot } from './snapshot';
+import {
+  archiveName,
+  archiveProblems,
+  digest,
+  publishedProblems,
+  serialize,
+  snapshot,
+} from './snapshot';
 
 const DIR = 'src/features/legal/archive';
 const DOCUMENTS = ['terms', 'privacy', 'publicProfile'] as const;
@@ -39,6 +46,7 @@ it('chaque version publiée est archivée, et le texte en service est celui de l
     text: serialize(snapshot(document, LEGAL)),
   }));
   expect(archiveProblems(current, files(), index())).toEqual([]);
+  expect(publishedProblems(LEGAL, Object.keys(files()))).toEqual([]);
 });
 
 describe('contrôle de l’archive', () => {
@@ -68,6 +76,20 @@ describe('contrôle de l’archive', () => {
     expect(archiveProblems([], { [name]: 'autre' }, ledger)).toHaveLength(1);
     expect(archiveProblems([], {}, ledger)).toHaveLength(1);
     expect(archiveProblems([], archive, {})).toHaveLength(1);
+  });
+
+  it('une version publiée reste listée : retirer archive et registre ne passe pas', () => {
+    const config = structuredClone(LEGAL);
+    config.documents.terms.published = ['2027-01-01'];
+    expect(publishedProblems(config, [name])).toEqual([]);
+    expect(publishedProblems(config, [])).toEqual([expect.stringContaining(name)]);
+  });
+
+  it('un texte validé est listé parmi les publiés, et toute archive aussi', () => {
+    const config = structuredClone(LEGAL);
+    config.documents.terms.validated = true;
+    expect(publishedProblems(config, [])).toEqual([expect.stringContaining('published')]);
+    expect(publishedProblems(LEGAL, [name])).toEqual([expect.stringContaining('published')]);
   });
 
   it('l’instantané porte le texte tel qu’il est lu, informations comprises', () => {

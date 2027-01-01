@@ -65,7 +65,7 @@ describe.each(PAGES)('%s', (path, title, text) => {
   });
 });
 
-it('les dix informations inconnues sont toutes demandées par les deux textes', () => {
+it('les douze informations inconnues sont toutes demandées par les deux textes', () => {
   const all = JSON.stringify([terms, privacy]);
   for (const key of Object.keys(LEGAL.info)) expect(all).toContain(`{${key}}`);
 });
