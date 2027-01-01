@@ -1,9 +1,11 @@
 # Rapport QA BE-075 – backend (et BE-078-a)
 
 **Date :** 2027-01-01
-**Commit examiné :** 5f0bad9 (base 897fdf8)
+**Commit examiné :** 2dec8f3 (contre-vérification, section « Contre-vérification du 2027-01-01 » en fin de rapport). Première revue : 5f0bad9, base 897fdf8.
 **VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 3 · MINEUR : 6 (BE-078-a : 0 · 0 · 0, section 6)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 1 (à 2dec8f3)
+
+> Première revue, sur 5f0bad9 : APPROUVÉ, 0 BLOQUANT · 3 MAJEUR · 6 MINEUR (BE-078-a : 0 · 0 · 0, section 6). Les sections 1 à 7 la décrivent telle quelle ; ces neuf points sont corrigés depuis.
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté | Rouge rejoué |
@@ -128,3 +130,69 @@ Preuve d'échec initiale présente et cohérente : oui. Tests antérieurs : ajou
 - Démarrage avec `config.settings.prod` (la validation est dans `base`, éprouvée).
 - Verrou de la migration sur une base volumineuse.
 - `stryker`/`mutmut` : mutations manuelles à la place.
+
+---
+
+## Contre-vérification du 2027-01-01 – commit 2dec8f3
+
+Périmètre : `git diff 9520526..2dec8f3` et handoff § 10. Tests ciblés, sondes et mutations sur des copies dans les conteneurs `be075-*`.
+
+**Verdict : APPROUVÉ** · 0 BLOQUANT · 0 MAJEUR · 1 MINEUR.
+
+### Points de la première revue
+| Point | État | Preuve |
+|---|---|---|
+| M3, accord sur un texte non demandé | corrigé | 64 combinaisons (attente des deux documents × valeur absente, courante, dépassée, inconnue) : 0 écart |
+| M1, version postérieure à l'exigée | corrigé | mutant `==` : 3 échecs |
+| M2, atomicité | corrigé | mutant « une transaction par document » : 2 échecs |
+| m1, ajout seul par l'ORM | corrigé | déclencheur `0013` ; mutants sans DELETE, sans UPDATE : 2 et 4 échecs |
+| m2, quota de création | corrigé | cinq 409 : compteur absent, aucune écriture, puis 201 avec un quota de 1 |
+| m3, `lock_timeout` | corrigé | vrai verrou de 20 s : échec après 5 s, ni table ni historique, écritures libres, relance réussie |
+| m4, ordre `.10` | corrigé | mutant « comparaison de textes » : 2 échecs |
+| m5, `compose.yaml` | corrigé | test rouge avant ; mutant : 1 échec |
+| m6, refus non comptés | corrigé | 400 comptés ; mutant « quota après validation » : 4 échecs |
+
+### M3 : ignorer une valeur fausse pour un document couvert
+Sans risque pour la preuve : rien n'est écrit pour ce document, et le type et la longueur restent contrôlés (400). Si le document redevient en attente entre l'affichage et l'envoi : absent, `legal_document_missing` ; ancienne version, `legal_version_outdated`. Reste un cas étroit, ci-dessous.
+
+### [MINEUR] n1 – Une version montrée nulle part peut encore être enregistrée si l'application l'envoie
+- **Où :** `backend/apps/accounts/legal_services.py:82-89` ; `docs/handoffs/BE-075.md` § 6 point 2.
+- **Observé :** écran affiché avec les seules conditions en attente ; l'application envoie aussi la version courante de la politique (correction mineure, non montrée) ; avant l'envoi, la version exigée de la politique est relevée jusqu'à cette version courante, sans la changer. Réponse 200, ligne `privacy 2027-02-01.1` enregistrée.
+- **Attendu :** le serveur ne peut pas savoir ce qui a été affiché. La consigne de FE-043 doit dire « ne jamais envoyer un document non montré », et non « n'a pas à être envoyé ».
+- **Portée :** demande à la fois ce réglage inhabituel au mauvais instant et une application qui envoie plus qu'elle ne montre.
+
+### Déclencheur `0013`
+| Chemin ou situation | Résultat |
+|---|---|
+| `save()` d'un identifiant existant, `_base_manager`, `bulk_create(update_conflicts=True)`, SQL direct | refusés (tests) |
+| `get_or_create`, `bulk_create(ignore_conflicts=True)` sur l'existant | sans erreur, rien de modifié |
+| Suppression de compte (anonymisation) | réussit, accords gardés |
+| Suppression d'un compte dans l'admin | 403, sans 500 |
+| `rotate_encryption_keys` | réussit |
+| `pg_dump` puis restauration dans une base vide | réussit ; la garde est restaurée et refuse UPDATE et DELETE |
+| `loaddata` par-dessus des lignes existantes | `IntegrityError` (voulu) |
+| Future migration ajoutant une colonne avec défaut | réussit |
+| Future migration faisant un UPDATE ou un DELETE des lignes | échouera : à désactiver explicitement dans cette migration |
+| `TRUNCATE` (tests, `flush`) | non couvert, comme documenté |
+| Retour en `0012` | ligne gardée, déclencheur et fonction retirés ; retour en `0013` réussi |
+
+Aucun chemin applicatif ne modifie ni n'efface un accord : aucune action légitime ne rencontre la garde.
+
+### Quota d'accord et rejeux
+Fenêtre fixe : 50 refus au-delà du quota ne prolongent pas l'expiration, et l'accord repasse à la fin de la fenêtre. Blocage maximal : une heure. `GET` et `OPTIONS` ne comptent pas.
+
+### Quota de création (remarques, sans suite demandée)
+La version est désormais jugée avant le quota, le rôle et la vitrine existante : un compte exclu ou déjà pourvu reçoit `legal_version_outdated` avant son vrai refus. Ces 409 n'écrivent rien et restent bornés par la limite par défaut de l'API.
+
+### Tests, ordre, contrat
+- Aucun test affaibli. Trois corps sortent de la liste des 400, justifiés par le changement de contrat et couverts par un test `legal_document_missing`.
+- Test avant correctif partout. Rouge rejoué : 892be81, 8 échecs ; c7c296a, 9 ; 360721e, 2 ; b84f461, 5. 882e6e9 ne contient que des tests de garde, éprouvés par mutation.
+- 15 mutants : 14 tués. Survivant : attente lue avant le verrou, sans effet observable (`_record` dédoublonne sous verrou).
+- Les quatre fichiers de tests des accords : 132 verts. Concurrence : 8 courses de 4 envois, 10 courses contre la suppression, aucune erreur.
+- `openapi/schema.yml` à jour. `schema.d.ts` : diff relu, cohérent (champs et corps devenus facultatifs, changement compatible).
+
+### Contrôles non faits
+- Suite complète et couverture : non relancées en local (consigne) ; la CI de la PR n'a pas été consultée (aucun appel externe). Les 7 379 tests du handoff ne sont pas vérifiés par moi.
+- Lint, typage, bandit, `makemigrations --check` : non relancés.
+- Frontend : client ni régénéré ni typé ; ni Vitest ni Playwright.
+- `docker compose config` sur la pile locale (lecture du fichier seulement).
