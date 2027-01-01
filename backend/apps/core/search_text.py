@@ -18,16 +18,9 @@ class SearchText(Func):
     output_field = TextField()
 
 
-class NameKey(Func):
-    """Nom tel qu'on le compare (`shops/0011`) : minuscules, sans accents, mots séparés par un
-    blanc, apostrophes, traits d'union et ponctuation compris."""
-
-    function = "boutik_name_key"
-    output_field = TextField()
-
-
 class NameSearch(Func):
-    """Texte indexé d'un nom : ses mots précédés d'un blanc, puis le nom d'un seul tenant."""
+    """Texte indexé d'un nom, à partir de sa forme comparée (`shops/0011`) : ses mots précédés
+    d'un blanc, puis le nom d'un seul tenant."""
 
     function = "boutik_name_search"
     output_field = TextField()

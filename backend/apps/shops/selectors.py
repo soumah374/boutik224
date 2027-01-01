@@ -35,7 +35,7 @@ from django.db.models import (
 from django.db.models.functions import Cast, Replace, Round
 
 from apps.core.db import after_position, epoch_us
-from apps.core.search_text import NameKey, NameSearch
+from apps.core.search_text import NameSearch
 from apps.referentials import selectors as ref_selectors
 
 from .models import Shop, ShopPhoto, ShopRealization
@@ -117,7 +117,7 @@ def _name_matches(queryset: QuerySet[Shop], key: str) -> QuerySet[Shop]:
     words = [w for w in words if w not in _NAME_STOPWORDS][:MAX_NAME_WORDS] or words[
         :MAX_NAME_WORDS
     ]
-    queryset = queryset.alias(name_search=NameSearch("name"))
+    queryset = queryset.alias(name_search=NameSearch("name_key"))
     all_words = Q()
     for index, word in enumerate(words):
         found = Q(name_search__contains=f" {word}")
@@ -140,7 +140,6 @@ def _name_order(queryset: QuerySet[Shop], key: str) -> QuerySet[Shop]:
     compact = key.replace(" ", "")
     core = re.sub(_LEADING_ARTICLE, "", key)
     queryset = queryset.alias(
-        name_key=NameKey("name"),
         name_compact=Replace("name_key", Value(" "), Value(""), output_field=TextField()),
         name_core=Func(
             F("name_key"),

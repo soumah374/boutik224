@@ -16,14 +16,14 @@ DONE = "RESET lock_timeout"
 DROP = f"DROP INDEX CONCURRENTLY IF EXISTS {INDEX}"
 CREATE = (
     f"CREATE INDEX CONCURRENTLY {INDEX} ON shops_shop "
-    "USING gin (boutik_name_search(name) gin_trgm_ops) WHERE status = 'active'"
+    "USING gin (boutik_name_search(name_key) gin_trgm_ops) WHERE status = 'active'"
 )
 
 
 class Migration(migrations.Migration):
     atomic = False
 
-    dependencies = [("shops", "0011_name_search_functions")]
+    dependencies = [("shops", "0012_name_search_backfill")]
 
     operations = [
         migrations.SeparateDatabaseAndState(
@@ -37,7 +37,7 @@ class Migration(migrations.Migration):
                     model_name="shop",
                     index=django.contrib.postgres.indexes.GinIndex(
                         django.contrib.postgres.indexes.OpClass(
-                            apps.core.search_text.NameSearch("name"), name="gin_trgm_ops"
+                            apps.core.search_text.NameSearch("name_key"), name="gin_trgm_ops"
                         ),
                         condition=models.Q(("status", "active")),
                         name=INDEX,
