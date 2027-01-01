@@ -10,6 +10,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useRealizations } from '../shop-public/useRealizations';
 import { NoShop } from '../shop/NoShop';
+import { NotProNotice, useNotPro } from '../shop/NotProNotice';
 import { useMyShop, type Shop } from '../shop/shopApi';
 import { GalleryManager } from './GalleryManager';
 import styles from './ShopRealizations.module.css';
@@ -33,9 +34,11 @@ function Waiting() {
 
 function Gallery({ shop, focusTitle }: { shop: Shop; focusTitle: () => void }) {
   const { data, error, isError, refetch } = useRealizations(shop.id, true);
+  const notPro = useNotPro();
   if (data) {
     return (
       <GalleryManager
+        {...(notPro && { addRefused: <NotProNotice /> })}
         shopId={shop.id}
         items={data}
         closed={shop.status === 'closed'}

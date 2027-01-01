@@ -4,7 +4,9 @@ import { ButtonLink } from '../../components/ui/ButtonLink';
 import { PanelMessage } from '../../components/ui/PanelMessage';
 import { useOnline } from '../../components/ui/useOnline';
 import { useProfile } from '../profile/profileApi';
-import { NotProfessional } from './NotProfessional';
+import { CannotCreate } from './CannotCreate';
+import { PresentOverview } from './PresentActivity';
+import { roleRefusal } from './refusal';
 
 /** Pas de vitrine : l'invitation à la créer n'est faite qu'à qui le peut. */
 export function NoShop({ titled }: { titled?: boolean }) {
@@ -16,11 +18,16 @@ export function NoShop({ titled }: { titled?: boolean }) {
     return <div role="status" aria-label={t('shop.loading')} className="skeleton" />;
   }
   // Profil illisible : le lien reste, l'écran de création contrôle à son tour.
-  const refused = profile.data !== undefined && profile.data.role !== 'pro';
-  if (refused) return <NotProfessional title={titled ? t('profile.myShop') : undefined} />;
+  const role = profile.data?.role;
+  const refusal = roleRefusal(role);
+  if (refusal) {
+    return <CannotCreate reason={refusal} title={titled ? t('profile.myShop') : undefined} />;
+  }
+  const client = role === 'client';
+  const title = client ? t('shop.present.title') : t('shop.none.title');
   return (
-    <PanelMessage icon={Store} title={titled ? t('shop.none.title') : undefined}>
-      <p>{t('shop.none.text')}</p>
+    <PanelMessage icon={Store} title={titled ? title : undefined}>
+      {client ? <PresentOverview /> : <p>{t('shop.none.text')}</p>}
       <ButtonLink icon={Plus} to="/vitrine/nouvelle">
         {t('shop.none.create')}
       </ButtonLink>

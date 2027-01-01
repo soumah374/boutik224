@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ApiError, messageFor, needsReconnect } from '../../api/errors';
+import { ApiError, messageFor, needsReconnect, waitText } from '../../api/errors';
+import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
 import { Redirect } from '../../components/layout/Redirect';
 import { cx } from '../../components/ui/cx';
@@ -10,11 +11,21 @@ import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useStillOnPage } from '../../lib/useStillOnPage';
-import { useProfile } from '../profile/profileApi';
-import { NotProfessional } from './NotProfessional';
+import { PROFILE_KEY, useProfile, type Profile } from '../profile/profileApi';
+import { CannotCreate } from './CannotCreate';
+import { PresentActivity } from './PresentActivity';
+import { roleRefusal, serverRefusal, type Refusal } from './refusal';
 import { ReferentialsGate } from './ReferentialsGate';
 import { ShopForm } from './ShopForm';
-import { MY_SHOP_KEY, useCreateShop, useMyShop, useUpdateShop, type Shop } from './shopApi';
+import {
+  fetchMyShop,
+  MY_SHOP_KEY,
+  reloadProfile,
+  useCreateShop,
+  useMyShop,
+  useUpdateShop,
+  type Shop,
+} from './shopApi';
 import { useShopDraft } from './shopDraft';
 import { createPayload, emptyValues, patchPayload, type ShopFormValues } from './formModel';
 
@@ -23,6 +34,11 @@ function OnShown({ run }: { run: () => void }) {
   useEffect(run, [run]);
   return null;
 }
+
+/** La demande a pu être traitée : réponse perdue, illisible ou erreur du serveur. */
+const mayHaveSucceeded = (error: unknown) =>
+  !(error instanceof ApiError) ||
+  (!error.reconnect && !error.resumable && (error.status === 0 || error.status >= 500));
 
 export default function ShopCreatePage() {
   const { t } = useTranslation();
@@ -38,36 +54,75 @@ export default function ShopCreatePage() {
   const update = useUpdateShop();
   const profile = useProfile();
   const online = useOnline();
+  const { api } = useServices();
+  const role = profile.data?.role;
   // Une fois ouvert, plus rien ne retire le formulaire (coupure, relecture) : la saisie serait
   // perdue. Le serveur tranche à l'envoi.
-  const [opened, setOpened] = useState(false);
-  const markOpened = useCallback(() => setOpened(true), []);
+  const [openedAs, setOpenedAs] = useState<string>();
+  const opened = openedAs !== undefined;
+  // Le rôle à l'ouverture : il passe à `pro` à la création, sans changer l'écran en cours.
+  const markOpened = useCallback(() => setOpenedAs((first) => first ?? role), [role]);
+  const presenting = (openedAs ?? role) === 'client';
+  const [refusal, setRefusal] = useState<Refusal>();
+
+  /**
+   * Réponse perdue : la vitrine existe-t-elle ? Sinon, ou sans réponse, l'erreur d'origine reste.
+   * `wasAbsent` faux : on ignore si elle vient de cet envoi.
+   */
+  const recover = async (error: unknown, wasAbsent: boolean): Promise<Shop> => {
+    const found = await fetchMyShop(api).catch(() => null);
+    if (!found) {
+      // La vitrine a pu être créée : le rôle en mémoire ne vaut plus. Sans attendre la relecture.
+      void reloadProfile(queryClient);
+      throw error;
+    }
+    queryClient.setQueryData(MY_SHOP_KEY, found);
+    await reloadProfile(queryClient);
+    if (!wasAbsent) throw new ApiError({ status: 409, code: 'shop_exists', message: '' });
+    return found;
+  };
 
   /** Crée la vitrine ou, si ce formulaire l'a déjà créée, lui ajoute ce qui a été saisi depuis. */
   const save = async (values: ShopFormValues) => {
     // Lue à l'envoi, qui a pu attendre la création : le dernier rendu ne la connaît pas encore.
     const known = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY);
     if (!known || known.id !== draft.createdId || known.status === 'closed') {
-      draft.createdId = (await create.mutateAsync(createPayload(values))).id;
+      try {
+        draft.createdId = (await create.mutateAsync(createPayload(values))).id;
+      } catch (error) {
+        if (!mayHaveSucceeded(error)) throw error;
+        draft.createdId = (await recover(error, known === null)).id;
+      }
       return;
     }
     const body = patchPayload(initial, values);
     if (Object.keys(body).length > 0) await update.mutateAsync({ shopId: known.id, body });
   };
 
+  const title =
+    presenting || roleRefusal(role) ? t('shop.present.title') : t('shop.form.createTitle');
+  const titled = (content: ReactNode) => (
+    <main className={cx(styles.page, styles.narrow)}>
+      <h1>{title}</h1>
+      {content}
+    </main>
+  );
+  const loading = (
+    <div role="status" aria-label={t('shop.form.loading')} aria-busy="true">
+      <div className="skeleton" />
+      <div className="skeleton" />
+    </div>
+  );
+
+  if (refusal) return titled(<CannotCreate reason={refusal} answered />);
   if (!opened) {
-    const titled = (content: ReactNode) => (
-      <main className={cx(styles.page, styles.narrow)}>
-        <h1>{t('shop.form.createTitle')}</h1>
-        {content}
-      </main>
-    );
-    if (profile.data && profile.data.role !== 'pro') return titled(<NotProfessional />);
     if (mine.data) {
       // Page déjà quittée, encore affichée le temps de charger la suivante : ne pas rediriger.
       if (!stillOnPage()) return <PageSkeleton />;
       return <Redirect to="/vitrine" replace state={{ notice: 'exists' }} />;
     }
+    const known = roleRefusal(role);
+    if (known) return titled(mine.isPending ? loading : <CannotCreate reason={known} />);
     if ((mine.data === undefined || !profile.data) && !online) {
       return titled(<p role="status">{t('shop.form.offline')}</p>);
     }
@@ -81,19 +136,16 @@ export default function ShopCreatePage() {
         </>,
       );
     }
-    if (!profile.data) {
-      return titled(
-        <div role="status" aria-label={t('shop.form.loading')} aria-busy="true">
-          <div className="skeleton" />
-          <div className="skeleton" />
-        </div>,
-      );
-    }
+    if (!profile.data) return titled(loading);
   }
 
-  return (
-    <main className={cx(styles.page, styles.narrow)}>
-      <h1>{t('shop.form.createTitle')}</h1>
+  return titled(
+    <>
+      {presenting && (
+        <div className={styles.state}>
+          <PresentActivity />
+        </div>
+      )}
       <ReferentialsGate extraPending={!opened && mine.isPending}>
         {({ communes, trades }) => (
           <>
@@ -102,6 +154,12 @@ export default function ShopCreatePage() {
               initial={initial}
               communes={communes}
               trades={trades}
+              askConsent={presenting}
+              errorMessage={(error) =>
+                error instanceof ApiError && error.code === 'rate_limited'
+                  ? t('shop.form.rateLimited', { wait: waitText(error.retryAfter) })
+                  : messageFor(error)
+              }
               submitLabel={t('shop.form.create')}
               pendingLabel={t('shop.form.creating')}
               onSubmit={async (values) => {
@@ -116,16 +174,21 @@ export default function ShopCreatePage() {
                     }
                     return;
                   }
+                  const refused = serverRefusal(error);
+                  if (refused) return setRefusal(refused);
                   throw error;
                 }
                 if (stillOnPage()) {
-                  navigate('/vitrine', { replace: true, state: { notice: 'created' } });
+                  // Dit seulement si le profil le confirme (201, ou relecture réussie).
+                  const now = queryClient.getQueryData<Profile>(PROFILE_KEY)?.role;
+                  const notice = presenting && now === 'pro' ? 'becamePro' : 'created';
+                  navigate('/vitrine', { replace: true, state: { notice } });
                 }
               }}
             />
           </>
         )}
       </ReferentialsGate>
-    </main>
+    </>,
   );
 }

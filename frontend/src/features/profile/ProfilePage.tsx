@@ -6,6 +6,7 @@ import { ButtonLink } from '../../components/ui/ButtonLink';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useLogout } from '../auth/authApi';
+import { ProfileShop } from './ProfileShop';
 import { AppearanceSection } from './AppearanceSection';
 import { ConsentsSection } from './ConsentsSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
@@ -82,15 +83,7 @@ export default function ProfilePage() {
       <div className={styles.layout}>
         <div className={styles.column}>
           {profile.data && <ProfileForm profile={profile.data} />}
-          {pro && (
-            <section className={styles.card} aria-labelledby="profile-shop-title">
-              <h2 id="profile-shop-title">{t('profile.shop.title')}</h2>
-              <p className={styles.muted}>{t('profile.shop.text')}</p>
-              <ButtonLink variant="secondary" icon={Store} to="/vitrine">
-                {t('profile.myShop')}
-              </ButtonLink>
-            </section>
-          )}
+          {profile.data && <ProfileShop role={profile.data.role} />}
           {profile.data?.role === 'admin' && (
             <section className={styles.card} aria-labelledby="profile-admin-title">
               <h2 id="profile-admin-title">{t('profile.admin.title')}</h2>

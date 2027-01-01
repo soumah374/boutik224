@@ -12,6 +12,7 @@ import { PhoneField } from '../../components/ui/PhoneField';
 import { TextArea } from '../../components/ui/TextArea';
 import { TextField } from '../../components/ui/TextField';
 import { HoursEditor } from './HoursEditor';
+import { PublicInfo } from './PresentActivity';
 import { validateHours, type Day } from './hours';
 import type { Commune, Trade } from './referentialsApi';
 import { communeChoices, NOTHING_HELD, tradeChoices, type Held } from './formChoices';
@@ -34,6 +35,10 @@ interface Props {
   held?: Held;
   submitLabel: string;
   pendingLabel: string;
+  /** Demande l'accord de la personne qui devient professionnelle. */
+  askConsent?: boolean;
+  /** Message d'une erreur qui ne concerne aucun champ. */
+  errorMessage?: (error: unknown) => string;
   /** Envoie la saisie ; lève l'erreur de l'API, ou renvoie un message d'information. */
   onSubmit: (values: ShopFormValues) => Promise<string | void>;
 }
@@ -48,6 +53,8 @@ export function ShopForm({
   submitLabel,
   pendingLabel,
   onSubmit,
+  askConsent = false,
+  errorMessage = messageFor,
 }: Props) {
   const { t } = useTranslation();
   const schema = useMemo(() => buildSchema(t), [t]);
@@ -73,6 +80,10 @@ export function ShopForm({
   const [banner, setBanner] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const needsFocus = useRef(false);
+  /** Des champs sont en erreur : leurs messages arrivent après ceux de ce composant. */
+  const awaitsFields = useRef(false);
+  const [agreed, setAgreed] = useState(false);
+  const [consentMissing, setConsentMissing] = useState(false);
   const [, forceRender] = useState(0);
   const [pending, setPending] = useState(false);
   const [serverHoursDay, setServerHoursDay] = useState<Day>();
@@ -96,6 +107,7 @@ export function ShopForm({
   // On attend que les erreurs soient affichées : le drapeau est consommé au rendu qui les contient.
   useEffect(() => {
     if (!needsFocus.current) return;
+    if (awaitsFields.current && Object.keys(errors).length === 0) return;
     const target =
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? bannerRef.current;
     if (target) {
@@ -108,11 +120,17 @@ export function ShopForm({
     async (values) => {
       setBanner(undefined);
       setNotice(undefined);
+      awaitsFields.current = false;
+      if (askConsent && !agreed) {
+        setConsentMissing(true);
+        needsFocus.current = true;
+        return;
+      }
       setPending(true);
       try {
         setNotice((await onSubmit(values)) || undefined);
       } catch (error) {
-        const problem = describeSubmitError(error, t, messageFor);
+        const problem = describeSubmitError(error, t, errorMessage);
         for (const [name, message] of Object.entries(problem.fields)) {
           setError(name as FieldName, { type: 'server', message });
         }
@@ -124,6 +142,8 @@ export function ShopForm({
       }
     },
     () => {
+      if (askConsent && !agreed) setConsentMissing(true);
+      awaitsFields.current = true;
       needsFocus.current = true;
       forceRender((n) => n + 1);
     },
@@ -349,6 +369,33 @@ export function ShopForm({
           />
         </div>
       </section>
+      {askConsent && (
+        <div className={shop.consent}>
+          <div id="consent-text">
+            <PublicInfo />
+          </div>
+          <label className="choice">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(event) => {
+                setAgreed(event.target.checked);
+                setConsentMissing(false);
+              }}
+              required
+              aria-required="true"
+              aria-invalid={consentMissing || undefined}
+              aria-describedby={consentMissing ? 'consent-text consent-error' : 'consent-text'}
+            />
+            {t('shop.present.consent')}
+          </label>
+          <FieldMessage
+            id="consent-error"
+            error={consentMissing ? t('shop.present.consentRequired') : undefined}
+            announce={false}
+          />
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
       <Button icon={Save} type="submit" className={shop.submit} disabled={pending}>
         {pending ? pendingLabel : submitLabel}

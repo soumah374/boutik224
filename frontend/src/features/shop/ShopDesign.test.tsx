@@ -76,7 +76,7 @@ describe('Ma vitrine : présentation', () => {
 
   it.each([
     ['active', true, null],
-    ['registered', true, 'L’activation de la vitrine arrive bientôt.'],
+    ['registered', true, 'La mise en ligne de la vitrine arrive bientôt.'],
     ['suspended', false, null],
     ['closed', false, null],
   ])('statut %s : ouverture affichée %s, note juste', async (status, open, note) => {

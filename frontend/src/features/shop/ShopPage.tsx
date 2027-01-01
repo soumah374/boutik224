@@ -1,4 +1,5 @@
-import { Images, MessageCircle } from 'lucide-react';
+import { ImagePlus, Images, MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
@@ -15,6 +16,7 @@ import { ShareButton } from '../shop-public/ShareButton';
 import { SHOP_DEMO, ShopDetails } from '../shop-public/ShopDetails';
 import { DAYS, hoursFromApi } from './hours';
 import { NoShop } from './NoShop';
+import { NotProNotice, useNotPro } from './NotProNotice';
 import shop from './Shop.module.css';
 import { useMyShop, type Shop } from './shopApi';
 
@@ -30,7 +32,15 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-/** Ce qui arrive bientôt : l'activation, tant qu'elle n'est pas faite. */
+/** Ce que « vous avez déjà une vitrine » doit ajouter quand le public ne la voit pas. */
+const UNSEEN: Record<string, string | undefined> = {
+  registered: 'shop.notice.notYetOnline',
+  phone_verified: 'shop.notice.notYetOnline',
+  suspended: 'shop.notice.notVisible',
+  closed: 'shop.notice.notVisible',
+};
+
+/** Ce qui arrive bientôt : la mise en ligne, tant qu'elle n'est pas faite. */
 const LATER: Record<string, string | undefined> = {
   registered: 'shop.laterNote',
   phone_verified: 'shop.laterNote',
@@ -55,6 +65,7 @@ function MyShop({ mine }: { mine: Shop }) {
   const { t } = useTranslation();
   const shown = parseShop(mine);
   const missing = useMissing(mine, shown?.phone);
+  const notPro = useNotPro();
   const current = mine.status ?? 'registered';
   const active = current === 'active';
   const statusLabel = t(`shop.status.${current}`, { defaultValue: '' });
@@ -71,6 +82,7 @@ function MyShop({ mine }: { mine: Shop }) {
       showOpen={current !== 'closed' && current !== 'suspended'}
       note={
         <>
+          {notPro && <NotProNotice closed={current === 'closed'} />}
           {whatsapp && (
             <a
               className={cx(button.button, button.secondary, fiche.route)}
@@ -101,6 +113,16 @@ function MyShop({ mine }: { mine: Shop }) {
       bar={<OwnerBar id={mine.id} status={mine.status} />}
     />
   );
+}
+
+/**
+ * Un lecteur d'écran n'annonce que ce qui change dans une zone déjà en place : le texte y arrive
+ * après elle.
+ */
+function Announced({ text }: { text: string }) {
+  const [shown, setShown] = useState('');
+  useEffect(() => setShown(text), [text]);
+  return <p role="status">{shown}</p>;
 }
 
 export default function ShopPage() {
@@ -140,12 +162,23 @@ export default function ShopPage() {
       </main>
     );
   }
+  // Les autres bandeaux le disent déjà.
+  const unseen = notice === 'exists' ? UNSEEN[mine.data.status ?? 'registered'] : undefined;
   return (
     <main className={fiche.page}>
       {notice && (
-        <p role="status" className={shop.notice}>
-          {t(`shop.notice.${notice}`)}
-        </p>
+        <div className={shop.notice}>
+          <Announced text={t(`shop.notice.${notice}`)} />
+          {unseen && <Announced text={t(unseen)} />}
+          {notice === 'becamePro' && (
+            <>
+              <p>{t('shop.notice.realizations')}</p>
+              <ButtonLink icon={ImagePlus} to="/vitrine/realisations">
+                {t('shop.notice.addRealizations')}
+              </ButtonLink>
+            </>
+          )}
+        </div>
       )}
       <MyShop mine={mine.data} />
     </main>
