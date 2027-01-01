@@ -5,6 +5,7 @@
   margin: 0 auto;
   padding: 0.75rem min(1rem, 16px) 1.5rem;
   overflow-wrap: anywhere;
+  container-type: inline-size;
 }
 .page h1 {
   margin: 0.75rem 0 0.25rem;
@@ -110,4 +111,26 @@
 }
 .consent label {
   min-width: 0;
+}
+
+/* Police très agrandie : moins de marges et de pictogrammes, pour ne pas couper les mots. */
+@container (max-width: 14rem) {
+  .page h1 {
+    font-size: 1.25rem;
+  }
+  .document > h2,
+  .section :is(h2, h3),
+  .leave h2 {
+    font-size: 1rem;
+  }
+  .page button,
+  .page a {
+    padding-inline: 4px;
+  }
+  .page :is(button, a) > svg {
+    display: none;
+  }
+  .page label:has(> input) {
+    gap: 6px;
+  }
 }
