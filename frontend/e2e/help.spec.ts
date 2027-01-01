@@ -105,6 +105,28 @@ test('depuis la connexion', async ({ page }) => {
   await expect(page).toHaveURL(/\/aide#se-connecter$/);
 });
 
+test('aller lire l’aide pendant la saisie du code, puis y revenir', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  let asked = 0;
+  await page.route('**/api/v1/auth/otp/', (r) => {
+    asked++;
+    return r.fulfill({ status: 202, json: { expires_in: 300, challenge_id: 'demande-e2e' } });
+  });
+  await page.goto('/connexion');
+  await page.getByLabel('Numéro de téléphone').fill('622 12 34 56');
+  await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  await page.getByLabel('Code reçu par SMS').waitFor();
+  await page.getByRole('link', { name: 'Aide : code non reçu ou compte bloqué' }).click();
+  const back = page.locator('#code-non-recu').getByRole('link', { name: 'Revenir à la connexion' });
+  await expect(page.locator('#code-non-recu summary')).toBeFocused();
+  expect(await smallTargets(page)).toEqual([]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/aide-retour-360.png` });
+  await back.click();
+  await expect(page.getByLabel('Code reçu par SMS')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Renvoyer le code' })).toBeVisible();
+  expect(asked).toBe(1);
+});
+
 test('hors ligne, l’application installée la lit sans l’avoir ouverte', async ({
   page,
   context,

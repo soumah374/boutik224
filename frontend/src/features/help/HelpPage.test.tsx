@@ -1,5 +1,5 @@
 /** FE-042 : aide et contact. Aucun appel d'API ; coordonnées factices, posées par chaque test. */
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { axe } from 'vitest-axe';
@@ -123,6 +123,15 @@ describe('la page', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Contacter l’équipe' })).toHaveFocus();
   });
 
+  it('au retour arrière, ne remonte pas en haut', async () => {
+    const { back } = renderApp('/aide');
+    await title();
+    await userEvent.click(screen.getByRole('link', { name: 'Mes photos' }));
+    await back();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/aide$/);
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveFocus();
+  });
+
   it('reste accessible', async () => {
     contacts(ALL);
     const { container } = renderApp('/aide#supprimer-mon-compte');
@@ -138,9 +147,11 @@ describe('ce qui est dit', () => {
     renderApp('/aide');
     await title();
     const warning = screen.getByRole('note');
+    // Vaut pour tout le monde, pas seulement l'équipe.
     expect(warning).toHaveTextContent(
-      'L’équipe ne vous demande jamais votre code de connexion, ni par message ni au téléphone.',
+      'Ne donnez votre code de connexion à personne. L’équipe ne le demande jamais, ni par message ni au téléphone.',
     );
+    expect(text('code-secret')).not.toContain('renvoyez');
     expect(text('code-non-recu')).toContain('« J’ai un code de l’équipe »');
     expect(text('code-secret')).toContain('Vous le saisissez vous-même');
   });
@@ -160,6 +171,42 @@ describe('ce qui est dit', () => {
       'href',
       '/profil',
     );
+  });
+
+  it('créer sa vitrine : le bouton est nommé et le lien y mène', async () => {
+    renderApp('/aide');
+    await title();
+    expect(text('creer-ma-vitrine')).toContain('« Présenter mon activité »');
+    expect(
+      within(answer('creer-ma-vitrine')).getByRole('link', { name: 'Présenter mon activité' }),
+    ).toHaveAttribute('href', '/vitrine/nouvelle');
+  });
+
+  it('téléphone perdu : quoi déconnecter, et la carte SIM renvoie à l’équipe sans promesse', async () => {
+    renderApp('/aide');
+    await title();
+    expect(text('mes-appareils')).toContain('« Appareil sans nom »');
+    expect(text('mes-appareils')).toContain('déconnectez tous les autres');
+    expect(text('mes-appareils')).toContain('carte SIM ? Contactez l’équipe.');
+    expect(text('mes-appareils')).not.toMatch(/jours|heures|rappel/);
+  });
+
+  it('sans réseau : communes et métiers déjà vus compris', async () => {
+    renderApp('/aide');
+    await title();
+    expect(text('sans-reseau')).toContain('communes');
+    expect(text('sans-reseau')).not.toContain('Le reste demande le réseau');
+  });
+
+  it('sans vocabulaire technique', async () => {
+    renderApp('/aide');
+    await title();
+    expect(document.querySelector('main')!.textContent).not.toMatch(/grisé|HEIC|JPEG|WebP|\bMo\b/);
+  });
+
+  it('les textes d’aide ne sont pas dans le fichier de départ', async () => {
+    const initial = (await import('../../i18n/fr.json')).default as { help: object };
+    expect(Object.keys(initial.help).sort()).toEqual(['fromLogin', 'link', 'short']);
   });
 
   it('ce qui n’existe pas encore est dit « bientôt », rien sur le QR à imprimer', async () => {
@@ -207,6 +254,9 @@ describe('contact', () => {
     expect(contactSection()).toHaveTextContent('Samedi : 09:00 – 13:00');
     expect(contactSection()).toHaveTextContent(
       'Ces boutons ouvrent une autre application, en dehors de Boutik224.',
+    );
+    expect(contactSection()).toHaveTextContent(
+      'N’écrivez jamais votre code de connexion dans un message.',
     );
     expect(contactSection()).not.toHaveTextContent('arrivent bientôt');
   });
@@ -258,6 +308,37 @@ describe('message WhatsApp', () => {
     expect(sent().message).toBe(about('Mes photos'));
   });
 
+  it.each([
+    ['Je ne reçois pas le code', 'code-non-recu', 'Se connecter'],
+    ['L’écran dit « Trop d’essais »', 'trop-d-essais', 'Se connecter'],
+    ['L’écran dit « Ce compte est désactivé »', 'compte-desactive', 'Se connecter'],
+    ['Comment signaler une vitrine ?', 'signaler-une-vitrine', 'Ma vitrine'],
+    ['J’ai perdu mon téléphone', 'mes-appareils', 'Mon compte et mes données'],
+  ])('« Voir les contacts » depuis « %s » choisit son sujet', async (question, id, topic) => {
+    renderApp('/aide');
+    await title();
+    await userEvent.click(screen.getByText(question));
+    const contactsLink = () =>
+      within(answer(id)).getByRole('link', { name: 'Voir les contacts' });
+    await userEvent.click(contactsLink());
+    expect(sent().message).toBe(about(topic));
+    // Un autre choix, puis le même lien : le sujet de la réponse revient.
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Votre sujet' }),
+      'Autre question',
+    );
+    await userEvent.click(contactsLink());
+    expect(sent().message).toBe(about(topic));
+  });
+
+  it('une autre réponse ouverte par son lien change le sujet', async () => {
+    const { visit } = renderApp('/aide#compte-desactive');
+    await title();
+    await waitFor(() => expect(sent().message).toBe(about('Se connecter')));
+    await visit('/aide#photo-refusee');
+    expect(sent().message).toBe(about('Mes photos'));
+  });
+
   it('ne reprend jamais l’adresse de la page', async () => {
     renderApp('/aide?jeton=secret#shops-123');
     await title();
@@ -278,6 +359,20 @@ describe('y aller', () => {
   it('depuis le profil', async () => {
     renderApp('/profil', { withSession: true });
     expect(await helpLink('Aide et contact')).toHaveAttribute('href', '/aide');
+  });
+
+  it('depuis le profil hors ligne', async () => {
+    server.use(http.get(`${API}/api/v1/me/`, () => HttpResponse.error()));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    try {
+      renderApp('/profil', { withSession: true });
+      await screen.findByText('Hors ligne. Cet écran a besoin du réseau.');
+      expect(await helpLink('Aide et contact')).toHaveAttribute('href', '/aide');
+    } finally {
+      vi.restoreAllMocks();
+      act(() => void window.dispatchEvent(new Event('online')));
+    }
   });
 
   const signedInAs = (role: string) => {
