@@ -3,6 +3,7 @@
  * - jeton d'accès Bearer, rafraîchissement unique et partagé sur 401 de session ;
  * - un refresh au sort inconnu n'est renvoyé que dans une fenêtre courte, à intervalles imposés,
  *   sous un verrou commun aux onglets (voir resend.ts) ; refus certain avant consommation mis à part ;
+ *   tant qu'un envoi est en attente, l'heure est revérifiée quand la page est cachée ou s'en va ;
  * - toute réponse non 2xx devient une `ApiError` (voir errors.ts) ;
  * - délai maximal par requête ; nouvelles tentatives des requêtes idempotentes, le
  *   rafraîchissement suivant ses propres règles (rejoué trop tard, c'est une réutilisation).
@@ -18,7 +19,7 @@ import {
   resendWindowMs,
 } from './resend';
 import { withSessionLock } from './sessionLock';
-import type { TokenStore } from './tokens';
+import { SENT_KEY, type SentRefresh, type TokenStore } from './tokens';
 
 export type ApiClient = Client<paths>;
 
@@ -193,10 +194,50 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   let lost: { refresh: string; error: ApiError } | null = null;
 
   const windowMs = resendWindowMs(timeoutMs);
-  const sinceFirstSend = createSendClock();
+  const sendClock = createSendClock();
+
+  /** Voir resend.ts : un nombre, ou le doute. */
+  const sinceFirstSend = ({ first, seen }: Exclude<SentRefresh, 'unknown'>) =>
+    sendClock(first, seen);
+
+  /**
+   * Tant qu'un envoi est en attente : note le dernier instant vu, même après un saut en avant, pour
+   * qu'un retour en arrière se voie ensuite (une veille le masquerait sinon). Heure reculée ou fenêtre
+   * passée, le doute est écrit, et ni un rechargement ni une heure remise ne le lèveront.
+   * Sans minuterie : la page est regardée quand elle est cachée, revient ou s'en va. Sans Web Locks,
+   * rien n'est jamais renvoyé, donc rien à suivre.
+   */
+  function noteSent() {
+    const sent = globalThis.navigator?.locks ? tokens.getSent() : null;
+    if (!sent || sent === 'unknown') return followPage(false);
+    const elapsed = sinceFirstSend(sent);
+    const over = elapsed === 'setBack' || (elapsed !== null && elapsed >= windowMs);
+    tokens.markSeen(sent.first, over ? null : Date.now());
+    followPage(!over);
+  }
+
+  /** Un autre onglet a pu écrire depuis le dernier regard. */
+  function checkSent() {
+    tokens.sync();
+    noteSent();
+  }
+
+  function followPage(on: boolean) {
+    const change = on ? 'addEventListener' : 'removeEventListener';
+    globalThis.window?.[change]('pagehide', checkSent);
+    globalThis.document?.[change]('visibilitychange', checkSent);
+  }
+
+  // Envoi laissé par une page précédente, ou noté par un autre onglet : l'heure est prise dès
+  // maintenant, pour voir un recul à venir.
+  checkSent();
+  globalThis.window?.addEventListener('storage', ({ key }: StorageEvent) => {
+    if (key === SENT_KEY) checkSent();
+  });
 
   function endSession() {
     tokens.clear();
+    noteSent();
     onSessionExpired();
   }
 
@@ -208,8 +249,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   function resendSlot(exclusive: boolean): { elapsed: number; wait: number } | null {
     const sent = tokens.getSent();
     if (!exclusive || !sent || sent === 'unknown') return null;
-    const elapsed = sinceFirstSend(sent.first);
-    if (elapsed !== null && elapsed < windowMs && sent.notBefore < windowMs) {
+    const elapsed = sinceFirstSend(sent);
+    if (typeof elapsed === 'number' && elapsed < windowMs && sent.notBefore < windowMs) {
       return { elapsed, wait: Math.max(0, sent.notBefore - elapsed) };
     }
     tokens.setSent('unknown');
@@ -223,20 +264,23 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   function maybeInFlightElsewhere(exclusive: boolean, refresh: string): boolean {
     const sent = tokens.getSent();
     if (exclusive || !sent || sent === 'unknown' || lost?.refresh === refresh) return false;
-    const elapsed = sinceFirstSend(sent.first);
-    return elapsed !== null && elapsed < timeoutMs;
+    const elapsed = sinceFirstSend(sent);
+    return typeof elapsed === 'number' && elapsed < timeoutMs;
   }
 
   /** Note l'envoi avant qu'il parte : quoi qu'il arrive, le serveur a pu consommer ce jeton. */
   function recordSend(): number {
     const sent = tokens.getSent();
-    const previous = sent && sent !== 'unknown' ? sent : { first: Date.now(), count: 0 };
+    const previous =
+      sent && sent !== 'unknown' ? sent : { first: Date.now(), count: 0, notBefore: 0 };
     const { first } = previous;
     const count = previous.count + 1;
     // Arrondi par défaut : au plus proche, l'attente du créneau pouvait dépasser l'écart prévu d'une
     // fraction de milliseconde, donc l'attente automatique maximale, et le renvoi était sauté.
-    const elapsed = Math.floor(sinceFirstSend(first) ?? 0);
+    const known = sinceFirstSend(previous);
+    const elapsed = typeof known === 'number' ? Math.floor(known) : 0;
     tokens.setSent({ first, count, notBefore: nextSendAt(count, elapsed, windowMs) });
+    noteSent();
     return count;
   }
 
@@ -247,6 +291,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (tokens.getRefresh() !== refresh) return;
     if (!isTokenPair(data)) throw unconfirmed(undefined);
     tokens.rotate({ access: data.access, refresh: data.refresh });
+    noteSent();
   }
 
   /**
@@ -277,7 +322,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     for (let retry = 0; ; retry++) {
       // Jeton déjà parti : son créneau d'abord, puis tout est revérifié (veille, réseau, session).
       if (slot && slot.wait > 0) {
-        await sleep(slot.wait);
+        await sleep(Math.ceil(slot.wait));
         if (!unchanged()) {
           if (failure) throw failure;
           return;
@@ -293,7 +338,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         slot = afterFailure(error, count, exclusive);
         // Un 400 se répéterait à l'identique : pas de renvoi de soi-même.
         const invalid = error instanceof ApiError && error.status === 400;
-        if (!slot || invalid || retry >= AUTO_RESENDS || slot.wait > MAX_AUTO_WAIT_MS) break;
+        // Par défaut : une attente imposée de 3 s dépasse 3000 d'une fraction de milliseconde.
+        const tooLong = slot !== null && Math.floor(slot.wait) > MAX_AUTO_WAIT_MS;
+        if (!slot || invalid || retry >= AUTO_RESENDS || tooLong) break;
       }
     }
     const resumable = resendSlot(exclusive) !== null;
