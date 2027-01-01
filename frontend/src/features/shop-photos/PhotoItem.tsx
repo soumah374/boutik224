@@ -7,7 +7,7 @@ import panels from '../../components/ui/Panels.module.css';
 import { Photo } from '../../components/ui/Photo';
 import styles from '../../components/ui/PhotoList.module.css';
 import type { Direction } from '../../lib/useReorder';
-import { parseRealizations } from '../shop-public/useRealizations';
+import { parseThumbnails } from '../shop-public/thumbnails';
 import type { ShopPhoto } from './usePhotos';
 
 interface Props {
@@ -28,8 +28,8 @@ export function PhotoItem({ photo, index, count, closed, frozen, kept, onMove, o
   const { t } = useTranslation();
   const keptId = useId();
   const n = index + 1;
-  // Même lecture prudente des adresses que pour les réalisations.
-  const [image] = parseRealizations([photo]);
+  // Même lecture prudente des adresses que sur la vitrine publique.
+  const image = parseThumbnails(photo.images);
 
   const move = (direction: Direction, Icon: typeof ArrowUp, disabled: boolean) => (
     <Button
