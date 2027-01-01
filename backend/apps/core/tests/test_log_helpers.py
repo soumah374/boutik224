@@ -5,47 +5,97 @@ from datetime import UTC, datetime
 
 import pytest
 
-from apps.core.tests.log_helpers import records_text, without_noise
+from apps.core.tests.log_helpers import records_text, without_noise, without_redis_noise
+
+CODE = "481516"
+HEX32 = "a" * 13 + CODE + "b" * 13
+HEX64 = "a" * 20 + CODE + "b" * 38
+UUID = f"0f8c1c2e-9a1b-4c3d-8e2f-a{CODE}0b1c"[:36]
+MOMENT = repr(datetime(2027, 1, 1, 1, 43, 9, 481516, tzinfo=UTC))
+ISO = "2027-01-01T01:28:09.481516Z"
 
 
 @pytest.mark.parametrize(
-    "noise",
+    "line",
     [
         '{"timestamp": "2027-01-01 01:28:38,621", "level": "WARNING"}',
-        '"published_at":"2027-01-01T01:28:09.500123Z"',
-        "2027-01-01T01:28:09.500123+00:00",
-        repr(datetime(2027, 1, 1, 1, 43, 9, 481516, tzinfo=UTC)),
-        "otp:quota:ip:" + "a" * 20 + "481516" + "b" * 38,
-        "request_id=" + "a" * 13 + "481516" + "b" * 13,
-        "0f8c1c2e-9a1b-4c3d-8e2f-a4815160b1c2",
-        "<object at 0x7f4815160621>",
+        f'{{"published_at":"{ISO}"}}',
+        f"{{'created_at': {MOMENT}, 'updated_at': {MOMENT}}}",
+        f"{{'request_id': '{HEX32}'}}",
+        f'{{"request_id": "{HEX32}"}}',
+        f"{{'recipient_hash': '{HEX64}'}}",
+        f"Task apps.accounts.tasks.send_otp_sms[{UUID}] succeeded",
+        f"{{'data': {{'id': '{UUID}'}}}}",
+        f"{{'id': UUID('{UUID}')}}",
+        "<function f at 0x7f4815160621>",
     ],
 )
-def test_times_digests_and_addresses_are_removed(noise):
-    cleaned = without_noise(noise)
+def test_noise_is_removed_where_it_is_produced(line):
+    cleaned = without_noise(line)
 
-    for fragment in ("621", "481516", "500123"):
+    for fragment in ("621", CODE):
         assert fragment not in cleaned
 
 
 @pytest.mark.parametrize(
     "leak",
     [
-        "code 481516",
-        "otp=481516",
-        "code:481516:attempts",
-        "621234567",
+        f"code {CODE}",
+        f"{{'value': '{HEX32}'}}",
+        f"{{'value': '{HEX64}'}}",
+        f"{{'value': '{UUID}'}}",
+        f"{{'value': {MOMENT}}}",
+        f"{{'value': '{ISO}'}}",
+        f"value 0x{CODE}",
+        f"x50x{CODE}",
+        f"{{'request_id': '{CODE}'}}",
+        f"{{'recipient_hash': '{CODE}'}}",
+        f"{{'created_at': '{CODE}'}}",
+        "{'value': '" + "a" * 11 + "621234567" + "b" * 12 + "'}",
         "+224 621 23 45 67",
         "lat=9.500123",
         "9.5111, -13.7122",
-        "le 2027-01-01 code 481516",
-        "9" * 32,  # que des chiffres : pas une empreinte
-        "x50x481516",  # « 0x » au milieu d'un jeton : pas une adresse
-        "a" * 20 + "481516" + "b" * 10,  # pas une taille d'empreinte
     ],
 )
-def test_what_could_be_a_leak_is_kept(leak):
+def test_a_leak_stays_visible_anywhere_else(leak):
     assert without_noise(leak) == leak
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"otp:quota:ip:{HEX64}",
+        f"otp:code:{HEX64}:{HEX64}",
+        f"otp:sms:done:{UUID}",
+        f"hash={HEX64}",
+        "issued_at=1794815160",
+        f"ip:{HEX64}=1",
+    ],
+)
+def test_redis_noise_is_removed_where_it_is_produced(line):
+    assert CODE not in without_redis_noise(f"avant\n{line}\naprès")
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        CODE,
+        HEX32,
+        HEX64,
+        UUID,
+        ISO,
+        MOMENT,
+        f"0x{CODE}",
+        f"mutation={HEX64}",
+        f"otp:mutation:{HEX32}",
+        f"otp:mutation:{CODE}",
+        f"otp:code:{HEX64}:{CODE}",
+        f"hash={CODE}",
+        f"issued_at={CODE}",
+    ],
+)
+def test_a_leak_stays_visible_in_redis(leak):
+    assert without_redis_noise(leak) == leak
 
 
 def test_records_lose_their_clock_and_thread_but_keep_message_extras_and_traceback():
