@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { useState } from 'react';
@@ -520,8 +520,10 @@ describe('profil arrivé tard', () => {
     const { visit } = open('/vitrine/modifier');
     const name = await screen.findByLabelText('Nom de la vitrine');
     await userEvent.setup().type(name, ' saisi');
-    answer();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
     expect(where()).toBe('/vitrine/modifier');
     expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue(`${exampleShop.name} saisi`);
     await visit('/profil');
