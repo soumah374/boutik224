@@ -133,7 +133,7 @@ def test_saving_the_account_in_the_admin_keeps_the_address(client):
 @pytest.mark.django_db(transaction=True)
 def test_two_accounts_verifying_one_address_at_once(email_outbox):
     proofs = []
-    for index in range(2):
+    for _ in range(2):
         user = member()
         client = sign_in(APIClient(), user)
         proofs.append((client, link(client), user))

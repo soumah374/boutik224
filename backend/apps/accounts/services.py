@@ -43,6 +43,8 @@ from apps.shops import services as shop_services
 from apps.trust import services as trust_services
 
 from . import metrics, otp, request_quota, tokens, verify_quota
+from .code_delivery import CONFIRM, LINK
+from .code_delivery import scope as code_scope
 from .delivery import DeliveryOutcome, deliver_once
 from .errors import (
     AccountDisabledError,
@@ -56,7 +58,13 @@ from .errors import (
     OtpUnavailableError,
     VerificationUnavailableError,
 )
-from .models import MAX_REFRESH_REUSE_GRACE_SECONDS, AdminOtpIssue, Device, User
+from .models import (
+    MAX_REFRESH_REUSE_GRACE_SECONDS,
+    AdminOtpIssue,
+    Device,
+    EmailChange,
+    User,
+)
 from .phone import PhoneNumberError, normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -929,6 +937,8 @@ def anonymize_account(user: User) -> None:
         now = timezone.now()
         locked.phone = None
         locked.full_name = ""
+        locked.email = locked.email_hash = locked.email_verified_at = None
+        EmailChange.objects.filter(user=locked).delete()  # dont l'ancienne adresse non signalée
         locked.is_active = False
         locked.phone_verified_at = None
         locked.marketing_consent = False
@@ -959,6 +969,8 @@ def anonymize_account(user: User) -> None:
         publish_event("account.anonymized", {"user_id": locked.pk})
     try:
         otp.discard_all(old_phone_hash)
+        for purpose in (CONFIRM, LINK):  # dont l'adresse en attente de vérification
+            otp.discard_all(code_scope(user.pk, purpose))
     except redis.RedisError:
         logger.error("otp_discard_failed")
     user.refresh_from_db()

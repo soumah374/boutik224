@@ -12,7 +12,11 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from apps.accounts.key_rotation import DEFAULT_BATCH_SIZE, rebuild_phone_hashes
+from apps.accounts.key_rotation import (
+    DEFAULT_BATCH_SIZE,
+    rebuild_email_hashes,
+    rebuild_phone_hashes,
+)
 from apps.core.crypto import MIN_BLIND_INDEX_KEY_LENGTH
 from apps.core.notifications import services as notification_services
 
@@ -50,7 +54,15 @@ class Command(BaseCommand):
         self.stdout.write(
             f"core.DeviceToken.token_hash - {label} : {tokens} ; illisibles : {unreadable_tokens}"
         )
+        emails = rebuild_email_hashes(dry_run=dry_run, batch_size=options["batch_size"])
+        self.stdout.write(
+            f"{emails.label} - analysées : {emails.scanned} ; {label} : {emails.done} ; "
+            f"déjà à jour : {emails.up_to_date} ; illisibles : {len(emails.unreadable_ids)} ; "
+            f"collisions : {len(emails.collision_ids)}"
+        )
         for title, ids in (
+            ("adresses en collision (comptes)", emails.collision_ids),
+            ("adresses illisibles (comptes)", emails.unreadable_ids),
             ("collisions (identifiants)", report.collision_ids),
             ("illisibles (identifiants)", report.unreadable_ids),
         ):
@@ -60,6 +72,11 @@ class Command(BaseCommand):
             raise CommandError(
                 f"{len(report.collision_ids)} collision(s) d'empreinte et "
                 f"{len(report.unreadable_ids)} numéro(s) illisible(s) : à traiter à la main."
+            )
+        if emails.collision_ids or emails.unreadable_ids:
+            raise CommandError(
+                f"{len(emails.collision_ids)} collision(s) d'empreinte d'adresse et "
+                f"{len(emails.unreadable_ids)} adresse(s) illisible(s) : à traiter à la main."
             )
         if unreadable_tokens:
             raise CommandError(
