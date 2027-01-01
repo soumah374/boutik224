@@ -1,11 +1,11 @@
 # Rapport QA FE-044 – front
 
 **Date :** 2027-01-01
-**Commit examiné :** 5aef777 (base 017aad4)
-**VERDICT : REJETÉ**
-BLOQUANT : 2 · MAJEUR : 1 · MINEUR : 5
+**Commit examiné :** 3ba2792 (contre-revue ; première revue sur 5aef777)
+**VERDICT : APPROUVÉ**
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3
 
-Les deux bloquants touchent la fermeture de l'accueil. Tout le reste (liens directs, stockage, parcours professionnel, bundle, suites de tests) a tenu.
+B1, B2 et M1 sont corrigés : voir « Contre-revue » en fin de rapport. Les sections 1 à 8 sont la première revue (5aef777, REJETÉ : 2 bloquants, 1 majeur, 5 mineurs), conservée telle quelle.
 
 ## 1. Discipline TDD
 
@@ -124,3 +124,67 @@ Aucun affaiblissement constaté.
 ## 8. Non vérifié
 
 Vrai backend, téléphone réel, lecteur d'écran, Safari/iOS, application réellement installée, mise à jour réelle du service worker, réseau lent, Lighthouse, `npm audit`.
+
+## Contre-revue du 2027-01-01 (commit 3ba2792)
+
+**Verdict : APPROUVÉ.** BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3.
+
+### Résultats
+
+Mesures dans `fe044-node`, sur `/opt/repo` remis à jour puis comparé à 3ba2792 (`frontend/` et `openapi/` identiques).
+
+| Vérification | Résultat |
+|--------------|----------|
+| Lint, typage, build | sans erreur |
+| Client d'API régénéré | identique |
+| Vitest avec couverture | 84 fichiers, 1674 passés ; lignes 99,28 %, branches 94,99 % ; `features/welcome` 98,4 % des lignes |
+| Playwright, lancé seul | 324 passés (le test de focus de `gestion-realisations` a réussi cette fois) |
+| Playwright, premier passage | 317 passés, 7 échecs de délai : lancé par erreur pendant la suite de `fe049-node`, mesure écartée |
+| Bundle | JS initial 117,13 Ko gzip, CSS 3,49 Ko |
+
+Avertissement restant : un « suspended resource » hors `act` dans `Welcome.test.tsx` (« revenir en arrière… »), alors que le handoff annonce aucun avertissement `act`. Sans effet sur le résultat.
+
+**Ordre TDD :** d8c4b6a (tests) avant d51f6b9 (correctif). Rouge rejoué sur d8c4b6a : Vitest 12 échecs, 30 réussites ; `welcome.spec.ts` 15 échecs, 6 réussites, comme annoncé.
+
+**Tests :** aucun affaiblissement. L'assertion de focus après « Je présente » est plus stricte ; le test mal nommé est renommé et le cas réel a le sien.
+
+### État des points
+
+| Point | État | Preuve |
+|-------|------|--------|
+| B1 accueil qui revient | corrigé | mes preuves passent ; 4 marches de 45 gestes chacune (ancre, marque, « Accueil », « Mes cartes », retour, avance, rechargement) après « Passer », « Je suis client », « Accueil » et la marque : jamais revu, en production et en mode strict ; second onglet et `/bienvenue` ouvert exprès puis quitté : corrects ; écran encore ouvert : « Aller au contenu » le garde |
+| B2 page ouverte défilée | corrigé | `scrollY` 0 et focus sur le titre à 360x740, 1280x800, 360x420, 360x300 et à 200 %, par « Passer », « Je suis client », « Je présente » et « Découvrir » |
+| M1 garde sans test | corrigé | mutant tué |
+| m1 mutations | corrigé | `POP`, `replace` (deux liens), `??=`, ancre : tués |
+| m2 commentaire | corrigé | `render.tsx` |
+| m3 « Accueil » après un lien filtré | accepté | comportement testé et précisé au handoff §6.5 |
+| m4 suivi des réseaux sociaux | corrigé | voir ci-dessous |
+| m5 focus après « Je présente » | corrigé, sauf n1 | titre focalisé hors session et en session, réseau et code lents compris |
+
+**Paramètres d'adresse :** avec accueil des nouveaux venus : `?fbclid`, `?utm_*`, `?gclid` avec `#_=_`, `#_=_`, `#autre`, `?`, `?Commune=`, `?page=2`. Sans accueil : `?q=`, `?commune=` (même vides), `?quartier=`, `?metier=` mêlé à `utm_source`, `?fbclid&commune`, `?fbclid#contenu`, `#contenu`, clé encodée `?%71=`.
+
+**Décisions produit appliquées :** « Je suis client » et « Bientôt : la recherche d'un commerce ou d'un artisan. » (captures 360 clair et 1280 sombre regardées). « Ouvrir la vitrine d'un commerçant » reste dans « Aujourd'hui » à la condition que FE-049 soit fusionnée avant toute mise en service.
+
+**Mutants sur le nouveau code :** oubli de l'état, filtres, renvoi d'adresse inconnue, ancien « tout paramètre est direct », transmission par `RequireAuth`, état du lien « Je présente », focus à l'ouverture et à l'arrivée, `scrollTop` (Playwright) : tous tués. Les deux `preventScroll` survivent, redondants avec `scrollTop = 0`.
+
+### Nouveaux points
+
+#### [MINEUR] n1. Focus perdu quand la vitrine existe déjà
+- **Où :** `frontend/src/features/shop/ShopCreatePage.tsx:122` (renvoi vers `/vitrine` qui remplace l'état).
+- **Observé :** depuis `/bienvenue`, « Je présente mon activité » avec une vitrine existante (client, professionnel, ambassadeur) arrive sur `/vitrine`, focus sur le corps de page. Sur 5aef777, il allait au contenu.
+- **Attendu :** titre de « Ma vitrine » ou contenu focalisé.
+- **Portée :** session ouverte et écran revu exprès seulement.
+
+#### [MINEUR] n2. L'attente d'un titre tardif n'a pas de test
+- **Où :** `frontend/src/features/welcome/useAnnounceArrival.ts:29-33`.
+- **Observé :** sans l'observateur, Vitest et `welcome.spec.ts` passent ; le cas essayé (profil et vitrine lents) fonctionne aussi sans lui.
+- **Attendu :** un test d'un titre qui arrive après le code, ou retrait de ce code.
+
+#### [MINEUR] n3. L'arrivée est rejouée quand la session change
+- **Où :** `frontend/src/features/welcome/useAnnounceArrival.ts:14`.
+- **Observé :** accueil atteint par « Passer », page défilée (526 px), connexion dans un autre onglet : retour en haut et focus repris au titre. Un rechargement ne le rejoue pas.
+- **Portée :** rare, l'écran étant de toute façon reconstruit à ce moment.
+
+### Non vérifié
+
+Vrai backend, téléphone réel, lecteur d'écran, Safari/iOS, application installée, mise à jour réelle du service worker, réseau 2G/3G, Lighthouse, `npm audit`. Le fichier `qa_scratch/fe044_qa.spec.ts` d'origine cherche l'ancien libellé « Je cherche… » : rejoué avec « Je suis client ».
