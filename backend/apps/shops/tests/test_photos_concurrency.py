@@ -10,10 +10,16 @@ from django.utils import timezone
 from apps.listings.cleanup_services import purge_unused
 from apps.listings.models import Media
 from apps.listings.tests.factories import ReadyMediaFactory
-from apps.shops import photo_services
-from apps.shops.errors import MediaUnknownError, PhotoLimitError, ShopIncompleteError
+from apps.shops import photo_services, services
+from apps.shops.errors import (
+    MediaUnknownError,
+    NotShopOwnerError,
+    PhotoLimitError,
+    ShopIncompleteError,
+)
+from apps.shops.models import Shop
 
-from .factories import ActiveShopFactory, ShopFactory
+from .factories import ActiveShopFactory, ShopFactory, ShopPhotoFactory
 from .helpers import give_photo
 from .test_realizations_concurrency import in_thread
 
@@ -65,6 +71,65 @@ def test_removing_the_two_last_photos_at_once_keeps_one():
 
     assert results == ["done", "shop_incomplete"]
     assert shop.photos.count() == 1
+
+
+def test_an_activation_waits_for_the_removal_of_the_last_photo():
+    shop = ActiveShopFactory()
+    Shop.objects.filter(pk=shop.pk).update(status=Shop.Status.PHONE_VERIFIED)
+    photo = shop.photos.get()
+    results: list[str] = []
+
+    def activate():
+        try:
+            services.activate_shop(shop.owner, shop)
+            results.append("active")
+        except ShopIncompleteError as error:
+            results.append(error.code)
+
+    with transaction.atomic():
+        photo_services.remove_photo(shop.owner, shop, photo.pk)
+        thread = in_thread(activate)
+        thread.join(timeout=1)
+        assert thread.is_alive(), "l'activation n'a pas attendu le retrait"
+    thread.join(timeout=10)
+
+    assert results == ["shop_incomplete"]
+    assert Shop.objects.get(pk=shop.pk).status == Shop.Status.PHONE_VERIFIED
+
+
+def test_an_addition_waits_for_the_writer_holding_the_shop():
+    """Verrou compatible avec les clés étrangères (`no_key`) : seul celui de l'ajout attend."""
+    shop = ShopFactory()
+    for _ in range(9):
+        give_photo(shop)
+    media = ReadyMediaFactory(owner=shop.owner)
+    results: list[str] = []
+
+    def add():
+        try:
+            photo_services.add_photo(shop.owner, shop, media.pk)
+            results.append("added")
+        except PhotoLimitError as error:
+            results.append(error.code)
+
+    with transaction.atomic():
+        Shop.objects.select_for_update(no_key=True).get(pk=shop.pk)
+        thread = in_thread(add)
+        thread.join(timeout=1)
+        assert thread.is_alive(), "l'ajout n'a pas attendu le verrou de la vitrine"
+        ShopPhotoFactory(shop=shop, position=9)
+    thread.join(timeout=10)
+
+    assert results == ["photo_limit"]
+
+
+def test_the_service_itself_refuses_another_account():
+    shop = ActiveShopFactory()
+    other = ShopFactory().owner
+    media = ReadyMediaFactory(owner=other)
+
+    with pytest.raises(NotShopOwnerError):
+        photo_services.add_photo(other, shop, media.pk)
 
 
 def test_a_media_being_attached_is_not_purged():

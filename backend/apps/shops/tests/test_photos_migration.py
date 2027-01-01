@@ -4,7 +4,7 @@ import threading
 import time
 
 import pytest
-from django.db import OperationalError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 
 from apps.listings.cleanup_services import cleanup_unused_media
@@ -77,6 +77,22 @@ def test_reapplying_after_a_rollback_links_the_photos_again(restore):
     assert (again.pk, created) == (photo.pk, False)
     cleanup_unused_media()
     assert Media.objects.get(pk=str(photo.media_id)).unused_since is None
+
+
+def test_the_unique_index_can_be_replayed_after_an_interrupted_creation(restore):
+    """Une création concurrente qui échoue laisse un index invalide, que la relance remplace."""
+    shop = ShopFactory()
+    media = ShopPhotoFactory(shop=shop).media_id
+    old = migrate([("shops", "0008_shopphoto_media")]).get_model("shops", "ShopPhoto")
+    twin = old.objects.create(shop_id=shop.pk, storage_key="jumelle", media_id=media)
+    with pytest.raises(IntegrityError):
+        migrate([("shops", "0009_shopphoto_media_unique")])
+    assert index_is_valid() is False
+
+    old.objects.filter(pk=twin.pk).delete()
+    migrate([("shops", "0009_shopphoto_media_unique")])
+
+    assert index_is_valid() is True
 
 
 def test_adding_the_column_gives_up_rather_than_queue_behind_a_long_request(restore):
