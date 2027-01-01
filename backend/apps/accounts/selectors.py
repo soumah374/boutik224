@@ -8,8 +8,9 @@ from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
 
 from apps.core.periods import Period
+from config.settings.prod_checks import legal_version_key
 
-from .models import AdminOtpIssue, Device, User
+from .models import AdminOtpIssue, Device, LegalAcceptance, User
 
 
 def devices_of(user: User) -> QuerySet[Device]:
@@ -92,3 +93,47 @@ def admin_otp_traces() -> QuerySet[AdminOtpIssue]:
 def display_names(user_ids: Sequence[int]) -> dict[int, str]:
     """Noms saisis, pour désigner les auteurs du journal ; jamais de numéro."""
     return dict(User.objects.filter(pk__in=user_ids).values_list("pk", "full_name"))
+
+
+def legal_versions() -> dict[str, object]:
+    """Versions en ligne des textes (BE-075) ; None pour un texte non publié."""
+    return {
+        "published": bool(settings.LEGAL_TERMS_VERSION),
+        "terms_version": settings.LEGAL_TERMS_VERSION or None,
+        "privacy_version": settings.LEGAL_PRIVACY_VERSION or None,
+        "public_profile_version": settings.LEGAL_PUBLIC_PROFILE_VERSION or None,
+    }
+
+
+def legal_status(user: User) -> dict[str, object]:
+    """Ce qu'il reste à accepter, dans la version en ligne. Un accord vaut tant que sa version
+    n'est pas antérieure à la dernière qui en exige un nouveau. Aucune requête si rien n'est
+    publié."""
+    if not settings.LEGAL_TERMS_VERSION:
+        return {"published": False, "pending": []}
+    documents = (
+        (
+            LegalAcceptance.Document.TERMS,
+            settings.LEGAL_TERMS_VERSION,
+            settings.LEGAL_TERMS_REQUIRED_VERSION,
+        ),
+        (
+            LegalAcceptance.Document.PRIVACY,
+            settings.LEGAL_PRIVACY_VERSION,
+            settings.LEGAL_PRIVACY_REQUIRED_VERSION,
+        ),
+    )
+    accepted = list(
+        LegalAcceptance.objects.filter(
+            user=user, document__in=[document for document, _, _ in documents]
+        ).values_list("document", "version")
+    )
+    pending = [
+        {"document": str(document), "version": current}
+        for document, current, required in documents
+        if not any(
+            found == document and legal_version_key(version) >= legal_version_key(required)
+            for found, version in accepted
+        )
+    ]
+    return {"published": True, "pending": pending}

@@ -15,7 +15,7 @@ from apps.core.api.schema_hooks import ERROR_REF
 from apps.core.client_ip import get_client_ip
 from apps.core.pagination import DefaultCursorPagination
 
-from .. import selectors, services
+from .. import legal_services, selectors, services
 from ..models import Device, User
 from ..tokens import DEVICE_CLAIM
 from . import serializers
@@ -456,6 +456,10 @@ class MeView(APIView):
                     "phone_masked": "+224 ******56",
                     "marketing_consent": False,
                     "marketing_consent_at": None,
+                    "legal": {
+                        "published": True,
+                        "pending": [{"document": "terms", "version": "2027-03-01"}],
+                    },
                 },
                 response_only=True,
                 status_codes=["200"],
@@ -576,3 +580,93 @@ class ConsentsView(APIView):
             _user(request), serializer.validated_data["marketing"]
         )
         return Response(serializers.ConsentsSerializer(self._data(user)).data)
+
+
+# ------------------------------------------------------------------ accords (BE-075)
+_LEGAL_TAG = "Conditions et confidentialité"
+
+
+class LegalVersionsView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="legal_versions",
+        tags=[_LEGAL_TAG],
+        summary="Versions en ligne des textes",
+        description=(
+            "Public, pour l'écran de connexion : une session présente est ignorée. Tant que "
+            "`published` vaut `false`, rien n'est à demander."
+        ),
+        responses={
+            200: serializers.LegalVersionsSerializer,
+            429: _error("Quota dépassé (`rate_limited`)."),
+        },
+        examples=[
+            OpenApiExample(
+                "Rien de publié",
+                value={
+                    "published": False,
+                    "terms_version": None,
+                    "privacy_version": None,
+                    "public_profile_version": None,
+                },
+                response_only=True,
+                status_codes=["200"],
+            )
+        ],
+    )
+    def get(self, request: Request) -> Response:
+        return Response(serializers.LegalVersionsSerializer(selectors.legal_versions()).data)
+
+
+class LegalAcceptanceView(APIView):
+    http_method_names = ["post", "options"]
+    throttle_classes: list = []  # quota propre (service)
+
+    @extend_schema(
+        operation_id="me_legal_acceptances_create",
+        tags=[_LEGAL_TAG],
+        summary="Accepter les conditions et la politique de confidentialité",
+        description=(
+            "Enregistre l'accord aux DEUX documents, dans la version montrée à la personne, en "
+            "une fois ou pas du tout. Seule la version en ligne est admise. Rejouable sans "
+            "doublon : la première date est gardée. Un accord ne se modifie ni ne se retire par "
+            "l'API. Quota : 20 demandes par heure (réglable), rejeux compris."
+        ),
+        request=serializers.LegalAcceptanceRequestSerializer,
+        responses={
+            200: serializers.LegalStatusSerializer,
+            400: _error("Champ absent, invalide ou inconnu (`validation_error`)."),
+            401: _error("Session invalide."),
+            403: _error("Compte désactivé entre-temps (`account_disabled`)."),
+            409: _error(
+                "`legal_not_published` : rien de publié. `legal_version_outdated` : version "
+                "inconnue ou dépassée, `details` donne les versions en ligne."
+            ),
+            429: _error("Quota dépassé (`rate_limited`) ; voir l'en-tête `Retry-After`."),
+        },
+        examples=[
+            OpenApiExample(
+                "Requête",
+                value={"terms_version": "2027-03-01", "privacy_version": "2027-03-01"},
+                request_only=True,
+            ),
+            OpenApiExample(
+                "Version dépassée",
+                value={
+                    "code": "legal_version_outdated",
+                    "message": "Ce texte a changé. Relisez la version actuelle avant de l'accepter.",
+                    "details": {"terms_version": "2027-05-01", "privacy_version": "2027-03-01"},
+                },
+                response_only=True,
+                status_codes=["409"],
+            ),
+        ],
+    )
+    def post(self, request: Request) -> Response:
+        serializer = serializers.LegalAcceptanceRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = _user(request)
+        legal_services.accept_documents(user, **serializer.validated_data)
+        return Response(serializers.LegalStatusSerializer(selectors.legal_status(user)).data)

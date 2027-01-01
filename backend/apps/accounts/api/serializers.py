@@ -3,10 +3,11 @@ import uuid
 from typing import Any
 
 from django.core.validators import RegexValidator
-from drf_spectacular.utils import extend_schema_serializer
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
-from ..models import Device, User
+from .. import selectors
+from ..models import Device, LegalAcceptance, User
 from ..phone import mask_phone
 
 
@@ -163,6 +164,57 @@ class DeviceSerializer(serializers.Serializer):
         return obj.pk == self.context.get("current_device_pk")
 
 
+# ------------------------------------------------------------------ accords (BE-075)
+class PendingDocumentSerializer(serializers.Serializer):
+    document = serializers.ChoiceField(
+        choices=[LegalAcceptance.Document.TERMS, LegalAcceptance.Document.PRIVACY],
+        help_text="`terms` : conditions d'utilisation ; `privacy` : politique de confidentialité.",
+    )
+    version = serializers.CharField(help_text="Version en ligne, à montrer puis à envoyer.")
+
+
+class LegalStatusSerializer(serializers.Serializer):
+    published = serializers.BooleanField(
+        help_text="`false` : aucun texte publié, ne rien demander."
+    )
+    pending = PendingDocumentSerializer(
+        many=True, help_text="Documents à accepter ; vide : rien à demander."
+    )
+
+
+class LegalVersionsSerializer(serializers.Serializer):
+    published = serializers.BooleanField(
+        help_text="`false` : les conditions et la politique ne sont pas publiées."
+    )
+    terms_version = serializers.CharField(allow_null=True)
+    privacy_version = serializers.CharField(allow_null=True)
+    public_profile_version = serializers.CharField(
+        allow_null=True,
+        help_text=(
+            "Version du texte « informations publiques » de la création de vitrine, à renvoyer "
+            "dans `public_profile_consent_version`. `null` : ne pas envoyer ce champ."
+        ),
+    )
+
+
+class LegalAcceptanceRequestSerializer(serializers.Serializer):
+    terms_version = StrictCharField(
+        max_length=20, help_text="Version des conditions d'utilisation montrée à la personne."
+    )
+    privacy_version = StrictCharField(
+        max_length=20, help_text="Version de la politique de confidentialité montrée."
+    )
+
+    def to_internal_value(self, data: Any) -> Any:
+        if isinstance(data, dict):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {name: ["Champ inconnu."] for name in sorted(unknown)}
+                )
+        return super().to_internal_value(data)
+
+
 # ------------------------------------------------------------------ profil (BE-015)
 class ProfileSerializer(serializers.Serializer):
     """Lecture du profil. Le numéro n'est jamais renvoyé en clair (masqué)."""
@@ -179,6 +231,13 @@ class ProfileSerializer(serializers.Serializer):
         help_text="Consentement marketing (lecture seule ici : `PATCH /me/consents/`).",
     )
     marketing_consent_at = serializers.DateTimeField(allow_null=True)
+    legal = serializers.SerializerMethodField(
+        help_text="Accords restant à donner. Les autres appels ne sont pas bloqués pour autant."
+    )
+
+    @extend_schema_field(LegalStatusSerializer)
+    def get_legal(self, obj: User) -> dict[str, object]:
+        return selectors.legal_status(obj)
 
     def get_phone_masked(self, obj: User) -> str:
         return mask_phone(obj.phone)
