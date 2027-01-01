@@ -51,38 +51,25 @@ export function nextSendAt(count: number, elapsed: number, windowMs: number): nu
 }
 
 /**
- * Temps écoulé depuis le premier envoi. Dans le doute : `null` si l'heure a avancé d'un coup (réglage
- * ou veille), `'setBack'` si elle a reculé.
+ * Temps écoulé depuis le premier envoi, ou `null` dans le doute.
  *
  * L'instant conservé est celui de l'horloge murale, seule à survivre à un rechargement. Tant que la
  * page vit, on la compare à `performance.now()`, insensible aux réglages : les deux doivent avancer
  * ensemble (à la différence de `verifyBlocks.ts`, où l'on retient la plus avancée sans rien refuser).
- *
- * D'une page à l'autre, `lastSeen` (dernier instant vu, noté par le client quand la page est cachée
- * ou s'en va) borne ce qu'une heure reculée pourrait cacher. Reste indétectable : un recul fait
- * application fermée, plus petit que le temps écoulé depuis `lastSeen`.
  */
-export function createSendClock(): (first: number, lastSeen?: number) => number | 'setBack' | null {
-  let anchor: { first: number; wall: number; monotonic: number; elapsed: number } | null = null;
-  return (first, lastSeen = first) => {
+export function createSendClock(): (first: number) => number | null {
+  let seen: { first: number; wall: number; monotonic: number; elapsed: number } | null = null;
+  return (first) => {
     const wall = Date.now();
     const monotonic = performance.now();
-    if (anchor?.first !== first) anchor = { first, wall, monotonic, elapsed: 0 };
-    const before = anchor.wall - first;
-    const wallDelta = wall - anchor.wall;
-    const monotonicDelta = monotonic - anchor.monotonic;
-    const drift = wallDelta - monotonicDelta;
-    if (before < 0 || wall < lastSeen - CLOCK_TOLERANCE_MS || drift < -CLOCK_TOLERANCE_MS) {
-      return 'setBack';
-    }
-    if (drift > CLOCK_TOLERANCE_MS) return null;
+    if (seen?.first !== first) seen = { first, wall, monotonic, elapsed: 0 };
+    const before = seen.wall - first;
+    const wallDelta = wall - seen.wall;
+    const monotonicDelta = monotonic - seen.monotonic;
+    if (before < 0 || Math.abs(wallDelta - monotonicDelta) > CLOCK_TOLERANCE_MS) return null;
     // Jamais moins qu'à la lecture précédente : une horloge murale qui recule un peu allongerait
     // sinon l'attente du créneau déjà noté.
-    anchor.elapsed = Math.max(
-      anchor.elapsed,
-      before + Math.max(wallDelta, monotonicDelta),
-      lastSeen - first,
-    );
-    return anchor.elapsed;
+    seen.elapsed = Math.max(seen.elapsed, before + Math.max(wallDelta, monotonicDelta));
+    return seen.elapsed;
   };
 }

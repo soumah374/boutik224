@@ -11,14 +11,7 @@ const REFRESH_KEY = 'boutik224.refresh';
  * à côté) évite qu'un onglet qui lit entre deux écritures attribue les envois de l'ancien au
  * nouveau. Toute autre forme interdit le renvoi.
  */
-export const SENT_KEY = 'boutik224.refresh_sent';
-/**
- * Dernier instant où un envoi en attente a été vu :
- * `<premier envoi>:<instant>`, ou `<premier envoi>:?` une fois le doute constaté. Clé à part, liée à un
- * envoi par son premier instant : on l'écrit sans toucher au marqueur, donc sans l'écraser ni le
- * reporter sur un autre jeton.
- */
-export const SEEN_KEY = 'boutik224.refresh_seen';
+const SENT_KEY = 'boutik224.refresh_sent';
 const DEVICE_KEY = 'boutik224.device_id';
 /** Repère aléatoire de la connexion : change quand on se connecte, pas au rafraîchissement. */
 const SESSION_KEY = 'boutik224.session';
@@ -30,8 +23,7 @@ export interface TokenPairValue {
 }
 
 /** `unknown` : parti, sans que l'on sache quand (ancienne version, doute sur l'horloge). */
-export type SentRefresh =
-  { first: number; count: number; notBefore: number; seen?: number } | 'unknown';
+export type SentRefresh = { first: number; count: number; notBefore: number } | 'unknown';
 
 const tail = (refresh: string | null) => (refresh ?? '').slice(-12);
 
@@ -56,8 +48,6 @@ export interface TokenStore {
   /** Envois du refresh courant : non nul, le serveur a pu le consommer. */
   getSent(): SentRefresh | null;
   setSent(sent: SentRefresh | null): void;
-  /** Dernier instant vu de l'envoi parti à `first` ; `null` : doute, définitif. */
-  markSeen(first: number, instant: number | null): void;
   /** Reprend ce qu'un autre onglet a écrit, sans attendre d'en être prévenu. */
   sync(): void;
   /** Repère aléatoire de la connexion, commun aux onglets. */
@@ -106,20 +96,7 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
   /** Lu dans le stockage à chaque fois : un autre onglet a pu envoyer ce jeton. */
   function getSent(): SentRefresh | null {
     const stored = saved ? peek(SENT_KEY) : null;
-    const value = typeof stored === 'string' ? parseSent(stored, refresh) : sent;
-    if (!value || value === 'unknown') return value;
-    const mark = saved ? peek(SEEN_KEY) : null;
-    const [first, instant] = typeof mark === 'string' ? mark.split(':') : [];
-    if (Number(first) !== value.first) return value;
-    return instant === '?' ? 'unknown' : { ...value, seen: Number(instant) };
-  }
-
-  function markSeen(first: number, instant: number | null) {
-    if (!storage || !saved) {
-      if (instant === null) sent = 'unknown';
-      return;
-    }
-    safely(() => storage.setItem(SEEN_KEY, `${first}:${instant ?? '?'}`));
+    return typeof stored === 'string' ? parseSent(stored, refresh) : sent;
   }
 
   function setSent(value: SentRefresh | null) {
@@ -132,7 +109,6 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
         ? '1'
         : `${value.first}:${value.count}:${value.notBefore}:${tail(refresh)}`);
     safely(() => (text ? storage.setItem(SENT_KEY, text) : storage.removeItem(SENT_KEY)));
-    if (!value || value === 'unknown') safely(() => storage.removeItem(SEEN_KEY));
   }
 
   /**
@@ -227,7 +203,6 @@ export function createTokenStore(storage: Storage | undefined = defaultStorage()
     sessionId: () => session,
     getSent,
     setSent,
-    markSeen,
     sync,
     sessionMarker: () => marker,
     hasSession: () => refresh !== null,
