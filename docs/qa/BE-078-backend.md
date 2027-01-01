@@ -1,11 +1,11 @@
 # Rapport QA BE-078 – backend
 
 **Date :** 2027-01-01
-**Commit examiné :** a4c2216 (base 55e5c67). La CI de la PR #99 a tourné sur 2ec7e6e : **a4c2216 n'a pas encore été vu par la CI.**
+**Commit examiné :** e0072ba (contre-vérification, voir « Contre-vérification du 2027-01-01 » en fin de rapport). Première revue : a4c2216, base 55e5c67.
 **VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 1 · MINEUR : 7
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 3 (à e0072ba)
 
-Aucun chemin trouvé vers une CI verte alors qu'un test collecté n'a pas été exécuté. Le seul défaut notable touche la couverture : une mesure illisible est écartée avec un simple avertissement.
+> Première revue, sur a4c2216 : APPROUVÉ, 0 BLOQUANT · 1 MAJEUR · 7 MINEUR. Les sections 1 à 6 ci-dessous la décrivent telle quelle ; le MAJEUR est corrigé depuis.
 
 ## 1. Discipline TDD
 | Comportement | Commit test | Commit feat | Ordre respecté |
@@ -160,3 +160,69 @@ Le numéro en clair dans un champ de journal n'échouait ni avant ni après : le
 ## 6. Tâches de suivi proposées
 - BE-078-a : refuser une mesure de couverture illisible (MAJEUR), avec les MINEUR du pipeline (étape `tests`, limite du job, mesures anciennes, `continue-on-error`).
 - BE-078-b : resserrer `without_noise`.
+
+---
+
+## Contre-vérification du 2027-01-01 – commit e0072ba
+
+Périmètre : `git diff 4dd8b2b..e0072ba`. Tests ciblés sur des copies dans `be078-run` ; suite complète vue sur la CI.
+
+**Verdict : APPROUVÉ** · 0 BLOQUANT · 0 MAJEUR · 3 MINEUR.
+
+### CI de la PR #99 sur e0072ba (run 53076607381) : verte
+| Job | Durée du job | pytest | Tests |
+|-----|--------------|--------|-------|
+| Partie 1/4 | 5 min 19 | 250 s | 1 387 |
+| Partie 2/4 | 4 min 18 | 199 s | 2 960 (dont 2 ignorés) |
+| Partie 3/4 | 4 min 49 | 216 s | 1 355 |
+| Partie 4/4 | 4 min 28 | 207 s | 1 543 |
+| Total et couverture | 39 s | | **7 245 exécutés pour 7 245 collectés, 99 %** (15 281 instructions, 150 non couvertes) |
+| Auto-test | 2 min 22 | | `SELFTEST OK` |
+
+Run complet : 6 min 24. `backend-ci-ok` vert.
+
+### Points de la revue
+| Point | État | Preuve |
+|-------|------|--------|
+| MAJEUR, mesure de couverture illisible | **corrigé** | voir ci-dessous |
+| `without_noise` | **corrigé**, limites acceptables | 22 mutations sur 22 : même nombre d'échecs qu'avant BE-078 |
+| Étape `tests` non vérifiée | **corrigé** | avec `\|\| true`, `test_ci_scripts.sh` échoue et l'auto-test délégué signale « étape tests rouge détectée (code 0) » |
+| Limite du job de couverture | **corrigé** | 15 min, vérifiée par le script |
+| Mesure d'un ancien découpage | **corrigé** | `coverage.9` refusée avec l'invitation à supprimer le dossier |
+| `continue-on-error` | **corrigé** | refusé sur un job comme sur une étape |
+| `\|\| true` et autres affaiblissements du workflow | partiellement | voir n2 |
+| « Re-run failed jobs » après 3 jours, handoff | documentés | handoff § 4 et § 8 |
+
+**Mesures abîmées.** Vide, illisible, tronquée, base valide sans donnée, dossier à la place : code 1. Sur les vraies mesures de la suite, 35 variantes (troncatures, pages effacées ou altérées) : 22 refusées ; les 13 acceptées donnent exactement le total de référence (98,64 %), donc aucune donnée perdue. Une copie de la mesure 1 à la place de la 2 passe le contrôle et n'est rattrapée que par le seuil (cas artificiel). Le refus sur « errored » à la combinaison est éprouvé par `test_ci_scripts.sh`.
+
+**Fuites.** Code ou numéro en clair, dans un jeton, 32 hexadécimaux, UUID, fraction de date, `datetime(…)` ou après `0x`, dans un journal et dans Redis : tout est de nouveau détecté. Reste invisible, comme l'écrit le handoff, une valeur placée exactement à une position connue au même format : acceptable.
+
+**Hasard forcé** (empreintes, UUID, millisecondes, dates), fichiers modifiés par BE-078 : **24 échecs avant BE-078, 5 à e0072ba**. Détail des 5 :
+- `test_otp_async_sms.py:137` et `:235`, `test_otp_dev_log.py:60` : assertions sur du texte brut, non modifiées par BE-078, échecs identiques à a4c2216. Il faut 9 chiffres précis dans un identifiant : risque réel négligeable.
+- `test_sms_initiate.py:44` : égalité de dictionnaires perturbée par mon forçage des dates, pas un test de fuite.
+- `test_otp_challenge.py:403` : voir n3.
+
+**Tests et ordre.** Aucun test affaibli : la fausse mesure `b"data"` devient une vraie mesure, et les cas de l'aide exigent désormais que la même forme reste visible hors de sa position. Ordre respecté : cbec591 avant 5bf14a6, e95641e avant cb9436c. Rouges rejoués : cbec591 (4 échecs ; script 5/104), e95641e (`ImportError` sur `without_redis_noise`). 89 tests de `ci/tests` et de l'aide passés ; 104 cas du script passés.
+
+### Nouveaux points (MINEUR)
+
+#### n1. Une grosse mesure endommagée donne une trace Python
+- **Où :** `backend/ci/shard_check.py:71-78`.
+- **Observé :** `data.read()` peut lever `sqlite3.DatabaseError` (« database disk image is malformed »), qui n'est pas une `CoverageException` : 2 des 35 variantes. Le contrôle reste rouge, mais sans la ligne « mesure de couverture illisible ».
+- **Attendu :** l'erreur nommée, comme les autres cas. Attraper aussi `sqlite3.Error`.
+
+#### n2. `|| true` sur `tests-combine` dans le workflow passe inaperçu
+- **Où :** `backend/scripts/tests/test_ci_scripts.sh`, contrôle « couverture : contrôle puis combinaison » ; `.github/workflows/backend.yml`, job `coverage`.
+- **Observé :** `run: scripts/ci_checks.sh tests-combine || true` : 104 cas verts, et le job serait vert quoi que dise le contrôle du total.
+- **Attendu :** exiger la ligne `run:` exacte pour `tests-shard` et `tests-combine`. Il faut une modification délibérée du workflow, d'où la gravité.
+
+#### n3. Une position Redis oubliée : le jeton de l'administration
+- **Où :** `backend/apps/core/tests/log_helpers.py:62-70`.
+- **Observé :** la valeur `<identifiant>:<uuid hexadécimal>` liée à `otp:admin:number:` n'est plus retirée (elle l'était à a4c2216). Un code à 6 chiffres peut s'y trouver par hasard (environ 2 chances par million et par passage).
+- **Attendu :** ajouter cette position.
+
+### Contrôles non faits
+- Suite complète en local sur e0072ba (vue sur la CI).
+- Relance réelle, run du lundi, annotation d'un vrai échec sur GitHub.
+- `make test` et `make check` en un seul processus ; protection de la branche `main`.
+
