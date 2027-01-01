@@ -692,5 +692,27 @@
     "mine": "Vous avez déjà une vitrine ?",
     "signIn": "Se connecter",
     "present": "Vous êtes commerçant ou artisan ?"
+  },
+  "qr": {
+    "title": "Mon QR code",
+    "loading": "Chargement du QR code",
+    "label": "QR code de votre vitrine",
+    "use": "Scanné avec l’appareil photo d’un téléphone, il ouvre votre vitrine. Imprimez-le et posez-le où vos clients le voient.",
+    "notYet": "Il n’ouvrira votre vitrine qu’une fois celle-ci en ligne.",
+    "suspended": "Votre vitrine est suspendue : il n’ouvre rien tant qu’elle est suspendue.",
+    "publish": "Mettre ma vitrine en ligne",
+    "closed": "Votre vitrine est fermée : elle n’a plus de QR code.",
+    "download": "Télécharger",
+    "downloaded": "Image du QR code téléchargée.",
+    "print": "Imprimer",
+    "sheet": "Scannez pour voir notre vitrine",
+    "renew": "Renouveler le QR code",
+    "renewWhy": "À faire seulement si le code imprimé ne doit plus servir.",
+    "renewed": "Nouveau QR code prêt. Imprimez-le et remplacez l’ancien.",
+    "confirm": {
+      "title": "Renouveler le QR code ?",
+      "text": "L’ancien QR code imprimé cessera de marcher : il faudra imprimer le nouveau. Le lien de partage ne change pas.",
+      "yes": "Renouveler"
+    }
   }
 }

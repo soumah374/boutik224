@@ -176,7 +176,10 @@ describe('télécharger et imprimer', () => {
     const { user } = await open();
     await code();
     await user.click(button('Télécharger'));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Pas de connexion/);
+    // La lecture est retentée avant d'échouer.
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(
+      /Pas de connexion/,
+    );
   });
 
   it('imprime une feuille au nom de la vitrine, retirée en quittant la page', async () => {

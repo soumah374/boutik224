@@ -1,0 +1,130 @@
+import { Download, LogIn, Printer, RefreshCw, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ApiError, messageFor, needsReconnect } from '../../api/errors';
+import { Button } from '../../components/ui/Button';
+import { ButtonLink } from '../../components/ui/ButtonLink';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { cx } from '../../components/ui/cx';
+import panels from '../../components/ui/Panels.module.css';
+import { QrCode } from '../../components/ui/QrCode';
+import { RetryButton } from '../../components/ui/RetryButton';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { useOnline } from '../../components/ui/useOnline';
+import type { Shop } from '../shop/shopApi';
+import { PrintSheet } from './PrintSheet';
+import styles from './ShopQr.module.css';
+import { fileName, useQr } from './useQr';
+
+/** Ce que scanner le code fait aujourd'hui, selon l'état de la vitrine. */
+const REACH: Record<string, string | undefined> = {
+  registered: 'qr.notYet',
+  phone_verified: 'qr.notYet',
+  suspended: 'qr.suspended',
+};
+
+export function QrPanel({ shop }: { shop: Shop }) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const { links, rotate, download } = useQr(shop.id);
+  const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState('');
+
+  const name = shop.name ?? t('publicShop.unnamed');
+  const status = shop.status ?? 'registered';
+  const reach = REACH[status];
+  const message = (error: unknown) =>
+    error instanceof ApiError && error.code === 'invalid_transition'
+      ? t('qr.closed')
+      : messageFor(error);
+
+  if (!links.data) {
+    if (links.isError) {
+      return (
+        <>
+          <p role="alert">{message(links.error)}</p>
+          <RetryButton error={links.error} onRetry={() => void links.refetch()} />
+        </>
+      );
+    }
+    if (!online) return <p role="status">{t('common.needsNetwork')}</p>;
+    return (
+      <div role="status" aria-label={t('qr.loading')} aria-busy="true">
+        <Skeleton lines={4} />
+      </div>
+    );
+  }
+
+  const { qr_url: value, version } = links.data;
+  const signedOut = needsReconnect(rotate.error);
+  const renew = () =>
+    rotate.mutate(version, {
+      onSuccess: () => {
+        setConfirming(false);
+        download.reset();
+        setDone(t('qr.renewed'));
+      },
+    });
+
+  return (
+    <div className={panels.column}>
+      <p>{t('qr.use')}</p>
+      {reach && <p>{t(reach)}</p>}
+      {(status === 'registered' || status === 'phone_verified') && (
+        <ButtonLink icon={Upload} to="/vitrine" className={styles.start}>
+          {t('qr.publish')}
+        </ButtonLink>
+      )}
+      <div className={cx(panels.card, styles.code)}>
+        <p className={styles.name}>{name}</p>
+        <QrCode value={value} label={t('qr.label')} />
+      </div>
+      <p role="status" className={styles.feedback}>
+        {done}
+      </p>
+      {download.error && <p role="alert">{message(download.error)}</p>}
+      <div className={panels.actions}>
+        <Button
+          icon={Download}
+          loading={download.isPending}
+          onClick={() => {
+            setDone('');
+            download.mutate(fileName(name), { onSuccess: () => setDone(t('qr.downloaded')) });
+          }}
+        >
+          {t('qr.download')}
+        </Button>
+        <Button variant="secondary" icon={Printer} onClick={() => window.print()}>
+          {t('qr.print')}
+        </Button>
+      </div>
+      <div className={panels.card}>
+        <p>{t('qr.renewWhy')}</p>
+        <Button
+          variant="secondary"
+          icon={RefreshCw}
+          onClick={() => {
+            rotate.reset();
+            setDone('');
+            setConfirming(true);
+          }}
+        >
+          {t('qr.renew')}
+        </Button>
+      </div>
+      <PrintSheet name={name} value={value} />
+      <ConfirmDialog
+        open={confirming}
+        title={t('qr.confirm.title')}
+        description={t('qr.confirm.text')}
+        confirmLabel={t(signedOut ? 'common.reconnect' : 'qr.confirm.yes')}
+        confirmIcon={signedOut ? LogIn : RefreshCw}
+        danger
+        loading={rotate.isPending}
+        {...(rotate.error && { error: message(rotate.error) })}
+        onConfirm={renew}
+        onCancel={() => setConfirming(false)}
+      />
+    </div>
+  );
+}
