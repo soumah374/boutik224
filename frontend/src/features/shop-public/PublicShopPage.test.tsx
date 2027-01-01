@@ -458,6 +458,7 @@ describe('emplacement de la photo', () => {
   const slot = () => document.querySelector('[data-photo-slot]')!;
 
   it('sans photo : motif et pictogramme du métier, décoratifs, rien qui semble charger', async () => {
+    serveShop({ photos: [] });
     renderProduction();
     await title();
     expect(slot()).toHaveAttribute('aria-hidden', 'true');
@@ -468,7 +469,7 @@ describe('emplacement de la photo', () => {
   });
 
   it('métier inconnu : une échoppe', async () => {
-    serveShop({ trades: [] });
+    serveShop({ trades: [], photos: [] });
     renderProduction();
     await title();
     expect(slot().querySelector('.lucide-store')).not.toBeNull();

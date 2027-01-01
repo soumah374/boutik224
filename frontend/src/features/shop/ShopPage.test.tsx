@@ -72,6 +72,13 @@ describe('Ma vitrine', () => {
     expect(await screen.findByText(label, { selector: 'p' })).toBeInTheDocument();
   });
 
+  it('la couverture vue par le public est en tête de « Ma vitrine »', async () => {
+    server.use(mine(exampleShop));
+    renderApp('/vitrine', { withSession: true });
+    const cover = await screen.findByRole('img', { name: 'Photo principale de Atelier Mariama' });
+    expect(cover).toHaveAttribute('src', exampleShop.photos[0]!.images['600'].url);
+  });
+
   it('propose le lien WhatsApp fourni par le serveur', async () => {
     server.use(mine(exampleShop));
     renderApp('/vitrine', { withSession: true });
