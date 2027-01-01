@@ -11,6 +11,8 @@ import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useStillOnPage } from '../../lib/useStillOnPage';
+import { usePublicProfileConsent } from '../legal/legalApi';
+import { canShow } from '../legal/legalState';
 import { PROFILE_KEY, useProfile, type Profile } from '../profile/profileApi';
 import { CannotCreate } from './CannotCreate';
 import { PresentActivity } from './PresentActivity';
@@ -64,6 +66,20 @@ export default function ShopCreatePage() {
   const markOpened = useCallback(() => setOpenedAs((first) => first ?? role), [role]);
   const presenting = (openedAs ?? role) === 'client';
   const [refusal, setRefusal] = useState<Refusal>();
+  const consent = usePublicProfileConsent(presenting);
+
+  /** Refus lié au texte de la case : ce qu'il faut faire, selon la version relue. */
+  const errorText = (error: unknown) => {
+    if (!(error instanceof ApiError)) return messageFor(error);
+    if (error.code === 'rate_limited') {
+      return t('shop.form.rateLimited', { wait: waitText(error.retryAfter) });
+    }
+    if (error.code === 'legal_not_published') return t('legal.shopNotPublished');
+    if (error.code !== 'legal_version_outdated') return messageFor(error);
+    const online = consent.online();
+    const missing = online !== null && !canShow('publicProfile', online);
+    return t(missing ? 'legal.shopUpdate' : 'legal.shopChanged');
+  };
 
   /**
    * Réponse perdue : la vitrine existe-t-elle ? Sinon, ou sans réponse, l'erreur d'origine reste.
@@ -87,9 +103,15 @@ export default function ShopCreatePage() {
     // Lue à l'envoi, qui a pu attendre la création : le dernier rendu ne la connaît pas encore.
     const known = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY);
     if (!known || known.id !== draft.createdId || known.status === 'closed') {
+      const version = consent.version();
       try {
-        draft.createdId = (await create.mutateAsync(createPayload(values))).id;
+        const body = {
+          ...createPayload(values),
+          ...(version && { public_profile_consent_version: version }),
+        };
+        draft.createdId = (await create.mutateAsync(body)).id;
       } catch (error) {
+        if (error instanceof ApiError && error.code.startsWith('legal_')) await consent.reload();
         if (!mayHaveSucceeded(error)) throw error;
         draft.createdId = (await recover(error, known === null)).id;
       }
@@ -155,11 +177,7 @@ export default function ShopCreatePage() {
               communes={communes}
               trades={trades}
               askConsent={presenting}
-              errorMessage={(error) =>
-                error instanceof ApiError && error.code === 'rate_limited'
-                  ? t('shop.form.rateLimited', { wait: waitText(error.retryAfter) })
-                  : messageFor(error)
-              }
+              errorMessage={errorText}
               submitLabel={t('shop.form.create')}
               pendingLabel={t('shop.form.creating')}
               onSubmit={async (values) => {

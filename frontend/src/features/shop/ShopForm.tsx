@@ -3,7 +3,7 @@ import { LocateFixed, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { messageFor } from '../../api/errors';
+import { ApiError, messageFor } from '../../api/errors';
 import { LegalLinks } from '../../components/layout/LegalLinks';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
@@ -138,6 +138,8 @@ export function ShopForm({
         setServerHoursDay(problem.hoursDay);
         setBanner(problem.banner);
         needsFocus.current = true;
+        // Le texte de la case a changé : l'accord donné ne vaut plus.
+        if (error instanceof ApiError && error.code === 'legal_version_outdated') setAgreed(false);
       } finally {
         setPending(false);
       }

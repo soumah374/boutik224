@@ -9,6 +9,7 @@ const HomeRoute = lazy(() => import('../features/welcome/HomeRoute'));
 const Welcome = lazy(() => import('../features/welcome/Welcome'));
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const HelpPage = lazy(() => import('../features/help/HelpPage'));
+const ConsentPage = lazy(() => import('../features/legal/ConsentPage'));
 const LegalPage = lazy(() => import('../features/legal/LegalPage'));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage'));
 const ShopPhotosPage = lazy(() => import('../features/shop-photos/ShopPhotosPage'));
@@ -65,6 +66,7 @@ export function AppRoutes() {
             <Route path="/vitrines" element={<VitrinesPage />} />
             <Route path="/connexion" element={<LoginPage />} />
             <Route element={<RequireAuth />}>
+              <Route path="/accord" element={<ConsentPage />} />
               <Route path="/profil" element={<ProfilePage />} />
               <Route path="/vitrine/photos" element={<ShopPhotosPage />} />
               <Route path="/vitrine/realisations" element={<ShopRealizationsPage />} />

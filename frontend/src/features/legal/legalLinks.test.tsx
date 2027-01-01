@@ -19,6 +19,9 @@ function expectLinks(scope: HTMLElement) {
 }
 
 describe('liens vers les textes', () => {
+  // L'accueil les demande.
+  beforeEach(() => server.use(...referentialHandlers));
+
   it.each(['/', '/vitrines', '/cartes'])('pied de page public sur %s', async (path) => {
     renderApp(path);
     await screen.findByRole('heading', { level: 1 });
@@ -62,7 +65,6 @@ describe('liens vers les textes', () => {
 
   it('case d’accord de la vitrine : les textes s’ouvrent à côté, la saisie reste', async () => {
     server.use(
-      ...referentialHandlers,
       http.get(`${API}/api/v1/legal/`, () =>
         HttpResponse.json({
           published: false,

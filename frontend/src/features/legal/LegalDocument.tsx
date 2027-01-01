@@ -45,10 +45,17 @@ export function VersionLine({ document }: { document: TextKey }) {
 export function LegalSections({ document, level = 2 }: { document: TextKey; level?: 2 | 3 }) {
   const { t } = useTranslation();
   const Title = `h${level}` as const;
+  // Dans la demande d'accord, deux textes aux parties homonymes : pas de régions en double.
+  const Part = level === 2 ? 'section' : 'div';
   return TEXTS[document].sections.map(({ id, title, summary, body }): ReactNode => {
     const heading = `${document}-${id}`;
     return (
-      <section key={id} id={heading} className={styles.section} aria-labelledby={`${heading}-t`}>
+      <Part
+        key={id}
+        id={heading}
+        className={styles.section}
+        {...(level === 2 && { 'aria-labelledby': `${heading}-t` })}
+      >
         <Title id={`${heading}-t`} tabIndex={-1}>
           {title}
         </Title>
@@ -70,7 +77,7 @@ export function LegalSections({ document, level = 2 }: { document: TextKey; leve
             </ul>
           ),
         )}
-      </section>
+      </Part>
     );
   });
 }

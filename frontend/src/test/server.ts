@@ -63,6 +63,15 @@ export const defaultHandlers = [
   http.post(`${API}/api/v1/auth/verify/`, () => HttpResponse.json(exampleTokens)),
   http.get(`${API}/api/v1/me/`, () => HttpResponse.json(exampleProfile)),
   http.get(`${API}/api/v1/me/consents/`, () => HttpResponse.json(exampleConsents)),
+  // Aucun texte publié : la création de vitrine lit les versions en ligne (FE-043).
+  http.get(`${API}/api/v1/legal/`, () =>
+    HttpResponse.json({
+      published: false,
+      terms_version: null,
+      privacy_version: null,
+      public_profile_version: null,
+    }),
+  ),
   // Sans vitrine : le profil d'un client la demande (FE-030).
   http.get(`${API}/api/v1/shops/mine/`, () =>
     HttpResponse.json(

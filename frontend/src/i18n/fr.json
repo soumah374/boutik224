@@ -647,7 +647,10 @@
     "terms": "Conditions d’utilisation",
     "privacy": "Confidentialité",
     "privacyFull": "Politique de confidentialité",
-    "newWindow": "(nouvelle fenêtre)"
+    "newWindow": "(nouvelle fenêtre)",
+    "shopChanged": "Le texte sur les informations publiques a changé. Relisez-le, cochez de nouveau la case, puis créez votre vitrine.",
+    "shopUpdate": "Le texte sur les informations publiques a changé et n’est pas dans cette version. Mettez l’application à jour.",
+    "shopNotPublished": "Cet accord n’est plus demandé. Appuyez de nouveau sur « Créer ma vitrine »."
   },
   "help": {
     "link": "Aide et contact",

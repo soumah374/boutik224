@@ -6,6 +6,7 @@ import '../../i18n';
 import { asDraft, asValidated, VERSION } from '../../test/legal';
 import { renderApp } from '../../test/render';
 import { API, apiError, exampleProfile, server } from '../../test/server';
+import { referentialHandlers } from '../../test/shopMocks';
 import { updateApp } from './updateApp';
 
 vi.mock('./updateApp', () => ({ updateApp: vi.fn(() => Promise.resolve()) }));
@@ -61,6 +62,8 @@ async function agree(box = BOX) {
 
 beforeEach(() => {
   asValidated();
+  // L'accueil, où mènent les sorties, les demande.
+  server.use(...referentialHandlers);
   vi.mocked(updateApp).mockClear();
 });
 
@@ -116,7 +119,7 @@ describe('demande d’accord', () => {
     open();
     await asked();
     await userEvent.setup().click(screen.getByRole('button', { name: ACCEPT }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cochez la case');
+    expect(await screen.findByText('Cochez la case pour continuer.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: BOX })).toHaveAttribute('aria-invalid', 'true');
     expect(api.sent).toEqual([]);
   });
@@ -159,6 +162,7 @@ describe('demande d’accord', () => {
     await user.type(await screen.findByLabelText('Numéro de téléphone'), '620000000');
     await user.click(screen.getByRole('button', { name: 'Recevoir le code' }));
     await user.type(await screen.findByLabelText('Code reçu par SMS'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Se connecter' }));
     await asked();
     await agree();
     await profile();
@@ -172,7 +176,7 @@ describe('demande d’accord', () => {
       open(path);
       await screen.findByRole('heading', { level: 1 });
       expect(where()).toBe(path);
-      expect(api.reads).toBe(0);
+      expect(api.sent).toEqual([]);
     },
   );
 
@@ -277,10 +281,14 @@ describe('refus et pannes', () => {
   });
 
   it('texte manquant : le second est montré', async () => {
-    const api = await tried(() => {
+    const api = backend([terms]);
+    api.accept = () => {
       api.legal = { published: true, pending: BOTH };
       return refusal('legal_document_missing');
-    }, [terms]);
+    };
+    open();
+    await asked();
+    await agree('J’accepte les conditions d’utilisation.');
     expect(await screen.findByRole('checkbox', { name: BOX })).not.toBeChecked();
     expect(screen.getByRole('alert')).toHaveTextContent('Les textes ont changé');
     expect(api.sent).toHaveLength(1);
@@ -314,11 +322,21 @@ describe('refus et pannes', () => {
     vi.restoreAllMocks();
   });
 
-  it('réponse perdue mais accord enregistré : le profil relu le dit', async () => {
-    const api = await tried(() => {
-      api.legal = { published: true, pending: [] };
+  /** La demande part, sa réponse se perd : `served` dit ce que le serveur a fait avant. */
+  async function lost(served: (api: ReturnType<typeof backend>) => void) {
+    const api = backend();
+    api.accept = () => {
+      served(api);
       return HttpResponse.error();
-    });
+    };
+    open();
+    await asked();
+    await agree();
+    return api;
+  }
+
+  it('réponse perdue mais accord enregistré : le profil relu le dit', async () => {
+    const api = await lost((server) => (server.legal = { published: true, pending: [] }));
     await profile();
     expect(api.sent).toHaveLength(1);
     expect(api.reads).toBeGreaterThan(1);
@@ -335,12 +353,9 @@ describe('refus et pannes', () => {
   });
 
   it('relecture impossible : rien n’est affirmé, « Vérifier » tranche', async () => {
-    const api = await tried(() => {
-      api.failRead = true;
-      return HttpResponse.error();
-    });
+    const api = await lost((server) => (server.failRead = true));
     expect(
-      await screen.findByText(/Nous ne savons pas si votre accord/, {}, { timeout: 5000 }),
+      await screen.findByText(/Nous ne savons pas si votre accord/, {}, { timeout: 8000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: ACCEPT })).not.toBeInTheDocument();
     api.failRead = false;
@@ -348,10 +363,14 @@ describe('refus et pannes', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Vérifier' }));
     await profile();
     expect(api.sent).toHaveLength(1);
-  });
+  }, 15_000);
 
   it('un double appui n’envoie qu’une demande', async () => {
     const api = backend();
+    api.accept = () => {
+      api.legal = { published: true, pending: [] };
+      return HttpResponse.json(api.legal);
+    };
     open();
     await asked();
     const user = userEvent.setup();

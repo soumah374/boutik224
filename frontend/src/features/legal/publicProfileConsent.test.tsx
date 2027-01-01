@@ -67,7 +67,7 @@ describe('accord sur les informations publiques', () => {
     const user = await fill(api);
     await create(user);
     await waitFor(() => expect(api.sent).toHaveLength(1));
-    expect(api.sent[0][FIELD]).toBe(expected);
+    expect(api.sent[0]![FIELD]).toBe(expected);
   });
 
   it('un projet n’est jamais envoyé comme accepté', async () => {
@@ -93,7 +93,7 @@ describe('accord sur les informations publiques', () => {
     api.refuse = 'legal_version_outdated';
     const user = await fill(api);
     await create(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Le texte a changé');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Le texte .* a changé\./);
     expect(screen.getByRole('checkbox', { name: BOX })).not.toBeChecked();
     expect(screen.getByLabelText('Nom de la vitrine')).toHaveValue('Atelier Mariama');
     await waitFor(() => expect(api.reads).toBe(2));
@@ -101,7 +101,7 @@ describe('accord sur les informations publiques', () => {
     await user.click(screen.getByRole('checkbox', { name: BOX }));
     await create(user);
     await waitFor(() => expect(api.sent).toHaveLength(2));
-    expect(api.sent[1][FIELD]).toBe(VERSION);
+    expect(api.sent[1]![FIELD]).toBe(VERSION);
   });
 
   it('nouveau texte absent de l’application : on le dit, et rien n’est envoyé comme accepté', async () => {
