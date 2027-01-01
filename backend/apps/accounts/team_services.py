@@ -78,6 +78,12 @@ def ensure_not_last_admin(user: User, locked: dict[int, User]) -> None:
         raise LastAdminError()
 
 
+def lock_for_account_edit(actor_id: int, user_id: int) -> None:
+    """Fiche de l'admin Django en cours d'enregistrement : mêmes verrous, pris dans le même ordre
+    que les écritures qui suivent (BE-067-b). Dans une transaction."""
+    _lock_accounts(actor_id, user_id)
+
+
 def lock_for_removal(user_id: int) -> None:
     """Suppression de compte : refuse celle du dernier administrateur. Dans une transaction."""
     locked = _lock_accounts(user_id)
