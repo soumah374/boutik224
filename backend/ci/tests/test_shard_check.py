@@ -3,11 +3,18 @@
 import json
 
 import pytest
+from coverage import CoverageData
 
 from ci import shard_check, shards
 
 REFERENCE = ["a.py::test_1", "a.py::test_2", "b.py::test_1", "c.py::test_1"]
 SPLIT = (["a.py::test_1", "a.py::test_2"], ["b.py::test_1", "c.py::test_1"])
+
+
+def write_measure(path, files=("/repo/a.py",)):
+    data = CoverageData(basename=str(path))
+    data.add_lines({name: [1] for name in files})
+    data.write()
 
 
 def write_part(directory, number, selected, *, total=2, coverage=True, **overrides):
@@ -23,7 +30,7 @@ def write_part(directory, number, selected, *, total=2, coverage=True, **overrid
     }
     (directory / f"manifest-{number}.json").write_text(json.dumps(manifest))
     if coverage:
-        (directory / f"coverage.{number}").write_bytes(b"data")
+        write_measure(directory / f"coverage.{number}")
 
 
 def write_both(directory, **second):
@@ -106,6 +113,32 @@ def test_a_missing_or_empty_coverage_measure(tmp_path, content):
         (tmp_path / "coverage.2").write_bytes(content)
 
     assert "partie 2/2 : mesure de couverture absente" in errors_of(tmp_path)
+
+
+@pytest.mark.parametrize("damage", ["garbage", "truncated", "no file measured"])
+def test_an_unreadable_or_hollow_coverage_measure(tmp_path, damage):
+    write_both(tmp_path)
+    measure = tmp_path / "coverage.2"
+    content = measure.read_bytes()
+    measure.unlink()
+    if damage == "garbage":
+        measure.write_bytes(b"garbage")
+    elif damage == "truncated":
+        measure.write_bytes(content[:200])
+    else:
+        write_measure(measure, files=())
+
+    assert "partie 2/2 : mesure de couverture illisible" in errors_of(tmp_path)
+
+
+def test_a_measure_left_over_from_another_split_is_refused(tmp_path):
+    write_both(tmp_path)
+    write_measure(tmp_path / "coverage.9")
+
+    errors = errors_of(tmp_path)
+
+    assert "coverage.9" in errors
+    assert "supprimer" in errors
 
 
 def test_an_unreadable_manifest(tmp_path):

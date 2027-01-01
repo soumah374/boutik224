@@ -154,6 +154,33 @@ out="$(env -u BOUTIK_TEST_SHARD "$CHECKS" tests-shard 2>&1)"; rc=$?
 check "partie sans BOUTIK_TEST_SHARD : refusée" "yes" \
   "$([ "$rc" -ne 0 ] && grep -q 'BOUTIK_TEST_SHARD' <<<"$out" && echo yes || echo no)"
 
+echo "== mesures de couverture et étape tests (BE-078, revue QA) =="
+STUBS="$TMP/stubs"
+mkdir -p "$STUBS"
+printf '#!/bin/sh\nexit 0\n' >"$STUBS/python"
+cat >"$STUBS/coverage" <<'SH'
+#!/bin/sh
+[ "$1" = combine ] && printf '%s\n' "$COMBINE_SAYS"
+exit 0
+SH
+printf '#!/bin/sh\necho "pytest $*"\nexit 1\n' >"$STUBS/pytest"
+chmod +x "$STUBS"/*
+combine() { # <ce qu'annonce coverage combine>
+  COMBINE_SAYS="$1" BOUTIK_TEST_SHARD_DIR="$TMP/none" PATH="$STUBS:$PATH" \
+    "$CHECKS" tests-combine >/dev/null 2>&1 && echo ok || echo ko
+}
+check "combinaison saine" ok "$(combine 'Combined 4 files')"
+check "une mesure en erreur à la combinaison" ko "$(combine 'Combined 3 files, 1 file errored')"
+check "avertissement de coverage sur une mesure" ko \
+  "$(combine "CoverageWarning: Couldn't use data file 'coverage.2': file is not a database")"
+out="$(PATH="$STUBS:$PATH" "$CHECKS" tests apps/un_test.py 2>&1)"; rc=$?
+check "étape tests : rouge quand pytest l'est" "1" "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+check "étape tests : les arguments vont à pytest" "yes" \
+  "$(grep -q 'pytest .*apps/un_test.py' <<<"$out" && echo yes || echo no)"
+check "auto-test délégué : l'étape tests est éprouvée sur le test rouge" "yes" \
+  "$(grep -qF 'expect_fail "étape tests rouge détectée" tests "test_ci_selftest_red|1 failed" "$RED_TEST"' \
+    "$HERE/../ci_selftest.sh" && echo yes || echo no)"
+
 echo "== workflow (BE-078) =="
 WF="$HERE/../../../.github/workflows/backend.yml"
 job() { awk -v j="  $1:" '$0 == j {on=1; next} /^  [a-z][a-z0-9-]*:$/ {on=0} on' "$WF"; }
@@ -169,6 +196,7 @@ check "marge : limite de 20 minutes par partie" "yes" "$(has tests 'timeout-minu
 check "mesures envoyées, absence = échec" "yes" "$(has tests 'if-no-files-found: error')"
 check "couverture après les parties" "yes" "$(has coverage 'needs: [detect, tests]')"
 check "couverture : contrôle puis combinaison" "yes" "$(has coverage 'scripts/ci_checks.sh tests-combine')"
+check "couverture : limite de 15 minutes" "yes" "$(has coverage 'timeout-minutes: 15')"
 check "couverture : seuil global inchangé" "yes" "$(has coverage 'COVERAGE_MIN: "90"')"
 check "couverture : jamais forcée après une partie rouge" "no" "$(has coverage 'always()')"
 for j in tests coverage; do
@@ -192,6 +220,11 @@ check "chaque checkout sans identifiants persistants" \
   "$(grep -c 'uses: actions/checkout@' "$WF")" "$(grep -c 'persist-credentials: false' "$WF")"
 check "droits : lecture seule, une seule déclaration" "1 yes" \
   "$(grep -c 'permissions:' "$WF") $(grep -A1 '^permissions:' "$WF" | grep -q 'contents: read' && echo yes || echo no)"
+tolerated() { grep -q 'continue-on-error' "$1" && echo yes || echo no; }
+check "aucun échec toléré (continue-on-error)" "no" "$(tolerated "$WF")"
+sed 's/^    needs: \[detect, tests\]$/&\
+    continue-on-error: true/' "$WF" >"$TMP/tolerant.yml"
+check "un continue-on-error ajouté est vu" "yes" "$(tolerated "$TMP/tolerant.yml")"
 check "aucun secret" "0" "$(grep -c 'secrets\.' "$WF")"
 
 echo "== pip-audit hors ligne =="
