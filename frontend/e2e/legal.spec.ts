@@ -1,4 +1,5 @@
 /** FE-043 : conditions, confidentialité et demande d'accord. API simulée. */
+import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { LEGAL } from '../src/config/legal';
 import { brokenWords, hiddenByNav, overflow, smallTargets, violations } from './helpers';
@@ -73,14 +74,29 @@ for (const { path, title, document } of PAGES) {
     });
   }
 
-  test(`${slug} à l’impression : le bandeau reste, l’habillage disparaît`, async ({ page }) => {
+  test(`${slug} à l’impression : chaque page porte « Projet », rien ne recouvre le texte`, async ({
+    page,
+  }) => {
     await open(page, path, title);
     await page.emulateMedia({ media: 'print' });
-    await expect(banner(page)).toBeVisible({ visible: !document.validated });
-    await expect(page.locator('header').first()).toBeHidden();
+    await expect(banner(page).first()).toBeVisible({ visible: !document.validated });
+    await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeHidden();
     await expect(page.getByRole('contentinfo')).toHaveCount(0);
-    await expect(page.locator('nav').first()).toBeHidden();
-    await shot(page, `${slug}-impression`);
+    // Rien de posé par-dessus le texte : aucun élément visible hors du fil de la page.
+    const floating = await page.evaluate(() =>
+      [...window.document.body.querySelectorAll<HTMLElement>('*')]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .filter((el) => ['fixed', 'sticky', 'absolute'].includes(getComputedStyle(el).position))
+        .map((el) => `${el.tagName} ${el.textContent?.slice(0, 40)}`),
+    );
+    expect(floating).toEqual([]);
+    // Un en-tête de tableau : le navigateur le répète et lui réserve sa place sur chaque page.
+    const stamp = page.getByTestId('print-stamp');
+    await expect(stamp).toHaveText('Projet, non validé');
+    await expect(stamp).toHaveCSS('display', 'table-header-group');
+    const pdf = await page.pdf({ format: 'A4' });
+    expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(1);
+    if (SHOTS) writeFileSync(`${SHOTS}/${slug}.pdf`, pdf);
   });
 }
 
@@ -278,10 +294,14 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await audit(page)).toEqual([]);
     await shot(page, `mise-a-jour-${theme}-360`, true);
     // La page se recharge avec la même version : même message, sans boucle.
+    await expect(page.getByRole('button', { name: 'Continuer pour le moment' })).toBeVisible();
     const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: 'Mettre à jour' }).click();
     await reloaded;
     await expect(heading(page, 'Mettez l’application à jour')).toBeVisible();
+    expect(api.sent).toEqual([]);
+    await page.getByRole('button', { name: 'Continuer pour le moment' }).click();
+    await expect(heading(page, 'Mariama Diallo')).toBeVisible();
     expect(api.sent).toEqual([]);
   });
 }

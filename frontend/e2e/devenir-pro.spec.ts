@@ -85,6 +85,17 @@ async function mockApi(
       ],
     }),
   );
+  // Aucun texte publié : la version de l'information publique est lue à l'envoi (FE-043).
+  await page.route('**/api/v1/legal/', (r) =>
+    r.fulfill({
+      json: {
+        published: false,
+        terms_version: null,
+        privacy_version: null,
+        public_profile_version: null,
+      },
+    }),
+  );
   await page.route('**/api/v1/ref/trades/', (r) =>
     r.fulfill({ json: [{ code: 'couture', name: 'Couture et stylisme' }] }),
   );
