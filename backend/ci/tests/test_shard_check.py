@@ -151,7 +151,9 @@ def test_a_broken_collection_is_an_error(tmp_path, monkeypatch):
 def test_main_succeeds_and_prints_one_line_per_part(tmp_path, monkeypatch, capsys):
     write_both(tmp_path)
     asked = []
-    monkeypatch.setattr(shard_check, "collect_reference", lambda args: asked.append(args) or REFERENCE)
+    monkeypatch.setattr(
+        shard_check, "collect_reference", lambda args: asked.append(args) or REFERENCE
+    )
 
     assert shard_check.main([str(tmp_path), "--", "apps"]) == 0
 

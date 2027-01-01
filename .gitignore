@@ -8,6 +8,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+# Résultats des tests en parties (BE-078)
+shard-results/
 htmlcov/
 node_modules/
 .qodo/

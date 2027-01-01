@@ -2,6 +2,11 @@
 # Contrôles de la CI backend (BE-008) : source unique, appelée par
 # .github/workflows/backend.yml et par scripts/ci_selftest.sh.
 # Usage (depuis n'importe où) : scripts/ci_checks.sh <lint|typecheck|tests|bandit|audit|migrations|schema|all>
+# Tests en parties (BE-078, CI) :
+#   BOUTIK_TEST_SHARD=2/4 scripts/ci_checks.sh tests-shard    une partie de la suite
+#   scripts/ci_checks.sh tests-combine                        total recoupé, couverture combinée
+# Les arguments supplémentaires de ces deux étapes vont à pytest. Dossier des résultats :
+# BOUTIK_TEST_SHARD_DIR (shard-results/ par défaut).
 # Prérequis : dépendances installées (uv sync --frozen), PostGIS et Redis joignables
 # (DATABASE_URL, REDIS_URL), bibliothèques GDAL/GEOS. Aucun secret réel, aucun appel externe
 # (sauf `audit`, qui interroge la base de vulnérabilités PyPI).
@@ -26,12 +31,36 @@ step_typecheck() {
 }
 
 step_tests() {
-  pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under="$COVERAGE_MIN"
+  # Toujours la suite entière, même si la variable de partage traîne dans l'environnement.
+  env -u BOUTIK_TEST_SHARD \
+    pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under="$COVERAGE_MIN"
+}
+
+SHARD_DIR="${BOUTIK_TEST_SHARD_DIR:-shard-results}"
+
+# Aucun seuil de couverture par partie : il porte sur les mesures combinées (tests-combine).
+step_tests_shard() {
+  if [ -z "${BOUTIK_TEST_SHARD:-}" ]; then
+    echo "ERREUR : BOUTIK_TEST_SHARD est requis (ex. : BOUTIK_TEST_SHARD=1/4)." >&2
+    return 2
+  fi
+  local number="${BOUTIK_TEST_SHARD%%/*}"
+  mkdir -p "$SHARD_DIR"
+  rm -f "$SHARD_DIR/manifest-$number.json" "$SHARD_DIR/coverage.$number"
+  BOUTIK_TEST_SHARD_DIR="$SHARD_DIR" COVERAGE_FILE="$SHARD_DIR/coverage.$number" \
+    pytest --cov --cov-report= --cov-fail-under=0 "$@"
+}
+
+step_tests_combine() {
+  # D'abord : chaque test collecté exécuté une fois, chaque partie et sa mesure présentes.
+  python -m ci.shard_check "$SHARD_DIR" -- "$@"
+  coverage combine --keep --data-file="$SHARD_DIR/combined" "$SHARD_DIR"/coverage.[0-9]*
+  coverage report --data-file="$SHARD_DIR/combined" --fail-under="$COVERAGE_MIN"
 }
 
 step_bandit() {
   # Code applicatif uniquement : les tests utilisent assert légitimement.
-  bandit -r apps config -x "*/tests/*" -q
+  bandit -r apps config ci -x "*/tests/*" -q
 }
 
 # pip-audit interroge PyPI : sans réseau, on échoue avec un message clair (jamais un succès).
@@ -72,17 +101,18 @@ step_schema() {
 
 run_step() {
   echo "::group::$1"
-  "step_$1"
+  "step_${1//-/_}" "${@:2}"
   echo "::endgroup::"
 }
 
 case "${1:-}" in
+  tests-shard | tests-combine) run_step "$@" ;;
   lint | typecheck | tests | bandit | audit | migrations | schema) run_step "$1" ;;
   all)
     for s in lint typecheck tests bandit audit migrations schema; do run_step "$s"; done
     ;;
   *)
-    echo "Usage : $0 <lint|typecheck|tests|bandit|audit|migrations|schema|all>" >&2
+    echo "Usage : $0 <lint|typecheck|tests|tests-shard|tests-combine|bandit|audit|migrations|schema|all>" >&2
     exit 2
     ;;
 esac
