@@ -15,10 +15,7 @@ const PHONE = '622123456';
 let sms: number;
 const verified: unknown[] = [];
 
-beforeAll(
-  () => Promise.all([import('./HelpPage'), import('../auth/LoginPage')]),
-  30_000,
-);
+beforeAll(() => Promise.all([import('./HelpPage'), import('../auth/LoginPage')]), 30_000);
 beforeEach(() => {
   sms = 0;
   verified.length = 0;
@@ -31,8 +28,7 @@ beforeEach(() => {
 });
 
 const phoneField = () => screen.findByLabelText('Numéro de téléphone');
-const click = async (name: string) =>
-  userEvent.click(await screen.findByRole('button', { name }));
+const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
 const openHelp = async () => {
   await userEvent.click(await screen.findByRole('link', { name: HELP }));
   await screen.findByRole('heading', { level: 1, name: 'Aide et contact' });

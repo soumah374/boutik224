@@ -6,6 +6,7 @@ import { axe } from 'vitest-axe';
 import '../../i18n';
 import { CONTACT, type ContactConfig } from '../../config/contact';
 import { renderApp } from '../../test/render';
+import { read } from '../../test/sources';
 import { API, exampleProfile, server } from '../../test/server';
 import { referentialHandlers } from '../../test/shopMocks';
 
@@ -204,8 +205,9 @@ describe('ce qui est dit', () => {
     expect(document.querySelector('main')!.textContent).not.toMatch(/grisé|HEIC|JPEG|WebP|\bMo\b/);
   });
 
-  it('les textes d’aide ne sont pas dans le fichier de départ', async () => {
-    const initial = (await import('../../i18n/fr.json')).default as { help: object };
+  it('les textes d’aide ne sont pas dans le fichier de départ', () => {
+    // Le fichier lui-même : i18next fusionne les textes de la page dans l'objet importé.
+    const initial = JSON.parse(read('src/i18n/fr.json')) as { help: object };
     expect(Object.keys(initial.help).sort()).toEqual(['fromLogin', 'link', 'short']);
   });
 
@@ -318,8 +320,7 @@ describe('message WhatsApp', () => {
     renderApp('/aide');
     await title();
     await userEvent.click(screen.getByText(question));
-    const contactsLink = () =>
-      within(answer(id)).getByRole('link', { name: 'Voir les contacts' });
+    const contactsLink = () => within(answer(id)).getByRole('link', { name: 'Voir les contacts' });
     await userEvent.click(contactsLink());
     expect(sent().message).toBe(about(topic));
     // Un autre choix, puis le même lien : le sujet de la réponse revient.
@@ -393,23 +394,6 @@ describe('y aller', () => {
     signedInAs('moderator');
     expect(await screen.findByText(/ne peut pas ouvrir de vitrine/)).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Aide et contact' })).not.toBeInTheDocument();
-  });
-
-  it('aller lire l’aide ne fait pas perdre le SMS demandé', async () => {
-    server.use(
-      http.post(`${API}/api/v1/auth/otp/`, () =>
-        HttpResponse.json({ expires_in: 300, challenge_id: 'demande' }, { status: 202 }),
-      ),
-    );
-    const { back } = renderApp('/connexion');
-    await userEvent.type(await screen.findByLabelText('Numéro de téléphone'), '622123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Recevoir le code' }));
-    await screen.findByLabelText('Code reçu par SMS');
-    await userEvent.click(await helpLink('Aide : code non reçu ou compte bloqué'));
-    await title();
-    await back();
-    await userEvent.type(await screen.findByLabelText('Numéro de téléphone'), '622123456');
-    expect(screen.getByRole('button', { name: 'Saisir le code du SMS' })).toBeVisible();
   });
 
   it('depuis la connexion : numéro, puis code', async () => {

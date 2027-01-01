@@ -19,7 +19,8 @@ const openAll = (page: Page) =>
 /** Page entière à l'écran : la navigation collée ne passe sur aucune cible pendant le contrôle. */
 async function audit(page: Page) {
   const size = page.viewportSize()!;
-  await page.setViewportSize({ width: size.width, height: 5000 });
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: size.width, height: height + 200 });
   const found = await violations(page);
   await page.setViewportSize(size);
   return found;
