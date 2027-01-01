@@ -86,3 +86,16 @@ describe('liens vers les textes', () => {
     expect(box).not.toBeChecked();
   });
 });
+
+it('le numéro gardé pour le retour est oublié en quittant les textes pour ailleurs', async () => {
+  const user = userEvent.setup();
+  const { services, visit } = renderApp('/connexion');
+  await user.type(await screen.findByLabelText('Numéro de téléphone'), '620000000');
+  await user.click(screen.getByRole('link', { name: PRIVACY }));
+  await screen.findByRole('heading', { level: 1, name: 'Politique de confidentialité' });
+  expect(services.loginResume.read()).toBeDefined();
+  await visit('/conditions');
+  expect(services.loginResume.read()).toBeDefined();
+  await visit('/vitrines');
+  await waitFor(() => expect(services.loginResume.read()).toBeUndefined());
+});
