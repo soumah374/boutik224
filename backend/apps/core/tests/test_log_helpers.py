@@ -10,7 +10,7 @@ from apps.core.tests.log_helpers import records_text, without_noise, without_red
 CODE = "481516"
 HEX32 = "a" * 13 + CODE + "b" * 13
 HEX64 = "a" * 20 + CODE + "b" * 38
-UUID = f"0f8c1c2e-9a1b-4c3d-8e2f-a{CODE}0b1c"[:36]
+UUID = f"0f8c1c2e-9a1b-4c3d-8e2f-a{CODE}0b1c2"
 MOMENT = repr(datetime(2027, 1, 1, 1, 43, 9, 481516, tzinfo=UTC))
 ISO = "2027-01-01T01:28:09.481516Z"
 
