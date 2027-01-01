@@ -12,7 +12,10 @@ class Migration(migrations.Migration):
         ('accounts', '0011_session_version'),
     ]
 
+    # La clé étrangère verrouille `accounts_user` : on échoue (et on relance) plutôt que de faire
+    # attendre les écritures sur les comptes derrière une transaction longue.
     operations = [
+        migrations.RunSQL("SET LOCAL lock_timeout = '5s'", migrations.RunSQL.noop),
         migrations.CreateModel(
             name='LegalAcceptance',
             fields=[
@@ -31,4 +34,5 @@ class Migration(migrations.Migration):
                 'constraints': [models.UniqueConstraint(fields=('user', 'document', 'version'), name='uniq_legal_acceptance')],
             },
         ),
+        migrations.RunSQL(migrations.RunSQL.noop, "SET LOCAL lock_timeout = '5s'"),
     ]
