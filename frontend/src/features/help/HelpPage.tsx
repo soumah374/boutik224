@@ -10,6 +10,7 @@ import {
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
+import { LegalLinks } from '../../components/layout/LegalLinks';
 import { useServices } from '../../app/ServicesContext';
 import type { LoginResume } from '../auth/loginResume';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
@@ -130,6 +131,7 @@ export default function HelpPage() {
         </section>
       ))}
       <Contact topic={asked ?? topicOf(hash.slice(1))?.key} />
+      <LegalLinks className={styles.legal} />
     </main>
   );
 }

@@ -171,7 +171,12 @@ for (const theme of ['light', 'dark'] as const) {
       const check = async () => {
         expect(await spilledInMain(page)).toEqual([]);
         expect((await smallTargets(page)).filter((t) => t.startsWith('BUTTON'))).toEqual([]);
+        // Page entière à l'écran pour axe : la navigation collée recouvre sinon les liens
+        // légaux tombés au ras de l'écran, et les compte comme des cibles trop petites.
+        const full = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width: 360, height: Math.max(740, full + 200) });
         expect(await violations(page)).toEqual([]);
+        await page.setViewportSize({ width: 360, height: 740 });
       };
       await check();
       await press('J’ai un code de l’équipe');

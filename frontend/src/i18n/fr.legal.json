@@ -1,0 +1,61 @@
+{
+  "legalPage": {
+    "draft": "Projet, non validé",
+    "draftText": "Ce texte est en préparation. Il ne s’applique pas encore.",
+    "version": "Version du {{date}}",
+    "draftVersion": "Projet de version du {{date}}",
+    "correction": ", correction {{n}}",
+    "missing": "à compléter : {{what}}",
+    "inShort": "En bref",
+    "summary": "Sommaire",
+    "back": "Retour à la connexion",
+    "info": {
+      "editor": "éditeur",
+      "address": "adresse",
+      "registration": "immatriculation",
+      "privacyContact": "contact pour les données",
+      "host": "hébergeur",
+      "hostCountry": "pays d’hébergement",
+      "minimumAge": "âge minimum",
+      "applicableLaw": "droit applicable",
+      "consentRetention": "durée de conservation des accords",
+      "backupRetention": "durée de conservation des sauvegardes",
+      "serverLogRetention": "durée des journaux de l’hébergement",
+      "smsLogRetention": "durée de conservation du journal des SMS"
+    }
+  },
+  "consent": {
+    "title": "Avant de continuer",
+    "intro": "Lisez ce qui suit, puis donnez votre accord.",
+    "jump": "Aller à mon accord",
+    "box": {
+      "both": "J’accepte les conditions d’utilisation et la politique de confidentialité.",
+      "terms": "J’accepte les conditions d’utilisation.",
+      "privacy": "J’accepte la politique de confidentialité."
+    },
+    "required": "Cochez la case pour continuer.",
+    "accept": "Accepter et continuer",
+    "sending": "Envoi de votre accord…",
+    "changed": "Les textes ont changé pendant ce temps. Relisez-les, puis donnez de nouveau votre accord.",
+    "notRecorded": "Votre accord n’a pas été enregistré. Réessayez.",
+    "notPublished": "Aucun texte n’est en ligne pour le moment : il n’y a rien à accepter.",
+    "continue": "Continuer",
+    "offline": "Hors ligne. Il faut le réseau pour enregistrer votre accord.",
+    "update": {
+      "title": "Mettez l’application à jour",
+      "text": "Le texte à accepter n’est pas dans cette version de l’application. Mettez-la à jour pour le lire. Rien n’est accepté.",
+      "action": "Mettre à jour",
+      "updating": "Mise à jour…",
+      "still": "Si ce message reste, réessayez plus tard ou contactez l’équipe."
+    },
+    "leave": {
+      "title": "Sans accepter",
+      "text": "Vous pouvez vous déconnecter ou supprimer votre compte."
+    },
+    "later": "Continuer pour le moment",
+    "ahead": {
+      "title": "Les textes changent",
+      "text": "Les textes sont en cours de mise à jour. Votre accord vous sera demandé bientôt. Rien n’est accepté."
+    }
+  }
+}

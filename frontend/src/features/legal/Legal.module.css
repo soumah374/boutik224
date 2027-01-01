@@ -1,0 +1,174 @@
+/* Mots coupés et marges plafonnées : à police agrandie, rien ne sort de l'écran. */
+.page {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.75rem min(1rem, 16px) 1.5rem;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.page h1 {
+  margin: 0.75rem 0 0.25rem;
+}
+/* Titre focalisé par l'application pour être annoncé : rien à activer, pas de contour. */
+.page h1:focus {
+  outline: none;
+}
+.draft {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: min(1rem, 16px);
+  background: var(--surface-2);
+  border: 2px solid var(--brand);
+  border-radius: var(--radius-card);
+}
+.draft svg {
+  flex: none;
+  color: var(--brand);
+}
+.draft p {
+  margin: 0;
+}
+.version {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+}
+.toc {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.toc a,
+.link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--touch);
+}
+.section {
+  margin-top: 1.5rem;
+  /* L'en-tête reste en haut : la cible d'un lien direct ne passe pas dessous. */
+  scroll-margin-top: 6rem;
+}
+.section :is(h2, h3) {
+  margin: 0 0 0.5rem;
+}
+.section p,
+.section ul {
+  margin: 0 0 0.75rem;
+}
+.section ul {
+  padding-inline-start: min(1.25rem, 20px);
+}
+.summary {
+  padding-inline-start: min(0.75rem, 12px);
+  border-inline-start: 4px solid var(--brand);
+}
+.missing {
+  padding: 0 0.25rem;
+  background: var(--surface-2);
+  border-bottom: 2px dashed var(--brand);
+  color: var(--text);
+}
+
+/* Rappel de « Projet » en tête de chaque page imprimée, absent de l'écran. */
+.stamp {
+  display: none;
+}
+
+/* À l'impression : le texte et son bandeau, sans l'habillage de l'application. */
+@media print {
+  :global(body):has(.page) :global(header),
+  :global(body):has(.page) :global(nav),
+  :global(body):has(.page) :global(footer),
+  :global(body):has(.page) :global(a[href='#contenu']),
+  /* La barre du bas, collée sous le contenu. */
+  :global(body):has(.page) :global(#contenu) ~ :global(div) {
+    display: none;
+  }
+  .sheet {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+  }
+  /* Chromium ne répète qu'un en-tête qui ne se coupe pas. */
+  .stamp {
+    display: table-header-group;
+    break-inside: avoid;
+  }
+  .stamp p {
+    margin: 0;
+    padding-bottom: 0.75rem;
+    font-weight: 700;
+    text-align: right;
+  }
+  .body {
+    display: table-row-group;
+  }
+  .draft {
+    break-inside: avoid;
+  }
+  .section :is(h2, h3) {
+    break-after: avoid;
+  }
+}
+
+/* Demande d'accord. */
+.document {
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.consent,
+.leave {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.leave {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.leave :is(h2, p),
+.consent p {
+  margin: 0;
+}
+.consent label {
+  min-width: 0;
+}
+
+/* Police très agrandie : moins de marges et de pictogrammes, pour ne pas couper les mots. */
+@container (max-width: 14rem) {
+  .page h1 {
+    font-size: 1.25rem;
+  }
+  .document > h2,
+  .section :is(h2, h3),
+  .leave h2 {
+    font-size: 1rem;
+  }
+  .page button,
+  .page a {
+    padding-inline: 4px;
+  }
+  .page :is(button, a) > svg {
+    display: none;
+  }
+  .page label:has(> input) {
+    gap: 6px;
+  }
+}
+
+/* Texte qui ne peut pas être montré : les sorties, une par ligne, sans se toucher. */
+.unshown {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.unshown p {
+  margin: 0;
+}

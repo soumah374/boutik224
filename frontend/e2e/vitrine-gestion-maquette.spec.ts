@@ -66,6 +66,17 @@ async function open(page: Page, path: string, mine: object | null = shop) {
   );
   await page.route('**/api/v1/me/', (route) => route.fulfill({ json: profile }));
   await page.route('**/api/v1/ref/communes/', (route) => route.fulfill({ json: communes }));
+  // Aucun texte publié : la version de l'information publique est lue à l'envoi (FE-043).
+  await page.route('**/api/v1/legal/', (r) =>
+    r.fulfill({
+      json: {
+        published: false,
+        terms_version: null,
+        privacy_version: null,
+        public_profile_version: null,
+      },
+    }),
+  );
   await page.route('**/api/v1/ref/trades/', (route) => route.fulfill({ json: trades }));
   await mockRealizations(page, ['Robe de mariée en bazin', '']);
   await page.route('**/api/v1/shops/mine/', (route) =>

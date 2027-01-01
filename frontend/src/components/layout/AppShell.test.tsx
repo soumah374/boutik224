@@ -177,7 +177,10 @@ describe('démonstration et production', () => {
     production();
     expect(names()).toEqual(['Accueil', 'Mes cartes', 'Vitrine']);
     expect(screen.queryByText(/démonstration/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+    // Le pied de page public (FE-043) ne porte que les liens vers les textes.
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+      /^Conditions d’utilisationConfidentialité$/,
+    );
   });
 });
 
