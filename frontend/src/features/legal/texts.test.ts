@@ -109,3 +109,12 @@ describe('seconde relecture, phrase par phrase', () => {
     }
   });
 });
+
+describe('vitrine en ligne : elle ne se retire pas seule (N2)', () => {
+  const said = 'Vous ne pouvez pas encore la retirer vous-même : il faut supprimer votre compte.';
+
+  it('les conditions et la politique le disent', () => {
+    expect(part(terms, 'vitrine')).toContain(said);
+    expect(part(privacy, 'vitrine')).toContain(said);
+  });
+});

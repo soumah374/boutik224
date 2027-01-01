@@ -17,7 +17,7 @@ const versions = (publicProfile: string | null) => ({
   public_profile_version: publicProfile,
 });
 
-function backend(publicProfile: string | null) {
+function backend(publicProfile: string | null, role = 'client') {
   const state = {
     online: publicProfile,
     reads: 0,
@@ -28,7 +28,7 @@ function backend(publicProfile: string | null) {
   };
   server.use(
     ...referentialHandlers,
-    http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role: 'client' })),
+    http.get(`${API}/api/v1/me/`, () => HttpResponse.json({ ...exampleProfile, role })),
     http.get(`${API}/api/v1/legal/`, async () => {
       state.reads++;
       await state.hold;
@@ -45,6 +45,8 @@ function backend(publicProfile: string | null) {
   );
   return state;
 }
+
+type Backend = ReturnType<typeof backend>;
 
 const BOX = /J’ai compris/;
 const FIELD = 'public_profile_consent_version';
@@ -202,5 +204,53 @@ describe('accord sur les informations publiques', () => {
     await create(user);
     await waitFor(() => expect(api.sent).toHaveLength(2));
     expect(api.sent[1]).not.toHaveProperty(FIELD);
+  });
+});
+
+// N1 : l'équipe peut donner le rôle « pro » à la main, à un compte qui n'a pas encore de vitrine.
+describe('compte déjà professionnel, sans vitrine : la même règle qu’un client', () => {
+  const PRO_BOX = 'J’ai compris : ces informations seront publiques.';
+
+  it.each([
+    ['version publiée : la preuve part avec la vitrine', VERSION, VERSION],
+    ['rien de publié : la vitrine se crée sans le champ', null, undefined],
+  ])('%s', async (_, online, expected) => {
+    const api = backend(online, 'pro');
+    const user = await fill(api);
+    expect(screen.getByRole('checkbox', { name: PRO_BOX })).toBeChecked();
+    expect(screen.getByText(/tout le monde verra ce que vous y avez mis/)).toBeInTheDocument();
+    // Il est déjà professionnel : rien ne parle de le devenir.
+    expect(screen.queryByText(/devient professionnel|je deviens/)).not.toBeInTheDocument();
+    await create(user);
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]![FIELD]).toBe(expected);
+    expect(api.reads).toBe(1);
+  });
+
+  it('sans la case cochée : rien n’est lu ni envoyé', async () => {
+    const api = backend(VERSION, 'pro');
+    const user = await fill(api);
+    await user.click(screen.getByRole('checkbox', { name: PRO_BOX }));
+    await create(user);
+    expect(await screen.findByText(/Cochez la case/)).toBeInTheDocument();
+    expect(api.reads).toBe(0);
+    expect(api.sent).toEqual([]);
+  });
+
+  it.each([
+    ['lecture en échec', /Votre vitrine n’est pas créée/, (api: Backend) => (api.failRead = true)],
+    [
+      'version à mettre à jour',
+      /Mettez l’application à jour/,
+      (api: Backend) => (api.online = '2027-03-01'),
+    ],
+  ])('%s : jamais de vitrine sans la preuve', async (_, said, break_) => {
+    const api = backend(VERSION, 'pro');
+    break_(api);
+    const user = await fill(api);
+    await create(user);
+    await refused(said);
+    expect(api.sent).toEqual([]);
+    expect(name()).toHaveValue('Atelier Mariama');
   });
 });
