@@ -188,6 +188,28 @@ def test_an_important_change_is_asked_again_and_recorded_as_a_new_version(publis
     assert pending(user) == []
 
 
+def test_an_agreement_to_a_correction_after_the_required_version_covers_it(published):
+    publish(published, terms="2027-03-01.1", terms_required=TERMS)
+    user = member()
+
+    accept(user, terms="2027-03-01.1")
+
+    assert pending(user) == []
+
+
+@pytest.mark.parametrize(
+    ("required", "current"),
+    [("2027-03-01.9", "2027-03-01.10"), ("2027-03-01.2", "2027-03-01.11")],
+)
+def test_correction_numbers_are_compared_as_numbers(published, required, current):
+    publish(published, terms=current, terms_required=required)
+    user = member()
+
+    accept(user, terms=current)
+
+    assert pending(user) == []
+
+
 def covered_privacy_and_pending_terms(settings) -> User:
     """Deux accords donnés, puis changement important des conditions et correction mineure de la
     politique : seules les conditions sont à accepter (M3, revue QA)."""
@@ -338,6 +360,21 @@ def test_accepting_requires_a_session(published):
 @pytest.mark.parametrize("method", ["get", "put", "patch", "delete"])
 def test_the_api_offers_no_way_to_change_or_erase_an_acceptance(published, method):
     assert getattr(client_of(member()), method)(ACCEPT_URL).status_code == 405
+
+
+def test_the_two_documents_are_recorded_together_or_not_at_all(published, monkeypatch):
+    create = LegalAcceptance.objects.create
+
+    def fail_on_the_second(**fields):
+        if fields["document"] == "privacy":
+            raise RuntimeError("panne")
+        return create(**fields)
+
+    monkeypatch.setattr(LegalAcceptance.objects, "create", fail_on_the_second)
+
+    with pytest.raises(RuntimeError):
+        accept(member())
+    assert rows() == []
 
 
 # ------------------------------------------------------------------ quota
