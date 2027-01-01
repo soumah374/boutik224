@@ -13,7 +13,8 @@ const PAGES = [
 ] as const;
 
 const page = (name: string) => screen.findByRole('heading', { level: 1, name });
-const banner = () => screen.queryByText('Projet, non validé');
+// Le bandeau, pas le rappel réservé à l'impression.
+const banner = () => screen.queryByRole('note');
 
 describe.each(PAGES)('%s', (path, title, text) => {
   beforeEach(asDraft);
@@ -22,7 +23,7 @@ describe.each(PAGES)('%s', (path, title, text) => {
   it('s’ouvre sans connexion, sans appel, avec le bandeau de projet', async () => {
     const { container } = renderApp(path);
     await page(title);
-    expect(banner()).toBeInTheDocument();
+    expect(banner()).toHaveTextContent('Projet, non validé');
     expect(screen.queryByText(/version du/i)).toHaveTextContent('Projet');
     expect(document.title).toContain(title);
     expect(await axe(container)).toHaveNoViolations();
@@ -61,7 +62,7 @@ describe.each(PAGES)('%s', (path, title, text) => {
     LEGAL.info.editor = '';
     renderApp(path);
     await page(title);
-    expect(banner()).toBeInTheDocument();
+    expect(banner()).toHaveTextContent('Projet, non validé');
   });
 });
 
