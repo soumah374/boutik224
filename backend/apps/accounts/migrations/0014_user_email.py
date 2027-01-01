@@ -11,7 +11,9 @@ import apps.accounts.fields
 class Migration(migrations.Migration):
     dependencies = [("accounts", "0013_legal_acceptance_append_only")]
 
+    # Les colonnes et la clé étrangère verrouillent `accounts_user` : échouer puis relancer.
     operations = [
+        migrations.RunSQL("SET LOCAL lock_timeout = '5s'", migrations.RunSQL.noop),
         migrations.AddField(
             model_name="user",
             name="email",
@@ -55,4 +57,5 @@ class Migration(migrations.Migration):
             ],
             options={"default_permissions": ()},
         ),
+        migrations.RunSQL(migrations.RunSQL.noop, "SET LOCAL lock_timeout = '5s'"),
     ]

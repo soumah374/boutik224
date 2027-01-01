@@ -3,6 +3,9 @@
 from django.db import migrations, models
 
 INDEX = "uniq_user_email_hash"
+# Hors transaction, `SET LOCAL` n'aurait aucun effet : réglage de session, remis à la fin.
+SET_TIMEOUT = "SET lock_timeout = '5s'"
+RESET_TIMEOUT = "RESET lock_timeout"
 
 
 class Migration(migrations.Migration):
@@ -11,6 +14,7 @@ class Migration(migrations.Migration):
     dependencies = [("accounts", "0014_user_email")]
 
     operations = [
+        migrations.RunSQL(SET_TIMEOUT, RESET_TIMEOUT),
         migrations.SeparateDatabaseAndState(
             database_operations=[
                 # Un index laissé invalide par un essai interrompu est d'abord retiré.
@@ -36,5 +40,6 @@ class Migration(migrations.Migration):
                     ),
                 )
             ],
-        )
+        ),
+        migrations.RunSQL(RESET_TIMEOUT, SET_TIMEOUT),
     ]

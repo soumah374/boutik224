@@ -8,6 +8,7 @@ class Migration(migrations.Migration):
     dependencies = [("accounts", "0015_user_email_unique")]
 
     operations = [
+        migrations.RunSQL("SET LOCAL lock_timeout = '5s'", migrations.RunSQL.noop),
         AddConstraintNotValid(
             model_name="user",
             constraint=models.CheckConstraint(
@@ -23,5 +24,6 @@ class Migration(migrations.Migration):
                 ),
                 name="user_email_complete",
             ),
-        )
+        ),
+        migrations.RunSQL(migrations.RunSQL.noop, "SET LOCAL lock_timeout = '5s'"),
     ]

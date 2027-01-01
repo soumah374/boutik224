@@ -4,25 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0008_admin_otp_refused_busy'),
+        ("accounts", "0008_admin_otp_refused_busy"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='device',
-            name='previous_refresh_jti',
-            field=models.CharField(blank=True, db_default='', default='', max_length=64),
+            model_name="device",
+            name="previous_refresh_jti",
+            field=models.CharField(blank=True, db_default="", default="", max_length=64),
         ),
         migrations.AddField(
-            model_name='device',
-            name='refresh_rotated_at',
+            model_name="device",
+            name="refresh_rotated_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='device',
-            name='rotated_refresh_jti',
-            field=models.CharField(blank=True, db_default='', default='', max_length=64),
+            model_name="device",
+            name="rotated_refresh_jti",
+            field=models.CharField(blank=True, db_default="", default="", max_length=64),
         ),
     ]

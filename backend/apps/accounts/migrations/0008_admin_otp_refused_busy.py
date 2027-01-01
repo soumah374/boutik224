@@ -4,15 +4,25 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0007_admin_otp_issue'),
+        ("accounts", "0007_admin_otp_issue"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='adminotpissue',
-            name='outcome',
-            field=models.CharField(choices=[('generated', 'Code généré'), ('refused_staff', 'Refus : compte du personnel'), ('refused_disabled', 'Refus : compte désactivé'), ('refused_quota', 'Refus : quota atteint'), ('refused_busy', 'Refus : code tout juste généré par un autre membre'), ('unavailable', 'Échec : service indisponible')], max_length=20, verbose_name='résultat'),
+            model_name="adminotpissue",
+            name="outcome",
+            field=models.CharField(
+                choices=[
+                    ("generated", "Code généré"),
+                    ("refused_staff", "Refus : compte du personnel"),
+                    ("refused_disabled", "Refus : compte désactivé"),
+                    ("refused_quota", "Refus : quota atteint"),
+                    ("refused_busy", "Refus : code tout juste généré par un autre membre"),
+                    ("unavailable", "Échec : service indisponible"),
+                ],
+                max_length=20,
+                verbose_name="résultat",
+            ),
         ),
     ]
