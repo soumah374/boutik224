@@ -89,3 +89,23 @@ describe('avec la mise en ligne, les photos et le QR code (FE-049)', () => {
     expect(part(privacy, 'vitrine')).toContain('D’ici là, qui a son adresse peut encore la voir');
   });
 });
+
+describe('seconde relecture, phrase par phrase', () => {
+  it('aucun écran des totaux : le texte ne dit pas que le commerçant les voit', () => {
+    expect(P).not.toContain('Le commerçant voit');
+    expect(part(privacy, 'consultation')).toContain('l’application ne les affiche pas encore');
+  });
+
+  it('le SMS de solde ne se refuse pas dans l’application', () => {
+    expect(part(privacy, 'fidelite')).toContain(
+      'pas aujourd’hui de moyen de le refuser dans l’application',
+    );
+  });
+
+  it('après la suppression restent aussi les sauvegardes et les visites', () => {
+    const left = part(privacy, 'suppression');
+    for (const kept of ['copies de sauvegarde', 'visites de vérification', 'commissions']) {
+      expect(left).toContain(kept);
+    }
+  });
+});
