@@ -1,9 +1,11 @@
 # Rapport QA FE-049 – front
 
 **Date :** 2027-01-01
-**Commit examiné :** ae4860c (base 897fdf8), branche `feat/FE-049-mise-en-ligne`
-**VERDICT : REJETÉ**
-BLOQUANT : 1 · MAJEUR : 3 · MINEUR : 9
+**Commit examiné :** 372df68 (contre-revue)
+**VERDICT : APPROUVÉ** (contre-revue du 2027-01-01, section en fin de rapport)
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 8
+
+## Première revue (ae4860c, base 897fdf8) : REJETÉ, 1 BLOQUANT · 3 MAJEUR · 9 MINEUR
 
 Les contrôles automatiques sont verts. Le rejet tient à un seul cas : réponse **et** relecture
 perdues à la mise en ligne, ce qui arrive dès qu'une coupure dure plus de quelques secondes.
@@ -135,3 +137,84 @@ et backend (aucun changement) ; deux onglets réels (états périmés simulés o
 d'attente n'a pas été respectée ces deux fois. Playwright est vert malgré cela. La double suite a
 chargé la machine environ 8 minutes ; des échecs de FE-042 sur cette période (vers 04:06-04:15)
 seraient à relancer.
+
+## Contre-revue du 2027-01-01, commit 372df68
+
+Corrections `865fc77..710f828` et fusion de `origin/main` (FE-042). Copie `/opt/repo` identique au
+commit (0 écart). **APPROUVÉ : 0 BLOQUANT · 0 MAJEUR · 8 MINEUR.**
+
+### Résultats
+| Vérification | Résultat |
+|---|---|
+| ESLint, Prettier, `tsc`, `vite build` | sans erreur |
+| Client régénéré | identique |
+| Vitest complet avec couverture | 1877 passés, 90 fichiers ; 99,26 % lignes, 94,68 % branches ; aucun avertissement `act` |
+| Playwright complet | 363 passés |
+| Bundle initial | 119,80 Ko gzip (118,81 à ae4860c, FE-042 comprise) |
+| Rouge rejoué sur 0d8f76c | 27 échecs, 87 passés (conforme) |
+| Fusion de `fr.json` | 589 clés, aucune perdue, doublée ou écrasée |
+
+Aucun test affaibli (assertions ajoutées ; un délai de 15 s et une attente de 5 s supprimés).
+`test` (0d8f76c) précède `fix` (830e385).
+
+### État des points de la première revue
+| Point | État | Preuve |
+|---|---|---|
+| BLOQUANT 1 | **levé** | « à vérifier » sans affirmation ; relecture au retour du réseau, sur « Vérifier », au retour sur l'écran et à la réouverture ; un seul envoi ; aucune lecture pendant 15 s de doute |
+| MAJEUR 1 (QR) | **levé** | ni code ni feuille pendant le doute, même après avoir quitté la page ; 0 lecture en 8 s ; résolu par « Vérifier » |
+| MAJEUR 2 (photo) | **levé** | envoi caché pendant le doute ; arrivée : 1 photo, 1 envoi ; non arrivée : « Réessayer » avec le même média ; jamais de doublon |
+| MAJEUR 3 | **levé** | un texte par état, aucune promesse de mise en ligne si suspendue ou sans photo |
+| MINEUR 1 (retrait) | levé | plus d'« Annuler » sur un état inconnu ; résultat juste après relecture, appliqué ou non |
+| MINEUR 2 | levé | |
+| MINEUR 3 (saut) | levé, voir nouveau point 1 | ancienne copie sans nombre : comme avant, sans erreur |
+| MINEUR 4 (historique) | levé | retour ferme ; avance rouvre ; rechargement garde la vue, « Fermer » reste sur la vitrine ; adresse partagée inchangée ; défilement et focus conservés ; aucun signal de fréquentation en plus |
+| MINEUR 5, 7 | levés | tests du lot ; mutants N15 et N16 tués |
+| MINEUR 6 | levé | relecture au retour sur la page (tests du lot, non rejouée avec deux onglets réels) |
+| MINEUR 8 | levé | M3 et M18 désormais tués |
+| MINEUR 9 (§9) | partiel | voir nouveau point 2 |
+
+**Relecture manquée sur « Ma vitrine »** : ne cache pas les cas graves. 404 : « pas encore de
+vitrine » ; 403 : page de refus ; autre compte : cache neuf ; 500 : dernière vitrine lue, sans alerte
+(même règle que les autres écrans).
+
+Mutations sur le code nouveau : doutes (N1 à N5, N7), page conservée (N8), photo et retrait
+reconnus (N10, N11), nombre en copie (N13), confirmation (N14) : tués. N12 (double « Fermer ») tué
+par Playwright. **Survivent** N6 (relecture au retour sur l'écran, sans test) et N9 (403 avec vitrine
+déjà lue, sans test) ; les deux comportements sont justes aux sondes.
+
+### Nouveaux points, tous MINEUR
+1. `ShopDetails.tsx:101` : copie du téléphone et serveur en échec, les carrés gris restent sans fin
+   sous « Photos de la vitrine », sans bouton ; le message d'erreur est seulement en haut.
+2. Passation §9, étape 13 : le `curl` de suspension omet `note`, obligatoire
+   (`ModerationActionWriteRequest`), d'où un 400. Ajouter `"note":"essai"` **avant l'essai réel**.
+   Étape 15 : préciser `VITE_DEV_API_TARGET` et le port 4173 (adresse du QR, CORS du stockage).
+   (Lu, non exécuté.)
+3. Refus « adressez-vous à l'équipe » de FE-049 (`shop.publish.suspended`, `photoRefused`,
+   `Publication.tsx`) sans lien vers `/aide`, contrairement à la règle de FE-042. Non suivi dans
+   `docs/tasks/FE-042-a.md` : l'y ajouter. Les réponses d'aide actuelles ne disent rien de faux.
+4. Hors ligne déclaré, « Vérifier » ne fait rien et ne le dit pas (0 lecture) ; la relecture part
+   seule au retour. `lib/useDoubt.ts:45`.
+5. Doute levé sur les écrans photos et QR : le focus tombe sur la page et le résultat d'un retrait
+   n'est pas annoncé (`DoubtNotice.tsx`).
+6. Relecture réussie avant que le serveur ait appliqué l'écriture : « pas encore en ligne » reste
+   affiché jusqu'à un second appui (qui confirme). Fenêtre étroite, limite dite en passation §12.
+7. Gardes sans test : `useDoubt.ts` (`visibilitychange`), `ShopPage.tsx` (403 avec données).
+8. Rafraîchissement de session, **antérieur au lot (FE-014)** : voir ci-dessous.
+
+### `client.test.ts`, « 401 arrivé après l'échec du refresh »
+Cause dans le code, pas seulement la charge. `client.ts` arrondit au plus proche le temps écoulé
+(`recordSend`) puis compare l'attente à `MAX_AUTO_WAIT_MS` (3000), égale à l'écart prévu
+(`SPACING_MS[1]`). Si le 2e envoi échoue en moins d'une fraction de milliseconde, ou si l'horloge
+murale recule de quelques millisecondes, l'attente dépasse 3000 et le 3e envoi automatique est sauté.
+- Reproduit : 1 passage sur 1500 (2 envois) ; 6000 sur 6000 à 3 envois avec `Math.floor` au lieu de
+  `Math.round` ; 0 à 3 sur 1500 en remettant `round`. Horloge reculée de 50 ms : 2 envois.
+- Effet : **aucune déconnexion** par lui-même (session conservée, erreur « à reprendre ») ; une
+  tentative automatique de moins, donc à la marge une reconnexion si la personne ne réessaie pas
+  dans les 35 s. Sur un appareil, un échec sous la milliseconde est improbable (non mesuré).
+- Correctif proposé (tâche à part) : `Math.floor`, ou une tolérance sur la comparaison ; test avec
+  horloges simulées.
+
+### Contrôles non faits
+Vrai serveur, stockage et miniatures ; `curl` du §9 non exécuté ; téléphone réel (geste retour
+Android, veille, partage), scan, imprimante, lecteur d'écran, réseau 2G/3G ; deux onglets réels ;
+Lighthouse, `npm audit`, Stryker, `schemathesis`, backend.
