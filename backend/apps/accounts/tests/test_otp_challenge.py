@@ -21,6 +21,7 @@ from rest_framework.test import APIClient
 from apps.accounts import services
 from apps.core.crypto import blind_index
 from apps.core.redis_client import get_redis
+from apps.core.tests.log_helpers import records_text
 
 from .admin_otp_helpers import REASON, make_issuer
 from .otp_helpers import (
@@ -395,7 +396,7 @@ def test_neither_id_code_nor_number_reach_the_logs(api_client, sms_outbox, setti
     guess(api_client, code, challenge_id=challenge_id, ip=VICTIM_IP)
     for _ in range(3):
         guess(api_client, "000000", challenge_id=None)
-    rendered = "\n".join(r.getMessage() + repr(r.__dict__) for r in caplog.records)
+    rendered = records_text(caplog.records)
     assert rendered  # le quota atteint et la panne sont bien journalisés
     for secret in (challenge_id, code, team, "622123456", "622654321"):
         assert secret not in rendered

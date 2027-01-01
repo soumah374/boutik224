@@ -7,6 +7,7 @@ from django.conf import settings
 from apps.accounts.phone import PhoneNumberError, normalize_phone
 from apps.core.crypto import blind_index
 from apps.core.redis_client import get_redis
+from apps.core.tests.log_helpers import without_redis_noise
 
 URL = "/api/v1/auth/otp/"
 PHONE = "+224622123456"
@@ -65,7 +66,8 @@ def all_redis_content() -> str:
             parts.extend(str(member) for member in redis_client.smembers(key))
         elif kind == "string":
             parts.append(str(redis_client.get(key)))
-    return "\n".join(parts)
+    # Les empreintes des clés et des valeurs contiennent n'importe quelle suite de chiffres.
+    return without_redis_noise("\n".join(parts))
 
 
 # --------------------------------------------------------- vérification (BE-012)

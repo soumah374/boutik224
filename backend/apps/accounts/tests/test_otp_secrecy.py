@@ -6,6 +6,7 @@ import pytest
 
 from apps.core.models import OutboxEvent
 from apps.core.sms import SmsDeliveryError
+from apps.core.tests.log_helpers import records_text
 
 from .otp_helpers import PHONE, all_redis_content, code_in, request_otp
 
@@ -13,12 +14,7 @@ LEAKY_PHONE_FORMS = ["622123456", "622 12 34 56", "+224622123456", "224622123456
 
 
 def _everything_logged(caplog) -> str:
-    chunks = []
-    for record in caplog.records:
-        chunks.append(record.getMessage())
-        chunks.append(str(record.__dict__))
-        chunks.append(record.exc_text or "")
-    return "\n".join(chunks)
+    return records_text(caplog.records)
 
 
 def _assert_no_leak(text: str, code: str | None):
