@@ -185,7 +185,10 @@ def create_shop(
 ) -> Shop:
     """Crée la vitrine ; un client devient professionnel dans la même transaction (BE-068). Elle
     passe à « numéro vérifié » si le numéro du compte l'est. L'accord sur les informations
-    publiques, s'il est transmis, est enregistré avec elle (BE-075) : sinon rien n'est créé."""
+    publiques, s'il est transmis, est enregistré avec elle (BE-075) : sinon rien n'est créé. Un
+    refus de sa version est jugé avant le quota, qu'il ne consomme pas."""
+    if public_profile_consent_version is not None:
+        legal_services.check_public_profile_version(public_profile_consent_version)
     _enforce_creation_quota(owner)
     creator = _lock_creator(owner)
     shop = _insert_shop(

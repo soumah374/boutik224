@@ -99,9 +99,15 @@ def _require_pending(sent: dict[Document, str | None], pending: list[tuple[str, 
         raise LegalVersionOutdatedError(current)
 
 
+def check_public_profile_version(version: str) -> None:
+    """Refuse une version qui n'est pas en ligne, avant que l'appelant ne compte quoi que ce
+    soit."""
+    field = "public_profile_consent_version"
+    _require_current({field: version}, {field: settings.LEGAL_PUBLIC_PROFILE_VERSION})
+
+
 def record_public_profile_consent(user: User, version: str) -> None:
     """Accord pour que les informations de la vitrine soient publiques, donné à sa création.
     `user` : déjà verrouillé et admis par l'appelant, dans sa transaction."""
-    field = "public_profile_consent_version"
-    _require_current({field: version}, {field: settings.LEGAL_PUBLIC_PROFILE_VERSION})
+    check_public_profile_version(version)
     _record(user, Document.PUBLIC_PROFILE, version, LegalAcceptance.Context.SHOP_CREATION)
