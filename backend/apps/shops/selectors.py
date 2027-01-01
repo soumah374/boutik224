@@ -85,6 +85,8 @@ def matching_shop_ids(query: SearchQuery) -> list[int]:
 
 # ------------------------------------------------------------------- recherche par nom (BE-076)
 MAX_NAME_WORDS = 8
+MAX_NAME_KEY_LENGTH = 100
+MAX_NAME_KEY_WORDS = 16  # mots vides compris
 # Tolérance aux fautes : à partir de quatre lettres (« Bah » n'est pas « Bar »). Le seuil est aussi
 # celui de l'opérateur qui passe par l'index (défaut de `pg_trgm`).
 FUZZY_MIN_LENGTH = 4
@@ -107,7 +109,10 @@ def name_key(text: str) -> str:
     """Le texte saisi, dans la forme des noms indexés."""
     with connection.cursor() as cursor:
         cursor.execute("SELECT boutik_name_key(%s)", [text])
-        return cursor.fetchone()[0]
+        key = cursor.fetchone()[0]
+    # Un seul caractère peut en donner dix-huit une fois décomposé, et chaque mot coûte une
+    # condition : la forme comparée et ses mots sont bornés.
+    return " ".join(key[:MAX_NAME_KEY_LENGTH].split()[:MAX_NAME_KEY_WORDS])
 
 
 def _name_matches(queryset: QuerySet[Shop], key: str) -> QuerySet[Shop]:
