@@ -57,6 +57,10 @@
   gap: 0.75rem;
   margin-top: 1rem;
 }
+.choices a {
+  text-align: center;
+  text-decoration: none;
+}
 .note {
   margin: 0.75rem 0 0;
   color: var(--text-muted);
