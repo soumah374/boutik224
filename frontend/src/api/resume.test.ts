@@ -848,19 +848,39 @@ describe('heure reculée puis rechargement (FE-049-a)', () => {
     expect(sent).toEqual([]);
   });
 
-  // Personne n'est déconnecté qui ne l'était pas avant.
-  it.each([
-    ['écran éteint quelques secondes (l’horloge monotone s’arrête)', [10_000]],
-    ['heure avancée puis remise', [3_600_000, -3_600_000]],
-  ])('%s, puis rechargement : le jeton repart', async (_name, shifts) => {
-    const { sent, storage } = await lost();
+  /** Écran éteint : l'heure murale avance, l'horloge monotone du téléphone s'arrête. */
+  function sleepFor(ms: number) {
     turn('hidden');
-    for (const shift of shifts) {
-      clock.shiftWall(shift);
-      turn('visible');
-    }
+    clock.shiftWall(ms);
+    turn('visible');
+  }
+
+  it('écran éteint quelques secondes puis rechargement : le jeton repart', async () => {
+    const { sent, storage } = await lost();
+    sleepFor(10_000);
     leave();
     await resumed(sent, storage);
+  });
+
+  it.each([
+    ['la veille, puis l’heure reculée d’autant', 12_000, -10_000],
+    ['l’heure avancée puis remise, que rien ne distingue d’une veille', 3_600_000, -3_600_000],
+  ])('%s, puis rechargement : aucun renvoi', async (_name, ahead, back) => {
+    const { sent, storage } = await lost();
+    sleepFor(ahead);
+    clock.advance(2_000);
+    clock.shiftWall(back);
+    leave();
+    await refused(sent, storage);
+  });
+
+  it('page restée ouverte : la veille ne masque pas un recul', async () => {
+    const { sent, first } = await lost();
+    sleepFor(12_000);
+    clock.advance(2_000);
+    clock.shiftWall(-10_000);
+    await expect(first.failure()).resolves.toMatchObject({ code: 'invalid_token' });
+    expect(sent).toEqual([]);
   });
 
   it('heure stable : le jeton repart après rechargement, et rien ne reste ensuite', async () => {
