@@ -19,6 +19,7 @@ from apps.core.crypto import blind_index, encrypt
 from apps.core.redis_client import get_redis
 from apps.core.sms import SmsDeliveryError, SmsPermanentError
 from apps.core.sms_providers import InMemorySmsSender
+from apps.core.tests.log_helpers import records_text
 
 pytestmark = pytest.mark.django_db
 
@@ -357,7 +358,7 @@ def test_worker_logs_hold_no_code_or_phone(api_client, queue, caplog, sms_outbox
     request_otp(api_client)
     deliver(queue.calls[0])
     code = code_in(sms_outbox[-1].message)
-    rendered = "\n".join(r.getMessage() + repr(r.__dict__) for r in caplog.records)
+    rendered = records_text(caplog.records)
     assert code not in rendered
     assert PHONE_DIGITS not in rendered
 

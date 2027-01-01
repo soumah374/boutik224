@@ -17,7 +17,7 @@ from gunicorn.http.errors import (  # type: ignore[import-untyped]
     LimitRequestHeaders,
 )
 
-from apps.core.tests.log_helpers import console_capture, json_lines
+from apps.core.tests.log_helpers import console_capture, json_lines, without_noise
 
 QUERY = "q=plombier&lat=9.54512&lng=-13.67534&nom=o'brien"
 SECRETS = ("plombier", "9.54512", "13.67534", "brien")
@@ -167,7 +167,7 @@ def test_a_phone_with_unencoded_spaces_is_masked_in_full(capture, line):
 
     logging.getLogger("tests.query").warning(line, extra={"url": line})
 
-    raw = stream.getvalue()
+    raw = without_noise(stream.getvalue())  # l'horodatage peut porter « ,621 »
     for fragment in ("621", "23 45", "45 67", "234 567"):
         assert fragment not in raw, raw
 

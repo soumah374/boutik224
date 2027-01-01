@@ -13,6 +13,7 @@ from apps.core.crypto import blind_index
 from apps.core.models import OutboxEvent, SmsLog
 from apps.core.sms import SmsDeliveryError
 from apps.core.sms_providers import InMemorySmsSender
+from apps.core.tests.log_helpers import records_text, without_noise
 from apps.shops.models import Shop
 from apps.trust import services, tasks
 
@@ -64,8 +65,10 @@ def test_neither_code_nor_number_is_stored_logged_or_returned(caplog, monkeypatc
     with caplog.at_level(logging.DEBUG):
         response = initiate(shop)
     code = last_code()
-    stored = str(model().objects.values().get()) + str(SmsLog.objects.values().get())
-    everything = response.content.decode() + caplog.text + str([r.__dict__ for r in caplog.records])
+    stored = without_noise(str(model().objects.values().get()) + str(SmsLog.objects.values().get()))
+    everything = without_noise(response.content.decode() + caplog.text) + records_text(
+        caplog.records
+    )
     for secret in (code, PHONE, PHONE[4:]):
         assert secret not in stored
         assert secret not in everything

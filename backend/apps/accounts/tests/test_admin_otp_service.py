@@ -17,6 +17,7 @@ from apps.accounts.models import AdminOtpIssue, User
 from apps.core.crypto import blind_index
 from apps.core.exceptions import RateLimitedError
 from apps.core.redis_client import get_redis
+from apps.core.tests.log_helpers import records_text, without_noise
 
 from .admin_otp_helpers import REASON, make_issuer, make_staff
 from .factories import ModeratorFactory, UserFactory
@@ -239,7 +240,7 @@ def test_each_generation_is_traced_without_number_or_code(issuer):
     assert trace.outcome == AdminOtpIssue.Outcome.GENERATED
     assert trace.reason == REASON
     assert (timezone.now() - trace.created_at).total_seconds() < 60
-    stored = str(AdminOtpIssue.objects.values().get())
+    stored = without_noise(str(AdminOtpIssue.objects.values().get()))
     assert issued.code not in stored and "622123456" not in stored
 
 
@@ -279,7 +280,7 @@ def test_code_appears_neither_in_logs_nor_in_redis(issuer, caplog):
 
     issued = issue(issuer)
 
-    logged = "\n".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
+    logged = records_text(caplog.records)
     assert issued.code not in logged and "622123456" not in logged
     assert issued.code not in all_redis_content()
     assert issued.code not in repr(issued)

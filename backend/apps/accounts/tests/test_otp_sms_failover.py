@@ -12,6 +12,7 @@ from django.forms.models import model_to_dict
 from apps.accounts.tests.otp_helpers import code_in, request_otp, stored_entry
 from apps.core.models import SmsLog
 from apps.core.redis_client import get_redis
+from apps.core.tests.log_helpers import records_text, without_noise
 from apps.core.tests.sms_helpers import AGG_KEY, AGG_SEND, OP_KEY, OP_SEND, op_ok
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("sms_http")]
@@ -24,13 +25,11 @@ def sent_text(call) -> str:
 
 
 def all_logged(caplog) -> str:
-    return "\n".join(
-        r.getMessage() + " " + repr({k: v for k, v in r.__dict__.items() if k != "args"})
-        for r in caplog.records
-    )
+    return records_text(caplog.records)
 
 
 def assert_clean(rendered: str, code: str) -> None:
+    rendered = without_noise(rendered)
     for secret in (code, PHONE_DIGITS, AGG_KEY, OP_KEY, "votre code", "Ne le partagez"):
         assert secret not in rendered
 
@@ -65,7 +64,9 @@ def test_all_providers_failing_is_202_and_leaks_nothing(api_client, caplog):
     response = request_otp(api_client)
     assert response.status_code == 202
     assert set(response.json()) == {"expires_in", "challenge_id"}
-    rendered = response.content.decode().lower()
+    # L'identifiant tiré au hasard peut contenir « 500 » ou « 502 » : lui seul est remplacé.
+    challenge_id = response.json()["challenge_id"]
+    rendered = response.content.decode().replace(challenge_id, "<challenge>").lower()
     for leak in ("aggregator", "operator", "agg.example", "502", "500", "boom"):
         assert leak not in rendered
     logs = list(SmsLog.objects.all())

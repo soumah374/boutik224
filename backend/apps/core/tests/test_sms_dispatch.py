@@ -17,6 +17,7 @@ from apps.core.sms import (
     SmsStatus,
 )
 from apps.core.sms_service import refresh_pending_statuses, refresh_sms_status, send_sms
+from apps.core.tests.log_helpers import without_noise
 from apps.core.tests.sms_helpers import (
     AGG_BASE,
     AGG_KEY,
@@ -35,7 +36,8 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("sms_http")]
 
 
 def everything_in(log: SmsLog) -> str:
-    return repr(model_to_dict(log)) + repr(SmsLog.objects.filter(pk=log.pk).values().get())
+    stored = repr(model_to_dict(log)) + repr(SmsLog.objects.filter(pk=log.pk).values().get())
+    return without_noise(stored)  # dates à la microseconde, empreinte du destinataire
 
 
 def assert_no_secret(rendered: str) -> None:
