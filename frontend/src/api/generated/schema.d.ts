@@ -1228,7 +1228,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter ou changer son adresse (envoie un code à la nouvelle)
-         * @description Avec le code de confirmation, envoie un code à la nouvelle adresse. Rien n'est modifié tant qu'il n'est pas vérifié : l'ancienne adresse reste active. La réponse est la même si l'adresse est déjà liée à un autre compte (la boîte reçoit alors un message, sans code). Le code de confirmation est consommé ; une adresse mal formée ne le consomme pas.
+         * @description Avec un code de confirmation reçu par SMS (`channel: sms`), envoie un code à la nouvelle adresse. Un code reçu par e-mail est refusé (`sms_confirmation_required`) sans être consommé. Rien n'est modifié tant qu'il n'est pas vérifié : l'ancienne adresse reste active. La réponse est la même si l'adresse est déjà liée à un autre compte (la boîte reçoit alors un message, sans code). Le code de confirmation est consommé ; une adresse mal formée ne le consomme pas.
          */
         post: operations["me_email_add"];
         delete?: never;
@@ -1248,7 +1248,7 @@ export interface paths {
         put?: never;
         /**
          * Recevoir le code qui autorise un changement d'adresse
-         * @description Première étape de tout ajout, changement ou retrait : un code à 6 chiffres part au numéro du compte (`sms`, défaut) ou à l'adresse déjà vérifiée (`email`). 5 minutes, 3 essais, un seul usage. Compte sur les mêmes quotas que les codes de connexion du numéro (429 `rate_limited`). L'arrivée du message n'est pas garantie : en cas de doute, redemander.
+         * @description Première étape de tout ajout, changement ou retrait : un code à 6 chiffres part au numéro du compte (`sms`, défaut) ou à l'adresse déjà vérifiée (`email`). Un code reçu par e-mail ne permet QUE de retirer l'adresse. 5 minutes, 3 essais, un seul usage. Compte sur les mêmes quotas que les codes de connexion du numéro (429 `rate_limited`). L'arrivée du message n'est pas garantie : en cas de doute, redemander.
          */
         post: operations["me_email_confirmation"];
         delete?: never;
@@ -9140,7 +9140,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Canal éteint (`email_channel_disabled`). */
+            /** @description Canal éteint (`email_channel_disabled`) ou code de confirmation reçu par e-mail (`sms_confirmation_required`). */
             409: {
                 headers: {
                     [name: string]: unknown;
