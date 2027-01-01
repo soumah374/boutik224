@@ -109,3 +109,21 @@ def test_a_running_boost_continues(listing):
     demote(listing.shop.owner)
 
     assert boost_services.current_boost(listing.pk) is not None
+
+
+def join_team(user) -> None:
+    admin = cast(User, UserFactory(role=User.Role.ADMIN, is_staff=True, verified=True))
+    team_services.set_team_role(admin, user.pk, User.Role.MODERATOR, reason="Arrivée")
+
+
+def test_a_team_member_with_a_shop_neither_orders_nor_pays(api_client, listing, http):
+    zone = CommuneFactory()
+    order = order_for(listing, zone)
+    join_team(listing.shop.owner)
+    api_client.force_authenticate(listing.shop.owner)
+
+    refused(post_order(api_client, boost_request(listing, zone)))
+    refused(pay(api_client, order))
+
+    assert PaymentOrder.objects.get().status == PaymentOrder.Status.CREATED
+    assert not http.calls
