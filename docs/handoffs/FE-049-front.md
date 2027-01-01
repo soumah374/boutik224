@@ -1,7 +1,7 @@
 # Handoff FE-049 – Photos de présentation, mise en ligne et QR de la vitrine
 
 **Branche :** feat/FE-049-mise-en-ligne (depuis main 55e5c67)
-**Statut :** PRÊT POUR QA
+**Statut :** PRÊT POUR QA (seconde passe, après le rejet de la première revue : §12)
 **Règles :** `docs/tasks/FE-049.md`. **Contrat :** `docs/handoffs/BE-077.md` (§7). Aucun changement d'API.
 
 ## 1. Écrans et parcours
@@ -51,21 +51,17 @@ Parcours : « Ma vitrine » → « Photos de ma vitrine » → mise en ligne →
 
 ## 5. Contrôles (dernier commit de code)
 
-Dernier commit de code : `976a64e`, avec `origin/main` fusionné (129a346 : FE-044, BE-078).
+Dernier commit de code : `830e385` (après la revue QA).
 
 | Contrôle | Résultat |
 |---|---|
 | ESLint, Prettier, `tsc --noEmit` | sans erreur |
 | Client d'API régénéré | identique au fichier commité ; aucun changement d'API |
-| `vite build` | réussi ; JS initial 118,81 Ko gzip |
-| Vitest complet avec couverture | `1757 passed (1757)`, 86 fichiers, aucun avertissement `act` ; 99,23 % des lignes, 94,54 % des branches |
-| Playwright complet | `350 passed` |
+| `vite build` | réussi ; JS initial 119,52 Ko gzip (118,81 avant les corrections) |
+| Vitest complet avec couverture | premier passage `1 failed | 1791 passed (1792)` ; second passage `1792 passed (1792)`, 86 fichiers, aucun avertissement `act` ; 99,22 % des lignes, 94,57 % des branches |
+| Playwright complet | `351 passed` |
 
-Fichiers ajoutés pour la page publique : 100 % des lignes (`PhotoSlot`, `PhotoViewer`, `ShopPhotos`, `thumbnails`).
-
-Répétitions du focus après retrait, faites avant l'ajout de la page publique (galeries non modifiées depuis, hors lecture des miniatures) : réalisations 300 sur 300 (13 échecs sur 300 avant correctif), photos 100 sur 100.
-
-**Instabilité constatée avant la fusion.** Quatre passages complets de Vitest ont eu 1, 6, 2 et 1 échecs, sur des tests différents (connexion, client d'API, accueil de démonstration, « Ma vitrine »), la machine étant partagée avec d'autres travaux ; les fichiers relancés seuls passaient. Les passages suivants sont verts.
+**L'échec du premier passage** : `src/api/client.test.ts`, « 401 arrivé après l'échec du refresh » (2 envois au lieu de 3). FE-049 ne touche ni ce test ni `client.ts` (seul `errors.ts` change dans `src/api/`, par l'ajout de `mayHaveSucceeded`). Le fichier relancé seul passe 5 fois sur 5 (`66 passed`), puis la suite entière passe. La machine était chargée (charge moyenne 27 au relevé) ; le test compte des envois cadencés par le temps réel. À stabiliser à part.
 
 ## 6. Choix à confirmer
 
@@ -96,18 +92,26 @@ Répétitions du focus après retrait, faites avant l'ajout de la page publique 
 ## 9. Essai complet avec le vrai serveur
 
 1. Depuis le checkout à essayer (le projet compose `backend` est partagé entre worktrees) : `make up`, puis `make migrate load-referentials`.
-2. Dans `backend/.env`, vérifier : `PUBLIC_BASE_URL=http://localhost:5173` (adresse encodée dans le QR), `S3_PUBLIC_ENDPOINT_URL` et `MEDIA_PUBLIC_BASE_URL` joignables par le navigateur (`localhost:9000`). Pour scanner avec un téléphone, remplacer `localhost` par l'adresse de la machine sur le réseau local partout et lancer Vite avec `--host`.
+2. Dans `backend/.env`, vérifier : `PUBLIC_BASE_URL=http://localhost:5173` (adresse encodée dans le QR), `S3_PUBLIC_ENDPOINT_URL` et `MEDIA_PUBLIC_BASE_URL` joignables par le navigateur (`localhost:9000`). Pour scanner avec un téléphone, remplacer `localhost` par l'adresse de la machine sur le réseau local partout et lancer Vite avec `--host`. En HTTP sur le réseau local, le partage natif et la copie du lien ne sont **pas représentatifs** (le navigateur les réserve aux contextes sûrs).
 3. `cd frontend && VITE_DEV_API_TARGET=http://localhost:8001 npm run dev`.
 4. Se connecter avec un numéro neuf ; lire le code : `docker compose exec worker tail -n1 /tmp/boutik224-dev-sms.jsonl` depuis `backend/` (essayer `api` si le fichier n'est pas dans `worker`).
 5. Profil → « Présenter mon activité » : créer la vitrine **sans** métier ni quartier.
 6. « Ma vitrine » : trois lignes manquent (métier, quartier, photo) ; le bouton est désactivé.
 7. « Ajouter une photo de présentation » : envoyer une photo de téléphone, puis une seconde. Attendu : « 2 photos sur 10 », miniatures visibles. Échanger l'ordre et enregistrer ; recharger : l'ordre tient. Si les miniatures n'arrivent pas, vérifier le `worker` et le CORS de MinIO.
 8. Compléter métier et quartier, revenir : « Tout est prêt. » → « Mettre ma vitrine en ligne ».
-9. « Voir la page publique » dans une fenêtre privée : la première photo est en tête, les autres suivent et s'ouvrent en grand. Vérifier dans les outils du navigateur que le service de médias répond (`MEDIA_PUBLIC_BASE_URL`).
-10. Photos : retirer jusqu'à une seule ; « Retirer » devient indisponible.
-11. « Mon QR code » : télécharger, imprimer en PDF, scanner (il doit ouvrir la vitrine). Renouveler, puis rouvrir l'ancienne adresse du QR : 404 ; la nouvelle ouvre la vitrine ; le lien court `/s/<code>/` marche toujours.
-12. Couper le réseau (outils du navigateur) pendant la mise en ligne d'une autre vitrine neuve, juste après l'envoi : au retour, l'écran doit dire « en ligne » sans erreur si le serveur a reçu la demande.
-13. Dans l'administration, suspendre la vitrine : « Ma vitrine » dit « suspendue ».
+9. « Voir la page publique » dans une fenêtre privée : la première photo est en tête, les autres suivent et s'ouvrent en grand ; le bouton retour ferme la vue en grand sans quitter la vitrine. Vérifier dans les outils du navigateur que le service de médias répond (`MEDIA_PUBLIC_BASE_URL`).
+10. Photos : retirer jusqu'à une seule ; « Retirer » devient indisponible. Dernière photo avec deux onglets : avec deux photos, ouvrir `/vitrine/photos` dans deux onglets, retirer la photo 1 dans le premier, puis la photo 2 dans le second. Attendu : refus expliqué, la photo 2 reste.
+11. « Mon QR code » : télécharger, imprimer en PDF, scanner (il doit ouvrir la vitrine). Renouveler, puis rouvrir l'ancienne adresse du QR : 404 ; la nouvelle ouvre la vitrine ; le lien court `/s/<code>/` marche toujours. Avec deux onglets sur « Mon QR code » : renouveler dans l'un, revenir sur l'autre, le nouveau code s'affiche.
+12. Réponse perdue : avec une autre vitrine neuve et complète, mettre le réseau en « 3G lent » (outils du navigateur), appuyer sur « Mettre ma vitrine en ligne », puis passer « Hors connexion » pendant « Mise en ligne… ». Attendu, après quelques secondes : « Mise en ligne à vérifier », **jamais** « pas encore en ligne » affirmé ni bouton de mise en ligne. Remettre le réseau : l'écran relit seul et dit ce que le serveur a réellement (en ligne, ou le bouton revient). Même essai pour le renouvellement du QR (l'ancien code disparaît), l'ajout et le retrait d'une photo. Selon le navigateur, passer hors connexion peut ne pas couper la requête déjà partie : elle aboutit alors normalement.
+13. Suspension. Aucun écran ne suspend encore une vitrine (ni l'application, ni `/admin/`) : créer un administrateur avec `make superuser` (à la racine), puis obtenir un jeton par code :
+    - `curl -s localhost:8001/api/v1/auth/otp/ -H 'Content-Type: application/json' -d '{"phone":"<numéro admin>"}'` (noter `challenge_id`) ;
+    - lire le code comme à l'étape 4 ;
+    - `curl -s localhost:8001/api/v1/auth/verify/ -H 'Content-Type: application/json' -d '{"phone":"<numéro admin>","code":"<code>","challenge_id":"<id>","device_id":"<uuidgen>"}'` (noter `access`) ;
+    - `curl -s localhost:8001/api/v1/backoffice/moderation/actions/ -H 'Authorization: Bearer <access>' -H 'Content-Type: application/json' -d '{"target":"shop","target_id":<id de la vitrine>,"action":"suspend","reason":"other"}'`.
+
+    « Ma vitrine » dit alors « suspendue ».
+14. Compte remis en client (administration `/admin/`, rôle du compte à « client », motif obligatoire) : sur « Ma vitrine », le texte « n'est pas professionnel » correspond à l'état de la vitrine (pas encore en ligne avec ou sans photo, en ligne, suspendue, fermée).
+15. Application construite et installée : `npm run build && npm run preview` (proxy à vérifier), installer l'application depuis le navigateur, puis refaire 9 et 11 : service worker (vitrine déjà vue consultable hors ligne) et impression de la feuille du QR depuis l'application installée.
 
 ## 10. Photos de présentation sur la page publique
 
@@ -144,3 +148,46 @@ Les poids d'images sont **indicatifs** : quatre images d'exemple, recadrées en 
 
 `test.slow()` avait été ajouté après des dépassements de 30 s dans un passage où des tests non touchés par FE-049 (`style.spec.ts`) dépassaient aussi : machine chargée. Mesure : chaque parcours de rendu prend 3,0 à 3,7 s seul, 9 à 13 s avec 8 navigateurs en parallèle (environ 35 s seulement pour la première vague à froid). Il n'était pas justifié ; il est retiré (2f014d4) et le parcours passe au délai ordinaire dans les passages complets suivants.
 
+
+## 12. Réponse à la revue QA (`docs/qa/FE-049-front.md`)
+
+Commits : `0d8f76c` (`test`), `830e385` (`fix`).
+
+**Mécanisme commun (BLOQUANT 1, MAJEUR 1 et 2, MINEUR 1)** : `lib/useDoubt.ts` et `components/ui/DoubtNotice.tsx`. Quand la réponse d'une écriture puis la relecture sont perdues, un « doute » est posé dans le cache de la session (il suit d'une page à l'autre). Il est levé par la prochaine lecture réussie. L'écran relit au retour du réseau, au retour sur l'écran, en revenant sur la page et par « Vérifier » ; aucune répétition automatique (test : nombre de lectures stable).
+
+| Écriture | Pendant le doute |
+|---|---|
+| Mise en ligne | « Mise en ligne à vérifier », statut « À vérifier », ni bouton de mise en ligne, ni « pas encore en ligne », ni partage ; la page du QR dit la même chose |
+| Renouvellement du QR | Ni code, ni feuille d'impression, ni « Télécharger », « Imprimer » ou « Renouveler » |
+| Ajout de photo | Ni compte ni « aucune photo », champ d'envoi caché ; si la photo n'est pas arrivée, « Réessayer l'ajout » renvoie le même média |
+| Retrait, ordre | Fenêtre fermée, boutons des photos désactivés, plus d'« Annuler » sur un état inconnu |
+
+Quand la relecture réussit, le retrait et l'ordre perdus sont aussi reconnus (succès si la photo a disparu, ou si l'ordre est celui demandé).
+
+| Réserve | Correction |
+|---|---|
+| MAJEUR 3 | `shop.notPro` a un texte par état (`pending`, `pendingNoPhoto`, `active`, `suspended`, fermée) |
+| MINEUR 2 | Ponctuation (`shop.present.hidden` : le rapport le nomme `shop.becomePro.hidden`) |
+| MINEUR 3 | La copie du téléphone garde le **nombre** de photos (aucune photo) : les places sont prises avant la réponse |
+| MINEUR 4 | La vue en grand est une entrée d'historique : « retour » la ferme ; « Fermer » appuyé deux fois ne recule qu'une fois |
+| MINEUR 5 | « Se reconnecter » sur la mise en ligne et « Télécharger » |
+| MINEUR 6 | QR relu au retour sur la page et au retour du réseau |
+| MINEUR 7 | Page quittée : le jeton n'est pas réécrit dans le cache ; un nouveau choix de fichier retire l'ancienne alerte |
+| MINEUR 8 | Deux tests ; chacun échoue quand on retire sa garde (vérifié par mutation) |
+| MINEUR 9 | §9 réécrit |
+| Test « double appui » | Cause : 1,5 s de réponse simulée et des écrans chargés à la demande, contre une attente de 1 s. La réponse est désormais libérée par le test et les écrans chargés d'avance ; aucun délai allongé (`test` à 15 s et attente à 5 s supprimés) |
+
+**Preuve de l'échec initial** (avant le code) : `27 failed | 87 passed (114)` sur les quatre fichiers touchés.
+
+**Autre changement nécessaire** : sur « Ma vitrine », une relecture manquée ne remplace plus toute la page par l'erreur quand la vitrine est déjà lue (le 403 continue de le faire). Sans cela, « Vérifier » hors ligne effaçait l'écran.
+
+**Choix à confirmer**
+1. Pendant un doute sur la mise en ligne, le partage et l'accès à la vue publique sont retirés.
+2. Un doute sur une photo met aussi « Ma vitrine » en « À vérifier » (même vitrine, même lecture).
+3. Les places des photos attendues sont des carrés neutres, sans animation.
+
+**Limites**
+- Si la relecture réussit alors que le serveur traite encore l'écriture, l'écran montre l'état d'avant, avec l'erreur.
+- La galerie des réalisations n'utilise pas ce mécanisme (non demandé).
+- La vue en grand reste ouverte après un rechargement de la page.
+- Retour du téléphone vérifié avec `goBack` de Chromium, pas avec le geste Android ; coupure réelle non essayée.
