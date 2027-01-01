@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LocateFixed, Save } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { ApiError, messageFor } from '../../api/errors';
@@ -40,6 +40,10 @@ interface Props {
   askConsent?: boolean;
   /** Message d'une erreur qui ne concerne aucun champ. */
   errorMessage?: (error: unknown) => string;
+  /** Ce qui est en cours, dit près du bouton. */
+  status?: string;
+  /** Sous le message d'erreur : de quoi le résoudre. */
+  bannerExtra?: ReactNode;
   /** Envoie la saisie ; lève l'erreur de l'API, ou renvoie un message d'information. */
   onSubmit: (values: ShopFormValues) => Promise<string | void>;
 }
@@ -56,6 +60,8 @@ export function ShopForm({
   onSubmit,
   askConsent = false,
   errorMessage = messageFor,
+  status,
+  bannerExtra,
 }: Props) {
   const { t } = useTranslation();
   const schema = useMemo(() => buildSchema(t), [t]);
@@ -184,6 +190,7 @@ export function ShopForm({
           {banner}
         </p>
       )}
+      {banner && bannerExtra}
       <section className={cx(styles.card, shop.section)} aria-labelledby="shop-activity">
         <h2 id="shop-activity">{t('shop.form.sections.activity')}</h2>
         <TextField
@@ -401,7 +408,7 @@ export function ShopForm({
           />
         </div>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {(status ?? notice) && <p role="status">{status ?? notice}</p>}
       <Button icon={Save} type="submit" className={shop.submit} disabled={pending}>
         {pending ? pendingLabel : submitLabel}
       </Button>

@@ -732,7 +732,13 @@
     "privacyFull": "Politique de confidentialité",
     "newWindow": "(nouvelle fenêtre)",
     "shopChanged": "Le texte sur les informations publiques a changé. Relisez-le, cochez de nouveau la case, puis créez votre vitrine.",
-    "shopUpdate": "Le texte sur les informations publiques a changé et n’est pas dans cette version. Mettez l’application à jour.",
+    "shopUpdate": "Le texte sur les informations publiques a changé. Mettez l’application à jour : votre vitrine n’est pas créée.",
+    "shopUpdateAction": "Mettre à jour",
+    "shopUpdateWarning": "La mise à jour recharge la page : il faudra saisir votre vitrine de nouveau.",
+    "shopPending": "Le texte sur les informations publiques est en cours de mise à jour. Votre vitrine n’est pas créée : réessayez plus tard.",
+    "shopChecking": "Vérification du texte à accepter…",
+    "shopUnreadable": "Nous n’avons pas pu vérifier le texte à accepter. Votre vitrine n’est pas créée, votre saisie reste. Appuyez de nouveau sur « Créer ma vitrine ».",
+    "shopOffline": "Hors ligne. Votre vitrine n’est pas créée : il faut le réseau. Votre saisie reste.",
     "shopNotPublished": "Cet accord n’est plus demandé. Appuyez de nouveau sur « Créer ma vitrine »."
   },
   "qr": {

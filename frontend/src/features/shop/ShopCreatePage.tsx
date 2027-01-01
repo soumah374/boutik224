@@ -1,18 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, mayHaveSucceeded, messageFor, needsReconnect, waitText } from '../../api/errors';
 import { useServices } from '../../app/ServicesContext';
 import { PageSkeleton } from '../../components/layout/AppShell';
 import { Redirect } from '../../components/layout/Redirect';
+import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
 import styles from '../../components/ui/Panels.module.css';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { useOnline } from '../../components/ui/useOnline';
 import { useStillOnPage } from '../../lib/useStillOnPage';
-import { usePublicProfileConsent } from '../legal/legalApi';
-import { canShow } from '../legal/legalState';
+import { ProofError, usePublicProfileConsent, type ProofFailure } from '../legal/legalApi';
+import { updateApp } from '../legal/updateApp';
 import { PROFILE_KEY, useProfile, type Profile } from '../profile/profileApi';
 import { CannotCreate } from './CannotCreate';
 import { PresentActivity } from './PresentActivity';
@@ -61,19 +63,33 @@ export default function ShopCreatePage() {
   const markOpened = useCallback(() => setOpenedAs((first) => first ?? role), [role]);
   const presenting = (openedAs ?? role) === 'client';
   const [refusal, setRefusal] = useState<Refusal>();
-  const consent = usePublicProfileConsent(presenting);
+  const consent = usePublicProfileConsent();
+  /** Ce qui empêche de joindre la preuve d'accord. */
+  const [blocked, setBlocked] = useState<ProofFailure>();
+  // Aussi en référence : le message d'un refus est composé avant le rendu suivant.
+  const refusedFor = useRef<ProofFailure>();
 
-  /** Refus lié au texte de la case : ce qu'il faut faire, selon la version relue. */
+  const blockedText = (failure: ProofFailure) =>
+    t(
+      {
+        unreadable: 'legal.shopUnreadable',
+        offline: 'legal.shopOffline',
+        update: 'legal.shopUpdate',
+        pending: 'legal.shopPending',
+      }[failure],
+    );
+
+  /** Refus lié au texte de la case : ce qu'il faut faire. */
   const errorText = (error: unknown) => {
+    if (error instanceof ProofError) return blockedText(error.failure);
     if (!(error instanceof ApiError)) return messageFor(error);
     if (error.code === 'rate_limited') {
       return t('shop.form.rateLimited', { wait: waitText(error.retryAfter) });
     }
     if (error.code === 'legal_not_published') return t('legal.shopNotPublished');
     if (error.code !== 'legal_version_outdated') return messageFor(error);
-    const online = consent.online();
-    const missing = online !== null && !canShow('publicProfile', online);
-    return t(missing ? 'legal.shopUpdate' : 'legal.shopChanged');
+    const failure = refusedFor.current;
+    return failure ? blockedText(failure) : t('legal.shopChanged');
   };
 
   /**
@@ -98,7 +114,13 @@ export default function ShopCreatePage() {
     // Lue à l'envoi, qui a pu attendre la création : le dernier rendu ne la connaît pas encore.
     const known = queryClient.getQueryData<Shop | null>(MY_SHOP_KEY);
     if (!known || known.id !== draft.createdId || known.status === 'closed') {
-      const version = consent.version();
+      setBlocked(undefined);
+      const version = presenting
+        ? await consent.proof().catch((error: unknown) => {
+            if (error instanceof ProofError) setBlocked(error.failure);
+            throw error;
+          })
+        : undefined;
       try {
         const body = {
           ...createPayload(values),
@@ -106,7 +128,10 @@ export default function ShopCreatePage() {
         };
         draft.createdId = (await create.mutateAsync(body)).id;
       } catch (error) {
-        if (error instanceof ApiError && error.code.startsWith('legal_')) await consent.reload();
+        if (error instanceof ApiError && error.code.startsWith('legal_')) {
+          refusedFor.current = await consent.reload();
+          setBlocked(refusedFor.current);
+        }
         if (!mayHaveSucceeded(error)) throw error;
         draft.createdId = (await recover(error, known === null)).id;
       }
@@ -173,6 +198,17 @@ export default function ShopCreatePage() {
               trades={trades}
               askConsent={presenting}
               errorMessage={errorText}
+              status={consent.checking ? t('legal.shopChecking') : undefined}
+              bannerExtra={
+                blocked === 'update' && (
+                  <div className={styles.column}>
+                    <Button variant="secondary" icon={RefreshCw} onClick={() => void updateApp()}>
+                      {t('legal.shopUpdateAction')}
+                    </Button>
+                    <p>{t('legal.shopUpdateWarning')}</p>
+                  </div>
+                )
+              }
               submitLabel={t('shop.form.create')}
               pendingLabel={t('shop.form.creating')}
               onSubmit={async (values) => {
