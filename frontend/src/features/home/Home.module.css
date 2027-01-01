@@ -43,6 +43,10 @@ main.home {
   margin-top: 0;
 }
 .discover {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1.5rem;
   margin: 2.25rem 0 0;
   text-align: center;
 }

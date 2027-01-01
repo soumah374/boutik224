@@ -1,5 +1,6 @@
 import { createApiClient, type ApiClient } from '../api/client';
 import { createTokenStore, type TokenStore } from '../api/tokens';
+import { createLoginResume, type LoginResumeMemory } from '../features/auth/loginResume';
 import { createSmsChallenges, type SmsChallenges } from '../features/auth/smsChallenge';
 import { createSmsGuard, type SmsGuard } from '../features/auth/smsGuard';
 import { createVerifyBlocks, type VerifyBlocks } from '../features/auth/verifyBlocks';
@@ -42,6 +43,8 @@ export interface Services {
   verifyBlocks: VerifyBlocks;
   /** Dernière demande de SMS, dont l'identifiant accompagne le code. */
   smsChallenges: SmsChallenges;
+  /** Étape de connexion quittée pour l'aide. */
+  loginResume: LoginResumeMemory;
   /** La seule porte vers une demande de SMS. */
   smsGuard: SmsGuard;
   /** Accueil des nouveaux venus : déjà vu sur cet appareil ? */
@@ -77,6 +80,9 @@ export function createServices(options: ServicesOptions = {}): Services {
   const welcome = createWelcome(storage);
   // Une personne connectée connaît l'application : jamais d'accueil pour elle, même déconnectée.
   if (tokens.hasSession()) welcome.done();
+  const loginResume = createLoginResume();
+  // Connexion ou fin de session : le numéro retenu pour l'aide ne sert plus.
+  tokens.subscribe(() => loginResume.clear());
   // Connecté, ici ou dans un autre onglet : la première connexion a annulé les codes en attente.
   tokens.subscribe(() => {
     if (!tokens.hasSession()) return;
@@ -92,6 +98,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     storage,
     verifyBlocks: createVerifyBlocks(),
     smsChallenges,
+    loginResume,
     smsGuard,
     welcome,
   };

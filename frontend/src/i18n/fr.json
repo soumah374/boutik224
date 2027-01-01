@@ -642,5 +642,10 @@
     "mine": "Vous avez déjà une vitrine ?",
     "signIn": "Se connecter",
     "present": "Vous êtes commerçant ou artisan ?"
+  },
+  "help": {
+    "link": "Aide et contact",
+    "fromLogin": "Aide : code non reçu ou compte bloqué",
+    "short": "Aide"
   }
 }

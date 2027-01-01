@@ -1,0 +1,153 @@
+/* Mots coupés et marges plafonnées : à police agrandie, rien ne sort de l'écran. */
+.help {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.75rem min(1rem, 16px) 1.5rem;
+  overflow-wrap: anywhere;
+}
+.help h1 {
+  margin: 0.25rem 0 1rem;
+}
+/* Titre focalisé par l'application pour être annoncé : rien à activer, pas de contour. */
+.help h1:focus {
+  outline: none;
+}
+.help h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+}
+.help h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1.125rem;
+}
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: min(1rem, 16px);
+  background: var(--surface-2);
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-card);
+}
+.warning svg {
+  flex: none;
+  color: var(--brand);
+}
+.warning p {
+  margin: 0;
+  font-weight: 600;
+}
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.summary a {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding: 0 min(0.875rem, 14px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  text-decoration: none;
+}
+.topic,
+.contact {
+  margin-top: 2rem;
+}
+/* L'en-tête reste en haut de l'écran : la cible d'un lien direct ne passe pas dessous. */
+.topic,
+.question,
+.contact {
+  scroll-margin-top: 6rem;
+}
+.question {
+  margin-bottom: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.question summary {
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding: 0.75rem min(1rem, 16px);
+  font-weight: 600;
+  cursor: pointer;
+}
+.answer {
+  padding: 0 min(1rem, 16px) 0.5rem;
+}
+.answer p {
+  margin: 0 0 0.75rem;
+}
+.link,
+.permalink {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--touch);
+}
+.link {
+  font-weight: 600;
+}
+.link svg {
+  flex: none;
+}
+.permalink {
+  color: var(--text-muted);
+}
+.contact {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.contact h2,
+.contact h3,
+.contact p {
+  margin: 0;
+}
+.contact h3 {
+  margin-top: 0.75rem;
+}
+.subject {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.subject select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-card);
+  color: inherit;
+  font: inherit;
+}
+.outside {
+  margin-top: 0.75rem;
+  text-align: center;
+  text-decoration: none;
+}
+.value {
+  color: var(--text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.hours {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact .reminder {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
