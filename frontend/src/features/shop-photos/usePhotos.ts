@@ -89,9 +89,7 @@ export function usePhotos(shopId: number) {
       }
     },
     onSuccess: (added) =>
-      update((photos) =>
-        photos.some(({ id }) => id === added.id) ? photos : [...photos, added],
-      ),
+      update((photos) => (photos.some(({ id }) => id === added.id) ? photos : [...photos, added])),
   });
 
   const reorder = useMutation({

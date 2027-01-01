@@ -24,16 +24,7 @@ interface Props {
   onRemove: (id: number) => void;
 }
 
-export function PhotoItem({
-  photo,
-  index,
-  count,
-  closed,
-  frozen,
-  kept,
-  onMove,
-  onRemove,
-}: Props) {
+export function PhotoItem({ photo, index, count, closed, frozen, kept, onMove, onRemove }: Props) {
   const { t } = useTranslation();
   const keptId = useId();
   const n = index + 1;

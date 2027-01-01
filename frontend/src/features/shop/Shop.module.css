@@ -141,3 +141,36 @@
 .notice a {
   text-decoration: none;
 }
+
+/* L'état de la vitrine, au-dessus de sa fiche. */
+.publication {
+  margin-bottom: 1.5rem;
+}
+.publication h2 {
+  font-size: 1.375rem;
+}
+.publication h2:focus {
+  outline: none;
+}
+.missing {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.missing li + li {
+  margin-top: 0.5rem;
+}
+.missing a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  font-weight: 600;
+}
+.missing svg {
+  flex: none;
+}

@@ -161,7 +161,7 @@ describe('mise en ligne', () => {
   it('double appui : une seule demande, même en quittant puis en revenant', async () => {
     const state = account();
     answer(state, async () => {
-      await delay(400);
+      await delay(1500);
       return state.activate();
     });
     const { user, back } = await open();
@@ -177,9 +177,9 @@ describe('mise en ligne', () => {
       await screen.findByRole('region', { name: 'Mise en ligne' }),
     ).findByRole('button', { name: 'Mise en ligne…' });
     await user.click(again);
-    await waitFor(() => expect(screen.getByText('En ligne', { selector: 'p' })).toBeVisible());
+    expect(await screen.findByText('En ligne', { selector: 'p' }, { timeout: 5000 })).toBeVisible();
     expect(state.posts).toBe(1);
-  });
+  }, 15000);
 
   it('réponse perdue alors qu’elle est en ligne : l’état est relu, aucune erreur', async () => {
     const state = account();
@@ -255,7 +255,7 @@ describe('mise en ligne', () => {
 
   it.each([
     ['invalid_transition', 409, {}, 'ne peut pas être mise en ligne dans son état actuel'],
-    ['not_owner', 403, {}, 'Vous n\'êtes pas le propriétaire de cette vitrine.'],
+    ['not_owner', 403, {}, "Vous n'êtes pas le propriétaire de cette vitrine."],
     ['account_disabled', 403, {}, 'Ce compte est désactivé.'],
     ['rate_limited', 429, { 'Retry-After': '120' }, 'Trop de demandes. Réessayez dans 2 minutes.'],
   ])('%s : un message juste', async (code, status, headers, message) => {
@@ -298,7 +298,10 @@ describe('états de la vitrine', () => {
       'href',
       '/vitrine/photos',
     );
-    expect(screen.getByRole('link', { name: 'Mon QR code' })).toHaveAttribute('href', '/vitrine/qr');
+    expect(screen.getByRole('link', { name: 'Mon QR code' })).toHaveAttribute(
+      'href',
+      '/vitrine/qr',
+    );
   });
 
   it('fermée : ni QR code', async () => {

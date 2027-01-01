@@ -151,7 +151,7 @@
     },
     "present": {
       "title": "Vous êtes commerçant ou artisan ?",
-      "text": "Préparez votre vitrine. Sa mise en ligne arrive bientôt dans l’application."
+      "text": "Préparez votre vitrine, puis mettez-la en ligne."
     }
   },
   "media": {
@@ -301,16 +301,15 @@
     "edit": "Modifier ma vitrine",
     "whatsappLink": "Écrire sur WhatsApp",
     "closedDay": "Fermé",
-    "laterNote": "La mise en ligne de la vitrine arrive bientôt.",
     "none": {
       "title": "Vous n'avez pas encore de vitrine",
       "text": "Créez votre vitrine pour faire connaître votre activité.",
       "create": "Créer ma vitrine"
     },
     "status": {
-      "registered": "Inscrite",
-      "phone_verified": "Numéro vérifié",
-      "active": "Active",
+      "registered": "Pas encore en ligne",
+      "phone_verified": "Pas encore en ligne",
+      "active": "En ligne",
       "suspended": "Suspendue",
       "closed": "Fermée"
     },
@@ -342,7 +341,7 @@
       "unchanged": "Aucune modification à enregistrer.",
       "savedExceptNew": "Enregistré, sauf ce que vous avez saisi depuis.",
       "closed": "Cette vitrine est fermée et ne peut plus être modifiée.",
-      "incomplete": "Une vitrine active doit garder : {{missing}}.",
+      "incomplete": "Une vitrine en ligne doit garder : {{missing}}.",
       "missing": {
         "name": "le nom",
         "trades": "les métiers",
@@ -426,13 +425,13 @@
     },
     "notice": {
       "exists": "Vous avez déjà une vitrine : la voici.",
-      "created": "Votre vitrine est créée. Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
+      "created": "Votre vitrine est créée. Elle n’est pas encore visible du public.",
       "saved": "Vos modifications sont enregistrées.",
-      "becamePro": "Votre vitrine est créée. Votre compte est maintenant professionnel. Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
-      "realizations": "Vous pouvez déjà préparer vos réalisations, les photos de votre travail. Elles ne remplacent pas la photo de présentation demandée pour la mise en ligne.",
-      "addRealizations": "Ajouter des réalisations",
-      "notYetOnline": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
-      "notVisible": "Elle n’est pas visible du public."
+      "becamePro": "Votre vitrine est créée. Votre compte est maintenant professionnel. Elle n’est pas encore visible du public.",
+      "notYetOnline": "Elle n’est pas encore visible du public.",
+      "notVisible": "Elle n’est pas visible du public.",
+      "next": "Prochaine étape : ajoutez une photo de présentation, puis mettez votre vitrine en ligne.",
+      "addPhoto": "Ajouter une photo"
     },
     "publicLink": "Vue publique",
     "manage": "Gérer ma vitrine",
@@ -446,12 +445,12 @@
       "public": "Votre vitrine n’est pas encore visible du public. Une fois en ligne, tout le monde verra ce que vous y avez mis : nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position, si vous la donnez, photos et réalisations.",
       "consent": "J’ai compris : je deviens professionnel et ces informations seront publiques.",
       "consentRequired": "Cochez la case pour créer votre vitrine.",
-      "hidden": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application. Pour la mettre en ligne, il faudra un métier, un quartier et une photo de présentation.",
+      "hidden": "Elle n’est pas encore visible du public : vous la mettrez en ligne quand elle sera prête : il faudra un métier, un quartier et une photo de présentation.",
       "home": "Si votre atelier est chez vous, la position montre votre domicile.",
       "account": "Le numéro de votre compte n’est pas affiché, sauf si vous le saisissez ici.",
       "overview": {
         "page": "Votre vitrine sera une page publique pour faire connaître votre activité.",
-        "hidden": "Elle n’est pas encore visible du public : sa mise en ligne arrive bientôt dans l’application.",
+        "hidden": "Elle n’est pas encore visible du public : vous la mettrez en ligne après avoir ajouté un métier, un quartier et une photo.",
         "later": "Les annonces et la carte de fidélité arrivent bientôt pour les professionnels.",
         "pro": "En la créant, vous devenez professionnel, sans validation de l’équipe."
       }
@@ -464,8 +463,42 @@
       "other": "Ce compte ne peut pas créer de vitrine. Adressez-vous à l’équipe {{brand}}.",
       "profile": "Voir mon profil"
     },
-    "notPro": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Votre vitrine reste en place et vous pouvez la modifier.",
-    "notProClosed": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos."
+    "notPro": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez toujours modifier votre vitrine, retirer ou réordonner ses photos, la mettre en ligne et afficher son QR code.",
+    "notProClosed": "Votre compte n’est pas professionnel : vous ne pouvez pas ajouter de photos. Vous pouvez encore en retirer.",
+    "myPhotos": "Photos de ma vitrine",
+    "myQr": "Mon QR code",
+    "publish": {
+      "title": "Mise en ligne",
+      "pendingTitle": "Votre vitrine n’est pas encore en ligne",
+      "onlyYou": "Vous seul la voyez.",
+      "ready": "Tout est prêt.",
+      "missing": "Il manque :",
+      "requirements": {
+        "name": "Donner un nom à la vitrine",
+        "trades": "Choisir un métier",
+        "quartier": "Choisir un quartier",
+        "photo": "Ajouter une photo de présentation"
+      },
+      "photoRefused": "Une photo de présentation manque, et votre compte ne peut plus en ajouter. Adressez-vous à l’équipe {{brand}}.",
+      "public": "En ligne, tout le monde verra ce que vous y avez mis : nom, description, métiers, quartier, horaires, numéros de téléphone et WhatsApp, position, si vous la donnez, photos et réalisations.",
+      "submit": "Mettre ma vitrine en ligne",
+      "sending": "Mise en ligne…",
+      "blocked": "Complétez d’abord ce qui manque.",
+      "onlineTitle": "Votre vitrine est en ligne",
+      "online": "Tout le monde peut la voir.",
+      "done": "Tout le monde peut la voir. Partagez son lien ou affichez votre QR code.",
+      "view": "Voir la page publique",
+      "qr": "Afficher mon QR code",
+      "suspendedTitle": "Votre vitrine est suspendue",
+      "suspended": "Le public ne la voit plus. Pour en savoir plus, adressez-vous à l’équipe {{brand}}.",
+      "closedTitle": "Votre vitrine est fermée",
+      "closed": "Le public ne la voit plus et elle ne peut plus être modifiée.",
+      "errors": {
+        "incomplete": "Il manque encore quelque chose : voyez la liste.",
+        "transition": "Votre vitrine ne peut pas être mise en ligne dans son état actuel.",
+        "rateLimited": "Trop de demandes. Réessayez dans {{wait}}."
+      }
+    }
   },
   "ui": {
     "loading": "Chargement",
