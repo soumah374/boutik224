@@ -190,7 +190,7 @@ def request_otp(raw_phone: str, client_ip: str, channel: str = "sms") -> str:
         else:
             from . import email_login  # import différé : email_login importe ce module
 
-            email_login.publish_dispatch(
+            email_login.publish(
                 email_login.LoginCode(phone, code, challenge_id, address, channel, mail_allowed)
             )
     except Exception as exc:
@@ -200,7 +200,7 @@ def request_otp(raw_phone: str, client_ip: str, channel: str = "sms") -> str:
     return challenge_id
 
 
-def publish_delivery(task: Task, token: str) -> None:
+def publish_delivery(task: Task, token: str, *, countdown: int | None = None) -> None:
     """Publie un envoi, avec une attente bornée si le broker est lent.
 
     Le code ne transite jamais en clair par le broker : le message porte un jeton Fernet (dont le
@@ -209,6 +209,7 @@ def publish_delivery(task: Task, token: str) -> None:
     """
     task.apply_async(
         args=[str(uuid.uuid4()), token],
+        countdown=countdown,
         expires=int(settings.OTP_TTL_SECONDS),
         retry=True,
         retry_policy={
@@ -266,8 +267,6 @@ def abandon_otp_sms(token: str, *, error_type: str) -> None:
     logger.error("otp_sms_failed", extra={"error_type": error_type})
     try:
         data = json.loads(decrypt(token))
-        if data.get("k"):  # demande par e-mail ou les deux (voir `email_login`)
-            return
         phone_hash, challenge_id = blind_index(str(data["p"])), str(data["r"])
         address = data.get("a")  # absent des messages de la version précédente
     except (ValueError, KeyError, TypeError, AttributeError, DecryptionError):

@@ -97,7 +97,10 @@ def test_a_verified_change_survives_a_redis_failure_afterwards(client, user, ema
 # ------------------------------------------------------------------ worker
 
 
-@pytest.mark.parametrize("deliver", [code_delivery.deliver_account_code, email_login.dispatch])
+@pytest.mark.parametrize(
+    "deliver",
+    [code_delivery.deliver_account_code, email_login.run_slot, email_login.run_check],
+)
 def test_unreadable_and_expired_messages_send_nothing(sms_outbox, email_outbox, deliver):
     identifier = str(uuid.uuid4())
     for token in ("illisible", encrypt("pas du JSON"), encrypt("{}")):
@@ -108,11 +111,8 @@ def test_unreadable_and_expired_messages_send_nothing(sms_outbox, email_outbox, 
     assert sms_outbox == [] and email_outbox == []
 
 
-@pytest.mark.parametrize(
-    "abandon", [code_delivery.abandon_account_code, email_login.abandon_otp_email]
-)
-def test_abandoning_an_unreadable_message_is_harmless(abandon, caplog):
-    abandon("illisible", error_type="Test")
+def test_abandoning_an_unreadable_message_is_harmless(caplog):
+    code_delivery.abandon_account_code("illisible", error_type="Test")
     assert "failed" in caplog.text
 
 

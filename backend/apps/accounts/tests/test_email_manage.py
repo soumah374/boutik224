@@ -2,6 +2,7 @@
 
 import pytest
 
+from apps.accounts import tasks
 from apps.accounts.models import AdminOtpIssue, User
 from apps.core.crypto import blind_index
 from apps.core.mailer import EmailTemporaryError, InMemoryEmailSender
@@ -376,6 +377,8 @@ def test_promoted_team_account_cannot_use_its_address_to_confirm(api_client):
 
 
 def test_api_says_which_channels_are_open(api_client, settings):
+    tasks.otp_worker_heartbeat.apply()
+    tasks.email_worker_heartbeat.apply()
     assert api_client.get(CHANNELS_URL).json() == {"sms": True, "email": True}
     settings.EMAIL_PROVIDER = ""
     settings.SMS_PROVIDERS = []
@@ -431,7 +434,6 @@ def test_ip_and_global_email_quotas(client, email_outbox, settings, name):
 
 
 def test_broker_outage_is_unavailable_and_keeps_no_code(client, monkeypatch):
-    from apps.accounts import tasks
     from apps.core.redis_client import get_redis
 
     def fail(*args, **kwargs):

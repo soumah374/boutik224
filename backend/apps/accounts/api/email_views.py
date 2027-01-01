@@ -13,7 +13,7 @@ from apps.core.client_ip import get_client_ip
 from apps.core.mailer import email_is_enabled
 from apps.core.sms import sms_is_configured
 
-from .. import email_services
+from .. import email_services, worker_health
 from . import serializers
 from .views import _current_device_pk, _error, _user
 
@@ -53,13 +53,19 @@ class ChannelsView(APIView):
         summary="Canaux disponibles pour recevoir un code",
         description=(
             "État de la plateforme, identique pour tout le monde : ne dit rien d'un compte. "
-            "`email: false` : ne proposer ni le choix du canal ni l'ajout d'une adresse."
+            "`email: false` : ne proposer ni le choix du canal ni l'ajout d'une adresse (canal "
+            "éteint, ou envoi d'e-mails momentanément muet)."
         ),
         responses={200: serializers.ChannelsSerializer},
         examples=[OpenApiExample("Les deux", value={"sms": True, "email": True})],
     )
     def get(self, request: Request) -> Response:
-        return Response({"sms": sms_is_configured(), "email": email_is_enabled()})
+        return Response(
+            {
+                "sms": sms_is_configured(),
+                "email": email_is_enabled() and worker_health.email_ready(),
+            }
+        )
 
 
 class EmailConfirmationView(APIView):

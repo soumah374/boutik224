@@ -25,12 +25,11 @@ def queue_of(task) -> str:
 
 def test_every_smtp_task_has_its_own_queue():
     for task in (
-        tasks.send_otp_email,
         tasks.send_account_email,
         tasks.send_previous_address_notice,
     ):
         assert queue_of(task) == "emails", task.name
-    for task in (tasks.send_otp_sms, tasks.dispatch_otp, tasks.send_account_code):
+    for task in (tasks.send_otp_sms, tasks.otp_fallback_check, tasks.send_account_code):
         assert queue_of(task) == "default", task.name
 
 

@@ -105,7 +105,7 @@ services:
       # peuvent coïncider, donc les noms de fichiers). /metrics lit aussi celui du worker (volume
       # en lecture seule) : c'est ainsi que les compteurs des tâches Celery sont exposés.
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-api
-      METRICS_EXTRA_MULTIPROC_DIRS: /prometheus/worker,/prometheus/emails
+      METRICS_EXTRA_MULTIPROC_DIRS: /prometheus/worker,/prometheus/emails,/prometheus/otp
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-insecure-key}
       # Clés de DÉVELOPPEMENT uniquement (insécurisées, jamais en prod/staging).
@@ -154,6 +154,7 @@ services:
       - ../openapi:/openapi
       - metrics-worker:/prometheus/worker:ro
       - metrics-emails:/prometheus/emails:ro
+      - metrics-otp:/prometheus/otp:ro
     ports:
       - "${API_PORT:-8001}:8000"
     depends_on:
@@ -209,6 +210,22 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  worker-otp:
+    # Codes demandés par e-mail (file `otp`) : chaque tâche garde son exécutant 500 ms, quel que
+    # soit le numéro ; 4 exécutants = 8 demandes par seconde.
+    build: .
+    command: sh -c "python -m apps.core.prom_multiproc && exec celery -A config worker -l info -Q otp -n otp@%h --concurrency=4"
+    environment:
+      <<: *api-env
+      PROMETHEUS_MULTIPROC_DIR: /prometheus/otp  # lu par l'API
+    volumes:
+      - .:/app
+      - metrics-otp:/prometheus/otp
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
   beat:
     # Planificateur : relais de l'outbox, rafraîchissement des statuts SMS. UNE seule instance.
     build: .
@@ -229,3 +246,4 @@ volumes:
   rabbitmqdata:
   metrics-worker:  # métriques du worker Celery, lues par l'API (/metrics)
   metrics-emails:  # celles du worker des e-mails (un dossier par service)
+  metrics-otp:  # celles du worker des codes

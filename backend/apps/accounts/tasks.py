@@ -9,7 +9,7 @@ from django.conf import settings
 from apps.core.mailer import EmailPermanentError
 from apps.core.sms import SmsPermanentError
 
-from . import code_delivery, email_login, email_notices, services
+from . import code_delivery, email_login, email_notices, services, worker_health
 from .delivery import DeliveryOutcome
 
 logger = logging.getLogger(__name__)
@@ -29,7 +29,7 @@ def _run(
     """Essais bornés par `OTP_SMS_MAX_ATTEMPTS` (le premier compris) ; au dernier échec,
     `abandon`. Un refus définitif n'est pas réessayé : il serait refusé aussi (et coûterait un
     envoi de plus)."""
-    redelivered = bool((task.request.delivery_info or {}).get("redelivered"))
+    redelivered = _redelivered(task)
     attempt = task.request.retries + 1
     try:
         outcome = deliver(redelivered)
@@ -65,28 +65,30 @@ def send_otp_sms(self: Task, delivery_id: str, token: str) -> str:
     )
 
 
-@shared_task(bind=True, name="apps.accounts.tasks.dispatch_otp", max_retries=None)
-def dispatch_otp(self: Task, delivery_id: str, token: str) -> str:
-    """Choisit SMS ou e-mail pour un code demandé par `email` ou `both` (BE-014-a)."""
-    return _run(
-        self,
-        token,
-        lambda redelivered: email_login.dispatch(delivery_id, token, redelivered=redelivered),
-        services.abandon_otp_sms,
-    )
+def _redelivered(task: Task) -> bool:
+    return bool((task.request.delivery_info or {}).get("redelivered"))
 
 
-@shared_task(bind=True, name="apps.accounts.tasks.send_otp_email", max_retries=None)
-def send_otp_email(self: Task, delivery_id: str, token: str) -> str:
-    """Envoie par e-mail un code de connexion (publié par `dispatch_otp`)."""
-    return _run(
-        self,
-        token,
-        lambda redelivered: email_login.deliver_otp_email(
-            delivery_id, token, redelivered=redelivered
-        ),
-        email_login.abandon_otp_email,
-    )
+@shared_task(bind=True, name="apps.accounts.tasks.otp_slot")
+def otp_slot(self: Task, delivery_id: str, token: str) -> str:
+    """Code demandé par `email` ou `both` : durée fixe, envoi à part (voir `email_login`)."""
+    return email_login.run_slot(delivery_id, token, redelivered=_redelivered(self)).value
+
+
+@shared_task(bind=True, name="apps.accounts.tasks.otp_fallback_check")
+def otp_fallback_check(self: Task, delivery_id: str, token: str) -> str:
+    """Programmé à chaque demande `email` / `both` : SMS si rien n'est parti."""
+    return email_login.run_check(delivery_id, token, redelivered=_redelivered(self)).value
+
+
+@shared_task(name="apps.accounts.tasks.otp_worker_heartbeat")
+def otp_worker_heartbeat() -> None:
+    worker_health.beat(worker_health.OTP)
+
+
+@shared_task(name="apps.accounts.tasks.email_worker_heartbeat")
+def email_worker_heartbeat() -> None:
+    worker_health.beat(worker_health.EMAILS)
 
 
 def _run_account_code(task: Task, delivery_id: str, token: str) -> str:

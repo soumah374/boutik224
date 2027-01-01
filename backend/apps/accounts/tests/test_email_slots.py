@@ -273,9 +273,11 @@ def test_a_failed_email_is_retried_then_replaced_by_sms(
 def test_a_failed_sms_is_retried_and_the_code_kept(api_client, settings, failure, attempts):
     settings.OTP_SMS_RETRY_DELAY = 0
     account("unknown")
-    with mock.patch.object(email_login, "send_sms", side_effect=failure("panne")) as send:
-        with mock.patch.object(tasks.otp_fallback_check, "apply_async"):
-            ask(api_client)
+    with (
+        mock.patch.object(email_login, "send_sms", side_effect=failure("panne")) as send,
+        mock.patch.object(tasks.otp_fallback_check, "apply_async"),
+    ):
+        ask(api_client)
     assert send.call_count == attempts and get_redis().keys("otp:code:*")
 
 

@@ -27,3 +27,10 @@ OTP_EMAIL_FAILED = Counter(
     "boutik_otp_email_failed_total",
     "E-mails de code abandonnés après épuisement des essais.",
 )
+
+OTP_FALLBACK = Counter(
+    "boutik_otp_fallback_total",
+    "Codes repartis par SMS, rien n'étant parti à temps (worker des codes muet ou en retard).",
+)
+# La série existe dès le démarrage : sans elle, `increase()` manquerait le premier dépassement.
+QUOTA_REACHED.labels(scope="email_global")

@@ -214,6 +214,12 @@ OTP_IP_WINDOW_SECONDS = env.int("OTP_IP_WINDOW_SECONDS", default=3600)
 # redélivrances du broker) et attente `base * 2^(essai-1)` en secondes entre deux essais.
 OTP_SMS_MAX_ATTEMPTS = env.int("OTP_SMS_MAX_ATTEMPTS", default=3)
 OTP_SMS_RETRY_DELAY = env.float("OTP_SMS_RETRY_DELAY", default=5.0)
+# Codes par e-mail (BE-014-a) : durée fixe d'une tâche d'envoi (ms), puis délai après lequel le
+# code part par SMS si rien n'est parti (secondes ; le code reste valable au moins 60 s ensuite).
+OTP_SLOT_MS = validate_int_range("OTP_SLOT_MS", env("OTP_SLOT_MS", default="500"), 100, 5000)
+OTP_EMAIL_FALLBACK_SECONDS = validate_int_range(
+    "OTP_EMAIL_FALLBACK_SECONDS", env("OTP_EMAIL_FALLBACK_SECONDS", default="60"), 10, 240
+)
 
 # Codes générés depuis l'admin (BE-014-b) : quota par membre du staff, à part de celui du numéro.
 ADMIN_OTP_LIMIT = env.int("ADMIN_OTP_LIMIT", default=20)
@@ -633,15 +639,20 @@ OUTBOX_RELAY_INTERVAL = env.float("OUTBOX_RELAY_INTERVAL", default=5.0)
 # Exchange et clé propres à chaque file (sinon `events` serait liée à l'exchange `default`).
 NOTIFICATIONS_QUEUE = "notifications"
 EMAILS_QUEUE = "emails"  # SMTP, lent : worker à part, jamais la file des SMS (BE-014-a)
+OTP_QUEUE = "otp"  # codes demandés par e-mail : durée fixe par tâche (accounts/email_login)
 CELERY_TASK_QUEUES = tuple(
     Queue(name, Exchange(name), routing_key=name)
-    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE, EMAILS_QUEUE)
+    for name in ("default", OUTBOX_EVENTS_QUEUE, NOTIFICATIONS_QUEUE, EMAILS_QUEUE, OTP_QUEUE)
 )
 # Seul l'envoi (appels réseau lents) est isolé ; reprise et purge restent sur `default`.
 CELERY_TASK_ROUTES = {
     "apps.core.notifications.tasks.deliver_notification": {"queue": NOTIFICATIONS_QUEUE},
     "apps.loyalty.tasks.send_balance_sms": {"queue": NOTIFICATIONS_QUEUE},
-    "apps.accounts.tasks.send_otp_email": {"queue": EMAILS_QUEUE},
+    "apps.accounts.tasks.otp_slot": {"queue": OTP_QUEUE},
+    "apps.accounts.tasks.otp_worker_heartbeat": {"queue": OTP_QUEUE},
+    "apps.accounts.tasks.email_worker_heartbeat": {"queue": EMAILS_QUEUE},
+    # Dure un appel de plus par SMS en attente : jamais sur les exécutants des codes (BE-014-a).
+    "apps.core.tasks.refresh_sms_statuses": {"queue": NOTIFICATIONS_QUEUE},
     "apps.accounts.tasks.send_account_email": {"queue": EMAILS_QUEUE},
     "apps.accounts.tasks.send_previous_address_notice": {"queue": EMAILS_QUEUE},
 }
@@ -734,6 +745,14 @@ CELERY_BEAT_SCHEDULE = {
     "admin-otp-trace-purge": {
         "task": "apps.accounts.tasks.purge_admin_otp_traces",
         "schedule": crontab(hour=3, minute=0),
+    },
+    **{
+        f"accounts-{name.replace('_', '-')}": {
+            "task": f"apps.accounts.tasks.{name}",
+            "schedule": 30.0,
+            "options": {"expires": 30},
+        }
+        for name in ("otp_worker_heartbeat", "email_worker_heartbeat")
     },
     "accounts-purge-previous-email-addresses": {
         "task": "apps.accounts.tasks.purge_previous_email_addresses",

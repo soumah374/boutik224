@@ -225,19 +225,16 @@ def test_a_retried_message_counts_once_on_the_box(settings):
     assert not email_quota.allow_box(EMAIL, "autre", "message-3")
 
 
-def test_a_second_dispatch_attempt_counts_the_box_once(api_client, email_outbox, settings):
-    settings.OTP_SMS_RETRY_DELAY = 0
+def test_a_redelivered_slot_counts_the_box_once(api_client, email_outbox):
     victim("with_email")
-    real = tasks.send_otp_email.apply_async
-    failures = iter([RuntimeError("broker")])
-
-    def flaky(*args, **kwargs):
-        for error in failures:
-            raise error
-        return real(*args, **kwargs)
-
-    with mock.patch.object(tasks.send_otp_email, "apply_async", side_effect=flaky):
+    with (
+        mock.patch.object(tasks.otp_slot, "apply_async") as published,
+        mock.patch.object(tasks.otp_fallback_check, "apply_async"),
+    ):
         ask(api_client, VICTIM)
+    args = published.call_args.kwargs["args"]
+    tasks.otp_slot.apply(args=args)
+    tasks.otp_slot.apply(args=args)
     box = [
         str(get_redis().get(key))
         for key in get_redis().keys("email:quota:box:*")

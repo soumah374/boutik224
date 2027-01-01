@@ -120,7 +120,8 @@ def test_request_is_identical_for_every_account(api_client, django_assert_num_qu
         get_redis().flushdb()
         with (
             mock.patch.object(tasks.send_otp_sms, "apply_async") as sms_task,
-            mock.patch.object(tasks.dispatch_otp, "apply_async") as dispatch_task,
+            mock.patch.object(tasks.otp_slot, "apply_async") as slot_task,
+            mock.patch.object(tasks.otp_fallback_check, "apply_async") as check_task,
             django_assert_num_queries(0),
         ):
             response = ask(api_client, channel, phone=phone)
@@ -134,12 +135,13 @@ def test_request_is_identical_for_every_account(api_client, django_assert_num_qu
                 len(body["challenge_id"]),
                 comparable_headers(response),
                 sms_task.call_count,
-                dispatch_task.call_count,
+                slot_task.call_count,
+                check_task.call_count,
                 shapes,
             )
         )
     assert all(one == seen[0] for one in seen), seen
-    assert seen[0][4] + seen[0][5] == 1
+    assert seen[0][4:7] == ((1, 0, 0) if channel == "sms" else (0, 1, 1))
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -289,13 +291,13 @@ def test_the_sms_channel_still_gives_the_request_back(api_client, settings):
     assert get_redis().keys(f"otp:code:{blind_index(PHONE)}:*") == []
 
 
-def test_dispatch_redelivery_sends_once(api_client, sms_outbox, email_outbox):
+def test_slot_redelivery_sends_once(api_client, sms_outbox, email_outbox):
     account("with_email")
-    with mock.patch.object(tasks.dispatch_otp, "apply_async") as published:
+    with mock.patch.object(tasks.otp_slot, "apply_async") as published:
         ask(api_client, "both")
     args = published.call_args.kwargs["args"]
-    tasks.dispatch_otp.apply(args=args)
-    tasks.dispatch_otp.apply(args=args)
+    tasks.otp_slot.apply(args=args)
+    tasks.otp_slot.apply(args=args)
     assert (len(sms_outbox), len(email_outbox)) == (1, 1)
 
 
@@ -362,7 +364,8 @@ def test_concurrent_requests_on_mixed_channels_share_one_quota(api_client, setti
     # Les remplacements sont posés une fois pour tous les fils.
     with (
         mock.patch.object(tasks.send_otp_sms, "apply_async"),
-        mock.patch.object(tasks.dispatch_otp, "apply_async"),
+        mock.patch.object(tasks.otp_slot, "apply_async"),
+        mock.patch.object(tasks.otp_fallback_check, "apply_async"),
         ThreadPoolExecutor(max_workers=len(channels)) as pool,
     ):
 

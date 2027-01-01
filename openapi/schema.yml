@@ -392,7 +392,7 @@ paths:
       operationId: auth_channels
       description: 'État de la plateforme, identique pour tout le monde : ne dit rien
         d''un compte. `email: false` : ne proposer ni le choix du canal ni l''ajout
-        d''une adresse.'
+        d''une adresse (canal éteint, ou envoi d''e-mails momentanément muet).'
       summary: Canaux disponibles pour recevoir un code
       tags:
       - Authentification

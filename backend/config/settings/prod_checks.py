@@ -23,7 +23,16 @@ MIN_DISTINCT_CHARS = 10
 MAX_TRUSTED_PROXY_COUNT = 5
 EMAIL_SECURITY_MODES = ("starttls", "tls")  # jamais en clair
 # Suffixes de noms jamais routés sur Internet.
-LOCAL_SUFFIXES = (".localhost", ".local", ".internal")
+LOCAL_SUFFIXES = (
+    ".localhost",
+    ".localdomain",
+    ".local",
+    ".internal",
+    ".lan",
+    ".home.arpa",
+    ".corp",
+)
+NAT64 = ipaddress.ip_network("64:ff9b::/96")  # porte une adresse IPv4, locale comprise
 
 # Une clé qui contient l'un de ces marqueurs est une clé de développement, de test ou un
 # gabarit : refusée en production (comparaison insensible à la casse).
@@ -269,7 +278,8 @@ def is_public_host(host: str) -> bool:
         numeric = last.isdigit() or last.startswith("0x")
         return "." in name and not numeric and not name.endswith(LOCAL_SUFFIXES)
     mapped = getattr(address, "ipv4_mapped", None)
-    return (mapped or address).is_global and not address.is_multicast
+    effective = mapped or address
+    return effective.is_global and not effective.is_multicast and effective not in NAT64
 
 
 def validate_email(values: Mapping[str, str], security: str) -> None:
