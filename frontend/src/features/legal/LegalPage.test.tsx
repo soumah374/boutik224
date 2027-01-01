@@ -53,7 +53,7 @@ describe.each(PAGES)('%s', (path, title, text) => {
     await page(title);
     expect(banner()).not.toBeInTheDocument();
     expect(screen.queryByText(/à compléter/)).not.toBeInTheDocument();
-    expect(screen.getByText('Version du 1 janvier 2027')).toBeInTheDocument();
+    expect(screen.getByText('Version du 1er janvier 2027')).toBeInTheDocument();
   });
 
   it('marqué validé mais incomplet : reste un projet', async () => {
