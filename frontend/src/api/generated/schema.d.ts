@@ -107,7 +107,7 @@ export interface paths {
         };
         /**
          * Canaux disponibles pour recevoir un code
-         * @description État de la plateforme, identique pour tout le monde : ne dit rien d'un compte. `email: false` : ne proposer ni le choix du canal ni l'ajout d'une adresse.
+         * @description État de la plateforme, identique pour tout le monde : ne dit rien d'un compte. `email: false` : ne proposer ni le choix du canal ni l'ajout d'une adresse (canal éteint, ou envoi d'e-mails momentanément muet).
          */
         get: operations["auth_channels"];
         put?: never;
