@@ -64,3 +64,16 @@
     grid-template-columns: 7.5rem minmax(0, 1fr);
   }
 }
+/* La photo qui présente la vitrine. */
+.cover {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--brand);
+  border-radius: 999px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.next {
+  justify-self: start;
+}

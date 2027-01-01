@@ -13,7 +13,7 @@ import { NoShop } from '../shop/NoShop';
 import { NotProNotice, useNotPro } from '../shop/NotProNotice';
 import { useMyShop, type Shop } from '../shop/shopApi';
 import { GalleryManager } from './GalleryManager';
-import styles from './ShopRealizations.module.css';
+import styles from '../../components/ui/PhotoList.module.css';
 
 function Failure({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (

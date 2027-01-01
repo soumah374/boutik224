@@ -8,12 +8,11 @@ import panels from '../../components/ui/Panels.module.css';
 import { Photo } from '../../components/ui/Photo';
 import { RetryButton } from '../../components/ui/RetryButton';
 import { TextField } from '../../components/ui/TextField';
+import type { Direction } from '../../lib/useReorder';
 import type { Realization } from '../shop-public/useRealizations';
 import { captionError, MAX_CAPTION } from './caption';
-import styles from './ShopRealizations.module.css';
+import styles from '../../components/ui/PhotoList.module.css';
 import { galleryMessage, isItemGone, isShopClosed, type Gallery } from './useGallery';
-
-export type Direction = 'up' | 'down';
 
 interface CaptionFormProps {
   item: Realization;
