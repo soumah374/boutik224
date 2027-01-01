@@ -194,7 +194,8 @@ describe('Code de l’équipe : étape code', () => {
     await user.type(input, '048213');
     await user.click(screen.getByRole('button', { name: 'Se connecter' }));
     await screen.findByRole('heading', { name: 'Mariama Diallo' });
-    await waitFor(() => expect(storage.length).toBe(3));
+    // device_id, jeton, repère de session et « accueil déjà vu » (FE-044).
+    await waitFor(() => expect(storage.length).toBe(4));
     const values = Array.from({ length: storage.length }, (_, i) =>
       storage.getItem(storage.key(i)!),
     ).join();
