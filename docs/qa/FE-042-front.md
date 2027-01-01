@@ -1,9 +1,11 @@
 # Rapport QA FE-042 – front
 
 **Date :** 2027-01-01
-**Commit examiné :** 7585c36 (base 191a8e1)
+**Commit examiné :** 5f62d2b (contre-vérification, section 7) ; première revue sur 7585c36 (base 191a8e1)
 **VERDICT : APPROUVÉ**
-BLOQUANT : 0 · MAJEUR : 2 · MINEUR : 9
+BLOQUANT : 0 · MAJEUR : 0 · MINEUR : 2
+
+Les sections 1 à 6 sont la première revue (0 BLOQUANT, 2 MAJEUR, 9 MINEUR), gardée telle quelle.
 
 ## 1. Discipline TDD
 
@@ -117,3 +119,73 @@ Contrôlées contre le code, le contrat et les passations. Aucune réponse fauss
 Vrai backend, téléphone réel, application installée, iOS/Safari, lecteur d'écran, ouverture réelle de WhatsApp, du téléphone et de la messagerie, Lighthouse, `npm audit`, Stryker.
 
 Réserve de méthode : au lancement de ma passe Playwright complète, un processus de test tournait peut-être dans `fe049-node` et je n'ai pas attendu. La passe est verte (335 sur 335) ; elle a pu en revanche charger la passe de l'autre tâche.
+
+## 7. Contre-vérification du 2027-01-01 (commit 5f62d2b)
+
+Corrections : 67b65d8 et 1608762 (tests), af05014 (correctif), b343e0f (test). La fusion de main par-dessus (4cb57d4) ne touche ni `frontend/` ni `openapi/`.
+
+### Contrôles
+
+Conteneur `fe042-node`, copie `/opt/repo` resynchronisée et comparée : aucun écart.
+
+| Vérification | Résultat |
+|--------------|----------|
+| `npm run lint`, `typecheck`, `build` | sans erreur |
+| Vitest, dossiers `help`, `auth`, `profile`, `shop`, `home`, `config`, `app`, `i18n`, `api`, `layout` | 49 fichiers, 980 passés, aucun avertissement `act` |
+| Playwright : `help login devenir-pro home account connexion-profil session page-loading theme welcome` | 173 passés ; `fe049-node` au repos avant et après |
+| Bundle initial | 117,39 Ko gzip (117,13 sur la base, 118,94 à la première revue) ; `HelpPage` 4,70 + 0,76 Ko |
+| Suites complètes et couverture | non relancées (CI de la PR) ; les 1757 et 336 de la passation ne sont pas vérifiés |
+
+Ordre test puis correctif respecté. Aucun test affaibli : le test « aller lire l'aide ne fait pas perdre le SMS » est remplacé par `LoginReturn.test.tsx`, plus strict ; le contrôle axe prend la hauteur réelle de la page.
+
+Mutations (copie `/opt/mut`) : 13 essayées, 10 tuées, dont les 4 survivantes de la première revue. Survivantes : minuteur de `loginResume` retiré (sans effet observable, l'échéance est relue), et les deux du point n1.
+
+### État des points
+
+| Point | État | Constat |
+|---|---|---|
+| M1 sujet WhatsApp | corrigé | `state: { topic }` sur « Voir les contacts », liste fermée ; mutation tuée (5 tests) |
+| M2 retour à la connexion | corrigé | voir ci-dessous |
+| m1 | corrigé | « Ne donnez votre code de connexion à personne » ; « Ne le dites et ne l'envoyez à personne » |
+| m2 | corrigé | « 5 minutes » exact (`OTP_TTL_SECONDS` = 300, code de l'équipe compris) |
+| m3 | corrigé | « Gardez « Cet appareil » et déconnectez tous les autres » ; carte SIM : contact sans promesse |
+| m4 | corrigé | communes et métiers ajoutés, phrase trop forte retirée |
+| m5 | corrigé | « Présenter mon activité » nommé et lié ; « Créer ma vitrine » pour un professionnel |
+| m6 | corrigé | plus de « grisé », « HEIC », « Mo » ; « réalisations » expliqué |
+| m7 | corrigé | quatre ancres selon l'écran |
+| m8 | corrigé | les quatre mutations échouent |
+| m9 | corrigé | textes dans `fr.help.json`, absents du bundle initial |
+
+Textes : les 20 réponses et leurs variantes `aSms` et `aTeam` relues. Aucune fausse ; les boutons cités existent sur l'écran retrouvé.
+
+### M2 : sondes navigateur sur le build
+
+| Essai | Résultat |
+|---|---|
+| Numéro dans l'adresse, l'état d'historique, `localStorage`, `sessionStorage`, cookies, console, adresses des requêtes | absent |
+| Second onglet ouvert sur `/connexion` | champ vide |
+| Retour depuis la saisie du code | étape retrouvée, 1 seul SMS, attente avant renvoi conservée |
+| 11 minutes, minuteurs actifs puis horloge sautée (veille) | champ vide |
+| Code SMS échu pendant la lecture (6 min) | étape retrouvée, « Renvoyer le code » actif ; après essai : « Ce code a expiré » ; aucun SMS parti tout seul |
+| Connexion dans un autre onglet puis déconnexion | lien de retour disparu, champ vide |
+| Blocage 429 | conservé au retour (test `LoginReturn`) |
+| `/aide` hors ligne sans l'avoir ouverte | textes lisibles, aucune clé brute |
+| 200 % à 360 px | aucun débordement |
+
+### Points restants
+
+#### [MINEUR] n1. Deux effacements non testés
+- **Où :** `features/auth/LoginPage.tsx:29` (`loginResume.clear()` au retour) et `:111` (saisie vidée par « Changer de numéro »).
+- **Observé :** retirer l'une ou l'autre ligne laisse les tests verts. La première porte la règle « effacé au retour sur la connexion ».
+- **Attendu :** un test qui échoue.
+- **Reproduire :** mutation, puis `vitest run src/features/help src/features/auth/loginResume.test.ts`.
+
+#### [MINEUR] n2. Téléphone partagé : le numéro revient pendant 10 minutes
+- **Où :** `features/auth/loginResume.ts`.
+- **Observé :** saisie du code, « Aide », « Accueil », puis icône Profil : l'écran du code réapparaît avec le numéro en entier. Avant la correction, quitter la connexion l'oubliait.
+- **Attendu :** conforme à la règle demandée (10 minutes) ; à confirmer par le responsable produit, ou effacer dès qu'on quitte `/aide` vers autre chose que la connexion.
+
+Remarque sans point : après « Revenir à la connexion », le retour du téléphone garde l'étape à l'écran, et non un écran vierge comme l'écrit la passation (§10). Sans conséquence.
+
+### Contrôles non faits
+Comme au §6. Le retour à la connexion n'a pas été essayé sur une application installée ni sur iOS.
