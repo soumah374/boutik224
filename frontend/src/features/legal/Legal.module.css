@@ -72,12 +72,39 @@
   color: var(--text);
 }
 
+/* Rappel de « Projet » en tête de chaque page imprimée, absent de l'écran. */
+.stamp {
+  display: none;
+}
+
 /* À l'impression : le texte et son bandeau, sans l'habillage de l'application. */
 @media print {
   :global(body):has(.page) :global(header),
   :global(body):has(.page) :global(nav),
-  :global(body):has(.page) :global(footer) {
+  :global(body):has(.page) :global(footer),
+  :global(body):has(.page) :global(a[href='#contenu']),
+  /* La barre du bas, collée sous le contenu. */
+  :global(body):has(.page) :global(#contenu) ~ :global(div) {
     display: none;
+  }
+  .sheet {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+  }
+  /* Chromium ne répète qu'un en-tête qui ne se coupe pas. */
+  .stamp {
+    display: table-header-group;
+    break-inside: avoid;
+  }
+  .stamp p {
+    margin: 0;
+    padding-bottom: 0.75rem;
+    font-weight: 700;
+    text-align: right;
+  }
+  .body {
+    display: table-row-group;
   }
   .draft {
     break-inside: avoid;

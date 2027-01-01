@@ -25,37 +25,47 @@ export default function LegalPage({ document }: { document: TextKey }) {
 
   return (
     <main ref={page} className={styles.page} data-legal="">
-      {!isValidated(document) && (
-        <div className={styles.draft} role="note">
-          <TriangleAlert size={24} />
-          <p>
-            <strong>{t('legalPage.draft')}</strong>
-            <br />
-            {t('legalPage.draftText')}
-          </p>
+      {/* À l’impression, un tableau : son en-tête revient sur chaque page, à sa propre place. */}
+      <div className={styles.sheet}>
+        {!isValidated(document) && (
+          <div className={styles.stamp} data-testid="print-stamp" aria-hidden="true">
+            <p>{t('legalPage.draft')}</p>
+          </div>
+        )}
+        <div className={styles.body}>
+          {!isValidated(document) && (
+            <div className={styles.draft} role="note">
+              <TriangleAlert size={24} />
+              <p>
+                <strong>{t('legalPage.draft')}</strong>
+                <br />
+                {t('legalPage.draftText')}
+              </p>
+            </div>
+          )}
+          <h1 tabIndex={-1}>{title}</h1>
+          <VersionLine document={document} />
+          {resume && (
+            <Link className={styles.link} to="/connexion" replace state={{ from: resume.from }}>
+              <ArrowLeft size={22} />
+              {t('legalPage.back')}
+            </Link>
+          )}
+          <nav aria-label={t('legalPage.summary')}>
+            <ul className={styles.toc}>
+              {sections.map((section) => (
+                <li key={section.id}>
+                  <Link to={`#${document}-${section.id}`}>{section.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <LegalSections document={document} />
+          <Link className={styles.link} to={OTHER[document].to}>
+            {t(OTHER[document].label)}
+          </Link>
         </div>
-      )}
-      <h1 tabIndex={-1}>{title}</h1>
-      <VersionLine document={document} />
-      {resume && (
-        <Link className={styles.link} to="/connexion" replace state={{ from: resume.from }}>
-          <ArrowLeft size={22} />
-          {t('legalPage.back')}
-        </Link>
-      )}
-      <nav aria-label={t('legalPage.summary')}>
-        <ul className={styles.toc}>
-          {sections.map((section) => (
-            <li key={section.id}>
-              <Link to={`#${document}-${section.id}`}>{section.title}</Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <LegalSections document={document} />
-      <Link className={styles.link} to={OTHER[document].to}>
-        {t(OTHER[document].label)}
-      </Link>
+      </div>
     </main>
   );
 }
