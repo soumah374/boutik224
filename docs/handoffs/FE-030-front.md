@@ -130,3 +130,5 @@ playwright test : 302 passés
 La sonde P1 de la QA, rejouée sur une copie : profil relu (2 lectures), pas d'avertissement, formulaire d'ajout présent.
 
 **À confirmer :** l'écran « Présenter mon activité » sans formulaire (`/vitrine`) reprend aussi le texte de l'accord, d'où deux fois « pas encore visible » ; « Ma vitrine » dit encore « activation » (texte antérieur, que FE-049 remplacera) là où les nouveaux textes disent « mise en ligne ».
+
+**Retouches après la contre-revue :** n1 (profil relu même si la vérification échoue), n3 (texte propre à « Ma vitrine » sans vitrine ; remplace le premier « À confirmer » ci-dessus) et n4 (« mise en ligne » partout sur ces écrans, bandeau « déjà une vitrine » qui dit qu'elle n'est pas visible). Vitest : 1627 passés, 99,29 % des lignes, l'avertissement `Suspense` de n6 est réapparu une fois. Playwright : 301 puis 302 sur 302 ; l'échec est un test de focus de `gestion-realisations`, instable aussi sur la base a7ee864 (6 échecs sur 20 répétitions du fichier). Rare : si la relecture du profil échoue après n1 et que l'envoi suivant réussit, le bandeau peut dire « créée » sans « compte maintenant professionnel ».
