@@ -141,3 +141,8 @@
 .notice a {
   text-decoration: none;
 }
+
+/* Liens des textes, alignés sur la case qu’ils précèdent. */
+ul.legal {
+  justify-content: flex-start;
+}

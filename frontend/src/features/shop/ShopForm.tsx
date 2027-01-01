@@ -378,7 +378,7 @@ export function ShopForm({
             <PublicInfo />
           </div>
           {/* Avant la case : on lit, puis on accepte, et « Créer » suit la case au clavier. */}
-          <LegalLinks newWindow />
+          <LegalLinks newWindow className={shop.legal} />
           <label className="choice">
             <input
               type="checkbox"
