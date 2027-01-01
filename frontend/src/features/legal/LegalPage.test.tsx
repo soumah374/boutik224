@@ -3,7 +3,6 @@ import { axe } from 'vitest-axe';
 import { LEGAL } from '../../config/legal';
 import { asDraft, asValidated } from '../../test/legal';
 import '../../i18n';
-import privacy from './texts/privacy.json';
 import { renderApp } from '../../test/render';
 import privacy from './texts/privacy.json';
 import terms from './texts/terms.json';
