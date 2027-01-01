@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { cx } from '../../components/ui/cx';
@@ -38,18 +38,8 @@ const DEMO: Demo | null =
       }
     : null;
 
-interface Props {
-  demo?: Demo | null;
-  /** Annonce le titre à l'arrivée (l'accueil des nouveaux venus vient d'être fermé). */
-  focusTitle?: boolean;
-}
-
-export default function HomePage({ demo = DEMO, focusTitle = false }: Props) {
+export default function HomePage({ demo = DEMO }: { demo?: Demo | null }) {
   const { t } = useTranslation();
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (focusTitle) title.current?.focus();
-  }, [focusTitle]);
   const filters = useHomeFilters();
   const communes = useCommunes();
   const trades = useTrades();
@@ -70,9 +60,7 @@ export default function HomePage({ demo = DEMO, focusTitle = false }: Props) {
         <MapPin size={20} />
         {t('home.city')}
       </p>
-      <h1 ref={title} tabIndex={-1} className={styles.title}>
-        {t(demo ? 'home.title' : 'home.titleNoSearch')}
-      </h1>
+      <h1 className={styles.title}>{t(demo ? 'home.title' : 'home.titleNoSearch')}</h1>
       <p className={styles.lead}>{t(demo ? 'home.lead' : 'home.leadNoSearch')}</p>
     </>
   );

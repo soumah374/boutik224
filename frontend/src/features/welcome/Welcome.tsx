@@ -6,10 +6,8 @@ import { useServices } from '../../app/ServicesContext';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { BRAND_NAME } from '../../config/brand';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
+import { FROM_WELCOME } from './useAnnounceArrival';
 import styles from './Welcome.module.css';
-
-/** Demande à l'accueil d'annoncer son titre : la personne vient de fermer cet écran. */
-export const FROM_WELCOME = { fromWelcome: true };
 
 /**
  * Un seul écran : ce qu'est la marque, ce qu'on peut faire aujourd'hui, deux chemins. Ce sont des
@@ -23,11 +21,9 @@ export default function Welcome() {
 
   useEffect(() => {
     welcome.done();
-    title.current?.focus();
-    return () => {
-      // L'élément touché a disparu avec l'écran : le focus revient au contenu, pas nulle part.
-      if (document.activeElement === document.body) document.getElementById('contenu')?.focus();
-    };
+    // Ouvert depuis le bas d'une page, l'écran commence en haut.
+    document.documentElement.scrollTop = 0;
+    title.current?.focus({ preventScroll: true });
   }, [welcome]);
 
   return (
@@ -59,7 +55,7 @@ export default function Welcome() {
         <ButtonLink icon={Search} to="/" replace state={FROM_WELCOME}>
           {t('welcome.seek')}
         </ButtonLink>
-        <ButtonLink variant="secondary" icon={Store} to="/vitrine/nouvelle">
+        <ButtonLink variant="secondary" icon={Store} to="/vitrine/nouvelle" state={FROM_WELCOME}>
           {t('welcome.present')}
         </ButtonLink>
       </div>

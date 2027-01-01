@@ -42,9 +42,6 @@ main.home {
 .picker label {
   margin-top: 0;
 }
-.title:focus {
-  outline: none;
-}
 .discover {
   margin: 2.25rem 0 0;
   text-align: center;
