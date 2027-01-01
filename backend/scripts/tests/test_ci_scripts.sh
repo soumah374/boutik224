@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests de ci_changes.sh (détection) et ci_aggregate.sh (agrégateur) - BE-008-a.
+# Tests de ci_changes.sh (détection), ci_aggregate.sh (agrégateur) - BE-008-a - et du workflow
+# en parties (BE-078).
 # Aucun effet sur le dépôt : chaque cas travaille dans un dépôt git temporaire.
 # Usage : backend/scripts/tests/test_ci_scripts.sh   (prérequis : bash, git)
 set -uo pipefail
@@ -138,6 +139,60 @@ check "attendu vide (sortie de détection absente)" ko "$(agg success lint::skip
 check "aucun argument" ko "$(agg)"
 msg="$("$AGG" success lint:false:skipped 2>&1)"
 check "message du saut volontaire" "yes" "$(grep -q 'sauté volontairement' <<<"$msg" && echo yes || echo no)"
+
+echo "== agrégateur : tests en parties (BE-008, BE-078) =="
+parts() { agg success "tests:true:$1" "coverage:true:$2"; }
+check "toutes les parties et la couverture vertes" ok "$(parts success success)"
+for res in failure cancelled skipped; do
+  check "une partie en $res" ko "$(parts $res skipped)"
+  check "couverture combinée en $res" ko "$(parts success $res)"
+done
+
+echo "== étapes des parties (BE-078) =="
+CHECKS="$HERE/../ci_checks.sh"
+out="$(env -u BOUTIK_TEST_SHARD "$CHECKS" tests-shard 2>&1)"; rc=$?
+check "partie sans BOUTIK_TEST_SHARD : refusée" "yes" \
+  "$([ "$rc" -ne 0 ] && grep -q 'BOUTIK_TEST_SHARD' <<<"$out" && echo yes || echo no)"
+
+echo "== workflow (BE-078) =="
+WF="$HERE/../../../.github/workflows/backend.yml"
+job() { awk -v j="  $1:" '$0 == j {on=1; next} /^  [a-z][a-z0-9-]*:$/ {on=0} on' "$WF"; }
+has() { grep -qF -- "$2" <<<"$(job "$1")" && echo yes || echo no; }
+check "quatre parties" "yes" "$(has tests 'shard: [1, 2, 3, 4]')"
+check "une partie rouge n'arrête pas les autres" "yes" "$(has tests 'fail-fast: false')"
+check "nom de la partie dans le nom du job" "yes" "$(has tests 'name: Tests (partie ${{ matrix.shard }}/${{ strategy.job-total }})')"
+check "nombre de parties lu sur la matrice" "yes" \
+  "$(has tests 'BOUTIK_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}')"
+check "PostGIS par partie" "yes" "$(has tests 'image: postgis/postgis:16-3.4')"
+check "Redis par partie" "yes" "$(has tests 'image: redis:7-alpine')"
+check "marge : limite de 20 minutes par partie" "yes" "$(has tests 'timeout-minutes: 20')"
+check "mesures envoyées, absence = échec" "yes" "$(has tests 'if-no-files-found: error')"
+check "couverture après les parties" "yes" "$(has coverage 'needs: [detect, tests]')"
+check "couverture : contrôle puis combinaison" "yes" "$(has coverage 'scripts/ci_checks.sh tests-combine')"
+check "couverture : seuil global inchangé" "yes" "$(has coverage 'COVERAGE_MIN: "90"')"
+check "couverture : jamais forcée après une partie rouge" "no" "$(has coverage 'always()')"
+for j in tests coverage; do
+  check "$j : lancé aussi quand seul l'auto-test est attendu" "yes" \
+    "$(has $j "needs.detect.outputs.backend == 'true' || needs.detect.outputs.selftest == 'true'")"
+done
+# Tout job du workflow doit être attendu par backend-ci-ok et transmis à l'agrégateur.
+needs="$(job backend-ci-ok | sed -n 's/^    needs: \[\(.*\)\]$/\1/p' | tr -d ' ' | tr ',' '\n')"
+jobs="$(awk '/^jobs:$/ {on=1; next} on && /^  [a-z][a-z0-9-]*:$/ {gsub(/[ :]/, ""); print}' "$WF")"
+for j in $jobs; do
+  [ "$j" = backend-ci-ok ] && continue
+  check "backend-ci-ok attend $j" "yes" "$(grep -qx "$j" <<<"$needs" && echo yes || echo no)"
+  check "backend-ci-ok juge le résultat de $j" "yes" "$(has backend-ci-ok "needs.$j.result")"
+done
+for name in tests coverage; do
+  check "$name transmis à l'agrégateur" "yes" "$(has backend-ci-ok "\"$name:\$WANT_TESTS:")"
+done
+check "toute action externe est épinglée par empreinte" "" \
+  "$(grep -E 'uses: [^.]' "$WF" | grep -vE '@[0-9a-f]{40} # v[0-9]' || true)"
+check "chaque checkout sans identifiants persistants" \
+  "$(grep -c 'uses: actions/checkout@' "$WF")" "$(grep -c 'persist-credentials: false' "$WF")"
+check "droits : lecture seule, une seule déclaration" "1 yes" \
+  "$(grep -c 'permissions:' "$WF") $(grep -A1 '^permissions:' "$WF" | grep -q 'contents: read' && echo yes || echo no)"
+check "aucun secret" "0" "$(grep -c 'secrets\.' "$WF")"
 
 echo "== pip-audit hors ligne =="
 CHECKS="$HERE/../ci_checks.sh"
