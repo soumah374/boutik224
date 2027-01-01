@@ -634,7 +634,7 @@ class LegalAcceptanceView(APIView):
             "fois ou pas du tout : envoyer la version montrée de chacun. Rien n'est écrit pour un "
             "document déjà couvert, même cité. Seule la version en ligne est admise. Rejouable "
             "sans doublon : la première date est gardée. Un accord ne se modifie ni ne se retire "
-            "par l'API. Quota : 20 demandes par heure (réglable), rejeux compris."
+            "par l'API. Quota : 20 demandes par heure (réglable), rejeux et refus compris."
         ),
         request=serializers.LegalAcceptanceRequestSerializer,
         responses={
@@ -669,8 +669,9 @@ class LegalAcceptanceView(APIView):
         ],
     )
     def post(self, request: Request) -> Response:
+        user = _user(request)
+        legal_services.enforce_acceptance_quota(user.pk)  # avant le corps : les refus comptent
         serializer = serializers.LegalAcceptanceRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = _user(request)
         legal_services.accept_documents(user, **serializer.validated_data)
         return Response(serializers.LegalStatusSerializer(selectors.legal_status(user)).data)

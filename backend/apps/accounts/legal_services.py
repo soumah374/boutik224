@@ -30,8 +30,9 @@ logger = logging.getLogger(__name__)
 Document = LegalAcceptance.Document
 
 
-def _enforce_quota(user_id: int) -> None:
-    """Demandes par personne, rejeux compris. Ouvert si Redis est indisponible."""
+def enforce_acceptance_quota(user_id: int) -> None:
+    """Demandes d'accord par personne : rejeux et demandes refusées compris, donc à appeler avant
+    de lire le corps. Ouvert si Redis est indisponible."""
     try:
         result = hit(
             f"legal:accept:quota:user:{user_id}",
@@ -74,7 +75,6 @@ def accept_documents(
     """Enregistre l'accord aux documents EN ATTENTE, ensemble ou pas du tout. Rien n'est écrit pour
     un document déjà couvert, même cité et même si sa version courante est plus récente : la
     personne n'a pas été invitée à la lire."""
-    _enforce_quota(user.pk)
     if not settings.LEGAL_TERMS_VERSION:
         raise LegalNotPublishedError()
     sent = {Document.TERMS: terms_version, Document.PRIVACY: privacy_version}

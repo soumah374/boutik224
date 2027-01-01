@@ -5881,11 +5881,12 @@ paths:
   /api/v1/me/legal-acceptances/:
     post:
       operationId: me_legal_acceptances_create
-      description: 'Enregistre l''accord aux DEUX documents, dans la version montrée
-        à la personne, en une fois ou pas du tout. Seule la version en ligne est admise.
-        Rejouable sans doublon : la première date est gardée. Un accord ne se modifie
-        ni ne se retire par l''API. Quota : 20 demandes par heure (réglable), rejeux
-        compris.'
+      description: 'Enregistre l''accord aux documents EN ATTENTE (`legal.pending`
+        de `GET /me/`), en une fois ou pas du tout : envoyer la version montrée de
+        chacun. Rien n''est écrit pour un document déjà couvert, même cité. Seule
+        la version en ligne est admise. Rejouable sans doublon : la première date
+        est gardée. Un accord ne se modifie ni ne se retire par l''API. Quota : 20
+        demandes par heure (réglable), rejeux et refus compris.'
       summary: Accepter les conditions et la politique de confidentialité
       tags:
       - Conditions et confidentialité
@@ -5905,7 +5906,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/LegalAcceptanceRequestRequest'
-        required: true
       security:
       - bearerAuth: []
       responses:
@@ -5963,10 +5963,11 @@ paths:
                       de l'accepter.
                     details:
                       terms_version: '2027-05-01'
-                      privacy_version: '2027-03-01'
                   summary: Version dépassée
-          description: '`legal_not_published` : rien de publié. `legal_version_outdated`
-            : version inconnue ou dépassée, `details` donne les versions en ligne.'
+          description: '`legal_not_published` : rien de publié. `legal_document_missing`
+            : un document en attente manque. `legal_version_outdated` : sa version
+            est inconnue ou dépassée. Dans ces deux cas `details` donne la version
+            en ligne des documents concernés, par champ, et rien n''est enregistré.'
         '429':
           content:
             application/json:
@@ -11848,15 +11849,14 @@ components:
           type: string
           minLength: 1
           description: Version des conditions d'utilisation montrée à la personne.
+            Obligatoire si elles sont dans `legal.pending`, ignorée sinon.
           maxLength: 20
         privacy_version:
           type: string
           minLength: 1
-          description: Version de la politique de confidentialité montrée.
+          description: Version de la politique de confidentialité montrée. Obligatoire
+            si elle est dans `legal.pending`, ignorée sinon.
           maxLength: 20
-      required:
-      - privacy_version
-      - terms_version
     LegalDocumentEnum:
       enum:
       - terms
