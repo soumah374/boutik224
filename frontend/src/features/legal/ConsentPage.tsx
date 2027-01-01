@@ -33,7 +33,7 @@ function Unshown({ ahead, onLater }: { ahead: boolean; onLater: () => void }) {
   const { t } = useTranslation();
   const [updating, setUpdating] = useState(false);
   return (
-    <>
+    <div className={styles.unshown}>
       <p role="status">{t(ahead ? 'consent.ahead.text' : 'consent.update.text')}</p>
       {!ahead && (
         <>
@@ -56,7 +56,7 @@ function Unshown({ ahead, onLater }: { ahead: boolean; onLater: () => void }) {
       <ButtonLink variant="secondary" icon={CircleHelp} to="/aide">
         {t('help.link')}
       </ButtonLink>
-    </>
+    </div>
   );
 }
 
