@@ -51,17 +51,17 @@ Parcours : « Ma vitrine » → « Photos de ma vitrine » → mise en ligne →
 
 ## 5. Contrôles (dernier commit de code)
 
-Dernier commit de code : `830e385` (après la revue QA).
+Dernier commit de code : `45f1e54` (retouches après la contre-revue, §13).
 
 | Contrôle | Résultat |
 |---|---|
 | ESLint, Prettier, `tsc --noEmit` | sans erreur |
 | Client d'API régénéré | identique au fichier commité ; aucun changement d'API |
-| `vite build` | réussi ; JS initial 119,52 Ko gzip (118,81 avant les corrections) |
-| Vitest complet avec couverture | premier passage `1 failed | 1791 passed (1792)` ; second passage `1792 passed (1792)`, 86 fichiers, aucun avertissement `act` ; 99,22 % des lignes, 94,57 % des branches |
-| Playwright complet | `351 passed` |
+| `vite build` | réussi ; JS initial 120,03 Ko gzip (119,80 à la contre-revue) |
+| Vitest complet avec couverture | `1908 passed (1908)`, 90 fichiers, aucun avertissement `act` ; 99,23 % des lignes, 94,67 % des branches |
+| Playwright complet | `363 passed` |
 
-**L'échec du premier passage** : `src/api/client.test.ts`, « 401 arrivé après l'échec du refresh » (2 envois au lieu de 3). FE-049 ne touche ni ce test ni `client.ts` (seul `errors.ts` change dans `src/api/`, par l'ajout de `mayHaveSucceeded`). Le fichier relancé seul passe 5 fois sur 5 (`66 passed`), puis la suite entière passe. La machine était chargée (charge moyenne 27 au relevé) ; le test compte des envois cadencés par le temps réel. À stabiliser à part.
+L'échec intermittent de `client.test.ts` (« 401 arrivé après l'échec du refresh »), vu après la première revue, venait de l'arrondi corrigé au §13.
 
 ## 6. Choix à confirmer
 
@@ -107,11 +107,11 @@ Dernier commit de code : `830e385` (après la revue QA).
     - `curl -s localhost:8001/api/v1/auth/otp/ -H 'Content-Type: application/json' -d '{"phone":"<numéro admin>"}'` (noter `challenge_id`) ;
     - lire le code comme à l'étape 4 ;
     - `curl -s localhost:8001/api/v1/auth/verify/ -H 'Content-Type: application/json' -d '{"phone":"<numéro admin>","code":"<code>","challenge_id":"<id>","device_id":"<uuidgen>"}'` (noter `access`) ;
-    - `curl -s localhost:8001/api/v1/backoffice/moderation/actions/ -H 'Authorization: Bearer <access>' -H 'Content-Type: application/json' -d '{"target":"shop","target_id":<id de la vitrine>,"action":"suspend","reason":"other"}'`.
+    - `curl -s localhost:8001/api/v1/backoffice/moderation/actions/ -H 'Authorization: Bearer <access>' -H 'Content-Type: application/json' -d '{"target":"shop","target_id":<id de la vitrine>,"action":"suspend","reason":"other","note":"essai"}'`.
 
     « Ma vitrine » dit alors « suspendue ».
 14. Compte remis en client (administration `/admin/`, rôle du compte à « client », motif obligatoire) : sur « Ma vitrine », le texte « n'est pas professionnel » correspond à l'état de la vitrine (pas encore en ligne avec ou sans photo, en ligne, suspendue, fermée).
-15. Application construite et installée : `npm run build && npm run preview` (proxy à vérifier), installer l'application depuis le navigateur, puis refaire 9 et 11 : service worker (vitrine déjà vue consultable hors ligne) et impression de la feuille du QR depuis l'application installée.
+15. Application construite et installée : `cd frontend && npm run build && VITE_DEV_API_TARGET=http://localhost:8001 npm run preview` (port **4173** ; sans la variable, le proxy vise le port 8000). Dans `backend/.env`, mettre alors `PUBLIC_BASE_URL=http://localhost:4173` et redémarrer l'API, sinon le QR mène au serveur de développement ; si l'envoi d'une photo est refusé, vérifier que le CORS du stockage admet l'origine `http://localhost:4173`. Installer l'application depuis le navigateur, puis refaire 9 et 11 : service worker (vitrine déjà vue consultable hors ligne) et impression de la feuille du QR depuis l'application installée.
 
 ## 10. Photos de présentation sur la page publique
 
@@ -191,3 +191,25 @@ Quand la relecture réussit, le retrait et l'ordre perdus sont aussi reconnus (s
 - La galerie des réalisations n'utilise pas ce mécanisme (non demandé).
 - La vue en grand reste ouverte après un rechargement de la page.
 - Retour du téléphone vérifié avec `goBack` de Chromium, pas avec le geste Android ; coupure réelle non essayée.
+
+## 13. Retouches après la contre-revue
+
+`origin/main` (FE-042) est fusionné (372df68). Commits : `388c78c` (`test`), `45f1e54` (`fix`).
+
+| Point | Correction |
+|---|---|
+| 1 | §9 : `note` dans la suspension, cible du proxy, port 4173 (étapes 13 et 15). Toujours non exécuté par le développeur |
+| 2 | « Aide et contact » (`/aide#contact`, sujet « Ma vitrine ») sur la vitrine suspendue et la photo impossible |
+| 3 | Lecture en échec : les places vides des photos sont retirées |
+| 4 | « Vérifier » hors ligne : « Pas de connexion… », sans lecture |
+| 5 | Doute levé sur les photos : résultat annoncé (retirée ou non, ordre enregistré ou non, ajoutée ou non), focus au titre. Sur le QR : renouvelé ou inchangé, avec le focus |
+| 7 | Tests de `visibilitychange` et du 403 ; chacun échoue sans sa garde (mutation) |
+| 8 | Voir ci-dessous |
+| Aide (FE-042-a) | Fiche `docs/tasks/FE-042-a.md` à jour |
+| 6 | Accepté en l'état |
+
+**Renvoi du refresh (FE-014).** `client.ts` arrondit désormais le temps écoulé par défaut, et `createSendClock` (`resend.ts`) ne rend jamais moins qu'à la lecture précédente : l'attente d'un créneau noté ne dépasse plus l'écart prévu. La fenêtre de 35 s, les sept envois et les écarts sont inchangés ; un temps qui ne recule pas ne peut que raccourcir la fenêtre. Tests avec horloges simulées (échec en 0, 0,4, 0,6 et 1,5 ms ; horloge reculée de 50 ms). **Non traité** : après un `Retry-After` de 3 s exactement, l'arrondi supérieur de `afterFailure` (attente imposée par le serveur) peut encore dépasser 3 s d'une fraction et laisser le renvoi à la demande suivante.
+
+**Preuve de l'échec initial** : `21 failed | 242 passed (263)` sur les fichiers touchés, plus le test de redirection vu en échec à part. Les tests des gardes déjà justes (point 7, gardes n1 de l'aide) passaient d'emblée : vérifiés par mutation.
+
+**Tests existants modifiés** : « remis en client sans photo » admet le lien vers l'aide (et lui seul) ; l'aide ne refuse plus le mot « imprimer », le QR existant désormais.
