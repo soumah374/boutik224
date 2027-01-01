@@ -117,7 +117,8 @@ test('précache : les écrans professionnels et leurs formulaires restent à la 
 }) => {
   const sw = await (await request.get(`${PROD}/sw.js`)).text();
   const precached = [...sw.matchAll(/assets\/([\w-]+)\.(?:js|css)/g)].map((m) => m[1]!);
-  expect(precached.some((name) => name.startsWith('HomePage-'))).toBe(true);
+  // La route « / » : l'accueil et celui des nouveaux venus (FE-044).
+  expect(precached.some((name) => name.startsWith('HomeRoute-'))).toBe(true);
   expect(
     precached.filter((name) =>
       /^(schemas|LoginPage|ProfilePage|ShopPage|ShopCreatePage|ShopEditPage|ShopPhotosPage|ShopForm)-/.test(
